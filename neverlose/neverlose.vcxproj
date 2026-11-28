@@ -89,6 +89,7 @@
     <ClCompile Include="branding.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="client_patches.cpp" />
+    <ClCompile Include="backtrack_fix.cpp" />
     <ClCompile Include="neverlose.cpp" />
     <ClCompile Include="fix_dump.cpp" />
     <ClCompile Include="setup_hooks.cpp" />
@@ -117,6 +118,7 @@
     <ClInclude Include="neverlosesdk.hpp" />
     <ClInclude Include="nl_imgui.h" />
     <ClInclude Include="internal_fixes.h" />
+    <ClInclude Include="backtrack_fix.h" />
     <ClInclude Include="FindPattern.h" />
     <ClInclude Include="nops.h" />
     <ClInclude Include="PEB_SPOOF.h" />

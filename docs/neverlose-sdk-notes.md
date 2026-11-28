@@ -283,6 +283,10 @@ cl /LD /EHsc /MT /Ox /W3 /std:c++17 dllmain.cpp /FeHAX!!!.dll /link user32.lib
 414B43B3:  F3 0F 5C 50 20     subss xmm2, [eax+20]    →  90 90 90 90 90
 ```
 
+> В этом репозитории тот же патч уже вшит в лоадер: `neverlose/backtrack_fix.cpp` (вызов из `fix_dump()`).
+> Скрипт ниже — Lua-вариант для тех, кто не хочет трогать лоадер; он видит состояние `patched` и просто
+> синхронизирует галочку.
+
 Логика скрипта:
 
 - `patch_state()` — по байтам определяет `original` / `patched` / `unknown`;
@@ -654,7 +658,9 @@ and yeh theres really nothing much else to do with it
 
 | Материал | Куда |
 |---|---|
-| `backtrasck_40.lua`, `clantag_41.lua` | скрипты NL → `nl_cloud/luas` рядом с `neverlose-server.exe` |
+| Фикс бэктрака (нативно) | `neverlose/backtrack_fix.cpp` — вызывается из `fix_dump()`, байты проверяются, при несовпадении сборки ничего не пишет |
+| `backtrasck_40.lua` | → `libraries/patches/backtrack_window_020.lua` (Lua-вариант того же фикса, для установки в `nl_cloud/luas`) |
+| `clantag_41.lua` | → `libraries/patches/clantag_frames.lua` (установка в `nl_cloud/luas`) |
 | `dllmain.cpp` (resizer), своя DLL на SDK | собирается отдельно (x86), инжектится **после** NL, кладётся рядом с `neverlose.dll` / `injector.exe` |
-| `neverlosesdk.hpp` + `main.cpp` | локальный прототип для своих вкладок в меню NL; в репозиторий не коммитим (см. §8.8) |
+| `neverlosesdk.hpp` + `main.cpp` | локальный прототип для своих вкладок в меню NL; сам дамп в репозиторий не коммитим (см. §8.8) |
 | `nl_backtrack_2.cpp` | справочник по бэктраку: глобалы и структуры для своих патчей/фич |

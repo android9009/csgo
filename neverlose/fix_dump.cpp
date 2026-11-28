@@ -173,6 +173,11 @@ void neverlose::fix_dump()
     for (DWORD addr : g_stupid_ahh_shit_flow_fix)
         *(PBYTE)addr = 0xEB;
 
+    // Neverlose computes the backtrack window as 0.200000003 - interval_per_tick.
+    // NOPing both subtracts keeps the full 0.200s, i.e. one extra tick of
+    // backtrack. Byte-verified, see backtrack_fix.cpp.
+    apply_backtrack_window_fix();
+
     fix_sha256();
     hijack_requestor();
     last_resort_fixes();

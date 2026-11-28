@@ -27,6 +27,9 @@
     <ClCompile Include="client_patches.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="backtrack_fix.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="neverlose.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -120,6 +123,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="FindPattern.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="backtrack_fix.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="internal_fixes.h">
