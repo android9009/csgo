@@ -12,6 +12,8 @@
 #include "internal_fixes.h"
 #include "lag_record.h"
 #include "defensive_fix.h"
+#include "fbl_settings.h"
+#include "patch_tab.h"
 #include <cstdlib>
 
 HMODULE WaitForSingleModule(const char* module_name)
@@ -104,6 +106,7 @@ static void __cdecl on_process_exit()
     g_exiting = true;
     // Detach Detours hooks installed into engine.dll / client.dll before DLLs unload
     // so CS:GO's shutdown doesn't jump into torn-down nl.bin code or deadlock.
+    patch_tab_stop();
     lag_record_shutdown();
     defensive_fix_uninstall();
     erase_all_hooks();
@@ -137,8 +140,13 @@ void __fastcall performmenu(neverlosesdk::gui::Menu& menu)
 void neverlose::setup_hooks()
 {
     atexit(on_process_exit);
+
+    // Настройки из таба "Patch" (kalolose_patch.cfg) грузим до инициализации
+    // модулей, чтобы патчи сразу вставали в нужном положении.
+    fbl::settings_load();
+
     apply_branding_settings();
-    install_clantag_fix();   // no-op unless FBL_CLANTAG is set
+    install_clantag_fix();   // поток всегда: тег включается из таба "Patch"
 
     // Свой движок лагрекорда: резолв таблицы рингов по сигнатуре,
     // собственные патчи (preserve valid records / skip break distance).
@@ -150,6 +158,14 @@ void neverlose::setup_hooks()
 
     // Дефенсив: включается и на бэктрак-выстрелах + на тик раньше.
     defensive_fix_install(g_neverlose.base());
+
+    // Таб "Patch" на месте Legitbot + живое применение настроек.
+    fbl::settings_subscribe(lag_record_apply_settings);
+    fbl::settings_subscribe(defensive_fix_apply_settings);
+    fbl::settings_subscribe(patch_tab_apply_presets);
+    fbl::settings_apply_all();
+
+    patch_tab_start();
 
     HMODULE ws2 = WaitForSingleModule("ws2_32.dll");
     FARPROC getaddrinfo = GetProcAddress(ws2, "getaddrinfo");

@@ -92,6 +92,9 @@
     <ClCompile Include="backtrack_fix.cpp" />
     <ClCompile Include="clantag_fix.cpp" />
     <ClCompile Include="defensive_fix.cpp" />
+    <ClCompile Include="fbl_settings.cpp" />
+    <ClCompile Include="menu_builder.cpp" />
+    <ClCompile Include="patch_tab.cpp" />
     <ClCompile Include="lag_record.cpp" />
     <ClCompile Include="neverlose.cpp" />
     <ClCompile Include="fix_dump.cpp" />
@@ -124,7 +127,11 @@
     <ClInclude Include="backtrack_fix.h" />
     <ClInclude Include="clantag_fix.h" />
     <ClInclude Include="defensive_fix.h" />
+    <ClInclude Include="fbl_settings.h" />
     <ClInclude Include="fbl_util.h" />
+    <ClInclude Include="menu_builder.h" />
+    <ClInclude Include="menu_builder_detail.h" />
+    <ClInclude Include="patch_tab.h" />
     <ClInclude Include="lag_record.h" />
     <ClInclude Include="femboylose_config.h" />
     <ClInclude Include="FindPattern.h" />

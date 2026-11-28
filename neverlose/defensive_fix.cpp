@@ -1,6 +1,7 @@
 #include "defensive_fix.h"
 #include "femboylose_config.h"
 #include "fbl_util.h"
+#include "fbl_settings.h"
 
 #include <cstdint>
 #include <cstring>
@@ -31,6 +32,7 @@ namespace
             fbl::logf("[def] %s reverted\n", name);
 
         patch.applied = false;
+        patch.site    = 0;
     }
 }
 
@@ -162,15 +164,35 @@ bool defensive_fix_install(void* image_base)
     if (!g_base)
         return false;
 
+    const fbl::settings& cfg = fbl::get();
+
     bool applied = false;
 
-    if (FBL_DEFENSIVE_BT)
+    if (cfg.def_bt && g_def_bt.site == 0)
         applied = install_def_bt(reinterpret_cast<uintptr_t>(&def_bt_cave)) || applied;
 
-    if (FBL_DEFENSIVE_EARLY)
+    if (cfg.def_early && g_def_early.site == 0)
         applied = install_def_early() || applied;
 
     return applied;
+}
+
+void defensive_fix_apply_settings()
+{
+    if (!g_base)
+        return;
+
+    const fbl::settings& cfg = fbl::get();
+
+    if (cfg.def_bt && !g_def_bt.applied && g_def_bt.site == 0)
+        install_def_bt(reinterpret_cast<uintptr_t>(&def_bt_cave));
+    else if (!cfg.def_bt && g_def_bt.applied)
+        revert(g_def_bt, "defensive-bt");
+
+    if (cfg.def_early && !g_def_early.applied && g_def_early.site == 0)
+        install_def_early();
+    else if (!cfg.def_early && g_def_early.applied)
+        revert(g_def_early, "early-defensive");
 }
 
 void defensive_fix_uninstall()

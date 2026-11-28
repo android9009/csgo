@@ -55,6 +55,9 @@ bool lag_record_init(void* image_base); // резолв таблицы/серв�
 void lag_record_shutdown();
 
 bool lag_record_patches_apply(); // preserve valid records + skip break distance
+
+// Применить текущие настройки (патчи + steering) без перезапуска.
+void lag_record_apply_settings();
 void lag_record_patches_revert();
 
 void lag_record_tick();          // обновить снапшот и выбор (вызывать периодически)

@@ -1,4 +1,5 @@
 #include "clantag_fix.h"
+#include "fbl_settings.h"
 #include "femboylose_config.h"
 
 #include <Windows.h>
@@ -24,8 +25,22 @@ namespace
 
     constexpr uint32_t WATCH_INTERVAL_MS = 1000;
 
-    // The tag itself: the only thing you normally edit.
+    // Тег по умолчанию (константа из конфига). Рантайм-значение из таба
+    // "Patch" важнее: если там выбран пресет, он и применяется.
     const char* const kCustomTag = FBL_CLANTAG;
+
+    const char* active_tag()
+    {
+        const fbl::settings& cfg = fbl::get();
+
+        if (cfg.clantag > 0 && cfg.clantag < fbl::kClantagCount)
+            return fbl::kClantagPresets[cfg.clantag];
+
+        if (kCustomTag && kCustomTag[0] != '\0')
+            return kCustomTag;
+
+        return nullptr;
+    }
 
     // Original Neverlose animation, used for restore.
     const char* const kOriginalFrames[] =
@@ -186,8 +201,12 @@ namespace
                 // Re-apply immediately when NL rebuilt the vector, otherwise
                 // refresh every few seconds to stay on top of it.
                 const bool rebuilt = begin != g_last_begin;
-                if (rebuilt || (tick % 5) == 0)
-                    apply_clantag(kCustomTag);
+
+                if (const char* tag = active_tag())
+                {
+                    if (rebuilt || (tick % 5) == 0)
+                        apply_clantag(tag);
+                }
             }
 
             ++tick;
@@ -200,7 +219,7 @@ namespace
 
 bool clantag_fix_enabled()
 {
-    return kCustomTag != nullptr && kCustomTag[0] != '\0';
+    return active_tag() != nullptr;
 }
 
 bool apply_clantag(const char* tag)
@@ -239,7 +258,8 @@ void restore_clantag()
 
 void install_clantag_fix()
 {
-    if (!clantag_fix_enabled() || g_thread != nullptr)
+    // Поток держим всегда: тег можно включить из таба "Patch" уже после старта.
+    if (g_thread != nullptr)
         return;
 
     InterlockedExchange(&g_stop, 0);
@@ -256,6 +276,6 @@ void shutdown_clantag_fix()
         g_thread = nullptr;
     }
 
-    if (clantag_fix_enabled())
+    if (active_tag())
         restore_clantag();
 }

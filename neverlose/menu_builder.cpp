@@ -1,0 +1,594 @@
+#include "menu_builder.h"
+#include "menu_builder_detail.h"
+#include "fbl_util.h"
+
+#include <Windows.h>
+#include <cstring>
+#include <new>
+#include <string>
+
+using namespace fbl::menu::detail;
+
+// Адреса конструкторов NL: на них ссылается __asm, поэтому имена должны быть
+// без C++-манглинга (extern "C") и лежать в глобальной области.
+extern "C" uintptr_t g_widget_ctor_fn;
+extern "C" uintptr_t g_category_ctor_fn;
+uintptr_t g_widget_ctor_fn   = 0x412E9ED0;
+uintptr_t g_category_ctor_fn = 0x412E7A80;
+
+namespace fbl
+{
+    namespace menu
+    {
+        namespace
+        {
+            // --- адреса NL (те же, что в его же списке фич/локализации) ---
+            constexpr uintptr_t kLocalize       = 0x41B969A0;
+            constexpr uintptr_t kVtCheckbox     = 0x4206B564;
+            constexpr uintptr_t kVtGroup        = 0x420620F4;
+            constexpr uintptr_t kVtTab          = 0x4205FC44;
+            constexpr uintptr_t kVtCategory     = 0x42063124;
+            constexpr uintptr_t kSidebarSlot    = 0x424F639C;
+
+            constexpr uintptr_t kImageBase = 0x412A0000;
+            constexpr uintptr_t kImageEnd  = 0x412A0000 + 0x3501000;
+
+            const uint8_t kLocalizePrologue[5] = { 0x57, 0x56, 0x89, 0xCE, 0x51 };
+
+            struct label_entry
+            {
+                uint32_t hash;
+                char     text[kMaxLabelLen + 1];
+            };
+
+            label_entry g_labels[kMaxLabels];
+            int         g_label_count = 0;
+            uint32_t    g_next_hash   = kLabelHashBase;
+
+            uint8_t     g_localize_orig[5] = { 0 };
+            void*       g_localize_tramp   = nullptr;
+            bool        g_hooked           = false;
+
+            uintptr_t   g_last_tab         = 0;
+            uint32_t    g_value_offset     = 0xFFFFFFFFu;
+
+            void* alloc_node(size_t size)
+            {
+                return HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, size);
+            }
+
+            bool in_image(uintptr_t ptr)
+            {
+                return ptr >= kImageBase && ptr < kImageEnd;
+            }
+
+            const char* lookup(uint32_t hash)
+            {
+                for (int i = 0; i < g_label_count; ++i)
+                {
+                    if (g_labels[i].hash == hash)
+                        return g_labels[i].text;
+                }
+
+                return nullptr;
+            }
+
+            uint32_t register_label(const char* text)
+            {
+                if (!text || !text[0])
+                    return 0;
+
+                if (const uint32_t existing = label_hash(text))
+                    return existing;
+
+                if (g_label_count >= kMaxLabels)
+                    return 0;
+
+                label_entry& e = g_labels[g_label_count++];
+                e.hash = g_next_hash++;
+
+                size_t n = strlen(text);
+                if (n > kMaxLabelLen)
+                    n = kMaxLabelLen;
+
+                memcpy(e.text, text, n);
+                e.text[n] = 0;
+                return e.hash;
+            }
+
+            // ---------------- хук локализации ----------------
+
+            using localize_fn = void* (FBL_THISCALL*)(void* self, void* out, uint32_t hash, int a3, int a4);
+
+            void* FBL_FASTCALL hk_localize(void* self, void* /*edx*/, void* out, uint32_t hash,
+                                         int a3, int a4)
+            {
+                if (const char* text = lookup(hash))
+                {
+                    // Строки <= 15 символов -> SSO, куча не задействуется.
+                    new (out) std::string(text);
+                    return out;
+                }
+
+                return reinterpret_cast<localize_fn>(g_localize_tramp)(self, out, hash, a3, a4);
+            }
+
+            bool install_localize_hook()
+            {
+                auto* site = reinterpret_cast<uint8_t*>(kLocalize);
+
+                if (site[0] == 0xE9)
+                {
+                    fbl::logf("[menu] localize already hooked, own labels disabled\n");
+                    return false;
+                }
+
+                if (memcmp(site, kLocalizePrologue, sizeof(kLocalizePrologue)) != 0)
+                {
+                    fbl::logf("[menu] localize prologue mismatch, own labels disabled\n");
+                    return false;
+                }
+
+                auto* tramp = static_cast<uint8_t*>(
+                    VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+
+                if (!tramp)
+                    return false;
+
+                // Трамплин: оригинальные 5 байт (все без относительных переходов) + jmp назад.
+                memcpy(tramp, site, 5);
+                tramp[5] = 0xE9;
+
+                const int32_t back = static_cast<int32_t>((kLocalize + 5) -
+                                                          (reinterpret_cast<uintptr_t>(tramp) + 10));
+                memcpy(tramp + 6, &back, sizeof(back));
+                FlushInstructionCache(GetCurrentProcess(), tramp, 10);
+
+                memcpy(g_localize_orig, site, 5);
+
+                uint8_t patch[5] = { 0xE9, 0, 0, 0, 0 };
+                const int32_t rel = static_cast<int32_t>(
+                    reinterpret_cast<uintptr_t>(&hk_localize) - (kLocalize + 5));
+                memcpy(patch + 1, &rel, sizeof(rel));
+
+                if (!fbl::write_bytes(kLocalize, patch, sizeof(patch)))
+                {
+                    VirtualFree(tramp, 0, MEM_RELEASE);
+                    return false;
+                }
+
+                g_localize_tramp = tramp;
+                g_hooked = true;
+                fbl::logf("[menu] localize hooked, tramp=0x%08X\n",
+                          static_cast<uint32_t>(reinterpret_cast<uintptr_t>(tramp)));
+                return true;
+            }
+
+            // ---------------- создание узлов ----------------
+
+            uintptr_t make_group(uintptr_t tab, uint32_t hash)
+            {
+                auto* buf = static_cast<uint8_t*>(alloc_node(0x200));
+                if (!buf)
+                    return 0;
+
+                const uintptr_t group = reinterpret_cast<uintptr_t>(buf);
+
+                *reinterpret_cast<uint32_t*>(group + 0x00) = static_cast<uint32_t>(kVtGroup);
+                *reinterpret_cast<uint32_t*>(group + 0x08) = 1;
+                *reinterpret_cast<uint32_t*>(group + 0x0C) = hash;
+                *reinterpret_cast<uint32_t*>(group + 0x14) = hash;
+                *reinterpret_cast<float*>(group + 0x54) = 1.0f;
+                *reinterpret_cast<float*>(group + 0x58) = 1.0f;
+                *reinterpret_cast<uint32_t*>(group + 0x5C) = static_cast<uint32_t>(tab);
+
+                auto* children = static_cast<uint8_t*>(alloc_node(0x40));
+                if (!children)
+                    return 0;
+
+                *reinterpret_cast<uint32_t*>(group + 0x88) = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(children));
+                *reinterpret_cast<uint32_t*>(group + 0x8C) = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(children));
+                *reinterpret_cast<uint32_t*>(group + 0x90) = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(children) + 0x40);
+                return group;
+            }
+
+            uintptr_t make_tab(uintptr_t category, uint32_t hash, const char* icon)
+            {
+                auto* buf = static_cast<uint8_t*>(alloc_node(0x200));
+                if (!buf)
+                    return 0;
+
+                const uintptr_t tab = reinterpret_cast<uintptr_t>(buf);
+
+                *reinterpret_cast<uint32_t*>(tab + 0x00) = static_cast<uint32_t>(kVtTab);
+                *reinterpret_cast<uint32_t*>(tab + 0x08) = 1;
+                *reinterpret_cast<uint32_t*>(tab + 0x0C) = hash;
+                *reinterpret_cast<uint32_t*>(tab + 0x14) = hash;
+                *reinterpret_cast<float*>(tab + 0x54) = 1.0f;
+                *reinterpret_cast<float*>(tab + 0x58) = 1.0f;
+                *reinterpret_cast<uint32_t*>(tab + 0x5C) = static_cast<uint32_t>(category);
+
+                auto* children = static_cast<uint8_t*>(alloc_node(0x20));
+                if (!children)
+                    return 0;
+
+                *reinterpret_cast<uint32_t*>(tab + 0x88) = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(children));
+                *reinterpret_cast<uint32_t*>(tab + 0x8C) = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(children));
+                *reinterpret_cast<uint32_t*>(tab + 0x90) = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(children) + 0x20);
+
+                if (icon && icon[0])
+                {
+                    auto* str = reinterpret_cast<nl_string*>(tab + 0xA8);
+                    fill_label_string(str, icon);
+                }
+
+                return tab;
+            }
+
+#if defined(_MSC_VER) && defined(_M_IX86)
+            // Мост к конструктору виджета NL: он __thiscall и ждёт готовый стек.
+            __declspec(naked) uintptr_t FBL_STDCALL
+            call_widget_ctor(uintptr_t /*this*/, uintptr_t /*parent*/, uint32_t /*hash*/,
+                             uint32_t /*key*/, uint32_t /*value*/)
+            {
+                __asm
+                {
+                    push ebp
+                    mov  ebp, esp
+                    push edi
+                    push esi
+                    sub  esp, 60h
+                    mov  edi, esp
+                    xor  eax, eax
+                    mov  ecx, 18h
+                    rep  stosd
+                    mov  eax, [ebp + 10h]
+                    mov  [esp + 00h], eax        ; hash
+                    mov  eax, [ebp + 0Ch]
+                    mov  [esp + 04h], eax        ; parent
+                    mov  eax, [ebp + 18h]
+                    mov  [esp + 08h], al         ; value
+                    mov  eax, [ebp + 14h]
+                    mov  [esp + 0Ch], eax        ; key
+                    mov  ecx, [ebp + 08h]        ; this (буфер)
+                    mov  eax, dword ptr [g_widget_ctor_fn]
+                    call eax
+                    pop  esi
+                    pop  edi
+                    mov  esp, ebp
+                    pop  ebp
+                    ret  14h
+                }
+            }
+
+            __declspec(naked) uintptr_t FBL_STDCALL
+            call_category_ctor(uintptr_t /*buf*/, uint32_t /*flag*/)
+            {
+                __asm
+                {
+                    push ebp
+                    mov  ebp, esp
+                    mov  ecx, [ebp + 08h]
+                    mov  eax, [ebp + 0Ch]
+                    push eax
+                    mov  eax, dword ptr [g_category_ctor_fn]
+                    call eax
+                    mov  esp, ebp
+                    pop  ebp
+                    ret  8
+                }
+            }
+#else
+            // Заглушки для сборки/тестов вне MSVC x86.
+            uintptr_t FBL_STDCALL call_widget_ctor(uintptr_t, uintptr_t, uint32_t, uint32_t, uint32_t)
+            {
+                return 0;
+            }
+
+            uintptr_t FBL_STDCALL call_category_ctor(uintptr_t, uint32_t)
+            {
+                return 0;
+            }
+#endif
+
+            uintptr_t make_checkbox(uintptr_t group, uint32_t hash, uint32_t key, bool on)
+            {
+                auto* buf = static_cast<uint8_t*>(alloc_node(0x100));
+                if (!buf)
+                    return 0;
+
+                const uintptr_t widget = call_widget_ctor(reinterpret_cast<uintptr_t>(buf), group,
+                                                          hash, key, on ? 1u : 0u);
+                if (!widget)
+                    return 0;
+
+                *reinterpret_cast<uint32_t*>(widget) = static_cast<uint32_t>(kVtCheckbox);
+                return widget;
+            }
+
+            uintptr_t make_category(uint32_t hash)
+            {
+                auto* buf = static_cast<uint8_t*>(alloc_node(0x2000));
+                if (!buf)
+                    return 0;
+
+                const uintptr_t cat = call_category_ctor(reinterpret_cast<uintptr_t>(buf), 0);
+                if (!cat)
+                    return 0;
+
+                auto* tabs = static_cast<uint8_t*>(alloc_node(0x20));
+                if (!tabs)
+                    return 0;
+
+                *reinterpret_cast<uint32_t*>(cat + 0x00) = static_cast<uint32_t>(kVtCategory);
+                *reinterpret_cast<uint32_t*>(cat + 0x08) = 1;
+                *reinterpret_cast<uint32_t*>(cat + 0x0C) = hash;
+                *reinterpret_cast<uint32_t*>(cat + 0x14) = hash;
+                *reinterpret_cast<float*>(cat + 0x54) = 1.0f;
+                *reinterpret_cast<uint32_t*>(cat + 0x88) = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(tabs));
+                *reinterpret_cast<uint32_t*>(cat + 0x8C) = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(tabs));
+                *reinterpret_cast<uint32_t*>(cat + 0x90) = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(tabs) + 0x20);
+                return cat;
+            }
+        }
+
+        // ------------------------- публичное -------------------------
+
+        bool install()
+        {
+            if (!fbl::readable(reinterpret_cast<void*>(kLocalize), 5))
+                return false;
+
+            if (!g_hooked)
+                return install_localize_hook();
+
+            return true;
+        }
+
+        void shutdown()
+        {
+            if (g_hooked)
+            {
+                fbl::write_bytes(kLocalize, g_localize_orig, 5);
+                g_hooked = false;
+            }
+
+            if (g_localize_tramp)
+            {
+                VirtualFree(g_localize_tramp, 0, MEM_RELEASE);
+                g_localize_tramp = nullptr;
+            }
+        }
+
+        uint32_t label_hash(const char* label)
+        {
+            if (!label)
+                return 0;
+
+            for (int i = 0; i < g_label_count; ++i)
+            {
+                if (!strcmp(g_labels[i].text, label))
+                    return g_labels[i].hash;
+            }
+
+            return 0;
+        }
+
+        uintptr_t sidebar()
+        {
+            const uintptr_t slot = *reinterpret_cast<const uint32_t*>(kSidebarSlot);
+
+            if (!in_image(slot) || (slot & 3))
+                return 0;
+
+            if (!fbl::readable(reinterpret_cast<void*>(slot), 0x94))
+                return 0;
+
+            const uint32_t vtable = *reinterpret_cast<const uint32_t*>(slot);
+            if (!in_image(vtable))
+                return 0;
+
+            const node_vector v = read_vector(slot);
+            if (!v.begin || v.end < v.begin || v.cap < v.end)
+                return 0;
+
+            if (!fbl::readable(reinterpret_cast<void*>(v.begin), v.end - v.begin))
+                return 0;
+
+            return slot;
+        }
+
+        uintptr_t find_node(uint32_t hash)
+        {
+            const uintptr_t root = sidebar();
+            if (!root || !hash)
+                return 0;
+
+            const uint32_t categories = vector_count(root);
+
+            for (uint32_t i = 0; i < categories; ++i)
+            {
+                const uintptr_t cat = vector_at(root, i);
+                if (!cat || !fbl::readable(reinterpret_cast<void*>(cat), 0x94))
+                    continue;
+
+                const uint32_t cat_hash = *reinterpret_cast<const uint32_t*>(cat + 0x0C);
+                const uint32_t cat_hash2 = *reinterpret_cast<const uint32_t*>(cat + 0x14);
+
+                if (cat_hash == hash || cat_hash2 == hash)
+                    return cat;
+
+                const uint32_t tabs = vector_count(cat);
+
+                for (uint32_t j = 0; j < tabs; ++j)
+                {
+                    const uintptr_t tab = vector_at(cat, j);
+                    if (!tab || !fbl::readable(reinterpret_cast<void*>(tab), 0x94))
+                        continue;
+
+                    const uint32_t h1 = *reinterpret_cast<const uint32_t*>(tab + 0x0C);
+                    const uint32_t h2 = *reinterpret_cast<const uint32_t*>(tab + 0x14);
+
+                    if (h1 == hash || h2 == hash)
+                        return tab;
+                }
+            }
+
+            return 0;
+        }
+
+        bool rename_node(uintptr_t node, const char* label)
+        {
+            if (!node || !label)
+                return false;
+
+            const uint32_t hash = register_label(label);
+            if (!hash)
+                return false;
+
+            *reinterpret_cast<uint32_t*>(node + 0x0C) = hash;
+            *reinterpret_cast<uint32_t*>(node + 0x14) = hash;
+            return true;
+        }
+
+        void clear_children(uintptr_t node)
+        {
+            if (!node)
+                return;
+
+            const node_vector v = read_vector(node);
+            if (!v.begin)
+                return;
+
+            *reinterpret_cast<uint32_t*>(node + 0x8C) = static_cast<uint32_t>(v.begin);
+        }
+
+        uintptr_t add_category(const char* label)
+        {
+            const uintptr_t root = sidebar();
+            const uint32_t hash = register_label(label);
+
+            if (!root || !hash)
+                return 0;
+
+            const uintptr_t cat = make_category(hash);
+            if (!cat)
+                return 0;
+
+            if (!vector_push(root, cat, -1, alloc_node))
+                return 0;
+
+            return cat;
+        }
+
+        uintptr_t add_tab(uintptr_t category, const char* icon, const char* label)
+        {
+            const uint32_t hash = register_label(label);
+
+            if (!category || !hash)
+                return 0;
+
+            const uintptr_t tab = make_tab(category, hash, icon);
+            if (!tab)
+                return 0;
+
+            if (!vector_push(category, tab, -1, alloc_node))
+                return 0;
+
+            g_last_tab = tab;
+            return tab;
+        }
+
+        uintptr_t add_group(uintptr_t tab, const char* label)
+        {
+            const uint32_t hash = register_label(label);
+
+            if (!tab || !hash)
+                return 0;
+
+            const uintptr_t group = make_group(tab, hash);
+            if (!group)
+                return 0;
+
+            if (!vector_push(tab, group, -1, alloc_node))
+                return 0;
+
+            return group;
+        }
+
+        uintptr_t add_checkbox(uintptr_t group, const char* label, bool on)
+        {
+            const uint32_t hash = register_label(label);
+
+            if (!group || !hash)
+                return 0;
+
+            static uint32_t s_key = 0x51ED0001u;
+            return make_checkbox(group, hash, s_key++, on);
+        }
+
+        uint32_t value_offset()
+        {
+            if (g_value_offset != 0xFFFFFFFFu)
+                return g_value_offset;
+
+            uint32_t found = 0;
+
+            // Пробная группа висит на нашем табе, но в вектор таба не попадает:
+            // NL её не рисует, а parent у виджетов валидный.
+            if (g_last_tab)
+            {
+                const uint32_t probe_hash = register_label("##probe");
+                const uintptr_t group = make_group(g_last_tab, probe_hash ? probe_hash : 0x4B4CFFFFu);
+
+                if (group)
+                {
+                    auto* on_buf  = static_cast<uint8_t*>(alloc_node(0x100));
+                    auto* off_buf = static_cast<uint8_t*>(alloc_node(0x100));
+
+                    if (on_buf && off_buf)
+                    {
+                        const uint32_t key = 0x51EDF00Du;
+                        const uintptr_t on_w = call_widget_ctor(reinterpret_cast<uintptr_t>(on_buf),
+                                                                group, 0x4B4CFFF1u, key, 1);
+                        const uintptr_t off_w = call_widget_ctor(reinterpret_cast<uintptr_t>(off_buf),
+                                                                 group, 0x4B4CFFF1u, key, 0);
+
+                        if (on_w && off_w && (on_w == reinterpret_cast<uintptr_t>(on_buf)) &&
+                            (off_w == reinterpret_cast<uintptr_t>(off_buf)))
+                        {
+                            found = pick_value_offset(on_buf, off_buf, 0x100);
+                        }
+                    }
+                }
+            }
+
+            fbl::logf("[menu] checkbox value offset: %u%s\n", found,
+                      found ? "" : " (не определён: клики не применяются)");
+
+            g_value_offset = found;
+            return found;
+        }
+
+        bool checkbox_get(uintptr_t widget, bool fallback)
+        {
+            const uint32_t offset = value_offset();
+
+            if (!widget || !offset || !fbl::readable(reinterpret_cast<void*>(widget + offset), 1))
+                return fallback;
+
+            return *reinterpret_cast<const uint8_t*>(widget + offset) != 0;
+        }
+
+        bool checkbox_set(uintptr_t widget, bool on)
+        {
+            const uint32_t offset = value_offset();
+
+            if (!widget || !offset || !fbl::readable(reinterpret_cast<void*>(widget + offset), 1))
+                return false;
+
+            *reinterpret_cast<uint8_t*>(widget + offset) = on ? 1 : 0;
+            return true;
+        }
+    }
+}

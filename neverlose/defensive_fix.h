@@ -17,4 +17,7 @@
 bool defensive_fix_install(void* image_base);
 void defensive_fix_uninstall();
 
+// Живое применение текущих настроек (без перезапуска).
+void defensive_fix_apply_settings();
+
 #endif // FBL_DEFENSIVE_FIX_H

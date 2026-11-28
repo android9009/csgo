@@ -664,6 +664,17 @@ namespace
     }
 }
 
+void fbl_apply_menu_title(const char* title)
+{
+    if (!title || !title[0])
+        return;
+
+    g_settings.menu_title = title;
+    set_main_logo(g_settings.menu_title);
+    update_text_overrides(g_settings);
+    g_editor.menu_title[0] = 0;
+}
+
 void apply_branding_settings()
 {
     // Редактор выключен -> серверные настройки не подтягиваем, иначе старое

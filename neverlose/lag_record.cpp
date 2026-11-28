@@ -1,6 +1,7 @@
 #include "lag_record.h"
 #include "femboylose_config.h"
 #include "fbl_util.h"
+#include "fbl_settings.h"
 
 #include <Windows.h>
 #include <cmath>
@@ -309,7 +310,7 @@ namespace
         g_ring_capacity[index] = ring->capacity;
 
         const uint32_t server_tick = g_server_tick ? static_cast<uint32_t>(*g_server_tick) : 0;
-        const int limit = FBL_LAG_RECORD_MAX_TICKS;
+        const int limit = fbl::get().lag_max_ticks;
 
         // Семантику head (write-index или oldest-index) не гадаем: смотрим все
         // слоты кольца и сами оставляем kMaxRecords самых свежих по server_tick.
@@ -431,7 +432,7 @@ namespace
         // Кастомный fallback.
         g_chosen_prev[index] = nullptr;
 
-        switch (static_cast<lag_fallback>(FBL_LAG_RECORD_FALLBACK))
+        switch (static_cast<lag_fallback>(fbl::get().lag_fallback))
         {
         case lag_fallback::newest:
             if (total > 0)
@@ -504,6 +505,7 @@ namespace
         BYTE      original[16];
         bool      applied;
         const char* name;
+        int       kind;      // 0 = preserve, 1 = skip break distance
     };
 
     byte_patch g_patches[] =
@@ -512,16 +514,16 @@ namespace
         // снимаем условный переход -> валидные записи не выбрасываются.
         { 0, { 0xA9, 0x08, 0x08, 0x00, 0x00, 0x75, 0x0F, 0x43 },
              { 0xA9, 0x08, 0x08, 0x00, 0x00, 0x90, 0x90, 0x43 }, 8, { 0 }, false,
-          "preserve-valid-records" },
+          "preserve-valid-records", 0 },
 
         // "skip break distance": call lagrecord_within_break_distance -> mov al,0
         { 0, { 0x49, 0x21, 0xD9, 0x8B, 0x0C, 0x88, 0xE8, WILD, WILD, WILD, WILD,
                0x84, 0xC0, 0x0F, 0x84 },
-             { 0 }, 15, { 0 }, false, "skip-break-distance-1" },
+             { 0 }, 15, { 0 }, false, "skip-break-distance-1", 1 },
 
         { 0, { 0x48, 0x21, 0xD8, 0x8B, 0x0C, 0x81, 0xE8, WILD, WILD, WILD, WILD,
                0x84, 0xC0, 0x74 },
-             { 0 }, 14, { 0 }, false, "skip-break-distance-2" },
+             { 0 }, 14, { 0 }, false, "skip-break-distance-2", 1 },
     };
 
     bool write_bytes(uintptr_t address, const BYTE* bytes, size_t size)
@@ -811,8 +813,8 @@ bool lag_record_init(void* image_base)
          static_cast<uint32_t>(g_base), static_cast<void*>(g_ring_table_slot),
          static_cast<void*>(g_server_tick));
 
-    // Патчи не зависят от таблицы рингов — ставим их в любом случае.
-    lag_record_patches_apply();
+    // Патчи не зависят от таблицы рингов — ставим их по настройкам.
+    lag_record_apply_settings();
 
     if (!g_ring_table_slot)
     {
@@ -820,11 +822,30 @@ bool lag_record_init(void* image_base)
         return false;
     }
 
-    lag_record_steer_install();
-
     InterlockedExchange(&g_stop, 0);
     g_thread = CreateThread(nullptr, 0, worker, nullptr, 0, nullptr);
     return g_thread != nullptr;
+}
+
+void lag_record_apply_settings()
+{
+    const fbl::settings& cfg = fbl::get();
+
+    // патчи: включено -> ставим, выключено -> снимаем
+    for (auto& patch : g_patches)
+    {
+        const bool enabled = (patch.kind == 0) ? cfg.lag_preserve : cfg.lag_skip_break;
+
+        if (enabled && !patch.applied && g_base)
+            apply_one(patch, true);
+        else if (!enabled && patch.applied)
+            revert_one(patch);
+    }
+
+    if (cfg.lag_steer && g_base && !g_steer_site)
+        lag_record_steer_install();
+    else if (!cfg.lag_steer && g_steer_site)
+        lag_record_steer_revert();
 }
 
 void lag_record_shutdown()
@@ -845,15 +866,13 @@ void lag_record_shutdown()
 
 bool lag_record_patches_apply()
 {
-    if (!FBL_LAG_RECORD)
-        return false;
+    const fbl::settings& cfg = fbl::get();
 
     bool ok = false;
 
     for (auto& patch : g_patches)
     {
-        const bool enabled =
-            (patch.size == 8) ? (FBL_LAG_RECORD_PRESERVE != 0) : (FBL_LAG_RECORD_SKIP_BREAK != 0);
+        const bool enabled = (patch.kind == 0) ? cfg.lag_preserve : cfg.lag_skip_break;
 
         if (!enabled || patch.applied)
             continue;
@@ -872,7 +891,12 @@ void lag_record_patches_revert()
 
 void lag_record_tick()
 {
+    const fbl::settings& cfg = fbl::get();
+
     if (!g_ring_table_slot)
+        return;
+
+    if (!cfg.lag_engine && !cfg.lag_steer)
         return;
 
     InterlockedIncrement(&g_tick_count);

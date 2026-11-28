@@ -15,9 +15,15 @@
 
 #if defined(_MSC_VER)
 #define FBL_CDECL    __cdecl
+#define FBL_THISCALL __thiscall
+#define FBL_FASTCALL __fastcall
+#define FBL_STDCALL  __stdcall
 #define FBL_NOINLINE __declspec(noinline)
 #else
 #define FBL_CDECL
+#define FBL_THISCALL
+#define FBL_FASTCALL
+#define FBL_STDCALL
 #define FBL_NOINLINE __attribute__((noinline))
 #endif
 
