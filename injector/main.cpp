@@ -1,11 +1,106 @@
 #include <Windows.h>
 #include <TlHelp32.h>
+
+#include "nl_server.h"
 #include <cstdio>
 #include <cstring>
 
 namespace
 {
     constexpr const char* kDllName = "neverlose.dll";
+
+    // ---------------------------------------------------------------------
+    //  Rust-сервер в комплекте: раньше его запускали отдельно, теперь он
+    //  поднимается отсюда, до инжекта — к моменту, когда чит загрузился,
+    //  облако на 127.0.0.1:30030/30031 уже отвечает. Логика сервера при этом
+    //  та же самая, что была (server/rust-server), ничего не переписано.
+    // ---------------------------------------------------------------------
+    void own_exe_dir(char* out, size_t out_size)
+    {
+        out[0] = 0;
+        char path[MAX_PATH] = { 0 };
+        if (!GetModuleFileNameA(nullptr, path, MAX_PATH))
+            return;
+
+        if (char* slash = strrchr(path, '\\'))
+            *slash = 0;
+        else
+            return;
+
+        lstrcpynA(out, path, static_cast<int>(out_size));
+    }
+
+    bool is_dir(const char* path)
+    {
+        if (!path || !*path)
+            return false;
+
+        const DWORD attrs = GetFileAttributesA(path);
+        return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY);
+    }
+
+    // Папка облака: сначала <игра>\nl_cloud, потом <игра>\csgo\nl_cloud.
+    // Пустая строка — пусть сервер решает сам (создаст рядом с собой).
+    void cloud_path_for(const char* game_dir, char* out, size_t out_size)
+    {
+        out[0] = 0;
+        if (!game_dir || !*game_dir)
+            return;
+
+        char candidate[MAX_PATH * 2] = { 0 };
+        snprintf(candidate, sizeof(candidate), "%s\\nl_cloud", game_dir);
+
+        if (!is_dir(candidate))
+        {
+            char nested[MAX_PATH * 2] = { 0 };
+            snprintf(nested, sizeof(nested), "%s\\csgo\\nl_cloud", game_dir);
+
+            if (is_dir(nested))
+                lstrcpynA(candidate, nested, sizeof(candidate));
+        }
+
+        lstrcpynA(out, candidate, static_cast<int>(out_size));
+    }
+
+    bool game_dir_from_pid(DWORD pid, char* out, size_t out_size)
+    {
+        out[0] = 0;
+
+        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (!process)
+            return false;
+
+        char path[MAX_PATH * 2] = { 0 };
+        DWORD size = static_cast<DWORD>(sizeof(path));
+        const bool ok = QueryFullProcessImageNameA(process, 0, path, &size) != 0;
+        CloseHandle(process);
+
+        if (!ok)
+            return false;
+
+        char* slash = strrchr(path, '\\');
+        if (!slash)
+            return false;
+
+        *slash = 0;
+        lstrcpynA(out, path, static_cast<int>(out_size));
+        return true;
+    }
+
+    void start_cloud_server(const char* game_dir)
+    {
+        char exe_dir[MAX_PATH] = { 0 };
+        own_exe_dir(exe_dir, sizeof(exe_dir));
+
+        char cloud[MAX_PATH * 2] = { 0 };
+        cloud_path_for(game_dir, cloud, sizeof(cloud));
+
+        const nlsrv::state st = nlsrv::ensure_running(exe_dir, cloud);
+        printf("[*] nl_server.exe: %s\n", nlsrv::describe(st));
+
+        if (cloud[0])
+            printf("[*] облако: %s\n", cloud);
+    }
     constexpr DWORD kProcessAccess = PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
         PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ;
 
@@ -506,6 +601,7 @@ int main()
         if (dir[0]) {
             pin_client_version(dir);
             write_steam_appid(dir, "730");
+            start_cloud_server(dir);
         }
 
         STARTUPINFOA si = { sizeof(si) };
@@ -595,6 +691,13 @@ int main()
             }
         }
         printf("[+] Found csgo.exe running (PID: %lu). Injecting neverlose.dll...\n", pid);
+
+        char running_dir[MAX_PATH * 2] = { 0 };
+        if (game_dir_from_pid(pid, running_dir, sizeof(running_dir)))
+            start_cloud_server(running_dir);
+        else
+            start_cloud_server(nullptr);
+
         Sleep(800); // Give it a short moment for initialization
         if (do_inject(pid)) {
             puts("[+] Successfully injected neverlose.dll.");
@@ -662,6 +765,9 @@ int main()
     snprintf(exe_path, sizeof(exe_path), "\"%s\\csgo.exe\" %s", game_dir, final_args);
 
     write_steam_appid(game_dir, "730");
+
+    // Сервер поднимаем до запуска игры: к моменту первого запроса меню он жив.
+    start_cloud_server(game_dir);
 
     STARTUPINFOA si = { sizeof(si) };
     PROCESS_INFORMATION pi = {};

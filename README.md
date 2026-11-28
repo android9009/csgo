@@ -15,7 +15,8 @@ If you are using Visual Studio, make sure the selected configuration is **Releas
 ## Готовая сборка из CI
 
 Каждый push собирается на `windows-latest` (MSVC v143, Release x86). Готовые
-`neverlose.dll`, `injector.exe` и `nl_cloud/libraries` лежат в артефакте
+`neverlose.dll`, `injector.exe`, `nl_server.exe` (Rust-сервер, запускается
+инжектором автоматически) и `nl_cloud/libraries` лежат в артефакте
 **neverlose-release** последнего прогона: вкладка *Actions* → нужный прогон →
 раздел *Artifacts*. Локально MSVC не нужен.
 

@@ -12,6 +12,7 @@
 
 #include "local_server.h"
 #include "local_server_core.h"
+#include "nl_server.h"
 #include "fbl_settings.h"
 #include "fbl_util.h"
 #include "femboylose_config.h"
@@ -20,6 +21,7 @@
 #include <Windows.h>
 
 #include <string>
+#include <thread>
 #include <vector>
 
 #pragma comment(lib, "ws2_32.lib")
@@ -267,6 +269,48 @@ namespace
         return std::string();
     }
 
+    // Каталог самой DLL (с завершающим слэшем) — там ищем nl_server.exe.
+    std::string own_dir()
+    {
+        HMODULE self = nullptr;
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCSTR>(&own_dir), &self);
+        return module_dir(self);
+    }
+
+    bool g_supervise = false;
+
+    // Присмотр за nl_server.exe: сам по себе он живёт, но если упадёт (или его
+    // закроют) — поднимаем снова, чтобы облако не отваливалось посреди игры.
+    void supervisor_loop(std::string dir, std::string data_dir)
+    {
+        while (g_supervise)
+        {
+            for (int i = 0; i < 15 && g_supervise; ++i)
+                Sleep(1000);
+
+            if (!g_supervise)
+                return;
+
+            if (nlsrv::ws_alive())
+                continue;
+
+            const nlsrv::state st = nlsrv::ensure_running(dir.c_str(), data_dir.c_str());
+            if (st == nlsrv::state::started)
+                fbl::logf("[srv] nl_server.exe перезапущен\n");
+        }
+    }
+
+    void supervisor_start(const std::string& dir, const std::string& data_dir)
+    {
+        if (g_supervise)
+            return;
+
+        g_supervise = true;
+        std::thread(supervisor_loop, dir, data_dir).detach();
+    }
+
     std::string branding_kv()
     {
         return fbl_branding_kv();
@@ -294,6 +338,16 @@ bool local_server_start()
 
     g_data_dir = resolve_data_dir();
 
+    // Сначала пробуем настоящий Rust-сервер (nl_server.exe): он держит те же
+    // 30030/30031 и работает ровно как раньше — WSS, FlatBuffers, TLS.
+    const std::string dll_dir = own_dir();
+    bool external = false;
+    {
+        const nlsrv::state st = nlsrv::ensure_running(dll_dir.c_str(), g_data_dir.c_str());
+        fbl::logf("[srv] nl_server.exe: %s (%s)\n", nlsrv::describe(st), dll_dir.c_str());
+        external = st == nlsrv::state::running || st == nlsrv::state::started;
+    }
+
     fbl::ls::fs_ops fs = { 0 };
     fs.list_dir     = list_dir;
     fs.dir_exists   = dir_exists;
@@ -312,6 +366,16 @@ bool local_server_start()
     if (fbl::ls::load_settings())
         fbl::logf("[srv] settings loaded from %s\\settings.json\n", g_data_dir.c_str());
 
+    // Внешний сервер уже на порту — свой HTTP не поднимаем, но присматриваем
+    // за ним, чтобы он не пропал.
+    if (external)
+    {
+        fbl::logf("[srv] облако обслуживает nl_server.exe на 127.0.0.1:%u, "
+                  "встроенный сервер не нужен\n", static_cast<unsigned>(kPort));
+        supervisor_start(dll_dir, g_data_dir);
+        return true;
+    }
+
     const fbl::ls::net_ops ops = make_ops();
 
     if (!fbl::ls::start(kPort, ops))
@@ -328,14 +392,20 @@ bool local_server_start()
 
 void local_server_stop()
 {
+    g_supervise = false;
+
     if (!fbl::ls::running())
+    {
+        nlsrv::stop_started();
         return;
+    }
 
     const std::string unhandled = fbl::ls::unhandled_report();
     if (!unhandled.empty())
         fbl::logf("[srv] unhandled requests: %s\n", unhandled.c_str());
 
     fbl::ls::stop();
+    nlsrv::stop_started();
     fbl::logf("[srv] stopped\n");
 }
 

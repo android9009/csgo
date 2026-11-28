@@ -26,6 +26,18 @@ jobs:
           del /Q "%TEMP%\*.tmp" 2>nul
           exit /b %RC%
 
+      # Rust-сервер собираем тем же прогоном: раньше его запускали руками,
+      # теперь он лежит рядом с DLL и поднимается сам (nl_server.exe).
+      - name: Собрать Rust-сервер
+        shell: pwsh
+        run: |
+          rustc --version
+          cargo --version
+          cargo build --release --locked --manifest-path server/rust-server/Cargo.toml
+          New-Item -ItemType Directory -Force Release | Out-Null
+          Copy-Item server/rust-server/target/release/neverlose-server.exe Release/nl_server.exe -Force
+          Get-Item Release/nl_server.exe | Select-Object FullName, Length
+
       - name: Что получилось
         if: always()
         shell: pwsh
@@ -42,6 +54,7 @@ jobs:
           path: |
             Release/neverlose.dll
             Release/injector.exe
+            Release/nl_server.exe
             Release/nl_cloud/**
           if-no-files-found: warn
 

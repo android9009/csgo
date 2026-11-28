@@ -183,13 +183,24 @@ async fn boot_servers(state: AppState) {
     );
 
     let mut shutdown_rx = state.shutdown_tx.subscribe();
-    let idle_timeout = async {
-        tokio::time::sleep(std::time::Duration::from_secs(40)).await;
-        if !state
-            .has_connections
-            .load(std::sync::atomic::Ordering::Relaxed)
-        {
-            tracing::info!("no connections received within 40 seconds, shutting down");
+
+    // Сколько секунд ждать первого подключения, прежде чем выйти. 0 = не
+    // выходить вовсе: так сервер запускает наш инжектор/DLL, чтобы облако было
+    // доступно всю игровую сессию, а не первые 40 секунд.
+    let idle_secs: u64 = std::env::var("NL_IDLE_TIMEOUT_SECS")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(40);
+
+    let has_connections = state.has_connections.clone();
+    let idle_timeout = async move {
+        if idle_secs == 0 {
+            std::future::pending::<()>().await;
+        }
+
+        tokio::time::sleep(std::time::Duration::from_secs(idle_secs)).await;
+        if !has_connections.load(std::sync::atomic::Ordering::Relaxed) {
+            tracing::info!("no connections received within {idle_secs} seconds, shutting down");
         } else {
             std::future::pending::<()>().await;
         }

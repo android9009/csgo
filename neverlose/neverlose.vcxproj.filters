@@ -45,6 +45,9 @@
     <ClCompile Include="local_server.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="nl_server.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="local_server_core.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -174,6 +177,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="local_server.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="nl_server.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="local_server_core.h">

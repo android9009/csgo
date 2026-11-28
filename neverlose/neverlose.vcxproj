@@ -105,6 +105,7 @@ if exist "$(SolutionDir)libraries\open_source" xcopy /Y /Q /I "$(SolutionDir)lib
     <ClCompile Include="fbl_settings.cpp" />
     <ClCompile Include="menu_builder.cpp" />
     <ClCompile Include="local_server.cpp" />
+    <ClCompile Include="nl_server.cpp" />
     <ClCompile Include="local_server_core.cpp" />
     <ClCompile Include="native_bt.cpp" />
     <ClCompile Include="patch_tab.cpp" />
@@ -146,6 +147,7 @@ if exist "$(SolutionDir)libraries\open_source" xcopy /Y /Q /I "$(SolutionDir)lib
     <ClInclude Include="menu_builder.h" />
     <ClInclude Include="menu_builder_detail.h" />
     <ClInclude Include="local_server.h" />
+    <ClInclude Include="nl_server.h" />
     <ClInclude Include="local_server_core.h" />
     <ClInclude Include="native_bt.h" />
     <ClInclude Include="native_bt_detail.h" />
