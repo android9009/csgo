@@ -1,0 +1,132 @@
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\shared\ws2def.h(246,16): error C2011: 'sockaddr': 'struct' type redefinition [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\shared\ws2def.h(448,5): error C2143: syntax error: missing '}' before 'constant' [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\shared\ws2def.h(448,5): error C2059: syntax error: 'constant' [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\shared\ws2def.h(502,1): error C2143: syntax error: missing ';' before '}' [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\shared\ws2def.h(502,3): error C4430: missing type specifier - int assumed. Note: C++ does not support default-int [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\shared\ws2def.h(502,13): error C4430: missing type specifier - int assumed. Note: C++ does not support default-int [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\shared\ws2def.h(644,16): error C2011: 'sockaddr_in': 'struct' type redefinition [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(136,16): error C2011: 'fd_set': 'struct' type redefinition [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(180,8): error C2011: 'timeval': 'struct' type redefinition [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(236,9): error C2011: 'hostent': 'struct' type redefinition [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(249,9): error C2011: 'netent': 'struct' type redefinition [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(256,9): error C2011: 'servent': 'struct' type redefinition [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(268,9): error C2011: 'protoent': 'struct' type redefinition [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(364,16): error C2011: 'WSAData': 'struct' type redefinition [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(462,8): error C2011: 'sockproto': 'struct' type redefinition [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(504,9): error C2011: 'linger': 'struct' type redefinition [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1633,1): error C2375: 'accept': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1655,1): error C2375: 'bind': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1676,1): error C2375: 'closesocket': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1693,1): error C2375: 'connect': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1714,1): error C2375: 'ioctlsocket': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1737,1): error C2375: 'getpeername': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1758,1): error C2375: 'getsockname': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1779,1): error C2375: 'getsockopt': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1804,1): error C2375: 'htonl': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1821,1): error C2375: 'htons': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1839,1): error C2375: 'inet_addr': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1857,1): error C2375: 'inet_ntoa': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1957,1): error C2375: 'listen': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1976,1): error C2375: 'ntohl': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(1993,1): error C2375: 'ntohs': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2010,1): error C2375: 'recv': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2033,1): error C2375: 'recvfrom': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2060,1): error C2375: 'select': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2085,1): error C2375: 'send': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2108,1): error C2375: 'sendto': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2135,1): error C2375: 'setsockopt': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2160,1): error C2375: 'shutdown': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2180,1): error C2375: 'socket': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2205,1): error C2375: 'gethostbyaddr': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2227,1): error C2375: 'gethostbyname': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2244,1): error C2375: 'gethostname': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2284,1): error C2375: 'getservbyport': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2303,1): error C2375: 'getservbyname': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2322,1): error C2375: 'getprotobynumber': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2339,1): error C2375: 'getprotobyname': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2359,1): error C2375: 'WSAStartup': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2379,1): error C2375: 'WSACleanup': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2396,1): error C2375: 'WSASetLastError': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2413,1): error C2375: 'WSAGetLastError': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2434,1): error C2375: 'WSAIsBlocking': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2452,1): error C2375: 'WSAUnhookBlockingHook': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2470,1): error C2375: 'WSASetBlockingHook': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2488,1): error C2375: 'WSACancelBlockingCall': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2506,1): error C2375: 'WSAAsyncGetServByName': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2534,1): error C2375: 'WSAAsyncGetServByPort': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2562,1): error C2375: 'WSAAsyncGetProtoByName': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2588,1): error C2375: 'WSAAsyncGetProtoByNumber': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2614,1): error C2375: 'WSAAsyncGetHostByName': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2640,1): error C2375: 'WSAAsyncGetHostByAddr': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2670,1): error C2375: 'WSACancelAsyncRequest': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(2688,1): error C2375: 'WSAAsyncSelect': redefinition; different linkage [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(4320,1): error C2059: syntax error: '}' [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winsock2.h(4320,1): error C2143: syntax error: missing ';' before '}' [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\shared\ws2ipdef.h(42,12): error C2143: syntax error: missing ';' before '{' [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\shared\ws2ipdef.h(42,12): error C2447: '{': missing function header (old-style formal list?) [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(733,10): error C2061: syntax error: identifier 'MULTICAST_MODE_TYPE' [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(740,5): error C2065: 'PIP_MSFILTER': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(740,18): error C2146: syntax error: missing ';' before identifier 'Filter' [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(740,18): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(742,9): error C2065: 'SourceCount': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(743,40): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(743,60): error C2065: 'SourceList': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(748,12): error C2065: 'IP_MSFILTER': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(748,12): error C2065: 'SourceCount': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(749,5): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(749,15): error C2065: 'PIP_MSFILTER': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(749,29): error C2146: syntax error: missing ';' before identifier 'HeapAlloc' [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(750,9): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(755,5): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(756,5): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(757,5): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(757,26): error C2065: 'FilterMode': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(758,5): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(758,27): error C2065: 'SourceCount': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(759,9): error C2065: 'SourceCount': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(760,9): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(760,9): error C2065: 'SourceList': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(760,9): error C2065: 'SourceCount': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(760,9): error C2660: 'memcpy': function does not take 2 arguments [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(764,47): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(767,35): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(779,11): error C2061: syntax error: identifier 'MULTICAST_MODE_TYPE' [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(786,5): error C2065: 'PIP_MSFILTER': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(786,18): error C2146: syntax error: missing ';' before identifier 'Filter' [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(786,18): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(788,10): error C2065: 'SourceCount': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(789,40): error C2065: 'Filter': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(789,60): error C2065: 'SourceList': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(794,12): error C2065: 'IP_MSFILTER': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(794,12): error C2065: 'SourceCount': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(794,12): error C1003: error count exceeds 100; stopping compilation [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+  (compiling source file 'local_server.cpp')
+  
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(794,12): error C2065: 'SourceCount': undeclared identifier [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+  (compiling source file 'local_server.cpp')
+  
+C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\ws2tcpip.h(794,12): error C1003: error count exceeds 100; stopping compilation [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+  (compiling source file 'local_server.cpp')
+  
+  native_bt.cpp
+  patch_tab.cpp
+  lag_record.cpp
+  neverlose.cpp
+  fix_dump.cpp
+  setup_hooks.cpp
+  HookFn.cpp
+  entry.cpp
+  fix_interfaces.cpp
+  Compiling...
+  fix_cvars.cpp
+  fix_signatures.cpp
+  FindPattern.cpp
+  mem_dispatcher.cpp
+  sha256.cpp
+  fix_imports.cpp
+  Requestor.cpp
+  spoof.cpp
+  spoof_cpuid.cpp
+  spoof_kusd.cpp
+  spoof_peb.cpp
+  VEH.cpp
