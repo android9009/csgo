@@ -25,6 +25,9 @@ namespace nlsrv
         // в CI переименовываем в короткое nl_server.exe.
         constexpr const char* kExeName = "nl_server.exe";
 
+        // Второе имя — как cargo называет бинарь до переименования.
+        constexpr const char* kExeNameAlt = "neverlose-server.exe";
+
         bool wsa_ready()
         {
             static const bool ok = [] {
@@ -89,6 +92,25 @@ namespace nlsrv
         return port_open(kWsPort);
     }
 
+    bool exe_present(const char* dir)
+    {
+        if (!dir || !*dir)
+            return false;
+
+        std::string base(dir);
+        if (base.back() != '\\' && base.back() != '/')
+            base += '\\';
+
+        for (const char* name : { kExeName, kExeNameAlt })
+        {
+            const DWORD attrs = GetFileAttributesA((base + name).c_str());
+            if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY))
+                return true;
+        }
+
+        return false;
+    }
+
     state ensure_running(const char* dir_with_exe, const char* cloud_path)
     {
         if (!dir_with_exe || !*dir_with_exe)
@@ -102,10 +124,19 @@ namespace nlsrv
         if (dir.back() != '\\' && dir.back() != '/')
             dir += '\\';
 
-        const std::string exe = dir + kExeName;
+        // Имя: короткое, иначе карго-шное (если exe не переименовали).
+        std::string exe;
+        for (const char* name : { kExeName, kExeNameAlt })
+        {
+            const DWORD attrs = GetFileAttributesA((dir + name).c_str());
+            if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY))
+            {
+                exe = dir + name;
+                break;
+            }
+        }
 
-        const DWORD attrs = GetFileAttributesA(exe.c_str());
-        if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY))
+        if (exe.empty())
             return state::missing;
 
         // Обе переменные видит и сам сервер, и наше ядро (resolve_data_dir читает

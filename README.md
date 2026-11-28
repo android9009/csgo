@@ -12,6 +12,14 @@ If you are using Visual Studio, make sure the selected configuration is **Releas
 
 ## Building
 
+## Как это работает у пользователя
+
+Скачиваешь один `injector.exe` и запускаешь. Если рядом с ним нет `nl_server.exe`,
+инжектор сам тянет его из релиза `nightly` этого репозитория
+(`releases/latest/download/nl_server.exe`) в `%LOCALAPPDATA%\neverlose`, запускает
+скрыто — и только потом инжектит DLL. Комплект из артефакта тоже подходит: если
+`nl_server.exe` лежит рядом с инжектором, сеть не нужна.
+
 ## Готовая сборка из CI
 
 Каждый push собирается на `windows-latest` (MSVC v143, Release x86). Готовые

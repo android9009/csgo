@@ -36,6 +36,9 @@ namespace nlsrv
         failed     // файл есть, но поднять не удалось (см. лог Windows)
     };
 
+    // Есть ли nl_server.exe (или neverlose-server.exe) в этом каталоге.
+    bool exe_present(const char* dir);
+
     // Ищет nl_server.exe в dir_with_exe, при необходимости запускает скрыто.
     // cloud_path (может быть пустым) уходит в NL_CLOUD_PATH, чтобы сервер и DLL
     // смотрели в одну и ту же папку nl_cloud.

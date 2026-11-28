@@ -692,7 +692,7 @@ CI-прогоном и кладётся рядом с DLL как `nl_server.exe`
 
 | Кто | Что делает |
 |---|---|
-| инжектор | `ensure_running()` до `CreateProcess`/инжекта: если 30031 свободен и рядом есть `nl_server.exe` — запускает скрыто (`CREATE_NO_WINDOW`) |
+| инжектор | если рядом нет `nl_server.exe` — качает его из релиза `nightly` в `%LOCALAPPDATA%\neverlose`; затем `ensure_running()` до `CreateProcess`/инжекта: если 30031 свободен и рядом есть `nl_server.exe` — запускает скрыто (`CREATE_NO_WINDOW`) |
 | DLL | при старте тоже зовёт `ensure_running()`; если сервер уже держит порт — свой HTTP на 30031 не поднимает и раз в 15 с проверяет, что 30030 жив |
 | встроенный HTTP в DLL | остаётся запасным: если `nl_server.exe` нет, работает он |
 

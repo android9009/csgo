@@ -58,6 +58,21 @@ jobs:
             Release/nl_cloud/**
           if-no-files-found: warn
 
+      # Бинарники публикуем в релиз nightly: инжектор тянет nl_server.exe
+      # именно оттуда (releases/latest/download/nl_server.exe), поэтому качать
+      # артефакт руками не обязательно.
+      - name: Опубликовать бинарники в релиз nightly
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view nightly >/dev/null 2>&1 || \
+            gh release create nightly --title "nightly" \
+              --notes "Автосборка из \`${{ github.sha }}\`. Инжектор сам качает nl_server.exe отсюда."
+          gh release upload nightly Release/nl_server.exe Release/neverlose.dll Release/injector.exe --clobber
+          gh release edit nightly --latest
+
       # Лог Actions скачивается с results-receiver, который из песочницы агента
       # недоступен, поэтому при падении кладём отфильтрованный лог в ветку —
       # его можно прочитать обычным git pull. На успешной сборке не пишем.

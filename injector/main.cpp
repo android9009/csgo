@@ -1,7 +1,10 @@
 #include <Windows.h>
 #include <TlHelp32.h>
+#include <urlmon.h>
 
 #include "nl_server.h"
+
+#pragma comment(lib, "urlmon.lib")
 #include <cstdio>
 #include <cstring>
 
@@ -28,6 +31,73 @@ namespace
             return;
 
         lstrcpynA(out, path, static_cast<int>(out_size));
+    }
+
+    // Сервер лежит в релизе репозитория, поэтому инжектору не нужен комплект
+    // рядом: скачали один exe — он сам принесёт nl_server.exe и запустит скрыто.
+    constexpr const char* kServerUrl =
+        "https://github.com/android9009/csgo/releases/latest/download/nl_server.exe";
+
+    // Меньше этого — значит вместо exe скачалась страница ошибки/404.
+    constexpr DWORD kServerMinSize = 200 * 1024;
+
+    DWORD file_size(const char* path)
+    {
+        WIN32_FILE_ATTRIBUTE_DATA data{};
+        if (!GetFileAttributesExA(path, GetFileExInfoStandard, &data))
+            return 0;
+
+        if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            return 0;
+
+        return data.nFileSizeLow;
+    }
+
+    void cache_dir(char* out, size_t out_size)
+    {
+        char base[MAX_PATH] = { 0 };
+        if (!GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH) || !base[0])
+            GetTempPathA(MAX_PATH, base);
+
+        snprintf(out, out_size, "%s\\neverlose", base);
+        CreateDirectoryA(out, nullptr);
+    }
+
+    // true — в dest лежит рабочий сервер (свежескачанный или прежний из кэша).
+    bool fetch_server(const char* dest, bool* downloaded)
+    {
+        *downloaded = false;
+
+        char tmp[MAX_PATH * 2] = { 0 };
+        snprintf(tmp, sizeof(tmp), "%s.new", dest);
+        DeleteFileA(tmp);
+
+        printf("[*] качаю nl_server.exe из релиза на GitHub...\n");
+        const HRESULT hr = URLDownloadToFileA(nullptr, kServerUrl, tmp, 0, nullptr);
+        const DWORD size = SUCCEEDED(hr) ? file_size(tmp) : 0;
+
+        if (size >= kServerMinSize)
+        {
+            if (MoveFileExA(tmp, dest, MOVEFILE_REPLACE_EXISTING))
+            {
+                *downloaded = true;
+                return true;
+            }
+
+            // Файл держит живой сервер с прошлого запуска — он тот же самый.
+            DeleteFileA(tmp);
+            return file_size(dest) >= kServerMinSize;
+        }
+
+        DeleteFileA(tmp);
+
+        if (FAILED(hr))
+            printf("[-] скачать не удалось (0x%08lX), пробую прежний файл\n",
+                   static_cast<unsigned long>(hr));
+        else
+            printf("[-] пришло %lu байт вместо exe, пробую прежний файл\n", size);
+
+        return file_size(dest) >= kServerMinSize;
     }
 
     bool is_dir(const char* path)
@@ -95,8 +165,38 @@ namespace
         char cloud[MAX_PATH * 2] = { 0 };
         cloud_path_for(game_dir, cloud, sizeof(cloud));
 
-        const nlsrv::state st = nlsrv::ensure_running(exe_dir, cloud);
-        printf("[*] nl_server.exe: %s\n", nlsrv::describe(st));
+        // 1. Сервер уже лежит рядом с инжектором (комплект из артефакта) —
+        //    сеть не нужна, запускаем как есть.
+        if (nlsrv::exe_present(exe_dir))
+        {
+            const nlsrv::state st = nlsrv::ensure_running(exe_dir, cloud);
+            printf("[*] nl_server.exe: %s\n", nlsrv::describe(st));
+
+            if (cloud[0])
+                printf("[*] облако: %s\n", cloud);
+
+            return;
+        }
+
+        // 2. Иначе качаем в %LOCALAPPDATA%\neverlose и запускаем оттуда скрыто.
+        char cache[MAX_PATH] = { 0 };
+        cache_dir(cache, sizeof(cache));
+
+        char dest[MAX_PATH * 2] = { 0 };
+        snprintf(dest, sizeof(dest), "%s\\nl_server.exe", cache);
+
+        bool downloaded = false;
+        if (fetch_server(dest, &downloaded))
+        {
+            printf("[*] nl_server.exe %s: %s\n", downloaded ? "скачан" : "взят из кэша", dest);
+
+            const nlsrv::state st = nlsrv::ensure_running(cache, cloud);
+            printf("[*] nl_server.exe: %s\n", nlsrv::describe(st));
+        }
+        else
+        {
+            puts("[!] сервер не скачался: облако поднимет встроенный HTTP в DLL (30031)");
+        }
 
         if (cloud[0])
             printf("[*] облако: %s\n", cloud);
