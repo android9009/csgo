@@ -27,6 +27,20 @@
 - `_G.__fbl_backtrack_restore()` / `_G.__fbl_clantag_restore()` — ручной откат; они же вызываются
   при повторной загрузке скрипта и на `events.shutdown`.
 
+## Нативные аналоги в лоадере
+
+| Модуль | Управляется | По умолчанию |
+|---|---|---|
+| `neverlose/backtrack_fix.cpp` | всегда включён, байты проверяются | окно `0.200s` |
+| `neverlose/clantag_fix.cpp` | `FBL_CLANTAG` в `neverlose/femboylose_config.h` | `nullptr` → **оригинальный NL** |
+
+То есть клантег по умолчанию не трогается вообще, а чтобы включить свою анимацию,
+достаточно поменять одну строку в `femboylose_config.h` и пересобрать:
+
+```cpp
+#define FBL_CLANTAG  "femboy.tw"   // было: nullptr
+```
+
 ## Авторство
 
 Оригиналы — **Quit (sweephvh)** из `#nl-decompiles`, декомпил бэктрака — там же (spiny nuggie и др.).

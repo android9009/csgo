@@ -30,6 +30,9 @@
     <ClCompile Include="backtrack_fix.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="clantag_fix.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="neverlose.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -126,6 +129,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="backtrack_fix.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="clantag_fix.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="femboylose_config.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="internal_fixes.h">

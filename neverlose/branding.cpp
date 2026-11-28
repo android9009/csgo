@@ -11,15 +11,16 @@
 
 #include "HookFn.h"
 #include "internal_fixes.h"
+#include "femboylose_config.h"
 #include "nl_imgui.h"
 
 namespace
 {
     struct BrandingSettings
     {
-        std::string menu_title = "FEMBOYLOSE";
-        std::string about_title = "FEMBOYLOSE";
-        std::string watermark_logo = "femboylose";
+        std::string menu_title = FBL_MENU_TITLE;
+        std::string about_title = FBL_ABOUT_TITLE;
+        std::string watermark_logo = FBL_WATERMARK;
         std::string about_branch = "v2.0.0";
         std::string about_updated = "22.11.2026";
         std::string about_valid_until = "Lifetime";
@@ -79,9 +80,9 @@ namespace
         auto take = [](const char* buf, const char* fallback) -> std::string {
             return (buf && buf[0] != '\0') ? std::string(buf) : std::string(fallback);
         };
-        g_settings.menu_title = take(g_editor.menu_title, "FEMBOYLOSE");
-        g_settings.about_title = take(g_editor.about_title, "FEMBOYLOSE");
-        g_settings.watermark_logo = take(g_editor.watermark_logo, "femboylose");
+        g_settings.menu_title = take(g_editor.menu_title, FBL_MENU_TITLE);
+        g_settings.about_title = take(g_editor.about_title, FBL_ABOUT_TITLE);
+        g_settings.watermark_logo = take(g_editor.watermark_logo, FBL_WATERMARK);
         g_settings.about_branch = take(g_editor.about_branch, "v2.0.0");
         g_settings.about_updated = take(g_editor.about_updated, "22.11.2026");
         g_settings.about_valid_until = take(g_editor.about_valid_until, "Lifetime");
@@ -491,9 +492,14 @@ namespace
 
     static void apply_current_settings()
     {
-        set_main_logo(g_settings.menu_title);
-        set_about_logo(g_settings.about_title);
-        set_watermark_logo(g_settings.watermark_logo);
+        // Пустая строка = оставить как в оригинальном Neverlose.
+        if (!g_settings.menu_title.empty())
+            set_main_logo(g_settings.menu_title);
+        if (!g_settings.about_title.empty())
+            set_about_logo(g_settings.about_title);
+        if (!g_settings.watermark_logo.empty())
+            set_watermark_logo(g_settings.watermark_logo);
+
         update_text_overrides(g_settings);
     }
 

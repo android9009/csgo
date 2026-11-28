@@ -6,6 +6,7 @@
 #include <ntstatus.h>
 
 #include "neverlose.h"
+#include "clantag_fix.h"
 #include "HookFn.h"
 #include "neverlosesdk.hpp"
 #include "internal_fixes.h"
@@ -133,6 +134,7 @@ void neverlose::setup_hooks()
 {
     atexit(on_process_exit);
     apply_branding_settings();
+    install_clantag_fix();   // no-op unless FBL_CLANTAG is set
 
     HMODULE ws2 = WaitForSingleModule("ws2_32.dll");
     FARPROC getaddrinfo = GetProcAddress(ws2, "getaddrinfo");
