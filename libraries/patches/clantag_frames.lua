@@ -1,6 +1,6 @@
--- FemboyLose :: custom clantag frames
+-- KALOLOSE :: custom clantag frames
 --
--- Original by Quit (sweephvh) for the #nl-decompiles thread, adapted for FemboyLose.
+-- Original by Quit (sweephvh) for the #nl-decompiles thread, adapted for KALOLOSE.
 --
 -- Rewrites the Neverlose clantag animation frames (vector at 0x42506C04 .. 0x42506C08,
 -- 0x18-byte NLString entries) with a custom tag, and restores the original 26 frames
@@ -200,7 +200,7 @@ local function restore_original()
 end
 
 local accent = "\a" .. ui.get_style("Link Active"):to_hex()
-local group = ui.create(accent .. "FemboyLose Clantag" .. "\aDEFAULT", 1)
+local group = ui.create(accent .. "KALOLOSE Clantag" .. "\aDEFAULT", 1)
 
 local enabled = group:switch("Enable Custom Clantag")
     :tooltip("replaces the built in neverlose clantag")

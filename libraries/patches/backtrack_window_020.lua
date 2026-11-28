@@ -1,6 +1,6 @@
--- FemboyLose :: forced backtrack window (0.200s / +1 tick)
+-- KALOLOSE :: forced backtrack window (0.200s / +1 tick)
 --
--- Original by Quit (sweephvh) for the #nl-decompiles thread, adapted for FemboyLose.
+-- Original by Quit (sweephvh) for the #nl-decompiles thread, adapted for KALOLOSE.
 --
 -- Neverlose builds the backtrack record window as 0.200000003 - interval_per_tick.
 -- NOPing the two subtractions below keeps it at a flat 0.200000003, which is one
@@ -215,7 +215,7 @@ local function restore_patch()
 end
 
 local accent = "\a" .. ui.get_style("Link Active"):to_hex()
-local group = ui.create(accent .. "FemboyLose Backtrack" .. "\aDEFAULT", 1)
+local group = ui.create(accent .. "KALOLOSE Backtrack" .. "\aDEFAULT", 1)
 
 local enabled = group:switch("Force 0.200s backtrack window")
     :tooltip(

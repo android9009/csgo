@@ -10,13 +10,13 @@
 // ---------------------------------------------------------------------------
 
 // Название чита: заголовок окна меню.
-#define FBL_MENU_TITLE   "FEMBOYLOSE"
+#define FBL_MENU_TITLE   "KALOLOSE"
 
 // Название на странице About.
-#define FBL_ABOUT_TITLE  "FEMBOYLOSE"
+#define FBL_ABOUT_TITLE  "KALOLOSE"
 
 // Watermark в левом верхнем углу.
-#define FBL_WATERMARK    "femboylose"
+#define FBL_WATERMARK    "kalolose"
 
 // ---------------------------------------------------------------------------
 //  Клантег.
@@ -28,7 +28,7 @@
 //
 //  Примеры:
 //    #define FBL_CLANTAG  nullptr
-//    #define FBL_CLANTAG  "femboylose"
+//    #define FBL_CLANTAG  "kalolose"
 //    #define FBL_CLANTAG  "  femboy.tw  "
 // ---------------------------------------------------------------------------
 

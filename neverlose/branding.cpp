@@ -556,11 +556,11 @@ namespace
 
         bool changed = false;
 
-        changed |= draw_setting_row("Menu Title", "##fl_menu", "FEMBOYLOSE",
+        changed |= draw_setting_row("Menu Title", "##fl_menu", "KALOLOSE",
             g_editor.menu_title, sizeof(g_editor.menu_title), input_x, input_w);
-        changed |= draw_setting_row("About Title", "##fl_about", "FEMBOYLOSE",
+        changed |= draw_setting_row("About Title", "##fl_about", "KALOLOSE",
             g_editor.about_title, sizeof(g_editor.about_title), input_x, input_w);
-        changed |= draw_setting_row("Watermark", "##fl_wm", "femboylose",
+        changed |= draw_setting_row("Watermark", "##fl_wm", "kalolose",
             g_editor.watermark_logo, sizeof(g_editor.watermark_logo), input_x, input_w);
 
         nl_imgui::SetCursorPosY(nl_imgui::GetCursorPosY() + 4.0f);

@@ -1,4 +1,4 @@
-# Lua-патчи для Neverlose (FemboyLose)
+# Lua-патчи для Neverlose (KALOLOSE)
 
 Скрипты кладутся туда, откуда NL читает Lua — в папку `nl_cloud` рядом с `neverlose-server.exe`
 (обычно `nl_cloud/luas`). Включаются/выключаются галочкой в меню NL, при выключении и на shutdown
@@ -38,10 +38,10 @@
 достаточно поменять одну строку в `femboylose_config.h` и пересобрать:
 
 ```cpp
-#define FBL_CLANTAG  "femboy.tw"   // было: nullptr
+#define FBL_CLANTAG  "kalolose"   // было: nullptr
 ```
 
 ## Авторство
 
 Оригиналы — **Quit (sweephvh)** из `#nl-decompiles`, декомпил бэктрака — там же (spiny nuggie и др.).
-Здесь версии с брендингом FemboyLose и хуками отката под это репо.
+Здесь версии с брендингом KALOLOSE и хуками отката под это репо.

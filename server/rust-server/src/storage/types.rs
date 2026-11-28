@@ -69,9 +69,9 @@ pub struct BrandingSettings {
 impl Default for BrandingSettings {
     fn default() -> Self {
         Self {
-            menu_title: "FEMBOYLOSE".to_string(),
-            about_title: "FEMBOYLOSE".to_string(),
-            watermark_logo: "femboylose".to_string(),
+            menu_title: "KALOLOSE".to_string(),
+            about_title: "KALOLOSE".to_string(),
+            watermark_logo: "kalolose".to_string(),
             about_branch: "v2.0.0".to_string(),
             about_updated: "22.11.2026".to_string(),
             about_valid_until: "Lifetime".to_string(),
