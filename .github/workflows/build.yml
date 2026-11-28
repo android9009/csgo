@@ -1,0 +1,41 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  msvc:
+    name: MSVC v143 Release x86
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Настроить MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Собрать neverlose.sln
+        shell: cmd
+        run: >
+          msbuild neverlose.sln
+          /p:Configuration=Release
+          /p:Platform=x86
+          /p:PlatformToolset=v143
+          /m
+          /v:m
+          /nologo
+
+      - name: Что получилось
+        shell: pwsh
+        run: |
+          Get-ChildItem -Recurse Release | Select-Object FullName, Length | Format-Table -AutoSize
+
+      - name: Выложить dll и инжектор
+        uses: actions/upload-artifact@v4
+        with:
+          name: neverlose-release
+          path: |
+            Release/neverlose.dll
+            Release/injector.exe
+            Release/nl_cloud/**
+          if-no-files-found: error
