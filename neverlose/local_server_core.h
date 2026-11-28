@@ -52,9 +52,24 @@ namespace fbl
         struct fs_ops
         {
             bool (*list_dir)(const std::string& dir, std::vector<std::string>& names);
+            bool (*dir_exists)(const std::string& dir);
+            bool (*make_dir)(const std::string& dir);          // false = не создалось (уже есть = true)
+            bool (*file_exists)(const std::string& path);
         };
 
         void set_fs_ops(const fs_ops& ops);
+
+        // nl_cloud ищем, а не угадываем: каталог может лежать и рядом с DLL,
+        // и в папке игры (там же, где csgo.exe), и в ...\csgo\.
+        // Возвращает первый подходящий каталог или пустую строку.
+        std::string pick_data_dir(const std::vector<std::string>& candidates);
+
+        // Похож ли каталог на nl_cloud: есть хотя бы одна знакомая подпапка
+        // или файл состояния.
+        bool looks_like_cloud(const std::string& dir);
+
+        // Создать корень и все подпапки (configs/scripts/styles/languages/libraries).
+        bool ensure_cloud_dirs(const std::string& root);
 
         struct request
         {

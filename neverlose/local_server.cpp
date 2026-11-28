@@ -118,7 +118,7 @@ namespace
         closesocket(reinterpret_cast<SOCKET>(srv));
     }
 
-    // Листинг папки для /api/items: ядро не знает про WinAPI.
+    // Файловая часть для ядра: листинг, проверка и создание каталогов.
     bool list_dir(const std::string& dir, std::vector<std::string>& names)
     {
         std::string pattern = dir;
@@ -142,6 +142,26 @@ namespace
         return true;
     }
 
+    bool dir_exists(const std::string& dir)
+    {
+        const DWORD attrs = GetFileAttributesA(dir.c_str());
+        return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY);
+    }
+
+    bool file_exists(const std::string& path)
+    {
+        const DWORD attrs = GetFileAttributesA(path.c_str());
+        return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+    }
+
+    bool make_dir(const std::string& dir)
+    {
+        if (CreateDirectoryA(dir.c_str(), nullptr))
+            return true;
+
+        return GetLastError() == ERROR_ALREADY_EXISTS;
+    }
+
     fbl::ls::net_ops make_ops()
     {
         fbl::ls::net_ops ops = { 0 };
@@ -154,43 +174,72 @@ namespace
         return ops;
     }
 
-    // nl_cloud рядом с DLL; создаём, если нет.
-    std::string ensure_data_dir()
+    std::string module_dir(HMODULE module)
     {
         char path[MAX_PATH] = { 0 };
-        HMODULE self = nullptr;
+        if (!GetModuleFileNameA(module, path, MAX_PATH))
+            return std::string();
 
-        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                                   GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                               reinterpret_cast<LPCSTR>(&local_server_start), &self))
+        char* slash = strrchr(path, '\\');
+        if (!slash)
+            return std::string();
+
+        slash[1] = 0;
+        return std::string(path);
+    }
+
+    // Куда смотреть в поисках nl_cloud, по приоритету:
+    //   1. NL_CLOUD_PATH (тот же env, что у Rust-сервера)
+    //   2. рядом с DLL
+    //   3. рядом с csgo.exe (там nl_cloud и лежит у большинства)
+    //   4. <папка игры>\csgo\nl_cloud
+    std::string resolve_data_dir()
+    {
+        std::vector<std::string> candidates;
+
+        char env[MAX_PATH] = { 0 };
+        if (GetEnvironmentVariableA("NL_CLOUD_PATH", env, MAX_PATH) > 0 && env[0])
+            candidates.push_back(env);
+
+        HMODULE self = nullptr;
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCSTR>(&local_server_start), &self);
+
+        const std::string near_dll = module_dir(self);
+        const std::string near_exe = module_dir(nullptr);
+
+        if (!near_dll.empty())
+            candidates.push_back(near_dll + "nl_cloud");
+
+        if (!near_exe.empty())
         {
-            GetModuleFileNameA(self, path, MAX_PATH);
-            char* slash = strrchr(path, '\\');
-            if (slash)
-                slash[1] = 0;
-            else
-                path[0] = 0;
+            candidates.push_back(near_exe + "nl_cloud");
+            candidates.push_back(near_exe + "csgo\\nl_cloud");
         }
 
-        std::string dir(path);
-        dir += "nl_cloud";
-
-        // Папки под облако: конфиги, скрипты, стили, языки и lua-библиотеки.
-        const char* const subdirs[] = { "", "\\configs", "\\scripts", "\\styles",
-                                        "\\languages", "\\libraries" };
-
-        for (const char* sub : subdirs)
+        const std::string found = fbl::ls::pick_data_dir(candidates);
+        if (!found.empty())
         {
-            const std::string full = dir + sub;
+            fbl::logf("[srv] nl_cloud найден: %s\n", found.c_str());
+            return found;
+        }
 
-            if (!CreateDirectoryA(full.c_str(), nullptr) &&
-                GetLastError() != ERROR_ALREADY_EXISTS)
+        // Ничего не нашли — создаём рядом с DLL, а если игра не даёт — рядом
+        // с DLL всё равно (это единственное, что нам точно разрешено).
+        if (!near_dll.empty())
+        {
+            const std::string fresh = near_dll + "nl_cloud";
+
+            if (fbl::ls::ensure_cloud_dirs(fresh))
             {
-                fbl::logf("[srv] cannot create %s (err %lu)\n", full.c_str(), GetLastError());
+                fbl::logf("[srv] nl_cloud создан: %s\n", fresh.c_str());
+                return fresh;
             }
         }
 
-        return dir;
+        fbl::logf("[srv] nl_cloud не найден и не создан, работаю без хранилища\n");
+        return std::string();
     }
 
     std::string branding_kv()
@@ -218,10 +267,13 @@ bool local_server_start()
     if (fbl::ls::running())
         return true;   // повторный вызов не переаллоцирует строку с путём
 
-    g_data_dir = ensure_data_dir();
+    g_data_dir = resolve_data_dir();
 
     fbl::ls::fs_ops fs = { 0 };
-    fs.list_dir = list_dir;
+    fs.list_dir     = list_dir;
+    fs.dir_exists   = dir_exists;
+    fs.make_dir     = make_dir;
+    fs.file_exists  = file_exists;
     fbl::ls::set_fs_ops(fs);
 
     fbl::ls::settings_backend backend = { 0 };

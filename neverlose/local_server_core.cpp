@@ -27,7 +27,7 @@ namespace fbl
             constexpr size_t kMaxAvatar  = 8 * 1024 * 1024;
 
             net_ops          g_ops = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
-            fs_ops           g_fs = { nullptr };
+            fs_ops           g_fs = { nullptr, nullptr, nullptr, nullptr };
             settings_backend g_backend = { nullptr, nullptr, nullptr, nullptr };
 
             // Ключ/IV пайплайна NL (nl_parser/src/pipeline.rs): без них
@@ -364,6 +364,70 @@ namespace fbl
         void set_fs_ops(const fs_ops& ops)
         {
             g_fs = ops;
+        }
+
+        bool looks_like_cloud(const std::string& dir)
+        {
+            if (dir.empty() || !g_fs.dir_exists || !g_fs.dir_exists(dir))
+                return false;
+
+            static const char* const kKnown[] =
+                { "configs", "scripts", "styles", "languages", "libraries" };
+
+            for (const char* sub : kKnown)
+            {
+                const std::string path = dir + FBL_PATH_SEP + sub;
+                if (g_fs.dir_exists(path))
+                    return true;
+            }
+
+            if (g_fs.file_exists)
+            {
+                for (const char* file : { "state.json", "settings.json" })
+                {
+                    if (g_fs.file_exists(dir + FBL_PATH_SEP + file))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        std::string pick_data_dir(const std::vector<std::string>& candidates)
+        {
+            for (const std::string& candidate : candidates)
+            {
+                if (looks_like_cloud(candidate))
+                    return candidate;
+            }
+
+            return std::string();
+        }
+
+        bool ensure_cloud_dirs(const std::string& root)
+        {
+            if (root.empty() || !g_fs.make_dir || !g_fs.dir_exists)
+                return false;
+
+            static const char* const kSubdirs[] =
+                { "", "configs", "scripts", "styles", "languages", "libraries" };
+
+            bool ok = true;
+
+            for (const char* sub : kSubdirs)
+            {
+                std::string path = root;
+                if (sub[0])
+                {
+                    path += FBL_PATH_SEP;
+                    path += sub;
+                }
+
+                if (!g_fs.dir_exists(path) && !g_fs.make_dir(path))
+                    ok = false;
+            }
+
+            return ok;
         }
 
         bool running()
