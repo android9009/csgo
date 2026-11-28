@@ -15,7 +15,6 @@
 | `main.cpp` | Эталонный пример использования SDK | 2 КБ |
 | `nl_backtrack_2.cpp` | Декомпил бэктрака NL (псевдокод с глобалами и структурами) | 39 КБ, 1442 строки |
 | `backtrasck_40.lua` | Lua-патч: форс окна бэктрака `0.200s` (NOP двух вычитаний тика) | 6 КБ |
-| `clantag_41.lua` | Lua-патч: свои кадры анимации клантега NL | 7 КБ |
 | `Новый текстовый документ.txt` | Сам дамп переписки | 8 КБ |
 
 ---
@@ -263,27 +262,7 @@ cl /LD /EHsc /MT /Ox /W3 /std:c++17 main.cpp /link user32.lib
 В чате был спор, «placebo или нет»: автор настаивает, что окно реально растёт на тик, аргумент — если бы
 NL врал про окно, он не знал бы, по каким тикам стрелять.
 
-### 4.2 `clantag_41.lua` — свои кадры клантега
-
-Хватает `FRAME_BEGIN_PTR = 0x42506C04` / `FRAME_END_PTR = 0x42506C08` и переписывает `NLString`-объекты
-кадров (SSO, поэтому через `write_small_string` с обрезкой до 15 символов и корректной установкой
-`length`/`capacity`).
-
-Оригинальная анимация (26 кадров) — она же «эталон» для восстановления:
-
-```
-"", "", "|", "|\", "|\|",
-"n", "n3", "ne", "ne\", "ne\/",
-"nev", "nev3", "neve", "neve|", "neve|2",
-"never", "never|", "never|_", "neverl", "neverl0",
-"neverlo", "neverlo5", "neverlos", "neverlos3",
-"neverlose", "neverlose "
-```
-
-Дальше можно писать любые свои кадры той же длины/в том же формате, с `restore_default` на выключение
-и `_G.__custom_nl_clantag_restore()` для перезагрузки скрипта.
-
-### 4.3 Куда класть Lua
+### 4.2 Куда класть Lua
 
 NL читает скрипты из своей папки рядом с сервером. В FemboyLose это `nl_cloud` (см. `README.md`:
 «All Neverlose configs, scripts, styles, and language files are stored next to `neverlose-server.exe`
@@ -371,7 +350,10 @@ memset(buf, 0, 0x200);
 - клантег применяется модулем `neverlose/clantag_fix.cpp`: он ждёт, пока NL построит вектор кадров
   (`0x42506C04` … `0x42506C08`), пишет `NLString`-кадры и раз в секунду проверяет, не пересобрал ли
   NL вектор заново. При `nullptr` поток не стартует вообще — нулевой оверхед и оригинальная анимация;
-- откат — `restore_clantag()` (26 оригинальных кадров) или `shutdown_clantag_fix()` на выгрузке DLL.
+- откат — `restore_clantag()` (26 оригинальных кадров) или `shutdown_clantag_fix()` на выгрузке DLL;
+- **переименования в игре нет**: `FBL_IN_GAME_EDITOR 0` отключает панель Customizer (её хуки,
+  подмену иконки чата и сохранение в `nl_cloud/settings.json`), поэтому серверные настройки больше
+  не перебивают константы из конфига. Поставь `1` — вернётся старое поведение с панелью.
 
 ---
 
@@ -648,6 +630,6 @@ and yeh theres really nothing much else to do with it
 |---|---|
 | Фикс бэктрака (нативно) | `neverlose/backtrack_fix.cpp` — вызывается из `fix_dump()`, байты проверяются, при несовпадении сборки ничего не пишет |
 | `backtrasck_40.lua` | → `libraries/patches/backtrack_window_020.lua` (Lua-вариант того же фикса, для установки в `nl_cloud/luas`) |
-| `clantag_41.lua` | → `libraries/patches/clantag_frames.lua` (установка в `nl_cloud/luas`) |
+| `clantag_41.lua` | в репозиторий не берём: клантег делается только из кода — `neverlose/clantag_fix.cpp` + `FBL_CLANTAG` |
 | `neverlosesdk.hpp` + `main.cpp` | локальный прототип для своих вкладок в меню NL; сам дамп в репозиторий не коммитим (см. §7.8) |
 | `nl_backtrack_2.cpp` | справочник по бэктраку: глобалы и структуры для своих патчей/фич |

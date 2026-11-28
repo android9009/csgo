@@ -624,8 +624,15 @@ namespace
 
 
 
+    constexpr bool kInGameEditor = (FBL_IN_GAME_EDITOR != 0);
+
     static void install_paintbrush_customizer()
     {
+        // Переименование живёт в коде (FBL_MENU_TITLE / FBL_ABOUT_TITLE / FBL_WATERMARK).
+        // Панель в меню и подмена иконки чата не нужны -> не вешаем вообще.
+        if constexpr (!kInGameEditor)
+            return;
+
         if (g_panel_hooked || !ensure_patch_block())
             return;
 
@@ -659,11 +666,17 @@ namespace
 
 void apply_branding_settings()
 {
-    BrandingSettings loaded;
-    if (fetch_settings_from_server(loaded))
-        g_settings = loaded;
+    // Редактор выключен -> серверные настройки не подтягиваем, иначе старое
+    // имя из nl_cloud/settings.json перебило бы константы из femboylose_config.h.
+    if constexpr (kInGameEditor)
+    {
+        BrandingSettings loaded;
+        if (fetch_settings_from_server(loaded))
+            g_settings = loaded;
 
-    sync_editor_from_settings();
+        sync_editor_from_settings();
+    }
+
     apply_current_settings();
     install_paintbrush_customizer();
 }
