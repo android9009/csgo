@@ -69,6 +69,14 @@ const void* lag_record_chosen_ptr(int entity_index);
 // То же в виде адреса (x86): 0 = записи нет.
 uint32_t lag_record_chosen(int entity_index);
 
+// Steering: подмена записи внутри выбора NL (пещера на rs-сайте).
+// Возвращает false, если сайт не найден/неоднозначен — тогда NL выбирает сам.
+bool lag_record_steer_install();
+void lag_record_steer_revert();
+
+// Сколько раз пещера подставила нашу запись (для лога).
+int  lag_record_steer_hits();
+
 // Диагностика: пишет таблицу по всем игрокам в лог-файл.
 void lag_record_dump();
 

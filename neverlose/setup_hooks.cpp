@@ -11,6 +11,7 @@
 #include "neverlosesdk.hpp"
 #include "internal_fixes.h"
 #include "lag_record.h"
+#include "defensive_fix.h"
 #include <cstdlib>
 
 HMODULE WaitForSingleModule(const char* module_name)
@@ -104,6 +105,7 @@ static void __cdecl on_process_exit()
     // Detach Detours hooks installed into engine.dll / client.dll before DLLs unload
     // so CS:GO's shutdown doesn't jump into torn-down nl.bin code or deadlock.
     lag_record_shutdown();
+    defensive_fix_uninstall();
     erase_all_hooks();
     g_neverlose.remove_veh();
 }
@@ -145,6 +147,9 @@ void neverlose::setup_hooks()
         // Патчи при этом уже стоят; выключен только разбор рингов.
         g_neverlose.logman << "[lag] selection engine off: ring table not resolved\n";
     }
+
+    // Дефенсив: включается и на бэктрак-выстрелах + на тик раньше.
+    defensive_fix_install(g_neverlose.base());
 
     HMODULE ws2 = WaitForSingleModule("ws2_32.dll");
     FARPROC getaddrinfo = GetProcAddress(ws2, "getaddrinfo");

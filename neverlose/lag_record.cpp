@@ -1,5 +1,6 @@
 #include "lag_record.h"
 #include "femboylose_config.h"
+#include "fbl_util.h"
 
 #include <Windows.h>
 #include <cmath>
@@ -106,45 +107,19 @@ namespace
     nl_lag_record*      g_chosen[kMaxEntity + 1];
     nl_lag_record*      g_chosen_prev[kMaxEntity + 1];
 
-    FILE* g_log = nullptr;
-    bool  g_log_failed = false;
+    using fbl::logf;
 
-    // ----------------------------- утилиты ---------------------------------
+    // ---- steering: что отдаём NL вместо забракованной записи ----
+    void*         g_ring_records[kMaxEntity + 1] = { 0 };
+    int           g_ring_capacity[kMaxEntity + 1] = { 0 };
+    const void*   g_eval_ptr[kMaxEntity + 1][kMaxRecords] = { { 0 } };
+    const char*   g_eval_reject[kMaxEntity + 1][kMaxRecords] = { { 0 } };
+    int32_t       g_eval_tick[kMaxEntity + 1][kMaxRecords] = { { 0 } };
 
-    void log_open()
-    {
-        if (g_log || g_log_failed || !FBL_LAG_RECORD_DEBUG)
-            return;
-
-        char path[MAX_PATH] = { 0 };
-        char tmp[MAX_PATH]  = { 0 };
-
-        if (!GetTempPathA(MAX_PATH, tmp))
-        {
-            g_log_failed = true;
-            return;
-        }
-
-        _snprintf_s(path, sizeof(path), _TRUNCATE, "%skalolose_lag_record.log", tmp);
-        if (fopen_s(&g_log, path, "a") != 0)
-        {
-            g_log_failed = true;
-            g_log = nullptr;
-        }
-    }
-
-    void logf(const char* fmt, ...)
-    {
-        log_open();
-        if (!g_log)
-            return;
-
-        va_list va;
-        va_start(va, fmt);
-        vfprintf(g_log, fmt, va);
-        va_end(va);
-        fflush(g_log);
-    }
+    uintptr_t     g_steer_site = 0;
+    uintptr_t     g_steer_cave_addr = 0;   // 0 = своя пещера; в тестах подменяется
+    uint8_t       g_steer_orig[8] = { 0 };
+    volatile LONG g_steer_hits = 0;
 
     // Кэш последнего проверенного региона: записи лежат кучно, поэтому
     // VirtualQuery на каждый указатель на каждом тике — лишние сисколлы.
@@ -192,32 +167,13 @@ namespace
         return stop <= end;
     }
 
-    // Сканер с wildcard'ом (0xCC = любой байт), без зависимости от FindPattern.
-    uintptr_t scan(const BYTE* pattern, size_t len, uintptr_t from = 0)
+    // Скан внутри образа NL (fbl::scan с wildcard 0xCC).
+    uintptr_t scan(const BYTE* pattern, size_t len)
     {
-        if (!g_base || !len)
+        if (!g_base || len > kImageSize)
             return 0;
 
-        const auto* begin = reinterpret_cast<const BYTE*>(g_base + (from ? from : 0x1000));
-        const auto* end   = reinterpret_cast<const BYTE*>(g_base + kImageSize);
-
-        if (begin >= end)
-            return 0;
-
-        for (const BYTE* p = begin; p + len <= end; ++p)
-        {
-            size_t i = 0;
-            for (; i < len; ++i)
-            {
-                if (pattern[i] != WILD && p[i] != pattern[i])
-                    break;
-            }
-
-            if (i == len)
-                return reinterpret_cast<uintptr_t>(p);
-        }
-
-        return 0;
+        return fbl::scan(g_base + 0x1000, kImageSize - 0x1000, pattern, len);
     }
 
     nl_lag_ring* ring_for(int index)
@@ -344,7 +300,13 @@ namespace
 
         nl_lag_ring* ring = ring_for(index);
         if (!ring || ring->count <= 0)
+        {
+            g_ring_records[index] = nullptr;
             return;
+        }
+
+        g_ring_records[index]  = ring->records;
+        g_ring_capacity[index] = ring->capacity;
 
         const uint32_t server_tick = g_server_tick ? static_cast<uint32_t>(*g_server_tick) : 0;
         const int limit = FBL_LAG_RECORD_MAX_TICKS;
@@ -415,6 +377,13 @@ namespace
 
             if (i < 16)
                 snap.records[i] = info;
+
+            if (i < kMaxRecords)
+            {
+                g_eval_ptr[index][i]    = list[i];
+                g_eval_reject[index][i] = reject;
+                g_eval_tick[index][i]   = list[i]->server_tick;
+            }
 
             if (!reject)
             {
@@ -505,6 +474,11 @@ namespace
         }
     }
 
+    // Со steering'ом снапшот должен быть свежим: NL успевает спросить запись
+    // несколько раз за тик, поэтому 10 мс, иначе 100 мс.
+    constexpr DWORD kPeriodMs = FBL_LAG_RECORD_STEER ? 10 : 100;
+    constexpr LONG  kLogEvery = static_cast<LONG>(3000 / kPeriodMs);
+
     DWORD WINAPI worker(LPVOID)
     {
         for (;;)
@@ -513,7 +487,7 @@ namespace
                 break;
 
             lag_record_tick();
-            Sleep(100);
+            Sleep(kPeriodMs);
         }
 
         return 0;
@@ -552,18 +526,7 @@ namespace
 
     bool write_bytes(uintptr_t address, const BYTE* bytes, size_t size)
     {
-        DWORD old = 0;
-        auto* target = reinterpret_cast<void*>(address);
-
-        if (!VirtualProtect(target, size, PAGE_EXECUTE_READWRITE, &old))
-            return false;
-
-        memcpy(target, bytes, size);
-
-        DWORD ignored = 0;
-        VirtualProtect(target, size, old, &ignored);
-        FlushInstructionCache(GetCurrentProcess(), target, size);
-        return true;
+        return fbl::write_bytes(address, bytes, size);
     }
 
     bool apply_one(byte_patch& patch, bool enabled)
@@ -627,6 +590,185 @@ namespace
     }
 }
 
+
+// ---------------------------------------------------------------------------
+//  Steering: вызывается из пещеры в момент, когда NL загружает очередную
+//  запись из кольца (`mov eax,[edi+eax*4]`). base = records, index = номер.
+//  Если эта запись нами забракована — отдаём свою безопасную.
+//  Возврат nullptr = «оставь как есть» (пещера сама сделает оригинальный load).
+// ---------------------------------------------------------------------------
+extern "C" uintptr_t g_steer_resume;
+uintptr_t g_steer_resume = 0;
+
+extern "C" FBL_NOINLINE void* FBL_CDECL lag_steer_pick(void* base, int index)
+{
+    if (!base || index < 0)
+        return nullptr;
+
+    for (int e = 1; e <= kMaxEntity; ++e)
+    {
+        if (g_ring_records[e] != base)
+            continue;
+
+        if (index >= g_ring_capacity[e])
+            return nullptr;
+
+        void* rec = static_cast<void**>(base)[index];
+        if (!rec)
+            return nullptr;
+
+        void* chosen = g_chosen[e];
+        if (!chosen || chosen == rec)
+            return nullptr;
+
+        // Запись могла быть освобождена/переиспользована — читаем только
+        // после проверки региона.
+        if (!fbl::readable(rec, 0x88))
+            return nullptr;
+
+        const int32_t rec_tick = static_cast<nl_lag_record*>(rec)->server_tick;
+
+        for (int i = 0; i < kMaxRecords; ++i)
+        {
+            // Запись могла быть переиспользована под новую — тогда сверяем тик.
+            if (g_eval_ptr[e][i] != rec || g_eval_tick[e][i] != rec_tick)
+                continue;
+
+            if (g_eval_reject[e][i])
+            {
+                InterlockedIncrement(&g_steer_hits);
+                return chosen;
+            }
+
+            return nullptr;   // запись годная — не мешаем
+        }
+
+        return nullptr;
+    }
+
+    return nullptr;
+}
+
+#if defined(_MSC_VER) && defined(_M_IX86)
+extern "C" void lag_steer_cave();
+
+// Вход: jmp с сайта (edi = records, eax = index). Выход: eax = запись,
+// дальше повторяем `cmp byte [eax+0xA4],0` и уходим на оригинальное продолжение.
+extern "C" __declspec(naked) void lag_steer_cave()
+{
+    __asm
+    {
+        pushad
+        mov  eax, dword ptr [esp]          ; index (сохранённый eax)
+        mov  edx, dword ptr [esp + 28]     ; records (сохранённый edi)
+        push eax                           ; cdecl: аргументы справа налево
+        push edx                           ; -> [esp+4] = base, [esp+8] = index
+        call lag_steer_pick
+        add  esp, 8
+        test eax, eax
+        jz   short cave_orig
+        mov  dword ptr [esp], eax          ; подменяем сохранённый eax
+        popad
+        cmp  byte ptr [eax + 0A4h], 0
+        jmp  dword ptr [g_steer_resume]
+    cave_orig:
+        popad
+        mov  eax, dword ptr [edi + eax * 4]
+        cmp  byte ptr [eax + 0A4h], 0
+        jmp  dword ptr [g_steer_resume]
+    }
+}
+#else
+extern "C" void lag_steer_cave()
+{
+}
+#endif
+
+bool lag_record_steer_install()
+{
+    if (!FBL_LAG_RECORD_STEER || !g_base || g_steer_site)
+        return false;
+
+    // F6 81 ?? ?? ?? ?? 08 | F3 0F 10 0C 24 (5) | 0F 85 ?? ?? ?? ?? (6) |
+    // 8B 04 87 | 80 B8 A4 00 00 00 00
+    //
+    // Внимание: `test byte [ecx+disp32], 8` — это 7 байт (F6 /0 + modrm 81 +
+    // disp32 + imm8), поэтому mov eax,[edi+eax*4] начинается с +18, а не с +17.
+    static const BYTE sig[] =
+    {
+        0xF6, 0x81, 0xB0, FBL_WILD, FBL_WILD, FBL_WILD, 0x08,
+        0xF3, 0x0F, 0x10, 0x0C, 0x24,
+        0x0F, 0x85, FBL_WILD, FBL_WILD, FBL_WILD, FBL_WILD,
+        0x8B, 0x04, 0x87,
+        0x80, 0xB8, 0xA4, 0x00, 0x00, 0x00, 0x00
+    };
+
+    const uintptr_t hit = fbl::scan_unique(g_base, kImageSize, sig, sizeof(sig));
+    if (!hit)
+    {
+        logf("[lag] steer: rs signature not found or ambiguous\n");
+        return false;
+    }
+
+    const uintptr_t site   = hit + 18;   // 8B 04 87 (7 + 5 + 6)
+    const uintptr_t resume = site + 10;  // после mov (3) + cmp (7)
+
+    static const BYTE expect[] = { 0x8B, 0x04, 0x87, 0x80, 0xB8, 0xA4, 0x00, 0x00, 0x00, 0x00 };
+    if (memcmp(reinterpret_cast<const void*>(site), expect, sizeof(expect)) != 0)
+    {
+        logf("[lag] steer: site bytes mismatch at 0x%08X\n", static_cast<uint32_t>(site));
+        return false;
+    }
+
+    g_steer_resume = resume;
+
+    // Пещера вызывает lag_steer_pick из ассемблера — не даём линкеру его выкинуть.
+    static volatile const void* keep_alive = reinterpret_cast<const void*>(&lag_steer_pick);
+    (void)keep_alive;
+
+    BYTE patch[5] = { 0 };
+
+    const uintptr_t cave = g_steer_cave_addr ? g_steer_cave_addr
+                                             : reinterpret_cast<uintptr_t>(&lag_steer_cave);
+
+    if (!fbl::make_rel32(patch, 0xE9, site, cave))
+    {
+        logf("[lag] steer: cave out of rel32 range\n");
+        return false;
+    }
+
+    memcpy(g_steer_orig, reinterpret_cast<const void*>(site), sizeof(patch));
+
+    if (!fbl::write_bytes(site, patch, sizeof(patch)))
+    {
+        logf("[lag] steer: write failed\n");
+        return false;
+    }
+
+    g_steer_site = site;
+    logf("[lag] steer installed at 0x%08X (cave 0x%08X, resume 0x%08X)\n",
+         static_cast<uint32_t>(site),
+         static_cast<uint32_t>(cave),
+         static_cast<uint32_t>(resume));
+    return true;
+}
+
+void lag_record_steer_revert()
+{
+    if (!g_steer_site)
+        return;
+
+    if (fbl::write_bytes(g_steer_site, g_steer_orig, 5))
+        logf("[lag] steer reverted\n");
+
+    g_steer_site = 0;
+}
+
+int lag_record_steer_hits()
+{
+    return static_cast<int>(g_steer_hits);
+}
+
 // ------------------------------- public ------------------------------------
 
 bool lag_record_init(void* image_base)
@@ -678,6 +820,8 @@ bool lag_record_init(void* image_base)
         return false;
     }
 
+    lag_record_steer_install();
+
     InterlockedExchange(&g_stop, 0);
     g_thread = CreateThread(nullptr, 0, worker, nullptr, 0, nullptr);
     return g_thread != nullptr;
@@ -693,13 +837,10 @@ void lag_record_shutdown()
         g_thread = nullptr;
     }
 
+    lag_record_steer_revert();
     lag_record_patches_revert();
 
-    if (g_log)
-    {
-        fclose(g_log);
-        g_log = nullptr;
-    }
+    fbl::log_close();
 }
 
 bool lag_record_patches_apply()
@@ -743,8 +884,10 @@ void lag_record_tick()
     if (!FBL_LAG_RECORD_DEBUG)
         return;
 
-    if ((g_tick_count % 30) != 0)   // ~ раз в 3 секунды при 10 Гц
+    if ((g_tick_count % kLogEvery) != 0)   // ~ раз в 3 секунды
         return;
+
+    logf("[lag] steer hits=%d\n", static_cast<int>(g_steer_hits));
 
     for (int i = 1; i <= kMaxEntity; ++i)
     {
@@ -785,6 +928,4 @@ void lag_record_dump()
             dump_entity(i);
     }
 
-    if (g_log)
-        fflush(g_log);
 }

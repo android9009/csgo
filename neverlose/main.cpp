@@ -2,6 +2,7 @@
 #include "internal_fixes.h"
 #include "clantag_fix.h"
 #include "lag_record.h"
+#include "defensive_fix.h"
 
 NTSTATUS NTAPI MainThread(LPVOID lpThreadParameter)
 {
@@ -39,6 +40,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 		{
 			shutdown_clantag_fix();
 			lag_record_shutdown();
+			defensive_fix_uninstall();
 			erase_all_hooks();
 		}
 	}
