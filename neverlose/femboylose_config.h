@@ -45,4 +45,29 @@
 
 #define FBL_CLANTAG      nullptr
 
+// ---------------------------------------------------------------------------
+//  Свой лагрекорд (neverlose/lag_record.cpp) — не копия NL, своя валидация.
+//
+//    FBL_LAG_RECORD        1 -> движок включён: читаем ринги записей, проверяем
+//                               их сами и выбираем безопасную запись.
+//    FBL_LAG_RECORD_PRESERVE 1 -> патч "preserve valid records": NL перестаёт
+//                               выбрасывать валидные записи из выбора.
+//    FBL_LAG_RECORD_SKIP_BREAK 1 -> патч "skip break distance": убираем лишний
+//                               фильтр по дистанции в select_lagrecord
+//                               (иначе свежие записи отбрасываются в лейте).
+//    FBL_LAG_RECORD_FALLBACK  -> что делать, если ни одна запись не прошла:
+//                               0 = none   (не стреляем по мусору, безопасный скип)
+//                               1 = newest (грубо берём самую свежую — агрессивно)
+//                               2 = native (решение остаётся за NL)
+//    FBL_LAG_RECORD_MAX_TICKS -> окно unlag в тиках (0.2 c при 64 tick = 12..13).
+//    FBL_LAG_RECORD_DEBUG   1 -> писать разбор в %TEMP%\kalolose_lag_record.log
+// ---------------------------------------------------------------------------
+#define FBL_LAG_RECORD             1
+#define FBL_LAG_RECORD_PRESERVE    1
+#define FBL_LAG_RECORD_SKIP_BREAK  1
+#define FBL_LAG_RECORD_FALLBACK    2
+#define FBL_LAG_RECORD_MAX_TICKS   12
+#define FBL_LAG_RECORD_DEBUG       1
+
+
 #endif // FEMBOYLOSE_CONFIG_H

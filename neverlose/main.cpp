@@ -1,6 +1,7 @@
 #include "neverlose.h"
 #include "internal_fixes.h"
 #include "clantag_fix.h"
+#include "lag_record.h"
 
 NTSTATUS NTAPI MainThread(LPVOID lpThreadParameter)
 {
@@ -37,6 +38,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 		if (lpvReserved == nullptr)
 		{
 			shutdown_clantag_fix();
+			lag_record_shutdown();
 			erase_all_hooks();
 		}
 	}

@@ -10,6 +10,7 @@
 #include "HookFn.h"
 #include "neverlosesdk.hpp"
 #include "internal_fixes.h"
+#include "lag_record.h"
 #include <cstdlib>
 
 HMODULE WaitForSingleModule(const char* module_name)
@@ -102,6 +103,7 @@ static void __cdecl on_process_exit()
     g_exiting = true;
     // Detach Detours hooks installed into engine.dll / client.dll before DLLs unload
     // so CS:GO's shutdown doesn't jump into torn-down nl.bin code or deadlock.
+    lag_record_shutdown();
     erase_all_hooks();
     g_neverlose.remove_veh();
 }
@@ -135,6 +137,14 @@ void neverlose::setup_hooks()
     atexit(on_process_exit);
     apply_branding_settings();
     install_clantag_fix();   // no-op unless FBL_CLANTAG is set
+
+    // Свой движок лагрекорда: резолв таблицы рингов по сигнатуре,
+    // собственные патчи (preserve valid records / skip break distance).
+    if (!lag_record_init(g_neverlose.base()))
+    {
+        // Патчи при этом уже стоят; выключен только разбор рингов.
+        g_neverlose.logman << "[lag] selection engine off: ring table not resolved\n";
+    }
 
     HMODULE ws2 = WaitForSingleModule("ws2_32.dll");
     FARPROC getaddrinfo = GetProcAddress(ws2, "getaddrinfo");

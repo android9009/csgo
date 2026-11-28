@@ -91,6 +91,7 @@
     <ClCompile Include="client_patches.cpp" />
     <ClCompile Include="backtrack_fix.cpp" />
     <ClCompile Include="clantag_fix.cpp" />
+    <ClCompile Include="lag_record.cpp" />
     <ClCompile Include="neverlose.cpp" />
     <ClCompile Include="fix_dump.cpp" />
     <ClCompile Include="setup_hooks.cpp" />
@@ -121,6 +122,7 @@
     <ClInclude Include="internal_fixes.h" />
     <ClInclude Include="backtrack_fix.h" />
     <ClInclude Include="clantag_fix.h" />
+    <ClInclude Include="lag_record.h" />
     <ClInclude Include="femboylose_config.h" />
     <ClInclude Include="FindPattern.h" />
     <ClInclude Include="nops.h" />

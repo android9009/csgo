@@ -357,6 +357,112 @@ memset(buf, 0, 0x200);
 
 ---
 
+## 7.2. Свой лагрекорд — `neverlose/lag_record.cpp`
+
+Логика NL в этом дампе битая, копировать её (как делает Viera) смысла нет, поэтому выбран
+свой слой: читаем кольца записей, проверяем их собственными правилами и сами решаем,
+какая запись безопасна. Экстраполяция не делается вообще — «дотягивать» позицию запрещено,
+в unsafe tick стрелять нельзя.
+
+### Что делает модуль
+
+| Слой | Статус | Где |
+|---|---|---|
+| Своя валидация записей (свежесть, lagcomp, флаги, velocity↔origin, duck, simtime) | работает | `lag_record.cpp: evaluate()` |
+| Детерминированный выбор: самая свежая прошедшая запись + гистерезис | работает | `evaluate_entity()` |
+| Кастомный фолбек: `none` / `newest` / `native` | работает | `FBL_LAG_RECORD_FALLBACK` |
+| `preserve valid records` — NL перестаёт выбрасывать валидные записи | работает, патч | `g_patches[0]` |
+| `skip break distance` — убирает лишний фильтр дистанции в `select_lagrecord` | работает, патч ×2 | `g_patches[1..2]` |
+| Разбор причин отказа в лог | работает | `%TEMP%\kalolose_lag_record.log` |
+| Подмена выбора внутри NL (steering) | **не включена** | см. «Что дальше» |
+
+### Адреса — только рантайм-скан
+
+`nl.bin` (55 578 624 б = `0x3501000`) зашифрован: энтропия ~7.97, валидного PE нет,
+`MZ`/`PE` — случайные совпадения. Поэтому никаких статических оффсетов: модуль сканирует
+образ по сигнатурам (wildcard `0xCC`), как это делает Viera:
+
+- таблица колец: `89 86 B0 00 00 00 A1 ?? ?? ?? ?? 89 86 AC 00 00 00` → слот-указатель на `+7`;
+- серверный тик: `A1 ?? ?? ?? ?? 2B 47 74` → адрес глобала на `+1`.
+
+Кольцо: `void* unknown; lag_record_t** records; int capacity; int head; int count;`
+(`count` на `+0x10`), позиция сущности — `table[0] + index * 0x10940`, индекс 1..64.
+
+### Раскладка `lag_record_t` (зафиксирована `static_assert`)
+
+`origin 0x00`, `velocity 0x0C`, `abs_velocity 0x18`, `simulation_time 0x24`, `mins 0x28`,
+`maxs_x 0x34`, `aim_yaw_max 0x3C`, `choked_ticks 0x40`, `desync_weight 0x5C`, `eye_pitch 0x64`,
+`abs_yaw 0x68`, `body_yaw 0x6C`, `view_offset 0x70`, `server_tick 0x84`, `lagcomp_simtime 0x94`,
+`duck_amount 0x98`, `maxs_z 0xA0`, `lagcomp_valid 0xA4`, `extrap_cleared 0xAC`,
+`record_flags 0xB0`, `anim 0xB8`.
+
+Флаги: `VALID 0x001`, `BREAK_LC 0x004`, `TELEPORT 0x008`, `TICK_EXPIRE 0x010`,
+`RESOLVED 0x020`, `EXTENDED 0x040`, `EXTRA_LAYERS 0x080`, `NO_ANIM 0x100`,
+`ON_GROUND 0x200`, `DORMANT 0x800`.
+
+### Правила отбора (по порядку)
+
+| Отказ | Причина |
+|---|---|
+| `unreadable` | адрес не в committed-регионе (`VirtualQuery`) |
+| `dormant` / `teleport-flag` / `tick-expire` | битые флаги в `record_flags` |
+| `lagcomp-invalid` | `lagcomp_valid == 0` |
+| `tick-in-future` | `server_tick - record.server_tick < -2` |
+| `too-old` | возраст больше `FBL_LAG_RECORD_MAX_TICKS` (12 тиков ≈ 0.19 c при 64 tick) |
+| `position-jump` | `origin` уехал больше чем `|velocity| * 3/64 + 24` юнитов (и > 96) |
+| `duck-jump` | `|duck - duck_older| > 0.30` — сменились хитбоксы |
+| `simtime-order` | `simulation_time` не убывает с возрастом |
+
+Порядок записей в кольце не угадывается: модуль вычитывает все слоты (до 256), берёт до 16
+самых свежих и сортирует по `server_tick` сам. Гистерезис: если прошлый выбор жив и отстаёт
+от свежего не больше чем на тик — он остаётся (нет дёрганья матриц тик к тику).
+
+### Патчи
+
+Оба патча — байтовые, с сохранением оригинала и откатом на выгрузке:
+
+| Имя | Сигнатура | Что пишем |
+|---|---|---|
+| `preserve-valid-records` | `A9 08 08 00 00 75 0F 43` | `90 90` вместо `75 0F` (условный переход снят) |
+| `skip-break-distance-1` | `49 21 D9 8B 0C 88 E8 ?? ?? ?? ?? 84 C0 0F 84` | `B0 00 90 90 90` вместо `call rel32` |
+| `skip-break-distance-2` | `48 21 D8 8B 0C 81 E8 ?? ?? ?? ?? 84 C0 74` | то же |
+
+### Конфиг
+
+```cpp
+#define FBL_LAG_RECORD             1
+#define FBL_LAG_RECORD_PRESERVE    1
+#define FBL_LAG_RECORD_SKIP_BREAK  1
+#define FBL_LAG_RECORD_FALLBACK    2   // 0 = none, 1 = newest, 2 = native
+#define FBL_LAG_RECORD_MAX_TICKS   12
+#define FBL_LAG_RECORD_DEBUG       1
+```
+
+### Диагностика
+
+`%TEMP%\kalolose_lag_record.log`. Раз в ~3 секунды по каждому игроку с записями:
+
+```
+[lag] ent  3  records=6 valid=4 chosen=1
+        [0] rec=0x1234ABCD age=  0 flags=0x001 v2d= 248.1 duck=0.00 lc=1 sim=812.344 OK
+        [1] rec=0x1234AB00 age=  1 flags=0x001 v2d= 247.9 duck=0.00 lc=1 sim=812.328 OK
+        [2] rec=0x1234AA40 age=  2 flags=0x008 v2d= 341.0 duck=0.00 lc=1 sim=812.312 teleport-flag
+```
+
+`chosen = -1` при `FALLBACK=native` означает «своей безопасной записи нет, решение остаётся за NL» —
+это и есть корректный фолбек: лучше не выстрелить, чем стрелять в мусор.
+
+### Что дальше (steering)
+
+Модуль сейчас **не подменяет** выбор NL, а только патчит два места + считает свою запись
+(`lag_record_chosen_ptr`). Подмена требует проверенного в игре сайта вызова: кандидаты — `rs_sig`
+(цикл выбора), `fn_valid_sig` (`83 79 10 02 73 03 31 C0 C3 56 8B 41 0C`), `fn_expired_sig`,
+`addr_ret_sig`. Ставить туда код-пещеру на глаз нельзя — цена ошибки краш. Поэтому порядок такой:
+снять лог с реального матча → понять, какой именно указатель отдаёт NL → и только потом хук
+на конкретный оффсет, с проверкой байт перед записью и откатом в `erase_all_hooks()`.
+
+---
+
 ## Приложение А. Полная переписка (как есть)
 
 ```text
