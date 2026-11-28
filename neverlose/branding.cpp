@@ -12,6 +12,7 @@
 #include "HookFn.h"
 #include "internal_fixes.h"
 #include "femboylose_config.h"
+#include "fbl_util.h"
 #include "nl_imgui.h"
 
 namespace
@@ -690,4 +691,185 @@ void apply_branding_settings()
 
     apply_current_settings();
     install_paintbrush_customizer();
+}
+
+// ---------------------------------------------------------------------------
+//  Серверная часть кастомайзера (встроенный local_server).
+//
+//  Раньше эти данные отдавал Rust-сервер из nl_cloud/settings.json. Теперь
+//  то же самое живёт в самой DLL: GET /api/settings.kv берёт kv отсюда,
+//  POST /api/settings применяет JSON через fbl_branding_apply_json.
+//
+//  Важно: apply ничего не постит назад — иначе POST -> apply -> POST и так
+//  по кругу.
+// ---------------------------------------------------------------------------
+namespace
+{
+    std::string kv_line(const char* key, const std::string& value)
+    {
+        std::string out(key);
+        out += '=';
+
+        for (char c : value)
+            out.push_back((c == '\r' || c == '\n') ? ' ' : c);
+
+        out += '\n';
+        return out;
+    }
+
+    // Плоский JSON: значение по ключу (строка с раскодированием \" \\ \n \t,
+    // либо true/false/число как текст).
+    bool json_value(const std::string& json, const char* key, std::string& out)
+    {
+        out.clear();
+
+        const std::string needle = std::string("\"") + key + "\"";
+        size_t pos = json.find(needle);
+
+        while (pos != std::string::npos)
+        {
+            size_t p = pos + needle.size();
+
+            while (p < json.size() && (json[p] == ' ' || json[p] == '\t' ||
+                                       json[p] == '\r' || json[p] == '\n'))
+                ++p;
+
+            if (p < json.size() && json[p] == ':')
+            {
+                ++p;
+
+                while (p < json.size() && (json[p] == ' ' || json[p] == '\t' ||
+                                           json[p] == '\r' || json[p] == '\n'))
+                    ++p;
+
+                if (p >= json.size())
+                    return false;
+
+                if (json[p] == '"')
+                {
+                    ++p;
+
+                    while (p < json.size() && json[p] != '"')
+                    {
+                        char c = json[p];
+
+                        if (c == '\\' && p + 1 < json.size())
+                        {
+                            ++p;
+                            switch (json[p])
+                            {
+                            case 'n': out.push_back('\n'); break;
+                            case 'r': out.push_back('\r'); break;
+                            case 't': out.push_back('\t'); break;
+                            case 'u':
+                                // \uXXXX: символы вне ASCII в наших полях не встречаются
+                                p += (p + 4 < json.size()) ? 4 : 0;
+                                break;
+                            default: out.push_back(json[p]); break;
+                            }
+                        }
+                        else
+                        {
+                            out.push_back(c);
+                        }
+
+                        ++p;
+                    }
+
+                    return true;
+                }
+
+                const size_t start = p;
+                while (p < json.size() && json[p] != ',' && json[p] != '}' &&
+                       json[p] != ' ' && json[p] != '\r' && json[p] != '\n')
+                    ++p;
+
+                out = json.substr(start, p - start);
+                return !out.empty();
+            }
+
+            pos = json.find(needle, pos + 1);
+        }
+
+        return false;
+    }
+}
+
+std::string fbl_branding_kv()
+{
+    std::string kv;
+    kv += kv_line("menu_title", g_settings.menu_title);
+    kv += kv_line("about_title", g_settings.about_title);
+    kv += kv_line("watermark_logo", g_settings.watermark_logo);
+    kv += kv_line("about_branch", g_settings.about_branch);
+    kv += kv_line("about_updated", g_settings.about_updated);
+    kv += kv_line("about_valid_until", g_settings.about_valid_until);
+    kv += kv_line("profile_till_label", g_settings.profile_till_label);
+    kv += kv_line("profile_till_value", g_settings.profile_till_value);
+    kv += kv_line("hide_chat", g_settings.hide_chat ? "1" : "0");
+    return kv;
+}
+
+std::string fbl_branding_json()
+{
+    std::string json = "{";
+    json += "\"menu_title\":\"" + json_escape(g_settings.menu_title) + "\",";
+    json += "\"about_title\":\"" + json_escape(g_settings.about_title) + "\",";
+    json += "\"watermark_logo\":\"" + json_escape(g_settings.watermark_logo) + "\",";
+    json += "\"about_branch\":\"" + json_escape(g_settings.about_branch) + "\",";
+    json += "\"about_updated\":\"" + json_escape(g_settings.about_updated) + "\",";
+    json += "\"about_valid_until\":\"" + json_escape(g_settings.about_valid_until) + "\",";
+    json += "\"profile_till_label\":\"" + json_escape(g_settings.profile_till_label) + "\",";
+    json += "\"profile_till_value\":\"" + json_escape(g_settings.profile_till_value) + "\",";
+    json += "\"hide_chat\":";
+    json += g_settings.hide_chat ? "true" : "false";
+    json += "}";
+    return json;
+}
+
+bool fbl_branding_apply_json(const std::string& json)
+{
+    if (json.empty())
+        return false;
+
+    std::string value;
+    bool changed = false;
+
+    const auto set_text = [&](const char* key, std::string& dst)
+    {
+        if (json_value(json, key, value) && !value.empty() && value != dst)
+        {
+            dst = value;
+            changed = true;
+        }
+    };
+
+    set_text("menu_title", g_settings.menu_title);
+    set_text("about_title", g_settings.about_title);
+    set_text("watermark_logo", g_settings.watermark_logo);
+    set_text("about_branch", g_settings.about_branch);
+    set_text("about_updated", g_settings.about_updated);
+    set_text("about_valid_until", g_settings.about_valid_until);
+    set_text("profile_till_label", g_settings.profile_till_label);
+    set_text("profile_till_value", g_settings.profile_till_value);
+
+    if (json_value(json, "hide_chat", value))
+    {
+        const bool enabled = (value == "true" || value == "1");
+        if (enabled != g_settings.hide_chat)
+        {
+            g_settings.hide_chat = enabled;
+            changed = true;
+        }
+    }
+
+    if (changed)
+    {
+        sync_editor_from_settings();
+        apply_current_settings();
+        fbl::logf("[brand] settings applied from server (%u bytes)\n",
+                  static_cast<unsigned>(json.size()));
+    }
+
+    return true;
 }

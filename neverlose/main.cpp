@@ -3,6 +3,7 @@
 #include "clantag_fix.h"
 #include "lag_record.h"
 #include "defensive_fix.h"
+#include "local_server.h"
 #include "native_bt.h"
 #include "patch_tab.h"
 
@@ -42,6 +43,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 		{
 			shutdown_clantag_fix();
 			patch_tab_stop();
+			local_server_stop();
 			native_bt_revert();
 			lag_record_shutdown();
 			defensive_fix_uninstall();

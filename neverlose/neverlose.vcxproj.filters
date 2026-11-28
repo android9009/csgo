@@ -42,6 +42,12 @@
     <ClCompile Include="menu_builder.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="local_server.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="local_server_core.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="native_bt.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -162,6 +168,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="menu_builder_detail.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="local_server.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="local_server_core.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="native_bt.h">

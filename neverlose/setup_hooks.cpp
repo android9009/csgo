@@ -13,6 +13,7 @@
 #include "lag_record.h"
 #include "defensive_fix.h"
 #include "fbl_settings.h"
+#include "local_server.h"
 #include "native_bt.h"
 #include "patch_tab.h"
 #include <cstdlib>
@@ -108,6 +109,7 @@ static void __cdecl on_process_exit()
     // Detach Detours hooks installed into engine.dll / client.dll before DLLs unload
     // so CS:GO's shutdown doesn't jump into torn-down nl.bin code or deadlock.
     patch_tab_stop();
+    local_server_stop();
     native_bt_revert();
     lag_record_shutdown();
     defensive_fix_uninstall();
@@ -146,6 +148,21 @@ void neverlose::setup_hooks()
     // Настройки из таба "Patch" (kalolose_patch.cfg) грузим до инициализации
     // модулей, чтобы патчи сразу вставали в нужном положении.
     fbl::settings_load();
+
+    // Встроенный сервер: branding ниже тянет настройки с 127.0.0.1:30031,
+    // поэтому поднимаем раньше. Порт занят -> работает внешний сервер.
+    if (FBL_LOCAL_SERVER)
+    {
+        if (local_server_start())
+        {
+            g_neverlose.logman << "[srv] local server 127.0.0.1:"
+                               << local_server_port() << "\n";
+        }
+        else
+        {
+            g_neverlose.logman << "[srv] off: " << local_server_error() << "\n";
+        }
+    }
 
     apply_branding_settings();
     install_clantag_fix();   // поток всегда: тег включается из таба "Patch"

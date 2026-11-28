@@ -97,6 +97,12 @@
 //   FBL_BT_NATIVE_WINDOW 1 -> окно проверки лагкомпа NL подтягивается к нашему
 //   FBL_BT_NO_EXTRAP     1 -> экстраполяция записей запрещена
 //   FBL_BT_FAKEDUCK      0 -> записи валидны и в фейкдаке (агрессивно)
+// Встроенный HTTP-сервер DLL (127.0.0.1) вместо внешнего Rust-сервера:
+// сам отдаёт /api/settings.kv, /api/settings, аватарку, items/reqitem/lua.
+// Если порт занят — тихо уступает запущенному внешнему серверу.
+#define FBL_LOCAL_SERVER           1
+#define FBL_LOCAL_SERVER_PORT      30031
+
 #define FBL_BT_NATIVE_WINDOW       1
 #define FBL_BT_NO_EXTRAP           1
 #define FBL_BT_FAKEDUCK            0

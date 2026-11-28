@@ -1,0 +1,240 @@
+#include "local_server.h"
+#include "local_server_core.h"
+#include "fbl_settings.h"
+#include "fbl_util.h"
+#include "femboylose_config.h"
+#include "internal_fixes.h"
+
+#include <Windows.h>
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
+#include <string>
+
+#pragma comment(lib, "ws2_32.lib")
+
+namespace
+{
+    bool g_wsa = false;
+
+    constexpr int  kAcceptTimeoutMs = 200;   // чтобы stop() не ждал вечно
+    constexpr int  kRecvTimeoutMs   = 3000;
+    constexpr int  kSendTimeoutMs   = 3000;
+
+    void* listen_loopback(uint16_t port)
+    {
+        if (!g_wsa)
+        {
+            WSADATA data = { 0 };
+            if (WSAStartup(MAKEWORD(2, 2), &data) != 0)
+                return nullptr;
+
+            g_wsa = true;
+        }
+
+        SOCKET srv = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (srv == INVALID_SOCKET)
+            return nullptr;
+
+        // Только loopback: снаружи порт не открывается.
+        sockaddr_in addr = { 0 };
+        addr.sin_family      = AF_INET;
+        addr.sin_port        = htons(port);
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+        if (bind(srv, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == SOCKET_ERROR ||
+            listen(srv, 8) == SOCKET_ERROR)
+        {
+            closesocket(srv);
+            return nullptr;
+        }
+
+        DWORD timeout = kRecvTimeoutMs;
+        setsockopt(srv, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout),
+                   sizeof(timeout));
+
+        return reinterpret_cast<void*>(srv);
+    }
+
+    void* accept_conn(void* srv)
+    {
+        SOCKET server = reinterpret_cast<SOCKET>(srv);
+        if (server == INVALID_SOCKET)
+            return nullptr;
+
+        fd_set read_set;
+        FD_ZERO(&read_set);
+        FD_SET(server, &read_set);
+
+        timeval tv = { 0, kAcceptTimeoutMs * 1000 };
+
+        const int ready = select(0, &read_set, nullptr, nullptr, &tv);
+        if (ready <= 0)
+            return nullptr;   // таймаут или остановка — цикл сам проверит флаг
+
+        SOCKET conn = accept(server, nullptr, nullptr);
+        if (conn == INVALID_SOCKET)
+            return nullptr;
+
+        DWORD timeout = kRecvTimeoutMs;
+        setsockopt(conn, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout),
+                   sizeof(timeout));
+        setsockopt(conn, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&timeout),
+                   sizeof(timeout));
+
+        return reinterpret_cast<void*>(conn);
+    }
+
+    int recv_some(void* conn, char* buf, int len)
+    {
+        const int n = recv(reinterpret_cast<SOCKET>(conn), buf, len, 0);
+        return n > 0 ? n : (n == 0 ? 0 : -1);
+    }
+
+    int send_all(void* conn, const char* buf, int len)
+    {
+        int sent = 0;
+
+        while (sent < len)
+        {
+            const int n = send(reinterpret_cast<SOCKET>(conn), buf + sent, len - sent, 0);
+            if (n <= 0)
+                return 0;
+
+            sent += n;
+        }
+
+        return 1;
+    }
+
+    void close_conn(void* conn)
+    {
+        closesocket(reinterpret_cast<SOCKET>(conn));
+    }
+
+    void close_listen(void* srv)
+    {
+        closesocket(reinterpret_cast<SOCKET>(srv));
+    }
+
+    fbl::ls::net_ops make_ops()
+    {
+        fbl::ls::net_ops ops = { 0 };
+        ops.listen_loopback = listen_loopback;
+        ops.accept_conn     = accept_conn;
+        ops.recv_some       = recv_some;
+        ops.send_all        = send_all;
+        ops.close_conn      = close_conn;
+        ops.close_listen    = close_listen;
+        return ops;
+    }
+
+    // nl_cloud рядом с DLL; создаём, если нет.
+    std::string ensure_data_dir()
+    {
+        char path[MAX_PATH] = { 0 };
+        HMODULE self = nullptr;
+
+        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                   GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               reinterpret_cast<LPCSTR>(&local_server_start), &self))
+        {
+            GetModuleFileNameA(self, path, MAX_PATH);
+            char* slash = strrchr(path, '\\');
+            if (slash)
+                slash[1] = 0;
+            else
+                path[0] = 0;
+        }
+
+        std::string dir(path);
+        dir += "nl_cloud";
+
+        if (!CreateDirectoryA(dir.c_str(), nullptr) &&
+            GetLastError() != ERROR_ALREADY_EXISTS)
+        {
+            fbl::logf("[srv] cannot create %s (err %lu)\n", dir.c_str(), GetLastError());
+        }
+
+        return dir;
+    }
+
+    std::string branding_kv()
+    {
+        return fbl_branding_kv();
+    }
+
+    std::string branding_json()
+    {
+        return fbl_branding_json();
+    }
+
+    bool branding_apply(const std::string& json)
+    {
+        return fbl_branding_apply_json(json);
+    }
+
+    std::string g_data_dir;
+}
+
+bool local_server_start()
+{
+    constexpr uint16_t kPort = static_cast<uint16_t>(FBL_LOCAL_SERVER_PORT);
+
+    if (fbl::ls::running())
+        return true;   // повторный вызов не переаллоцирует строку с путём
+
+    g_data_dir = ensure_data_dir();
+
+    fbl::ls::settings_backend backend = { 0 };
+    backend.get_kv     = branding_kv;
+    backend.get_json   = branding_json;
+    backend.apply_json = branding_apply;
+    backend.data_dir   = g_data_dir.c_str();
+    fbl::ls::set_backend(backend);
+
+    // Настройки кастомайзера с прошлого запуска (nl_cloud/settings.json).
+    if (fbl::ls::load_settings())
+        fbl::logf("[srv] settings loaded from %s\\settings.json\n", g_data_dir.c_str());
+
+    const fbl::ls::net_ops ops = make_ops();
+
+    if (!fbl::ls::start(kPort, ops))
+    {
+        fbl::logf("[srv] not started on 127.0.0.1:%u (%s), внешний сервер главнее\n",
+                  static_cast<unsigned>(kPort), fbl::ls::last_error());
+        return false;
+    }
+
+    fbl::logf("[srv] listening on 127.0.0.1:%u, data=%s\n",
+              static_cast<unsigned>(kPort), g_data_dir.c_str());
+    return true;
+}
+
+void local_server_stop()
+{
+    if (!fbl::ls::running())
+        return;
+
+    const std::string unhandled = fbl::ls::unhandled_report();
+    if (!unhandled.empty())
+        fbl::logf("[srv] unhandled requests: %s\n", unhandled.c_str());
+
+    fbl::ls::stop();
+    fbl::logf("[srv] stopped\n");
+}
+
+bool local_server_up()
+{
+    return fbl::ls::running();
+}
+
+uint16_t local_server_port()
+{
+    return fbl::ls::port();
+}
+
+const char* local_server_error()
+{
+    return fbl::ls::last_error();
+}
