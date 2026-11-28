@@ -393,15 +393,73 @@ namespace fbl
             return false;
         }
 
-        std::string pick_data_dir(const std::vector<std::string>& candidates)
+        std::string pick_data_dir(const std::vector<std::string>& candidates, bool* is_cloud)
         {
+            if (is_cloud)
+                *is_cloud = false;
+
+            // Проход 1: настоящий nl_cloud с содержимым.
             for (const std::string& candidate : candidates)
             {
                 if (looks_like_cloud(candidate))
+                {
+                    if (is_cloud)
+                        *is_cloud = true;
                     return candidate;
+                }
+            }
+
+            // Проход 2: каталог существует, но раскладки ещё нет.
+            if (g_fs.dir_exists)
+            {
+                for (const std::string& candidate : candidates)
+                {
+                    if (g_fs.dir_exists(candidate))
+                        return candidate;
+                }
             }
 
             return std::string();
+        }
+
+        std::string cloud_summary(const std::string& dir)
+        {
+            if (dir.empty() || !g_fs.list_dir)
+                return std::string();
+
+            std::string out;
+
+            for (const entry_type_info& type : kEntryTypes)
+            {
+                std::vector<std::string> names;
+                const std::string path = dir + FBL_PATH_SEP + type.dir;
+
+                size_t count = 0;
+                if (g_fs.list_dir(path, names))
+                {
+                    for (const std::string& name : names)
+                        if (has_suffix(name, std::string(".") + type.ext))
+                            ++count;
+                }
+
+                out += type.dir;
+                out += '=';
+                out += std::to_string(count);
+                out += ' ';
+            }
+
+            std::vector<std::string> libs;
+            if (g_fs.list_dir(dir + FBL_PATH_SEP + "libraries", libs))
+            {
+                out += "libraries=";
+                out += std::to_string(libs.size());
+            }
+            else
+            {
+                out += "libraries=0";
+            }
+
+            return out;
         }
 
         bool ensure_cloud_dirs(const std::string& root)

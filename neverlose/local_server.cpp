@@ -218,10 +218,25 @@ namespace
             candidates.push_back(near_exe + "csgo\\nl_cloud");
         }
 
-        const std::string found = fbl::ls::pick_data_dir(candidates);
+        bool is_cloud = false;
+        const std::string found = fbl::ls::pick_data_dir(candidates, &is_cloud);
+
         if (!found.empty())
         {
-            fbl::logf("[srv] nl_cloud найден: %s\n", found.c_str());
+            if (is_cloud)
+            {
+                fbl::logf("[srv] nl_cloud найден: %s (%s)\n", found.c_str(),
+                          fbl::ls::cloud_summary(found).c_str());
+            }
+            else
+            {
+                // Каталог есть, но раскладки нет — достраиваем подпапки внутри,
+                // ничего не перезаписывая.
+                fbl::ls::ensure_cloud_dirs(found);
+                fbl::logf("[srv] nl_cloud найден без раскладки: %s (подпапки созданы)\n",
+                          found.c_str());
+            }
+
             return found;
         }
 

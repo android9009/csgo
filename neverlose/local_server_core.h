@@ -61,8 +61,17 @@ namespace fbl
 
         // nl_cloud ищем, а не угадываем: каталог может лежать и рядом с DLL,
         // и в папке игры (там же, где csgo.exe), и в ...\csgo\.
-        // Возвращает первый подходящий каталог или пустую строку.
-        std::string pick_data_dir(const std::vector<std::string>& candidates);
+        //
+        // Два прохода: сначала ищем каталог, который *похож* на nl_cloud (есть
+        // знакомые подпапки) — даже если он последний в списке; только если
+        // такого нет, берём первый существующий (пустой nl_cloud тоже годится,
+        // подпапки создадим внутри). is_cloud отличает эти два случая.
+        std::string pick_data_dir(const std::vector<std::string>& candidates,
+                                  bool* is_cloud = nullptr);
+
+        // "configs=3 scripts=1 libraries=123" — для лога, чтобы сразу видеть,
+        // что реально лежит в найденной папке.
+        std::string cloud_summary(const std::string& dir);
 
         // Похож ли каталог на nl_cloud: есть хотя бы одна знакомая подпапка
         // или файл состояния.
