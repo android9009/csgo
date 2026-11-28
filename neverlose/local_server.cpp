@@ -1,3 +1,15 @@
+// Порядок здесь не косметика: winsock2.h обязан попасть в файл раньше любого
+// windows.h, иначе windows.h подтянет старый winsock.h и MSVC выдаст
+// «переопределение типа struct sockaddr» плюс сотню ошибок про accept/select.
+// А windows.h тянет fbl_util.h, который подключается ниже, поэтому winsock2.h
+// идёт самым первым — до всех наших заголовков. WIN32_LEAN_AND_MEAN закрывает
+// winsock.h для всех windows.h в этом файле.
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
 #include "local_server.h"
 #include "local_server_core.h"
 #include "fbl_settings.h"
@@ -5,14 +17,6 @@
 #include "femboylose_config.h"
 #include "internal_fixes.h"
 
-// winsock2.h обязан идти до Windows.h: иначе windows.h подтянет старый
-// winsock.h и начнётся «переопределение типа struct sockaddr» и сотня
-// ошибок про accept/select/... . WIN32_LEAN_AND_MEAN страхует на будущее.
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <winsock2.h>
-#include <ws2tcpip.h>
 #include <Windows.h>
 
 #include <string>
