@@ -69,8 +69,12 @@ jobs:
         run: |
           gh release view nightly >/dev/null 2>&1 || \
             gh release create nightly --title "nightly" \
-              --notes "Автосборка из \`${{ github.sha }}\`. Инжектор сам качает nl_server.exe отсюда."
-          gh release upload nightly Release/nl_server.exe Release/neverlose.dll Release/injector.exe --clobber
+              --notes "Только Rust-сервер (nl_server.exe), автосборка из \`${{ github.sha }}\`. DLL и инжектор собираются из репозитория."
+          # В релизе держим ровно один файл — сервер. Остальное собирается локально.
+          for stale in neverlose.dll injector.exe; do
+            gh release delete-asset nightly "$stale" --yes >/dev/null 2>&1 || true
+          done
+          gh release upload nightly Release/nl_server.exe --clobber
           gh release edit nightly --latest
 
       # Лог Actions скачивается с results-receiver, который из песочницы агента

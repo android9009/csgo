@@ -8,17 +8,22 @@
 
 The C++ project must be built as **Release | x86**.
 
+PostBuild сам собирает Rust-сервер (`cargo build --release --locked`) и кладёт
+`nl_server.exe` рядом с DLL, если `cargo` есть в `PATH`; без Rust сборка DLL
+проходит, сервер потом скачает инжектор.
+
 If you are using Visual Studio, make sure the selected configuration is **Release | x86**.
 
 ## Building
 
 ## Как это работает у пользователя
 
-Скачиваешь один `injector.exe` и запускаешь. Если рядом с ним нет `nl_server.exe`,
-инжектор сам тянет его из релиза `nightly` этого репозитория
-(`releases/latest/download/nl_server.exe`) в `%LOCALAPPDATA%\neverlose`, запускает
-скрыто — и только потом инжектит DLL. Комплект из артефакта тоже подходит: если
-`nl_server.exe` лежит рядом с инжектором, сеть не нужна.
+Rust-сервер (`nl_server.exe`) лежит в релизе `nightly` этого репозитория, а DLL
+и инжектор собираются локально. Если рядом с DLL/инжектором сервера нет, инжектор
+сам тянет его из релиза (`releases/latest/download/nl_server.exe`) в
+`%LOCALAPPDATA%\neverlose`, запускает скрыто — и только потом инжектит DLL.
+Если сервер уже лежит рядом с DLL (его кладёт PostBuild локальной сборки),
+ничего не качается.
 
 ## Готовая сборка из CI
 
@@ -27,6 +32,9 @@ If you are using Visual Studio, make sure the selected configuration is **Releas
 инжектором автоматически) и `nl_cloud/libraries` лежат в артефакте
 **neverlose-release** последнего прогона: вкладка *Actions* → нужный прогон →
 раздел *Artifacts*. Локально MSVC не нужен.
+
+Релиз `nightly` содержит только `nl_server.exe` — остальное собирается из
+репозитория (в артефакте CI лежит полный комплект).
 
 ## Локальная сборка
 
