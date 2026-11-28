@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Visual Studio Build Tools 2026 with the v145 MSVC toolset
+- Visual Studio 2022 (17.x) with the v143 MSVC toolset (Desktop C++ workload)
 - Windows 10 SDK
 - Rust 1.88.0 or newer
 
@@ -18,7 +18,7 @@ Build the C++ project:
 msbuild neverlose.sln `
   /p:Configuration=Release `
   /p:Platform=x86 `
-  /p:PlatformToolset=v145 `
+  /p:PlatformToolset=v143 `
   /m
 ```
 

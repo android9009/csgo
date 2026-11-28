@@ -5,9 +5,15 @@
 #include "femboylose_config.h"
 #include "internal_fixes.h"
 
-#include <Windows.h>
+// winsock2.h обязан идти до Windows.h: иначе windows.h подтянет старый
+// winsock.h и начнётся «переопределение типа struct sockaddr» и сотня
+// ошибок про accept/select/... . WIN32_LEAN_AND_MEAN страхует на будущее.
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <Windows.h>
 
 #include <string>
 #include <vector>

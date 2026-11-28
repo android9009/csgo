@@ -155,12 +155,12 @@ void neverlose::setup_hooks()
     {
         if (local_server_start())
         {
-            g_neverlose.logman << "[srv] local server 127.0.0.1:"
-                               << local_server_port() << "\n";
+            g_neverlose.logman.section() << "[srv] local server 127.0.0.1:"
+                                         << local_server_port() << "\n";
         }
         else
         {
-            g_neverlose.logman << "[srv] off: " << local_server_error() << "\n";
+            g_neverlose.logman.section() << "[srv] off: " << local_server_error() << "\n";
         }
     }
 
@@ -172,15 +172,15 @@ void neverlose::setup_hooks()
     if (!lag_record_init(g_neverlose.base()))
     {
         // Патчи при этом уже стоят; выключен только разбор рингов.
-        g_neverlose.logman << "[lag] selection engine off: ring table not resolved\n";
+        g_neverlose.logman.section() << "[lag] selection engine off: ring table not resolved\n";
     }
 
     // Нативная часть бэктрека NL: окно лагкомпа, экстраполяция, фейкдак.
     // Если привязка адресов не подтвердится — не пишем ничего.
-    if (!native_bt_install(g_neverlose.base()))
+    if (!native_bt_install(reinterpret_cast<uintptr_t>(g_neverlose.base())))
     {
-        g_neverlose.logman << "[bt] native patches off: addresses not verified ("
-                           << native_bt_verified() << "/12)\n";
+        g_neverlose.logman.section() << "[bt] native patches off: addresses not verified ("
+                                     << native_bt_verified() << "/12)\n";
     }
 
     // Дефенсив: включается и на бэктрак-выстрелах + на тик раньше.
