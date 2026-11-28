@@ -42,6 +42,9 @@
     <ClCompile Include="menu_builder.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="native_bt.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="patch_tab.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -159,6 +162,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="menu_builder_detail.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="native_bt.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="native_bt_detail.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="patch_tab.h">

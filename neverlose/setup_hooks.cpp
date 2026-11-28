@@ -13,6 +13,7 @@
 #include "lag_record.h"
 #include "defensive_fix.h"
 #include "fbl_settings.h"
+#include "native_bt.h"
 #include "patch_tab.h"
 #include <cstdlib>
 
@@ -107,6 +108,7 @@ static void __cdecl on_process_exit()
     // Detach Detours hooks installed into engine.dll / client.dll before DLLs unload
     // so CS:GO's shutdown doesn't jump into torn-down nl.bin code or deadlock.
     patch_tab_stop();
+    native_bt_revert();
     lag_record_shutdown();
     defensive_fix_uninstall();
     erase_all_hooks();
@@ -156,11 +158,20 @@ void neverlose::setup_hooks()
         g_neverlose.logman << "[lag] selection engine off: ring table not resolved\n";
     }
 
+    // Нативная часть бэктрека NL: окно лагкомпа, экстраполяция, фейкдак.
+    // Если привязка адресов не подтвердится — не пишем ничего.
+    if (!native_bt_install(g_neverlose.base()))
+    {
+        g_neverlose.logman << "[bt] native patches off: addresses not verified ("
+                           << native_bt_verified() << "/12)\n";
+    }
+
     // Дефенсив: включается и на бэктрак-выстрелах + на тик раньше.
     defensive_fix_install(g_neverlose.base());
 
     // Таб "Patch" на месте Legitbot + живое применение настроек.
     fbl::settings_subscribe(lag_record_apply_settings);
+    fbl::settings_subscribe(native_bt_apply_settings);
     fbl::settings_subscribe(defensive_fix_apply_settings);
     fbl::settings_subscribe(patch_tab_apply_presets);
     fbl::settings_apply_all();

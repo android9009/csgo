@@ -137,6 +137,9 @@ namespace fbl
             else if (!strcmp(key, "lag_steer"))      loaded.lag_steer = value != 0;
             else if (!strcmp(key, "lag_max_ticks"))  loaded.lag_max_ticks = value;
             else if (!strcmp(key, "lag_fallback"))   loaded.lag_fallback = value;
+            else if (!strcmp(key, "bt_window"))      loaded.bt_native_window = value != 0;
+            else if (!strcmp(key, "bt_noextrap"))    loaded.bt_no_extrap = value != 0;
+            else if (!strcmp(key, "bt_fakeduck"))    loaded.bt_fakeduck = value != 0;
             else if (!strcmp(key, "def_bt"))         loaded.def_bt = value != 0;
             else if (!strcmp(key, "def_early"))      loaded.def_early = value != 0;
             else if (!strcmp(key, "clantag"))        loaded.clantag = value;
@@ -167,6 +170,9 @@ namespace fbl
         fprintf(f, "lag_steer=%d\n",      g_settings.lag_steer ? 1 : 0);
         fprintf(f, "lag_max_ticks=%d\n",  g_settings.lag_max_ticks);
         fprintf(f, "lag_fallback=%d\n",   g_settings.lag_fallback);
+        fprintf(f, "bt_window=%d\n",      g_settings.bt_native_window ? 1 : 0);
+        fprintf(f, "bt_noextrap=%d\n",    g_settings.bt_no_extrap ? 1 : 0);
+        fprintf(f, "bt_fakeduck=%d\n",    g_settings.bt_fakeduck ? 1 : 0);
         fprintf(f, "def_bt=%d\n",         g_settings.def_bt ? 1 : 0);
         fprintf(f, "def_early=%d\n",      g_settings.def_early ? 1 : 0);
         fprintf(f, "clantag=%d\n",        g_settings.clantag);

@@ -14,7 +14,7 @@
 
 namespace
 {
-    constexpr int kMaxToggles = 8;
+    constexpr int kMaxToggles = 12;
     constexpr int kMaxRadio   = 4;
     constexpr int kMaxItems   = 8;
 
@@ -180,6 +180,18 @@ namespace
         add_toggle(grp_def, "On backtrack",   &cfg.def_bt);
         add_toggle(grp_def, "Early activate", &cfg.def_early);
 
+        const uintptr_t grp_native = fbl::menu::add_group(tab, "Native");
+        if (grp_native)
+        {
+            add_toggle(grp_native, "Sync window",    &cfg.bt_native_window);
+            add_toggle(grp_native, "No extrapolate", &cfg.bt_no_extrap);
+            add_toggle(grp_native, "Fakeduck valid", &cfg.bt_fakeduck);
+        }
+        else
+        {
+            fbl::logf("[tab] native group not created\n");
+        }
+
         static const char* const kTagLabels[] = { "Off (NL)", "kalolose", "kalo", "fbl" };
         add_radio(grp_tag, "Clantag", &cfg.clantag, kTagLabels, fbl::kClantagCount);
 
@@ -243,9 +255,11 @@ namespace
         cfg.lag_max_ticks = 8 + g_window_preset * 2;
 
         fbl::logf("[tab] changed: engine=%d preserve=%d skip=%d steer=%d fallback=%d "
-                  "ticks=%d def_bt=%d def_early=%d tag=%d name=%d\n",
+                  "ticks=%d bt_window=%d noextrap=%d fakeduck=%d def_bt=%d def_early=%d "
+                  "tag=%d name=%d\n",
                   cfg.lag_engine, cfg.lag_preserve, cfg.lag_skip_break, cfg.lag_steer,
-                  cfg.lag_fallback, cfg.lag_max_ticks, cfg.def_bt, cfg.def_early,
+                  cfg.lag_fallback, cfg.lag_max_ticks, cfg.bt_native_window,
+                  cfg.bt_no_extrap, cfg.bt_fakeduck, cfg.def_bt, cfg.def_early,
                   cfg.clantag, cfg.title);
 
         fbl::settings_apply_all();

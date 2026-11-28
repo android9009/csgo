@@ -93,6 +93,14 @@
 //    FBL_DEFENSIVE_EARLY 1 -> дефенсив активируется на тик раньше
 //                            (`dec edi` -> nop перед сверкой с тиккаунтом).
 // ---------------------------------------------------------------------------
+// Нативная часть бэктрека NL (свой движок выбора записи это не отменяет):
+//   FBL_BT_NATIVE_WINDOW 1 -> окно проверки лагкомпа NL подтягивается к нашему
+//   FBL_BT_NO_EXTRAP     1 -> экстраполяция записей запрещена
+//   FBL_BT_FAKEDUCK      0 -> записи валидны и в фейкдаке (агрессивно)
+#define FBL_BT_NATIVE_WINDOW       1
+#define FBL_BT_NO_EXTRAP           1
+#define FBL_BT_FAKEDUCK            0
+
 #define FBL_DEFENSIVE_BT           1
 #define FBL_DEFENSIVE_EARLY        1
 

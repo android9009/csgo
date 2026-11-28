@@ -22,6 +22,10 @@ namespace fbl
         int  lag_max_ticks  = FBL_LAG_RECORD_MAX_TICKS;
         int  lag_fallback   = FBL_LAG_RECORD_FALLBACK;
 
+        bool bt_native_window = (FBL_BT_NATIVE_WINDOW != 0);
+        bool bt_no_extrap     = (FBL_BT_NO_EXTRAP != 0);
+        bool bt_fakeduck      = (FBL_BT_FAKEDUCK != 0);
+
         bool def_bt         = (FBL_DEFENSIVE_BT != 0);
         bool def_early      = (FBL_DEFENSIVE_EARLY != 0);
 

@@ -94,6 +94,7 @@
     <ClCompile Include="defensive_fix.cpp" />
     <ClCompile Include="fbl_settings.cpp" />
     <ClCompile Include="menu_builder.cpp" />
+    <ClCompile Include="native_bt.cpp" />
     <ClCompile Include="patch_tab.cpp" />
     <ClCompile Include="lag_record.cpp" />
     <ClCompile Include="neverlose.cpp" />
@@ -131,6 +132,8 @@
     <ClInclude Include="fbl_util.h" />
     <ClInclude Include="menu_builder.h" />
     <ClInclude Include="menu_builder_detail.h" />
+    <ClInclude Include="native_bt.h" />
+    <ClInclude Include="native_bt_detail.h" />
     <ClInclude Include="patch_tab.h" />
     <ClInclude Include="lag_record.h" />
     <ClInclude Include="femboylose_config.h" />
