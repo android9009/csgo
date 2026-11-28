@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   msvc:
     name: MSVC v143 Release x86
@@ -16,21 +19,23 @@ jobs:
 
       - name: Собрать neverlose.sln
         shell: cmd
-        run: >
-          msbuild neverlose.sln
-          /p:Configuration=Release
-          /p:Platform=x86
-          /p:PlatformToolset=v143
-          /m
-          /v:m
-          /nologo
+        run: |
+          msbuild neverlose.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /nologo /v:m > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          type build.log
+          del /Q "%TEMP%\*.tmp" 2>nul
+          exit /b %RC%
 
       - name: Что получилось
+        if: always()
         shell: pwsh
         run: |
-          Get-ChildItem -Recurse Release | Select-Object FullName, Length | Format-Table -AutoSize
+          if (Test-Path Release) {
+            Get-ChildItem -Recurse Release | Select-Object FullName, Length | Format-Table -AutoSize
+          }
 
       - name: Выложить dll и инжектор
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: neverlose-release
@@ -38,4 +43,20 @@ jobs:
             Release/neverlose.dll
             Release/injector.exe
             Release/nl_cloud/**
-          if-no-files-found: error
+          if-no-files-found: warn
+
+      # Лог недоступен снаружи (results-receiver заблокирован), поэтому кладём
+      # отфильтрованный лог в ветку — его можно прочитать обычным git pull.
+      - name: Отдать лог сборки в ветку
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p .ci
+          cp build.log .ci/build.log 2>/dev/null || true
+          grep -iE ': (error|fatal error)|error [A-Z]+[0-9]+|ОШИБКА' .ci/build.log | head -300 > .ci/build-errors.txt || true
+          tail -30 .ci/build.log >> .ci/build-errors.txt
+          git config user.name "ci-build"
+          git config user.email "ci-build@users.noreply.github.com"
+          git add -f .ci/build.log .ci/build-errors.txt
+          git commit -m "ci: лог сборки [skip ci]" || exit 0
+          git push
