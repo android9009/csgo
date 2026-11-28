@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace fbl
 {
@@ -45,6 +46,15 @@ namespace fbl
             bool        (*apply_json)(const std::string& json);
             const char* data_dir;   // nl_cloud: settings.json, avatar.png
         };
+
+        // Листинг каталога (nl_cloud/configs, .../libraries). В DLL — FindFirstFileA,
+        // в тестах — opendir, поэтому ядро снова без WinAPI.
+        struct fs_ops
+        {
+            bool (*list_dir)(const std::string& dir, std::vector<std::string>& names);
+        };
+
+        void set_fs_ops(const fs_ops& ops);
 
         struct request
         {

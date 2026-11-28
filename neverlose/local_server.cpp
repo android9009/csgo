@@ -10,6 +10,7 @@
 #include <ws2tcpip.h>
 
 #include <string>
+#include <vector>
 
 #pragma comment(lib, "ws2_32.lib")
 
@@ -117,6 +118,30 @@ namespace
         closesocket(reinterpret_cast<SOCKET>(srv));
     }
 
+    // Листинг папки для /api/items: ядро не знает про WinAPI.
+    bool list_dir(const std::string& dir, std::vector<std::string>& names)
+    {
+        std::string pattern = dir;
+        pattern += "\\*";
+
+        WIN32_FIND_DATAA data = { 0 };
+        HANDLE handle = FindFirstFileA(pattern.c_str(), &data);
+
+        if (handle == INVALID_HANDLE_VALUE)
+            return false;
+
+        do
+        {
+            if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                continue;
+
+            names.push_back(data.cFileName);
+        } while (FindNextFileA(handle, &data));
+
+        FindClose(handle);
+        return true;
+    }
+
     fbl::ls::net_ops make_ops()
     {
         fbl::ls::net_ops ops = { 0 };
@@ -150,10 +175,19 @@ namespace
         std::string dir(path);
         dir += "nl_cloud";
 
-        if (!CreateDirectoryA(dir.c_str(), nullptr) &&
-            GetLastError() != ERROR_ALREADY_EXISTS)
+        // Папки под облако: конфиги, скрипты, стили, языки и lua-библиотеки.
+        const char* const subdirs[] = { "", "\\configs", "\\scripts", "\\styles",
+                                        "\\languages", "\\libraries" };
+
+        for (const char* sub : subdirs)
         {
-            fbl::logf("[srv] cannot create %s (err %lu)\n", dir.c_str(), GetLastError());
+            const std::string full = dir + sub;
+
+            if (!CreateDirectoryA(full.c_str(), nullptr) &&
+                GetLastError() != ERROR_ALREADY_EXISTS)
+            {
+                fbl::logf("[srv] cannot create %s (err %lu)\n", full.c_str(), GetLastError());
+            }
         }
 
         return dir;
@@ -185,6 +219,10 @@ bool local_server_start()
         return true;   // повторный вызов не переаллоцирует строку с путём
 
     g_data_dir = ensure_data_dir();
+
+    fbl::ls::fs_ops fs = { 0 };
+    fs.list_dir = list_dir;
+    fbl::ls::set_fs_ops(fs);
 
     fbl::ls::settings_backend backend = { 0 };
     backend.get_kv     = branding_kv;

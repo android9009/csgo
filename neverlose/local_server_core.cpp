@@ -1,4 +1,5 @@
 #include "local_server_core.h"
+#include "aes128.h"
 
 #include <atomic>
 #include <cctype>
@@ -26,7 +27,16 @@ namespace fbl
             constexpr size_t kMaxAvatar  = 8 * 1024 * 1024;
 
             net_ops          g_ops = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+            fs_ops           g_fs = { nullptr };
             settings_backend g_backend = { nullptr, nullptr, nullptr, nullptr };
+
+            // Ключ/IV пайплайна NL (nl_parser/src/pipeline.rs): без них
+            // /getitem не совпадёт с тем, что ждёт модуль.
+            const uint8_t kPipelineKey[16] =
+                { 0x64, 0x38, 0x31, 0x56, 0x2A, 0x4B, 0x0F, 0x65,
+                  0x25, 0x59, 0x06, 0x14, 0x70, 0x49, 0x4A, 0x7D };
+            const uint8_t kPipelineIv[16] =
+                { '5', 'a', 'A', 'x', 'p', 'F', 'p', 'n', 'a', '5', 'Q', 'q', 'v', 'Y', 'M', 'v' };
 
             std::atomic<bool> g_stop{ false };
             std::thread       g_thread;
@@ -137,6 +147,7 @@ namespace fbl
                 return text;
             }
 
+
             std::string data_dir()
             {
                 return (g_backend.data_dir && g_backend.data_dir[0]) ? g_backend.data_dir : ".";
@@ -199,6 +210,148 @@ namespace fbl
                 fclose(f);
                 return written == data.size();
             }
+
+            // ------------------------------ хранилище ------------------------------
+
+            // Типы записей NL и их папки/расширения — как в Rust-сервере:
+            // Config -> configs/*.cfg, Script -> scripts/*.lua,
+            // Style -> styles/*.style, Language -> languages/*.lang.
+            struct entry_type_info
+            {
+                const char* name;   // как в JSON ("Config")
+                const char* dir;    // папка в nl_cloud
+                const char* ext;    // расширение файла
+                const char* json;   // ключ в ответе /api/items
+            };
+
+            const entry_type_info kEntryTypes[] =
+            {
+                { "Config",   "configs",   "cfg",   "configs"   },
+                { "Script",   "scripts",   "lua",   "scripts"   },
+                { "Style",    "styles",    "style", "styles"    },
+                { "Language", "languages", "lang",  "languages" },
+            };
+
+            struct cloud_entry
+            {
+                std::string name;
+                std::string content;
+                std::string type;   // json-ключ
+                int         id = 0;
+            };
+
+            bool has_suffix(const std::string& text, const std::string& suffix)
+            {
+                return text.size() >= suffix.size() &&
+                       text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
+            }
+
+            // "12_mоя_сборка.cfg" -> id=12, name="моя_сборка"
+            void parse_entry_filename(const std::string& file, const std::string& ext,
+                                      cloud_entry& out)
+            {
+                std::string stem = file;
+                const std::string suffix = "." + ext;
+                if (has_suffix(stem, suffix))
+                    stem.resize(stem.size() - suffix.size());
+
+                const size_t underscore = stem.find('_');
+                if (underscore != std::string::npos && underscore > 0)
+                {
+                    bool numeric = true;
+                    for (size_t i = 0; i < underscore; ++i)
+                        if (!isdigit(static_cast<unsigned char>(stem[i])))
+                            numeric = false;
+
+                    if (numeric)
+                    {
+                        out.id   = atoi(stem.substr(0, underscore).c_str());
+                        out.name = stem.substr(underscore + 1);
+                        return;
+                    }
+                }
+
+                out.name = stem;
+            }
+
+            void collect_entries(std::vector<cloud_entry>& out)
+            {
+                if (!g_fs.list_dir)
+                    return;
+
+                for (const entry_type_info& type : kEntryTypes)
+                {
+                    std::string dir = data_dir();
+                    dir += FBL_PATH_SEP;
+                    dir += type.dir;
+
+                    std::vector<std::string> names;
+                    if (!g_fs.list_dir(dir, names))
+                        continue;
+
+                    for (const std::string& file : names)
+                    {
+                        if (!has_suffix(file, std::string(".") + type.ext))
+                            continue;
+
+                        cloud_entry entry;
+                        entry.type = type.json;
+                        parse_entry_filename(file, type.ext, entry);
+
+                        std::string content;
+                        std::string path = dir;
+                        path += FBL_PATH_SEP;
+                        path += file;
+
+                        if (!read_file(path, content, 8 * 1024 * 1024))
+                            content.clear();
+
+                        entry.content = content;
+                        out.push_back(entry);
+                    }
+                }
+            }
+
+            // nm_cloud/libraries или nl_cloud/libraries/open_source
+            bool read_library(const std::string& name, std::string& out)
+            {
+                if (name.empty())
+                    return false;
+
+                const char* subdirs[] = { "libraries", "libraries/open_source" };
+
+                for (const char* subdir : subdirs)
+                {
+                    std::string base = data_dir();
+                    base += FBL_PATH_SEP;
+                    base += subdir;
+
+                    const std::string candidates[] =
+                    {
+                        base + FBL_PATH_SEP + name,
+                        base + FBL_PATH_SEP + name + ".lua",
+                        base + FBL_PATH_SEP + name + ".bin",
+                    };
+
+                    for (const std::string& path : candidates)
+                    {
+                        if (read_file(path, out, 16 * 1024 * 1024))
+                            return true;
+                    }
+                }
+
+                return false;
+            }
+
+            // /getitem: тот же пайплайн, что у Rust-сервера — AES-128-CBC с PKCS#7.
+            // Rust отдаёт encrypt(&[]), то есть один блок паддинга; так же и мы.
+            std::string pipeline_empty_payload()
+            {
+                uint8_t out[16] = { 0 };
+                const size_t size = fbl::aes::cbc_encrypt(kPipelineKey, kPipelineIv, nullptr, 0, out);
+                return std::string(reinterpret_cast<const char*>(out), size);
+            }
+
         }
 
         // ------------------------------ lifecycle ------------------------------
@@ -206,6 +359,11 @@ namespace fbl
         void set_backend(const settings_backend& backend)
         {
             g_backend = backend;
+        }
+
+        void set_fs_ops(const fs_ops& ops)
+        {
+            g_fs = ops;
         }
 
         bool running()
@@ -402,9 +560,49 @@ namespace fbl
 
             if (path == "/api/items")
             {
-                return make_response(200, "application/json; charset=utf-8",
-                                     "{\"status\":\"ok\",\"scripts\":[],\"configs\":[],"
-                                     "\"styles\":[],\"languages\":[]}");
+                // Реальные конфиги/скрипты/стили/языки из nl_cloud.
+                std::vector<cloud_entry> entries;
+                collect_entries(entries);
+
+                std::string json = "{\"status\":\"ok\"";
+
+                for (const entry_type_info& type : kEntryTypes)
+                {
+                    json += ",\"";
+                    json += type.json;
+                    json += "\":[";
+                    bool first = true;
+
+                    for (const cloud_entry& entry : entries)
+                    {
+                        if (entry.type != type.json)
+                            continue;
+
+                        if (!first)
+                            json += ',';
+                        first = false;
+
+                        json += "{\"entry_id\":";
+                        json += std::to_string(entry.id);
+                        json += ",\"name\":\"";
+                        json += json_escape(entry.name);
+                        json += "\",\"content\":\"";
+                        json += json_escape(entry.content);
+                        json += "\"}";
+                    }
+
+                    json += ']';
+                }
+
+                json += '}';
+                return make_response(200, "application/json; charset=utf-8", json);
+            }
+
+            // NL тянет отсюда зашифрованный пакет (скины/предметы). Rust отдавал
+            // encrypt(&[]) — ровно это и отдаём, чтобы ответ был байт в байт.
+            if (path == "/getitem")
+            {
+                return make_response(200, "application/octet-stream", pipeline_empty_payload());
             }
 
             if (path == "/api/reqitem")
@@ -420,6 +618,21 @@ namespace fbl
                     if (end == std::string::npos)
                         end = req.query.size();
                     name = req.query.substr(pos, end - pos);
+                }
+
+                std::string content;
+
+                if (read_library(name, content))
+                {
+                    std::string json = "{\"succ\":true,\"closure\":0,\"name\":\"";
+                    json += json_escape(name);
+                    json += "\",\"type\":\"library\",\"content\":\"";
+                    json += json_escape(content);
+                    json += "\",\"data\":\"";
+                    json += json_escape(content);
+                    json += "\"}";
+
+                    return make_response(200, "application/json; charset=utf-8", json);
                 }
 
                 std::string json = "{\"succ\":false,\"error\":\"library '";
@@ -443,6 +656,10 @@ namespace fbl
 
                 if (name.empty() || name.size() > 160)
                     return make_response(400, "text/plain; charset=utf-8", "bad name");
+
+                std::string content;
+                if (read_library(name, content))
+                    return make_response(200, "text/plain; charset=utf-8", content);
 
                 return make_response(200, "text/plain; charset=utf-8",
                                      "-- lua library: " + name + "\n");

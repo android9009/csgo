@@ -161,6 +161,9 @@
     <ClInclude Include="defensive_fix.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="aes128.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="fbl_settings.h">
       <Filter>Header Files</Filter>
     </ClInclude>

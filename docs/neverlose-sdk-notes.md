@@ -675,15 +675,50 @@ jmp  [g_steer_resume] ; продолжение NL (после mov+cmp)
 | `POST /api/settings` | применить JSON к брендингу и записать `nl_cloud/settings.json` |
 | `GET /getavatar`, `/api/getavatar`, `/api/avatar` | `nl_cloud/avatar.png` или 404 |
 | `POST /api/avatar` | сохранить аватарку (до 8 МБ) |
-| `GET /api/items` | `{"status":"ok","scripts":[],"configs":[],"styles":[],"languages":[]}` |
-| `GET /api/reqitem?name=` | `{"succ":false,"error":"library '<name>' not found","name":"<name>"}` |
-| `GET /lua/<name>` | `-- lua library: <name>` |
+| `GET /api/items` | реальные конфиги/скрипты/стили/языки из `nl_cloud/*` (содержимое включено) |
+| `GET /api/reqitem?name=` | библиотека из `nl_cloud/libraries` (или `{"succ":false,...}`) |
+| `GET /lua/<name>` | та же библиотека как текст, иначе заглушка `-- lua library: <name>` |
+| `GET /getitem` | 16 байт AES-128-CBC — байт в байт как у Rust-сервера |
 | `GET /api/health` | `ok` |
 | всё остальное | 404 `not found` + путь попадает в счётчик |
 
-Что **не** отдаём: `/getitem` (там зашифрованный бинарный ответ, шифрование из
-`nl_parser` не переносили) и Lua-библиотеки из `nl_cloud/libraries`. NL в этом
-случае получает пустоту — ровно то же, что он получал при незапущенном сервере.
+### Облачные конфиги и библиотеки
+
+`nl_cloud` повторяет раскладку Rust-сервера:
+
+| Папка | Что внутри | Расширение |
+|---|---|---|
+| `configs/` | конфиги NL | `.cfg` |
+| `scripts/` | скрипты | `.lua` |
+| `styles/` | стили | `.style` |
+| `languages/` | переводы | `.lang` |
+| `libraries/` | Lua-библиотеки для скриптов | `.lua` / `.bin` |
+| `.trash/` | удалённое | — |
+
+Имена файлов — `<entry_id>_<имя>.<ext>`, как их пишет Rust-сервер, поэтому папку
+можно просто переносить между серверами. `/api/items` листит все четыре папки и
+отдаёт `entry_id`, `name` и `content` (`.trash` не читается — удалённое не
+всплывает). `/api/reqitem` и `/lua/` отдают библиотеку из `libraries/` и
+`libraries/open_source/`, если файла нет — прежняя заглушка.
+
+Чтобы библиотеки были на месте сразу после сборки, в `neverlose.vcxproj` добавлен
+PostBuild: `libraries\open_source\*` копируется в `$(OutDir)nl_cloud\libraries`.
+Это те же 123 файла, которые Rust-сервер вшивает в бинарь через `include_bytes!`.
+
+`/getitem` — единственный роут с шифрованием: пайплайн NL это
+LZ4 + AES-128-CBC/PKCS#7 с ключом `6438 3156 2A4B 0F65 2559 0614 7049 4A7D` и
+IV `5aAxpFpna5QqvYMv`. Rust отвечал `encrypt(&[])` — один блок паддинга. Наш
+`aes128.h` считает ровно это, проверено на векторе FIPS-197 и на эталоне
+openssl: `96 F3 7B 4C BB 37 6D 00 FA 0F F1 68 32 8E 2C 0A`.
+
+### Чего всё ещё нет: WSS на 30030
+
+Создание, переименование, удаление и сохранение записей в облако идут **не по HTTP**,
+а по WebSocket с TLS на `127.0.0.1:30030` (`server/rust-server/src/ws.rs`):
+FlatBuffer-сообщения `CreateEntry`/`UpdateEntry`/`DuplicateEntry`/`DeleteEntry`,
+`StateBlob`, `ConfigAck`. Это отдельный кусок работы: TLS (SChannel), WS-фрейминг и
+FlatBuffer-схема. Пока его нет, облако ведёт себя как при незапущенном
+Rust-сервере: список и содержимое читаются, а сохранение остаётся локальным у NL.
 
 ### Как он устроен
 
@@ -710,10 +745,13 @@ jmp  [g_steer_resume] ; продолжение NL (после mov+cmp)
 
 ### Что проверено
 
-Харнесс `srv_test` (36 проверок): разбор запроса (включая неполные),
-все роуты и их заголовки, отказ по `Origin`, запись/чтение `nl_cloud/settings.json`,
-404 + учёт неизвестных путей, и **настоящий сокет-тест**: старт на порту,
-GET/POST через TCP, закрытие порта после `stop()`.
+Харнесс `srv_test` (47 проверок): AES на векторе FIPS-197, `/getitem` байт в байт
+с эталоном openssl, разбор запроса (включая неполные и `Origin`), все роуты и их
+заголовки, листинг облака (`configs`/`scripts`/`styles`/`languages`, игнор
+`.trash`), библиотеки (найдена/нет) для `/api/reqitem` и `/lua/`, отказ по
+`Origin`, запись/чтение `nl_cloud/settings.json`, 404 + учёт неизвестных путей,
+и **настоящий сокет-тест**: старт на порту, GET/POST через TCP (включая
+`/api/items`), закрытие порта после `stop()`.
 
 ---
 

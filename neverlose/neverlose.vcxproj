@@ -60,6 +60,11 @@
       <AdditionalDependencies>ntdll.lib;detours.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)detours\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
+    <PostBuildEvent>
+      <Command>if not exist "$(OutDir)nl_cloud\libraries" mkdir "$(OutDir)nl_cloud\libraries"
+if exist "$(SolutionDir)libraries\open_source" xcopy /Y /Q /I "$(SolutionDir)libraries\open_source\*.*" "$(OutDir)nl_cloud\libraries\" &gt;nul</Command>
+      <Message>nl_cloud: копирую lua-библиотеки рядом с DLL</Message>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
@@ -83,6 +88,11 @@
       <AdditionalDependencies>ntdll.lib;detours.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)detours\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
+    <PostBuildEvent>
+      <Command>if not exist "$(OutDir)nl_cloud\libraries" mkdir "$(OutDir)nl_cloud\libraries"
+if exist "$(SolutionDir)libraries\open_source" xcopy /Y /Q /I "$(SolutionDir)libraries\open_source\*.*" "$(OutDir)nl_cloud\libraries\" &gt;nul</Command>
+      <Message>nl_cloud: копирую lua-библиотеки рядом с DLL</Message>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="crypto_capture.cpp" />
@@ -130,6 +140,7 @@
     <ClInclude Include="backtrack_fix.h" />
     <ClInclude Include="clantag_fix.h" />
     <ClInclude Include="defensive_fix.h" />
+    <ClInclude Include="aes128.h" />
     <ClInclude Include="fbl_settings.h" />
     <ClInclude Include="fbl_util.h" />
     <ClInclude Include="menu_builder.h" />
