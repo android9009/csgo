@@ -9,6 +9,7 @@ server/rust-server/certs/
 **/target_inspect/
 
 # Files
+.ci/
 *.dll
 *.sdf
 *.suo
