@@ -320,8 +320,11 @@ namespace
             const bool installed = fbl::menu::install();
             const uintptr_t root = installed ? fbl::menu::sidebar() : 0;
 
-            if (installed && root)
+            if (installed)
             {
+                // 사이드бар-рут может быть нулем (слот пуст в этой сборке),
+                // но find_node() внутри build() найдёт Legitbot по значению
+                // хеша прямо в куче — не опираясь на сайдбар.
                 if (build())
                 {
                     g_built = true;

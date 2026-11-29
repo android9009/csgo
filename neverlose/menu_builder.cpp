@@ -857,41 +857,47 @@ namespace fbl
 
         uintptr_t find_node(uint32_t hash)
         {
-            const uintptr_t root = sidebar();
-            if (!root || !hash)
+            if (!hash)
                 return 0;
 
-            const uint32_t categories = vector_count(root);
+            const uintptr_t root = sidebar();
 
-            for (uint32_t i = 0; i < categories; ++i)
+            if (root)
             {
-                const uintptr_t cat = vector_at(root, i);
-                if (!cat || !fbl::readable(reinterpret_cast<void*>(cat), 0x94))
-                    continue;
+                const uint32_t categories = vector_count(root);
 
-                const uint32_t cat_hash = *reinterpret_cast<const uint32_t*>(cat + 0x0C);
-                const uint32_t cat_hash2 = *reinterpret_cast<const uint32_t*>(cat + 0x14);
-
-                if (cat_hash == hash || cat_hash2 == hash)
-                    return cat;
-
-                const uint32_t tabs = vector_count(cat);
-
-                for (uint32_t j = 0; j < tabs; ++j)
+                for (uint32_t i = 0; i < categories; ++i)
                 {
-                    const uintptr_t tab = vector_at(cat, j);
-                    if (!tab || !fbl::readable(reinterpret_cast<void*>(tab), 0x94))
+                    const uintptr_t cat = vector_at(root, i);
+                    if (!cat || !fbl::readable(reinterpret_cast<void*>(cat), 0x94))
                         continue;
 
-                    const uint32_t h1 = *reinterpret_cast<const uint32_t*>(tab + 0x0C);
-                    const uint32_t h2 = *reinterpret_cast<const uint32_t*>(tab + 0x14);
+                    const uint32_t cat_hash = *reinterpret_cast<const uint32_t*>(cat + 0x0C);
+                    const uint32_t cat_hash2 = *reinterpret_cast<const uint32_t*>(cat + 0x14);
 
-                    if (h1 == hash || h2 == hash)
-                        return tab;
+                    if (cat_hash == hash || cat_hash2 == hash)
+                        return cat;
+
+                    const uint32_t tabs = vector_count(cat);
+
+                    for (uint32_t j = 0; j < tabs; ++j)
+                    {
+                        const uintptr_t tab = vector_at(cat, j);
+                        if (!tab || !fbl::readable(reinterpret_cast<void*>(tab), 0x94))
+                            continue;
+
+                        const uint32_t h1 = *reinterpret_cast<const uint32_t*>(tab + 0x0C);
+                        const uint32_t h2 = *reinterpret_cast<const uint32_t*>(tab + 0x14);
+
+                        if (h1 == hash || h2 == hash)
+                            return tab;
+                    }
                 }
             }
 
-            // Узлы живут в куче — ищем прямо значение хеша в памяти.
+            // Узлы меню живут в куче, а не в образе (скан образа дал 0
+            // кандидатов), поэтому ищем сам хеш в памяти: узел начинается
+            // на 0x0C раньше значения хеша (+0x0C).
             if (const uintptr_t by_value = find_node_by_value(hash))
                 return by_value;
 
