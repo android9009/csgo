@@ -170,9 +170,9 @@ namespace fbl
                     for (uintptr_t p = (base + 3) & ~static_cast<uintptr_t>(3); p + 4 <= end; p += 4)
                     {
                         const uintptr_t candidate = *reinterpret_cast<const uint32_t*>(p);
-                        if (!in_image(candidate))
-                            continue;
-
+                        // Узлы меню живут в куче, не в образе — не отсекаем
+                        // по in_image, иначе кандидатов будет 0. looks_like_node
+                        // уже проверяет, что vtable узла в образе.
                         if (!looks_like_node(candidate))
                             continue;
 
