@@ -147,6 +147,29 @@ namespace fbl
                 return in_regions(v.begin, v.end - v.begin);
             }
 
+            // Безопасное чтение uint32_t с защитой от AV.
+            // Под MSVC — SEH, под g++ (для синтакс-проверки) — обычное чтение.
+            inline bool safe_read_u32(uintptr_t addr, uint32_t* out)
+            {
+                if (!out)
+                    return false;
+
+#if defined(_MSC_VER)
+                __try
+                {
+                    *out = *reinterpret_cast<const uint32_t*>(addr);
+                    return true;
+                }
+                __except (EXCEPTION_EXECUTE_HANDLER)
+                {
+                    return false;
+                }
+#else
+                *out = *reinterpret_cast<const uint32_t*>(addr);
+                return true;
+#endif
+            }
+
             void build_parent_cache()
             {
                 if (g_parent_count >= 0)
@@ -157,8 +180,8 @@ namespace fbl
 
                 fbl::logf("[menu] building parent cache: %d regions\n", g_region_count);
 
-                // Сканируем все committed регионы (включая кучу), а не только
-                // образ — узлы меню у пользователя в куче, сайдбар-рут тоже там.
+                // Узлы меню живут в куче — сканируем только writable регионы.
+                // Образ (код) не содержит узлов: они создаются в рантайме в куче.
                 for (int r = 0; r < g_region_count && g_parent_count < kMaxCandidates; ++r)
                 {
                     const uintptr_t base = g_regions[r].base;
@@ -167,9 +190,31 @@ namespace fbl
                     if (end - base > 0x4000000)   // больше 64 МБ — пропускаем
                         continue;
 
+                    // Только writable регионы — узлы меню не живут в read-only или execute-only памяти.
+                    MEMORY_BASIC_INFORMATION mbi{};
+                    if (!VirtualQuery(reinterpret_cast<void*>(base), &mbi, sizeof(mbi)))
+                        continue;
+
+#if defined(PAGE_READWRITE)
+                    const unsigned long kWritable = PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+#else
+                    const unsigned long kWritable = 0x04 | 0x08 | 0x40 | 0x80;
+#endif
+
+                    if (!(mbi.Protect & kWritable))
+                        continue;
+
+                    fbl::logf("[menu] регион %d: 0x%08X-0x%08X (%u байт, writable)\n",
+                              r, static_cast<unsigned>(base), static_cast<unsigned>(end - base),
+                              static_cast<unsigned>(end - base));
+
                     for (uintptr_t p = (base + 3) & ~static_cast<uintptr_t>(3); p + 4 <= end; p += 4)
                     {
-                        const uintptr_t candidate = *reinterpret_cast<const uint32_t*>(p);
+                        uint32_t candidate_raw = 0;
+                        if (!safe_read_u32(p, &candidate_raw))
+                            continue;
+
+                        const uintptr_t candidate = candidate_raw;
                         // Узлы меню живут в куче, не в образе — не отсекаем
                         // по in_image, иначе кандидатов будет 0. looks_like_node
                         // уже проверяет, что vtable узла в образе.
@@ -285,7 +330,11 @@ namespace fbl
 
                     for (uintptr_t p = (base + 3) & ~static_cast<uintptr_t>(3); p + 4 <= end; p += 4)
                     {
-                        if (*reinterpret_cast<const uint32_t*>(p) != hash)
+                        uint32_t val = 0;
+                        if (!safe_read_u32(p, &val))
+                            continue;
+
+                        if (val != hash)
                             continue;
 
                         if (p < 0x0C)
@@ -293,7 +342,9 @@ namespace fbl
 
                         const uintptr_t node = p - 0x0C;
 
-                        const uint32_t vtable = *reinterpret_cast<const uint32_t*>(node);
+                        uint32_t vtable = 0;
+                        if (!safe_read_u32(node, &vtable))
+                            continue;
 
                         if (!looks_like_node(node))
                         {
