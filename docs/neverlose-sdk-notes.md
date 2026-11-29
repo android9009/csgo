@@ -373,7 +373,7 @@ memset(buf, 0, 0x200);
 | Кастомный фолбек: `none` / `newest` / `native` | работает | `FBL_LAG_RECORD_FALLBACK` |
 | `preserve valid records` — NL перестаёт выбрасывать валидные записи | работает, патч | `g_patches[0]` |
 | `skip break distance` — убирает лишний фильтр дистанции в `select_lagrecord` | работает, патч ×2 | `g_patches[1..2]` |
-| Разбор причин отказа в лог | работает | `%TEMP%\kalolose_lag_record.log` |
+| Разбор причин отказа в лог | работает | `neverlose.log` (рядом с DLL) |
 | Подмена выбора внутри NL (steering) | работает, пещера | `lag_record_steer_install()` |
 | Defensive on backtrack | работает, пещера | `defensive_fix.cpp` |
 | Early defensive activation | работает, патч | `defensive_fix.cpp` |
@@ -449,7 +449,7 @@ memset(buf, 0, 0x200);
 
 ### Диагностика
 
-`%TEMP%\kalolose_lag_record.log`. Раз в ~3 секунды по каждому игроку с записями:
+`neverlose.log` (рядом с DLL). Раз в ~3 секунды по каждому игроку с записями:
 
 ```
 [lag] ent  3  records=6 valid=4 chosen=1
@@ -707,7 +707,7 @@ CI-прогоном и кладётся рядом с DLL как `nl_server.exe`
 Если не вышло и это, в лог уходит дамп сайдбара (категории/табы с хешами и
 подписями) — по нему видно, что за сборка и чем матчить.
 
-Диагностика: вывод `nl_server.exe` пишется в `%TEMP%\nl_server.log` (скрытый
+Диагностика: вывод `nl_server.exe` пишется в `nl_server.log рядом с сервером` (скрытый
 запуск иначе не оставляет следов), а `FBL_NO_SERVER=1` в окружении полностью
 выключает внешний сервер — так проверяется, виноват ли он в проблеме.
 

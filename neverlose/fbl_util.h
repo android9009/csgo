@@ -2,7 +2,7 @@
 #define FBL_UTIL_H
 
 // Общие примитивы для патч-модулей: скан по сигнатуре, проверка региона,
-// запись байт с сохранением защиты, лог в %TEMP%.
+// запись байт с сохранением защиты, лог рядом с DLL (фолбэк — %TEMP%).
 
 #include <Windows.h>
 #include <cstdarg>
@@ -29,6 +29,33 @@
 
 namespace fbl
 {
+    // Каталог, из которого загружена наша DLL (с завершающим слэшем).
+    inline bool own_dir(char* out, size_t size)
+    {
+        if (!out || size < 2)
+            return false;
+
+        out[0] = 0;
+
+        HMODULE self = nullptr;
+        if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                    GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                reinterpret_cast<LPCSTR>(&own_dir), &self))
+            return false;
+
+        char path[MAX_PATH] = { 0 };
+        if (!GetModuleFileNameA(self, path, MAX_PATH))
+            return false;
+
+        char* slash = strrchr(path, '\\');
+        if (!slash)
+            return false;
+
+        slash[1] = 0;
+        lstrcpynA(out, path, static_cast<int>(size));
+        return out[0] != 0;
+    }
+
     inline FILE*& log_stream()
     {
         static FILE* handle = nullptr;
@@ -36,20 +63,30 @@ namespace fbl
 
         if (!handle && !failed)
         {
-            char tmp[MAX_PATH]  = { 0 };
             char path[MAX_PATH] = { 0 };
 
-            if (GetTempPathA(MAX_PATH, tmp))
+            // Лог лежит рядом с DLL: собрал в Release — там же и лог.
+            char dir[MAX_PATH] = { 0 };
+            if (own_dir(dir, sizeof(dir)))
             {
-                _snprintf_s(path, sizeof(path), _TRUNCATE, "%skalolose_lag_record.log", tmp);
+                _snprintf_s(path, sizeof(path), _TRUNCATE, "%sneverlose.log", dir);
 
-                if (fopen_s(&handle, path, "a") != 0)
-                    failed = true;
+                if (fopen_s(&handle, path, "a") == 0)
+                    return handle;
             }
-            else
+
+            // Каталог DLL недоступен на запись (например папка игры) — %TEMP%.
+            char tmp[MAX_PATH] = { 0 };
+            if (!GetTempPathA(MAX_PATH, tmp))
             {
                 failed = true;
+                return handle;
             }
+
+            _snprintf_s(path, sizeof(path), _TRUNCATE, "%skalolose_lag_record.log", tmp);
+
+            if (fopen_s(&handle, path, "a") != 0)
+                failed = true;
         }
 
         return handle;

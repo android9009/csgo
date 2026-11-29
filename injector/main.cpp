@@ -41,7 +41,63 @@ namespace
     // Меньше этого — значит вместо exe скачалась страница ошибки/404.
     constexpr DWORD kServerMinSize = 200 * 1024;
 
-    DWORD file_size(const char* path)
+    // ---------------------------------------------------------------------
+    //  Лог инжектора лежит рядом с ним самим (Release\injector.log), чтобы
+    //  после запуска в папке сборки было всё: injector.log, neverlose.log
+    //  (пишет DLL) и nl_server.log (пишет сервер).
+    // ---------------------------------------------------------------------
+    FILE* g_log = nullptr;
+
+    void log_open()
+    {
+        char dir[MAX_PATH] = { 0 };
+        own_exe_dir(dir, sizeof(dir));
+        if (!dir[0])
+            return;
+
+        char path[MAX_PATH * 2] = { 0 };
+        snprintf(path, sizeof(path), "%s\\injector.log", dir);
+
+        if (fopen_s(&g_log, path, "a") != 0)
+            g_log = nullptr;
+
+        if (!g_log)
+            return;
+
+        SYSTEMTIME now{};
+        GetLocalTime(&now);
+        fprintf(g_log, "\n=== injector %04d-%02d-%02d %02d:%02d:%02d ===\n",
+                now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+        fflush(g_log);
+    }
+
+    void log_close()
+    {
+        if (g_log)
+        {
+            fclose(g_log);
+            g_log = nullptr;
+        }
+    }
+
+    // Печать и в консоль, и в лог — одинаковый текст в обоих местах.
+    void note(const char* fmt, ...)
+    {
+        va_list va;
+        va_start(va, fmt);
+        vprintf(fmt, va);
+        va_end(va);
+
+        if (!g_log)
+            return;
+
+        va_start(va, fmt);
+        vfprintf(g_log, fmt, va);
+        va_end(va);
+        fflush(g_log);
+    }
+
+    DWORD file_len(const char* path)
     {
         WIN32_FILE_ATTRIBUTE_DATA data{};
         if (!GetFileAttributesExA(path, GetFileExInfoStandard, &data))
@@ -72,9 +128,9 @@ namespace
         snprintf(tmp, sizeof(tmp), "%s.new", dest);
         DeleteFileA(tmp);
 
-        printf("[*] качаю nl_server.exe из релиза на GitHub...\n");
+        note("[*] качаю nl_server.exe из релиза на GitHub...\n");
         const HRESULT hr = URLDownloadToFileA(nullptr, kServerUrl, tmp, 0, nullptr);
-        const DWORD size = SUCCEEDED(hr) ? file_size(tmp) : 0;
+        const DWORD size = SUCCEEDED(hr) ? file_len(tmp) : 0;
 
         if (size >= kServerMinSize)
         {
@@ -86,18 +142,18 @@ namespace
 
             // Файл держит живой сервер с прошлого запуска — он тот же самый.
             DeleteFileA(tmp);
-            return file_size(dest) >= kServerMinSize;
+            return file_len(dest) >= kServerMinSize;
         }
 
         DeleteFileA(tmp);
 
         if (FAILED(hr))
-            printf("[-] скачать не удалось (0x%08lX), пробую прежний файл\n",
+            note("[-] скачать не удалось (0x%08lX), пробую прежний файл\n",
                    static_cast<unsigned long>(hr));
         else
-            printf("[-] пришло %lu байт вместо exe, пробую прежний файл\n", size);
+            note("[-] пришло %lu байт вместо exe, пробую прежний файл\n", size);
 
-        return file_size(dest) >= kServerMinSize;
+        return file_len(dest) >= kServerMinSize;
     }
 
     bool is_dir(const char* path)
@@ -170,10 +226,10 @@ namespace
         if (nlsrv::exe_present(exe_dir))
         {
             const nlsrv::state st = nlsrv::ensure_running(exe_dir, cloud);
-            printf("[*] nl_server.exe: %s\n", nlsrv::describe(st));
+            note("[*] nl_server.exe: %s\n", nlsrv::describe(st));
 
             if (cloud[0])
-                printf("[*] облако: %s\n", cloud);
+                note("[*] облако: %s\n", cloud);
 
             return;
         }
@@ -188,18 +244,18 @@ namespace
         bool downloaded = false;
         if (fetch_server(dest, &downloaded))
         {
-            printf("[*] nl_server.exe %s: %s\n", downloaded ? "скачан" : "взят из кэша", dest);
+            note("[*] nl_server.exe %s: %s\n", downloaded ? "скачан" : "взят из кэша", dest);
 
             const nlsrv::state st = nlsrv::ensure_running(cache, cloud);
-            printf("[*] nl_server.exe: %s\n", nlsrv::describe(st));
+            note("[*] nl_server.exe: %s\n", nlsrv::describe(st));
         }
         else
         {
-            puts("[!] сервер не скачался: облако поднимет встроенный HTTP в DLL (30031)");
+            note("[!] сервер не скачался: облако поднимет встроенный HTTP в DLL (30031)" "\n");
         }
 
         if (cloud[0])
-            printf("[*] облако: %s\n", cloud);
+            note("[*] облако: %s\n", cloud);
     }
     constexpr DWORD kProcessAccess = PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
         PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ;
@@ -207,15 +263,15 @@ namespace
     void print_banner()
     {
         SetConsoleTitleA("neverpastelite");
-        puts("fixed by bob and spiny <3");
-        puts("            best loader                 ");
-        puts(">.<");
-        puts("");
+        note("fixed by bob and spiny <3" "\n");
+        note("            best loader                 " "\n");
+        note(">.<" "\n");
+        note("" "\n");
     }
 
     void print_status(const char* label, const char* message)
     {
-        printf("%s %s\n", label, message);
+        note("%s %s\n", label, message);
     }
 
     LPVOID GetModBase(DWORD pid, const wchar_t* name)
@@ -289,7 +345,7 @@ namespace
             lstrcpynA(full_dll_path, kDllName, MAX_PATH);
         }
 
-        printf("[+] DLL path: %s\n", full_dll_path);
+        note("[+] DLL path: %s\n", full_dll_path);
 
         HANDLE process = OpenProcess(kProcessAccess, FALSE, process_id);
         if (!process || process == INVALID_HANDLE_VALUE)
@@ -309,7 +365,7 @@ namespace
             return false;
         }
 
-        printf("[+] Allocated remote memory at 0x%p\n", remote_path);
+        note("[+] Allocated remote memory at 0x%p\n", remote_path);
 
         if (!WriteProcessMemory(process, remote_path, full_dll_path, path_length, nullptr))
         {
@@ -328,7 +384,7 @@ namespace
             return false;
         }
 
-        printf("[+] LoadLibraryA at 0x%p\n", (void*)(load_library));
+        note("[+] LoadLibraryA at 0x%p\n", (void*)(load_library));
 
         HANDLE remote_thread = CreateRemoteThread(
             process,
@@ -353,7 +409,7 @@ namespace
 
         DWORD exit_code = 0;
         GetExitCodeThread(remote_thread, &exit_code);
-        printf("[+] LoadLibrary returned 0x%lX\n", exit_code);
+        note("[+] LoadLibrary returned 0x%lX\n", exit_code);
 
         if (exit_code == 0)
             print_status("[-]", "DLL failed to load. Check the path and architecture.");
@@ -680,6 +736,8 @@ namespace
 
 int main()
 {
+    log_open();
+
     // Try to get headless launch choice from environment variable
     char headless_env[32] = {0};
     GetEnvironmentVariableA("INJECTOR_HEADLESS", headless_env, sizeof(headless_env));
@@ -740,28 +798,28 @@ int main()
         choice = headless_choice;
     } else {
         print_banner();
-        puts("Select launch and inject configuration:");
+        note("Select launch and inject configuration:" "\n");
         
         int item_num = 1;
         int opt1_map = 0;
         int opt2_map = 0;
         
         if (found_legacy) {
-            printf("%d. Launch & Inject CS:GO Legacy Standalone (tricks inventory & patches warnings)\n", item_num);
+            note("%d. Launch & Inject CS:GO Legacy Standalone (tricks inventory & patches warnings)\n", item_num);
             opt1_map = item_num;
             item_num++;
         }
         if (found_normal) {
-            printf("%d. Launch & Inject CS:GO Legacy Beta Branch (CS2 version)\n", item_num);
+            note("%d. Launch & Inject CS:GO Legacy Beta Branch (CS2 version)\n", item_num);
             opt2_map = item_num;
             item_num++;
         }
 
-        printf("%d. Scan for running csgo.exe and inject (manual launch)\n", item_num);
+        note("%d. Scan for running csgo.exe and inject (manual launch)\n", item_num);
         int opt3_map = item_num;
         item_num++;
         
-        printf("Choice (1-%d): ", item_num - 1);
+        note("Choice (1-%d): ", item_num - 1);
         char input[16] = {0};
         int user_select = 0;
         if (fgets(input, sizeof(input), stdin)) {
@@ -775,14 +833,14 @@ int main()
         } else if (user_select == opt3_map) {
             choice = 3;
         } else {
-            puts("[-] Invalid choice.");
+            note("[-] Invalid choice." "\n");
             Sleep(2000);
             return 1;
         }
     }
 
     if (choice == 3) {
-        puts("[*] Manual mode selected. Waiting for csgo.exe to be launched...");
+        note("[*] Manual mode selected. Waiting for csgo.exe to be launched..." "\n");
         DWORD pid = 0;
         while (pid == 0) {
             pid = FindProcessId(L"csgo.exe");
@@ -790,7 +848,7 @@ int main()
                 Sleep(500);
             }
         }
-        printf("[+] Found csgo.exe running (PID: %lu). Injecting neverlose.dll...\n", pid);
+        note("[+] Found csgo.exe running (PID: %lu). Injecting neverlose.dll...\n", pid);
 
         char running_dir[MAX_PATH * 2] = { 0 };
         if (game_dir_from_pid(pid, running_dir, sizeof(running_dir)))
@@ -800,11 +858,11 @@ int main()
 
         Sleep(800); // Give it a short moment for initialization
         if (do_inject(pid)) {
-            puts("[+] Successfully injected neverlose.dll.");
+            note("[+] Successfully injected neverlose.dll." "\n");
             Sleep(2000);
             return 0;
         } else {
-            puts("[-] Injection failed.");
+            note("[-] Injection failed." "\n");
             Sleep(2000);
             return 1;
         }
@@ -815,19 +873,19 @@ int main()
 
     if (choice == 1) {
         if (!found_legacy) {
-            puts("[-] Error: CS:GO Legacy Standalone directory not found. Cannot launch.");
+            note("[-] Error: CS:GO Legacy Standalone directory not found. Cannot launch." "\n");
             Sleep(2000);
             return 1;
         }
-        puts("[*] Pinning client version in steam.inf...");
+        note("[*] Pinning client version in steam.inf..." "\n");
         pin_client_version(legacy_dir);
 
-        puts("[*] Setting Steam AppID spoof environment variables...");
+        note("[*] Setting Steam AppID spoof environment variables..." "\n");
         SetEnvironmentVariableA("SteamAppId",  "730");
         SetEnvironmentVariableA("SteamGameId", "730");
     } else {
         if (!found_normal) {
-            puts("[-] Error: CS:GO Legacy Beta Branch directory not found. Cannot launch.");
+            note("[-] Error: CS:GO Legacy Beta Branch directory not found. Cannot launch." "\n");
             Sleep(2000);
             return 1;
         }
@@ -871,16 +929,16 @@ int main()
 
     STARTUPINFOA si = { sizeof(si) };
     PROCESS_INFORMATION pi = {};
-    printf("[*] Launching game: %s\n", exe_path);
+    note("[*] Launching game: %s\n", exe_path);
     if (!CreateProcessA(nullptr, exe_path, nullptr, nullptr, FALSE, 0,
                         nullptr, game_dir, &si, &pi)) {
-        puts("[-] Error: Failed to launch csgo.exe.");
+        note("[-] Error: Failed to launch csgo.exe." "\n");
         delete_steam_appid(game_dir);
         Sleep(2000);
         return 1;
     }
 
-    puts("[+] Spawned process. Injecting neverlose.dll...");
+    note("[+] Spawned process. Injecting neverlose.dll..." "\n");
     Sleep(500);
     do_inject(pi.dwProcessId);
     Sleep(1500);
@@ -888,5 +946,6 @@ int main()
 
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
+    log_close();
     return 0;
 }

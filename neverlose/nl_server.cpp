@@ -67,23 +67,32 @@ namespace nlsrv
             return value[0] == '1' || value[0] == 'y' || value[0] == 'Y';
         }
 
-        // Вывод сервера уходит в %TEMP%\nl_server.log: без этого его скрытый
-        // запуск означает "нет логов вообще", а по ним видно, что просит клиент.
-        HANDLE open_log()
+        // Вывод сервера уходит в nl_server.log рядом с ним самим: собрал в
+        // Release — все логи там же. Фолбэк — %TEMP%, если каталог не пишется.
+        HANDLE open_log(const char* dir)
         {
-            char temp[MAX_PATH] = { 0 };
-            if (!GetTempPathA(MAX_PATH, temp))
-                return INVALID_HANDLE_VALUE;
-
-            std::string path = std::string(temp) + "nl_server.log";
+            std::string path = std::string(dir ? dir : "") + "nl_server.log";
 
             SECURITY_ATTRIBUTES sa{};
             sa.nLength = sizeof(sa);
             sa.bInheritHandle = TRUE;
 
-            const HANDLE log = CreateFileA(path.c_str(), FILE_APPEND_DATA,
-                                           FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
-                                           OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            HANDLE log = CreateFileA(path.c_str(), FILE_APPEND_DATA,
+                                     FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                                     OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+            if (log == INVALID_HANDLE_VALUE)
+            {
+                // Каталог сервера не пишется — уходим в %TEMP%.
+                char temp[MAX_PATH] = { 0 };
+                if (!GetTempPathA(MAX_PATH, temp))
+                    return INVALID_HANDLE_VALUE;
+
+                path = std::string(temp) + "nl_server.log";
+                log = CreateFileA(path.c_str(), FILE_APPEND_DATA,
+                                  FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                                  OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            }
 
             if (log != INVALID_HANDLE_VALUE)
             {
@@ -198,7 +207,7 @@ namespace nlsrv
         si.wShowWindow = SW_HIDE;
 
         // Логи сервера — в файл, иначе скрытый запуск не оставляет следов.
-        const HANDLE log = open_log();
+        const HANDLE log = open_log(dir.c_str());
         const bool redirect = log != INVALID_HANDLE_VALUE;
 
         if (redirect)
