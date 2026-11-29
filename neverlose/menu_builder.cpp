@@ -250,14 +250,15 @@ namespace fbl
                 if (!hash)
                     return 0;
 
-                // Дорогой проход — не чаще раза в 3 секунды.
-                static DWORD last_attempt = 0;
+                // Дорогой проход — не чаще раза в 3 секунды на один и тот же хеш.
+                static struct { uint32_t hash; DWORD time; } last_attempt = { 0, 0 };
                 const DWORD now = GetTickCount();
 
-                if (last_attempt && now - last_attempt < 3000)
+                if (last_attempt.hash == hash && last_attempt.time && now - last_attempt.time < 3000)
                     return 0;
 
-                last_attempt = now;
+                last_attempt.hash = hash;
+                last_attempt.time = now;
 
                 collect_regions();
 
@@ -288,6 +289,8 @@ namespace fbl
                     }
                 }
 
+                fbl::logf("[menu] хеш 0x%08X не найден в памяти (регионов %d)\n",
+                          hash, g_region_count);
                 return 0;
             }
 

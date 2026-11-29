@@ -330,6 +330,12 @@ namespace
                     g_built = true;
                     break;
                 }
+                else if (i && i % 20 == 0)
+                {
+                    // Раз в 10 секунд: хук стоит, но таб не построен.
+                    fbl::logf("[tab] хук установлен, но таб не построен (sidebar=0x%08X)\n",
+                              static_cast<unsigned>(root));
+                }
             }
             else if (i && i % 20 == 0)
             {
