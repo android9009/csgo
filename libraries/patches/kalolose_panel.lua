@@ -12,8 +12,12 @@
 --   group:switch / :slider / :combo / :button / :label
 --   item:get / :set / :tooltip / :set_callback / :disabled
 --
--- Куда класть: <nl_cloud>/luas/kalolose_panel.lua. Панель уже едет внутри DLL
+-- Куда класть: <nl_cloud>/scripts/kalolose_panel.lua (тип "Script", .lua) —
+-- именно оттуда NL читает пользовательские скрипты. Панель уже едет внутри DLL
 -- (neverlose/lua_panel.cpp) и выкладывается туда сама при старте лоадера.
+--
+-- Где искать меню: категория Scripts в сайдбаре -> скрипт kalolose_panel
+-- (включить галочкой) -> его меню появляется табом с именем KALOLOSE.
 --
 -- Адреса — смещения от фиксированной базы образа NL (0x412A0000).
 -- Окружение — LuaJIT: битовые операции только через bit.*, никаких & и >>.
@@ -716,11 +720,11 @@ local function dump_state()
 end
 
 -- Группы таба. ui.create(group) создаёт группу в табе этого скрипта.
-local grp_main = ui.create("Управление")
+local grp_main = ui.create("Control")
 local grp_lag  = ui.create("Lag record")
 local grp_bt   = ui.create("Backtrack")
 local grp_def  = ui.create("Defensive")
-local grp_info = ui.create("Диагностика")
+local grp_info = ui.create("Diagnostics")
 
 -- Виджеты, которых нет в этой сборке NL, не должны ронять весь скрипт:
 -- создаём через pcall и просто не показываем то, что не создалось.
@@ -765,10 +769,10 @@ end
 --------------------------------------------------------------------------------
 
 local delay_item = widget(function()
-    return grp_main:slider("Задержка применения", 0, 3000, 400, 1, " мс")
+    return grp_main:slider("Apply delay", 0, 3000, 400, 1, " ms")
 end, "slider")
 local period_item = widget(function()
-    return grp_main:slider("Проверка байтов", 250, 5000, 1000, 1, " мс")
+    return grp_main:slider("Byte check", 250, 5000, 1000, 1, " ms")
 end, "slider")
 
 pcall(function()
@@ -782,7 +786,7 @@ pcall(function()
 end)
 
 local profile_item = widget(function()
-    return grp_main:combo("Профиль", { "Свой", "Мягкий", "Полный" })
+    return grp_main:combo("Profile", { "Custom", "Soft", "Full" })
 end, "combo")
 
 pcall(function()
@@ -792,7 +796,7 @@ pcall(function()
 end)
 
 local log_item = widget(function()
-    return grp_main:switch("Лог в файл", false)
+    return grp_main:switch("Log to file", false)
 end, "switch")
 
 pcall(function()
@@ -820,9 +824,9 @@ end)
 local function apply_preset(name)
     local map = nil
 
-    if name == "Мягкий" then
+    if name == "Soft" then
         map = { preserve = true }
-    elseif name == "Полный" then
+    elseif name == "Full" then
         map = { preserve = true, skip = true, window = true, early = true, def_bt = true }
     end
 
@@ -924,7 +928,7 @@ make_switch(grp_def, by_key.def_bt)
 -- Окно бэктрака — фиксированные 0.200 c, поэтому вместо слайдера подпись:
 -- оба сайта NOP'ятся целиком, промежуточных значений в коде нет.
 local win_note = widget(function()
-    return grp_bt:label("Окно: 0.200000003 c (2 сайта)")
+    return grp_bt:label("Window: 0.200000003 s (2 sites)")
 end, "label")
 
 pcall(function()
@@ -937,14 +941,14 @@ end)
 --------------------------------------------------------------------------------
 
 widget(function()
-    return grp_main:button("Применить включённое", function()
+    return grp_main:button("Apply enabled", function()
         reconcile(true)
         say("проверка по кнопке: готово")
     end)
 end, "button")
 
 widget(function()
-    return grp_main:button("Снять все патчи", function()
+    return grp_main:button("Revert all", function()
         for i = #FEATURES, 1, -1 do
             local f = FEATURES[i]
             local ok, err = feature_revert(f)
@@ -956,19 +960,19 @@ widget(function()
             end
         end
 
-        item_set(profile_item, "Свой")
+        item_set(profile_item, "Custom")
         say("все патчи сняты")
     end)
 end, "button")
 
 widget(function()
-    return grp_info:button("Показать состояние", function()
+    return grp_info:button("Show state", function()
         dump_state()
     end)
 end, "button")
 
 local info_label = widget(function()
-    return grp_info:label("Сверка байтов: включена, лог — в консоль NL")
+    return grp_info:label("Byte check: on, log to console")
 end, "label")
 
 pcall(function()

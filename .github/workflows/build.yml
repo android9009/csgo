@@ -60,6 +60,11 @@ jobs:
             exit /b 1
           )
           echo [ok] Lua-панель внутри DLL
+          if not exist Release\nl_cloud\scripts\kalolose_panel.lua (
+            echo [x] постбилд не положил скрипт в nl_cloud\scripts
+            exit /b 1
+          )
+          for %%A in (Release\nl_cloud\scripts\kalolose_panel.lua) do echo [i] kalolose_panel.lua = %%~zA байт
 
       - name: Что получилось
         if: always()

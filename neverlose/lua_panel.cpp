@@ -79,6 +79,21 @@ namespace
 
         return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY);
     }
+
+    // Раньше панель писалась в <nl_cloud>\luas, откуда NL скрипты не читает.
+    // Убираем оставшийся там наш файл, но только если он ровно наш.
+    void remove_legacy(const std::string& cloud_dir, const void* data, DWORD size)
+    {
+        const std::string legacy = cloud_dir + "\\luas\\" + kPanelName;
+
+        std::vector<char> existing;
+
+        if (!read_file(legacy, existing))
+            return;
+
+        if (existing.size() == size && memcmp(existing.data(), data, size) == 0)
+            DeleteFileA(legacy.c_str());
+    }
 }
 
 void lua_panel_install(const std::string& cloud_dir)
@@ -100,16 +115,19 @@ void lua_panel_install(const std::string& cloud_dir)
     fbl::logf("[build] KALOLOSE %s %s, панель %lu байт\n", __DATE__, __TIME__,
               static_cast<unsigned long>(size));
 
-    const std::string luas = cloud_dir + "\\luas";
+    // NL читает пользовательские скрипты из <nl_cloud>\scripts (тип "Script",
+    // расширение .lua — см. server/rust-server/src/storage/scan.rs). Папка
+    // \luas — это не облако NL, скрипт из неё не подхватывался: таба не было.
+    const std::string scripts = cloud_dir + "\\scripts";
 
-    if (!dir_exists(luas) && !CreateDirectoryA(luas.c_str(), nullptr) &&
+    if (!dir_exists(scripts) && !CreateDirectoryA(scripts.c_str(), nullptr) &&
         GetLastError() != ERROR_ALREADY_EXISTS)
     {
-        fbl::logf("[lua] панель патчей: не создаётся %s\n", luas.c_str());
+        fbl::logf("[lua] панель патчей: не создаётся %s\n", scripts.c_str());
         return;
     }
 
-    const std::string path = luas + "\\" + kPanelName;
+    const std::string path = scripts + "\\" + kPanelName;
 
     // Если файл уже ровно такой же — не трогаем (не сбиваем дату/конфиг NL).
     std::vector<char> existing;
@@ -118,6 +136,7 @@ void lua_panel_install(const std::string& cloud_dir)
         memcmp(existing.data(), data, size) == 0)
     {
         fbl::logf("[lua] панель патчей уже на месте: %s\n", path.c_str());
+        remove_legacy(cloud_dir, data, size);
         return;
     }
 
@@ -129,4 +148,6 @@ void lua_panel_install(const std::string& cloud_dir)
 
     fbl::logf("[lua] панель патчей записана: %s (%lu байт)\n", path.c_str(),
               static_cast<unsigned long>(size));
+
+    remove_legacy(cloud_dir, data, size);
 }
