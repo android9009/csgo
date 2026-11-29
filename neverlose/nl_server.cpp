@@ -54,6 +54,46 @@ namespace nlsrv
         }
 
         DWORD g_started_pid = 0;   // 0 = процесс не наш, не трогаем
+
+        // FBL_NO_SERVER=1 полностью выключает внешний сервер: нужно, чтобы
+        // отделить наши проблемы от чужих (например проверить, не из-за него
+        // ли чит ругается на лицензию).
+        bool server_disabled()
+        {
+            char value[8] = { 0 };
+            if (GetEnvironmentVariableA("FBL_NO_SERVER", value, sizeof(value)) == 0)
+                return false;
+
+            return value[0] == '1' || value[0] == 'y' || value[0] == 'Y';
+        }
+
+        // Вывод сервера уходит в %TEMP%\nl_server.log: без этого его скрытый
+        // запуск означает "нет логов вообще", а по ним видно, что просит клиент.
+        HANDLE open_log()
+        {
+            char temp[MAX_PATH] = { 0 };
+            if (!GetTempPathA(MAX_PATH, temp))
+                return INVALID_HANDLE_VALUE;
+
+            std::string path = std::string(temp) + "nl_server.log";
+
+            SECURITY_ATTRIBUTES sa{};
+            sa.nLength = sizeof(sa);
+            sa.bInheritHandle = TRUE;
+
+            const HANDLE log = CreateFileA(path.c_str(), FILE_APPEND_DATA,
+                                           FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                                           OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+            if (log != INVALID_HANDLE_VALUE)
+            {
+                DWORD written = 0;
+                const char* banner = "\r\n=== nl_server.exe (запуск из чита) ===\r\n";
+                WriteFile(log, banner, static_cast<DWORD>(strlen(banner)), &written, nullptr);
+            }
+
+            return log;
+        }
     }
 
     unsigned short http_port()
@@ -113,6 +153,9 @@ namespace nlsrv
 
     state ensure_running(const char* dir_with_exe, const char* cloud_path)
     {
+        if (server_disabled())
+            return state::missing;
+
         if (!dir_with_exe || !*dir_with_exe)
             return state::failed;
 
@@ -154,11 +197,26 @@ namespace nlsrv
         si.dwFlags = STARTF_USESHOWWINDOW;
         si.wShowWindow = SW_HIDE;
 
+        // Логи сервера — в файл, иначе скрытый запуск не оставляет следов.
+        const HANDLE log = open_log();
+        const bool redirect = log != INVALID_HANDLE_VALUE;
+
+        if (redirect)
+        {
+            si.dwFlags |= STARTF_USESTDHANDLES;
+            si.hStdOutput = log;
+            si.hStdError = log;
+            si.hStdInput = nullptr;
+        }
+
         PROCESS_INFORMATION pi{};
 
         const BOOL ok = CreateProcessA(exe.c_str(), cmdline.empty() ? nullptr : &cmdline[0],
-                                       nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
-                                       dir_with_exe, &si, &pi);
+                                       nullptr, nullptr, redirect ? TRUE : FALSE, CREATE_NO_WINDOW,
+                                       nullptr, dir_with_exe, &si, &pi);
+
+        if (redirect)
+            CloseHandle(log);
 
         if (!ok)
             return state::failed;
