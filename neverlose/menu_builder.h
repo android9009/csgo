@@ -43,6 +43,17 @@ namespace fbl
         // Хеш, под которым зарегистрирована наша подпись (0 = не вышло).
         uint32_t label_hash(const char* label);
 
+        // Таблица, снятая с живой локализации NL: hash -> текст. Нужна, чтобы
+        // находить узлы по подписи ("Legitbot"), а не по зашитому хешу: он
+        // свой у каждой сборки NL.
+        uint32_t    hash_for_text(const char* needle);      // 0 = не нашли
+        const char* text_for_hash(uint32_t hash);           // "" = не знаем
+
+        // Выгрузить дерево сайдбара в лог: категории/табы с хешами и
+        // подписями. Вызывается, когда узел не нашёлся, — по логу видно,
+        // что реально в этой сборке.
+        void dump_tree();
+
         constexpr uint32_t kHashLegitbot = 0x5E9E2857u;
         constexpr uint32_t kHashRagebot  = 0x8E7D5B74u;
         constexpr uint32_t kHashMain     = 0xE317F7E4u;

@@ -52,6 +52,53 @@ namespace fbl
             uintptr_t   g_last_tab         = 0;
             uint32_t    g_value_offset     = 0xFFFFFFFFu;
 
+            // Что NL сам отдаёт на наши вопросы: hash -> текст. Собирается из
+            // хука локализации, поэтому подписи и хеши всегда из этой сборки.
+            struct l10n_entry
+            {
+                uint32_t hash;
+                char     text[64];
+            };
+
+            constexpr int kMaxL10n = 256;
+            l10n_entry   g_l10n[kMaxL10n];
+            int          g_l10n_count = 0;
+
+            bool g_warned_slot = false;
+            bool g_warned_vec  = false;
+
+            void record_l10n(uint32_t hash, const void* out)
+            {
+                if (!hash || g_l10n_count >= kMaxL10n)
+                    return;
+
+                for (int i = 0; i < g_l10n_count; ++i)
+                    if (g_l10n[i].hash == hash)
+                        return;
+
+                // NL держит строку в своём NLString (SSO 16 байт + длина +
+                // capacity) — читаем ровно по длине, без указателей наугад.
+                const auto* str = static_cast<const nl_string*>(out);
+                if (!str || str->length == 0 || str->length > 48)
+                    return;
+
+                const char* text = str->length < 16 ? str->buf : str->heap;
+                if (!text || !fbl::readable(const_cast<char*>(text), str->length))
+                    return;
+
+                l10n_entry& e = g_l10n[g_l10n_count++];
+                e.hash = hash;
+
+                size_t n = str->length;
+                if (n > sizeof(e.text) - 1)
+                    n = sizeof(e.text) - 1;
+
+                memcpy(e.text, text, n);
+                e.text[n] = 0;
+
+                fbl::logf("[l10n] 0x%08X = %s\n", hash, e.text);
+            }
+
             void* alloc_node(size_t size)
             {
                 return HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, size);
@@ -110,7 +157,13 @@ namespace fbl
                     return out;
                 }
 
-                return reinterpret_cast<localize_fn>(g_localize_tramp)(self, out, hash, a3, a4);
+                void* result =
+                    reinterpret_cast<localize_fn>(g_localize_tramp)(self, out, hash, a3, a4);
+
+                // Запоминаем, как NL называет свои узлы: по этой таблице потом
+                // ищем Legitbot и остальное без зашитых хешей.
+                record_l10n(hash, out);
+                return result;
             }
 
             bool install_localize_hook()
@@ -376,26 +429,147 @@ namespace fbl
 
         uintptr_t sidebar()
         {
+            if (!fbl::readable(reinterpret_cast<void*>(kSidebarSlot), 4))
+            {
+                if (!g_warned_slot)
+                {
+                    g_warned_slot = true;
+                    fbl::logf("[menu] слот сайдбара 0x%08X недоступен для чтения\n",
+                              static_cast<unsigned>(kSidebarSlot));
+                }
+
+                return 0;
+            }
+
             const uintptr_t slot = *reinterpret_cast<const uint32_t*>(kSidebarSlot);
 
             if (!in_image(slot) || (slot & 3))
+            {
+                if (!g_warned_slot)
+                {
+                    g_warned_slot = true;
+                    fbl::logf("[menu] в слоте сайдбара не указатель: 0x%08X\n",
+                              static_cast<unsigned>(slot));
+                }
+
                 return 0;
+            }
 
             if (!fbl::readable(reinterpret_cast<void*>(slot), 0x94))
+            {
+                if (!g_warned_slot)
+                {
+                    g_warned_slot = true;
+                    fbl::logf("[menu] объект сайдбара 0x%08X не читается\n",
+                              static_cast<unsigned>(slot));
+                }
+
                 return 0;
+            }
 
             const uint32_t vtable = *reinterpret_cast<const uint32_t*>(slot);
             if (!in_image(vtable))
+            {
+                if (!g_warned_slot)
+                {
+                    g_warned_slot = true;
+                    fbl::logf("[menu] у сайдбара 0x%08X странный vtable 0x%08X\n",
+                              static_cast<unsigned>(slot), static_cast<unsigned>(vtable));
+                }
+
                 return 0;
+            }
 
             const node_vector v = read_vector(slot);
             if (!v.begin || v.end < v.begin || v.cap < v.end)
+            {
+                if (!g_warned_vec)
+                {
+                    g_warned_vec = true;
+                    fbl::logf("[menu] вектор сайдбара не сходится: begin=0x%08X end=0x%08X "
+                              "cap=0x%08X\n", static_cast<unsigned>(v.begin),
+                              static_cast<unsigned>(v.end), static_cast<unsigned>(v.cap));
+                }
+
                 return 0;
+            }
 
             if (!fbl::readable(reinterpret_cast<void*>(v.begin), v.end - v.begin))
                 return 0;
 
             return slot;
+        }
+
+        uint32_t hash_for_text(const char* needle)
+        {
+            if (!needle || !*needle)
+                return 0;
+
+            for (int i = 0; i < g_l10n_count; ++i)
+            {
+                if (strstr(g_l10n[i].text, needle))
+                    return g_l10n[i].hash;
+            }
+
+            return 0;
+        }
+
+        const char* text_for_hash(uint32_t hash)
+        {
+            for (int i = 0; i < g_l10n_count; ++i)
+                if (g_l10n[i].hash == hash)
+                    return g_l10n[i].text;
+
+            // Известные хеши из шапки NL — на случай, пока локализация ещё
+            // не спросила эти подписи.
+            switch (hash)
+            {
+            case kHashLegitbot: return "Legitbot";
+            case kHashRagebot:  return "Ragebot";
+            case kHashMain:     return "Main";
+            default:            return "";
+            }
+        }
+
+        void dump_tree()
+        {
+            const uintptr_t root = sidebar();
+            if (!root)
+            {
+                fbl::logf("[menu] dump: сайдбар недоступен, дампить нечего\n");
+                return;
+            }
+
+            const uint32_t categories = vector_count(root);
+            fbl::logf("[menu] dump: сайдбар 0x%08X, категорий %u\n",
+                      static_cast<unsigned>(root), categories);
+
+            for (uint32_t i = 0; i < categories; ++i)
+            {
+                const uintptr_t cat = vector_at(root, i);
+                if (!cat)
+                    continue;
+
+                const uint32_t h1 = *reinterpret_cast<const uint32_t*>(cat + 0x0C);
+                const uint32_t h2 = *reinterpret_cast<const uint32_t*>(cat + 0x14);
+
+                fbl::logf("[menu]   категория 0x%08X: 0x%08X/0x%08X \"%s\"\n",
+                          static_cast<unsigned>(cat), h1, h2, text_for_hash(h1));
+
+                const uint32_t tabs = vector_count(cat);
+                for (uint32_t j = 0; j < tabs; ++j)
+                {
+                    const uintptr_t tab = vector_at(cat, j);
+                    if (!tab)
+                        continue;
+
+                    const uint32_t t1 = *reinterpret_cast<const uint32_t*>(tab + 0x0C);
+                    const uint32_t t2 = *reinterpret_cast<const uint32_t*>(tab + 0x14);
+
+                    fbl::logf("[menu]     таб 0x%08X: 0x%08X/0x%08X \"%s\"\n",
+                              static_cast<unsigned>(tab), t1, t2, text_for_hash(t1));
+                }
+            }
         }
 
         uintptr_t find_node(uint32_t hash)

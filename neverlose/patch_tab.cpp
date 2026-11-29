@@ -126,7 +126,23 @@ namespace
         fbl::settings& cfg = fbl::get();
 
         // --- занять место Legitbot ---
+        // Сначала по хешу из списка фич NL, а если в этой сборке он другой —
+        // по подписи: локализация NL сама называет свои узлы, мы это слышим
+        // через хук и запоминаем.
         uintptr_t node = fbl::menu::find_node(fbl::menu::kHashLegitbot);
+
+        if (!node)
+        {
+            const uint32_t by_text = fbl::menu::hash_for_text("Legitbot");
+
+            if (by_text && by_text != fbl::menu::kHashLegitbot)
+            {
+                node = fbl::menu::find_node(by_text);
+
+                if (node)
+                    fbl::logf("[tab] Legitbot найден по подписи, хеш 0x%08X\n", by_text);
+            }
+        }
 
         if (node)
         {
@@ -136,6 +152,10 @@ namespace
         }
         else
         {
+            // Ни хеш, ни подпись не совпали — выгружаем дерево, чтобы по логу
+            // было видно, что реально в сайдбаре этой сборки.
+            fbl::menu::dump_tree();
+
             node = fbl::menu::add_category("Patch");
             fbl::logf("[tab] Legitbot not found, created own category (%u)\n",
                       static_cast<unsigned>(node));
@@ -278,13 +298,22 @@ namespace
             if (InterlockedCompareExchange(&g_stop, 0, 0) != 0)
                 return 0;
 
-            if (fbl::menu::install() && fbl::menu::sidebar())
+            const bool installed = fbl::menu::install();
+            const uintptr_t root = installed ? fbl::menu::sidebar() : 0;
+
+            if (installed && root)
             {
                 if (build())
                 {
                     g_built = true;
                     break;
                 }
+            }
+            else if (i && i % 20 == 0)
+            {
+                // Раз в 10 секунд: почему ещё не строим (хук/сайдбар).
+                fbl::logf("[tab] ждём меню: install=%d sidebar=0x%08X\n",
+                          installed ? 1 : 0, static_cast<unsigned>(root));
             }
 
             Sleep(500);
