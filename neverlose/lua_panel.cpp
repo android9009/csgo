@@ -95,6 +95,11 @@ void lua_panel_install(const std::string& cloud_dir)
         return;
     }
 
+    // Отпечаток сборки: по нему в логе видно, какой именно DLL запущен
+    // (частая проблема — старый файл из кэша загрузчика).
+    fbl::logf("[build] KALOLOSE %s %s, панель %lu байт\n", __DATE__, __TIME__,
+              static_cast<unsigned long>(size));
+
     const std::string luas = cloud_dir + "\\luas";
 
     if (!dir_exists(luas) && !CreateDirectoryA(luas.c_str(), nullptr) &&
