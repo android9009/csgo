@@ -1,0 +1,76 @@
+# Skeet-hook-source build patch (applied on top of the upstream clone)
+# Commit: 972cbaf
+# Toolchain: zig 0.17.1 (python3 -m ziglang) as LLVM-MinGW i686 substitute:
+#   wrappers i686-w64-mingw32-clang(.exe) = zig cc/c++ --target=x86-windows-gnu
+#   llvm-ar.exe, mingw32-make.exe=/usr/bin/make, 32-bit static musl host-cc for LuaJIT
+# CMake: -G Ninja, CMAKE_BUILD_TYPE=Release,
+#   CMAKE_CXX_FLAGS="-m32 -msse2 -mfpmath=sse -ffp-contract=off -fno-fast-math -fomit-frame-pointer -static"
+# (zig cc forces -fno-omit-frame-pointer by default; the upstream -O3 build
+#  omits frame pointers, which the loader also requires for the export shape)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4e1cdd7..8f82755 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -50,11 +50,15 @@ if(MSVC)
+   target_compile_options(skeet_client PRIVATE /W4 /WX /fp:precise)
+ else()
+   target_compile_options(skeet_client PRIVATE -Wall -Wextra -Werror -ffp-contract=off -fms-extensions)
+-  target_link_options(skeet_client PRIVATE -static -Wl,--exclude-all-symbols
+-    -Wl,--no-insert-timestamp -Wl,--dynamicbase -Wl,--nxcompat)
++  # lld (zig) does not know the GNU-ld BFD flags --exclude-all-symbols /
++  # --no-insert-timestamp; drop them. lld exports only dllexport-marked
++  # symbols by default, which is equivalent for this hook DLL.
++  # -static is applied via CMAKE_CXX_FLAGS_INIT (toolchain) instead of
++  # target_link_options: zig's driver requires -shared to be the last of
++  # the two, and CMake emits target link options after -shared.
++  target_link_options(skeet_client PRIVATE -Wl,--dynamicbase -Wl,--nxcompat)
+ endif()
+ if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+-  target_link_options(skeet_client PRIVATE "-Wl,--threads=${SKEET_LINK_THREADS}")
+   # Force every archive member into the link so missing definitions cannot
+   # hide behind static archive extraction. This is an internal link check;
+   # it has no client bootstrap or exported interface and is never deployed.
+@@ -63,8 +67,6 @@ if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+     COMMAND "${CMAKE_CXX_COMPILER}" -static -shared
+       -Wl,--whole-archive "$<TARGET_FILE:skeet_core>" -Wl,--no-whole-archive
+       "${_skeet_luajit_archive}"
+-      -Wl,--exclude-all-symbols -Wl,--no-insert-timestamp
+-      "-Wl,--threads=${SKEET_LINK_THREADS}"
+       -luser32 -lgdi32 -lntdll -lshell32 -lole32 -ladvapi32 -o "${_skeet_linkcheck}"
+     DEPENDS skeet_core "${_skeet_luajit_archive}"
+     COMMENT "Checking all recovered x86 source definitions at link time"
+diff --git a/src/skins/agent_receive.cpp b/src/skins/agent_receive.cpp
+index c91d81f..26d2764 100644
+--- a/src/skins/agent_receive.cpp
++++ b/src/skins/agent_receive.cpp
+@@ -34,7 +34,10 @@ void bind_agent_model_receiver(AgentModelReceiver& receiver,
+     active_receiver = &receiver;
+     receiver.bindings_.original =
+         reinterpret_cast<engine::RecvVarProxy>(std::uintptr_t(std::uint32_t(patch.after)));
+-    patch.before = std::bit_cast<std::int32_t>(
+-        std::uint32_t(reinterpret_cast<std::uintptr_t>(descriptor.replacement)));
++    // Workaround for a clang 22 (zig 0.17) frontend ICE: bit_cast over a
++    // temporary materialized from a function-pointer-to-integer conversion
++    // crashes the compiler. static_cast is bit-identical for int32/uint32
++    // under C++20 two's-complement, so runtime behavior is unchanged.
++    patch.before = static_cast<std::int32_t>(std::uint32_t(descriptor.replacement));
+ }
+ } //namespace skeet::skins
+diff --git a/third_party/luajit/build_x86.py b/third_party/luajit/build_x86.py
+index 67862dd..c21be49 100644
+--- a/third_party/luajit/build_x86.py
++++ b/third_party/luajit/build_x86.py
+@@ -52,9 +52,9 @@ def main() -> None:
+     flags = " ".join(RUNTIME_FLAGS)
+     flags_stamp = build / "skeet_runtime_flags.txt"
+     command = [str(make), "-j2", "BUILDMODE=static", "CC=i686-w64-mingw32-clang.exe",
+-               "HOST_CC=i686-w64-mingw32-clang.exe", "TARGET_AR=llvm-ar.exe rcus",
+-               "GIT_RELVER=type ..\\.relver >luajit_relver.txt", "GIT_DEP=",
+-               "HOST_SYS=Windows", "TARGET_SYS=Windows", f"XCFLAGS={flags}",
++               "HOST_CC=/tmp/tc/bin/host-cc", "TARGET_AR=llvm-ar.exe rcus",
++               "GIT_RELVER=cat ../.relver >luajit_relver.txt", "GIT_DEP=",
++               "HOST_SYS=Linux", "TARGET_SYS=Windows", f"XCFLAGS={flags}",
+                "libluajit.a"]
+     # LuaJIT's Makefile does not track changes to XCFLAGS in existing objects.
+     if not flags_stamp.is_file() or flags_stamp.read_text(encoding="ascii") != flags:
