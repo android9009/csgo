@@ -49,6 +49,276 @@ namespace fbl
             void*       g_localize_tramp   = nullptr;
             bool        g_hooked           = false;
 
+            bool in_image(uintptr_t ptr);   // определён ниже
+
+            // ---------------- поиск дерева без зашитого слота ----------------
+            //
+            // У пользователя слот 0x424F639C оказался нулём, то есть в его
+            // сборке сайдбар лежит в другом месте. Поэтому умеем искать корень
+            // сами: проходим по данным образа, берём значения, похожие на
+            // указатели живых узлов (vtable в образе + вменяемый вектор детей),
+            // и проверяем, у кого среди детей есть известные категории.
+
+            struct mem_region
+            {
+                uintptr_t base;
+                uintptr_t end;
+            };
+
+            constexpr int kMaxRegions    = 96;
+            constexpr int kMaxCandidates = 192;
+
+            mem_region g_regions[kMaxRegions];
+            int        g_region_count = -1;
+
+            uintptr_t  g_parents[kMaxCandidates];
+            int        g_parent_count = -1;
+
+            uintptr_t  g_scanned_root = 0;
+
+            void collect_regions()
+            {
+                if (g_region_count >= 0)
+                    return;
+
+                g_region_count = 0;
+
+                uintptr_t address = 0x10000;
+
+                while (address < 0x7FFF0000u && g_region_count < kMaxRegions)
+                {
+                    MEMORY_BASIC_INFORMATION mbi{};
+
+                    if (!VirtualQuery(reinterpret_cast<void*>(address), &mbi, sizeof(mbi)))
+                        break;
+
+                    const uintptr_t base = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+                    const uintptr_t size = mbi.RegionSize;
+
+                    if (!size)
+                        break;
+
+                    if (mbi.State == MEM_COMMIT && !(mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+                    {
+                        g_regions[g_region_count].base = base;
+                        g_regions[g_region_count].end  = base + size;
+                        ++g_region_count;
+                    }
+
+                    address = base + size > address ? base + size : address + 0x1000;
+                }
+            }
+
+            bool in_regions(uintptr_t ptr, size_t size)
+            {
+                collect_regions();
+
+                if (!ptr || !size)
+                    return false;
+
+                for (int i = 0; i < g_region_count; ++i)
+                {
+                    if (ptr >= g_regions[i].base && ptr + size <= g_regions[i].end)
+                        return true;
+                }
+
+                return false;
+            }
+
+            bool looks_like_node(uintptr_t node)
+            {
+                if (!node || (node & 3))
+                    return false;
+
+                if (!in_regions(node, 0x94))
+                    return false;
+
+                const uint32_t vtable = *reinterpret_cast<const uint32_t*>(node);
+                if (!in_image(vtable))
+                    return false;
+
+                const node_vector v = read_vector(node);
+                if (!v.begin || v.end < v.begin || v.cap < v.end)
+                    return false;
+
+                if (v.end - v.begin > 0x4000)
+                    return false;
+
+                return in_regions(v.begin, v.end - v.begin);
+            }
+
+            void build_parent_cache()
+            {
+                if (g_parent_count >= 0)
+                    return;
+
+                g_parent_count = 0;
+                collect_regions();
+
+                for (uintptr_t address = kImageBase; address < kImageEnd;)
+                {
+                    MEMORY_BASIC_INFORMATION mbi{};
+
+                    if (!VirtualQuery(reinterpret_cast<void*>(address), &mbi, sizeof(mbi)))
+                        break;
+
+                    const uintptr_t base = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+                    const uintptr_t size = mbi.RegionSize;
+
+                    if (!size)
+                        break;
+
+                    const uintptr_t end = base + size;
+                    const uintptr_t from = address > base ? address : base;
+
+                    if (mbi.State == MEM_COMMIT && !(mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+                    {
+                        for (uintptr_t p = (from + 3) & ~static_cast<uintptr_t>(3); p + 4 <= end; p += 4)
+                        {
+                            const uintptr_t candidate = *reinterpret_cast<const uint32_t*>(p);
+                            if (!in_image(candidate))
+                                continue;
+
+                            if (!looks_like_node(candidate))
+                                continue;
+
+                            if (!vector_count(candidate))
+                                continue;
+
+                            bool known = false;
+                            for (int i = 0; i < g_parent_count; ++i)
+                            {
+                                if (g_parents[i] == candidate)
+                                {
+                                    known = true;
+                                    break;
+                                }
+                            }
+
+                            if (known)
+                                continue;
+
+                            g_parents[g_parent_count++] = candidate;
+
+                            if (g_parent_count >= kMaxCandidates)
+                                break;
+                        }
+                    }
+
+                    if (g_parent_count >= kMaxCandidates)
+                        break;
+
+                    address = end > address ? end : address + 0x1000;
+                }
+
+                fbl::logf("[menu] скан образа: узлов-кандидатов %d\n", g_parent_count);
+            }
+
+            // Известные подписи категорий — по ним узнаём корень сайдбара.
+            bool is_category_hash(uint32_t hash)
+            {
+                if (!hash)
+                    return false;
+
+                static const uint32_t kKnown[] = {
+                    0x5E9E2857u, 0x8E7D5B74u, 0x0E8B7643u, 0xD793AD59u,   // старый набор
+                    0xF1CCEBA1u, 0x7C681DACu, 0xC9B375F9u, 0x34F3FE29u,   // сборка пользователя
+                    0x2A6346A7u, 0xB446B545u, 0x10A7356Du, 0xAC696FF3u,
+                };
+
+                for (uint32_t known : kKnown)
+                {
+                    if (known == hash)
+                        return true;
+                }
+
+                for (const char* label : { "Aimbot", "Visuals", "Miscellaneous", "Players" })
+                {
+                    if (hash_for_text(label) == hash)
+                        return true;
+                }
+
+                return false;
+            }
+
+            // Ищем любой узел с нужным хешем среди детей кандидатов.
+            uintptr_t find_child_scan(uint32_t hash, uintptr_t* parent_out)
+            {
+                if (!hash)
+                    return 0;
+
+                build_parent_cache();
+
+                for (int i = 0; i < g_parent_count; ++i)
+                {
+                    const uintptr_t parent = g_parents[i];
+                    const uint32_t children = vector_count(parent);
+
+                    for (uint32_t j = 0; j < children; ++j)
+                    {
+                        const uintptr_t child = vector_at(parent, j);
+                        if (!child || !in_regions(child, 0x94))
+                            continue;
+
+                        const uint32_t h1 = *reinterpret_cast<const uint32_t*>(child + 0x0C);
+                        const uint32_t h2 = *reinterpret_cast<const uint32_t*>(child + 0x14);
+
+                        if (h1 == hash || h2 == hash)
+                        {
+                            if (parent_out)
+                                *parent_out = parent;
+
+                            return child;
+                        }
+                    }
+                }
+
+                return 0;
+            }
+
+            uintptr_t find_root_scan()
+            {
+                if (g_scanned_root)
+                    return g_scanned_root;
+
+                build_parent_cache();
+
+                for (int i = 0; i < g_parent_count; ++i)
+                {
+                    const uintptr_t parent = g_parents[i];
+                    const uint32_t children = vector_count(parent);
+
+                    int categories = 0;
+
+                    for (uint32_t j = 0; j < children; ++j)
+                    {
+                        const uintptr_t child = vector_at(parent, j);
+                        if (!child || !in_regions(child, 0x94))
+                            continue;
+
+                        const uint32_t h1 = *reinterpret_cast<const uint32_t*>(child + 0x0C);
+                        const uint32_t h2 = *reinterpret_cast<const uint32_t*>(child + 0x14);
+
+                        if (is_category_hash(h1) || is_category_hash(h2))
+                            ++categories;
+                    }
+
+                    if (categories >= 2)
+                    {
+                        g_scanned_root = parent;
+                        fbl::logf("[menu] сайдбар найден сканом: 0x%08X (категорий %d)\n",
+                                  static_cast<unsigned>(parent), categories);
+                        return parent;
+                    }
+                }
+
+                // Меню могло ещё не создаться — сбрасываем кеш, чтобы
+                // следующий заход сканировал заново, а не жил с пустым.
+                g_parent_count = -1;
+                fbl::logf("[menu] сайдбар сканом не найден (кандидатов не было)\n");
+                return 0;
+            }
+
             uintptr_t   g_last_tab         = 0;
             uint32_t    g_value_offset     = 0xFFFFFFFFu;
 
@@ -429,75 +699,39 @@ namespace fbl
 
         uintptr_t sidebar()
         {
+            // 1. Штатный слот. Если в этой сборке он пуст (видели ноль в логе
+            //    пользователя) — не сдаёмся, а ищем корень сканом образа.
             if (!fbl::readable(reinterpret_cast<void*>(kSidebarSlot), 4))
             {
                 if (!g_warned_slot)
                 {
                     g_warned_slot = true;
-                    fbl::logf("[menu] слот сайдбара 0x%08X недоступен для чтения\n",
+                    fbl::logf("[menu] слот сайдбара 0x%08X недоступен для чтения, ищу сканом\n",
                               static_cast<unsigned>(kSidebarSlot));
                 }
 
-                return 0;
+                return find_root_scan();
             }
 
             const uintptr_t slot = *reinterpret_cast<const uint32_t*>(kSidebarSlot);
 
-            if (!in_image(slot) || (slot & 3))
+            if (in_image(slot) && !(slot & 3) && fbl::readable(reinterpret_cast<void*>(slot), 0x94))
             {
-                if (!g_warned_slot)
-                {
-                    g_warned_slot = true;
-                    fbl::logf("[menu] в слоте сайдбара не указатель: 0x%08X\n",
-                              static_cast<unsigned>(slot));
-                }
+                const uint32_t vtable = *reinterpret_cast<const uint32_t*>(slot);
+                const node_vector v = read_vector(slot);
 
-                return 0;
+                if (in_image(vtable) && v.begin && v.end >= v.begin && v.cap >= v.end)
+                    return slot;
             }
 
-            if (!fbl::readable(reinterpret_cast<void*>(slot), 0x94))
+            if (!g_warned_slot)
             {
-                if (!g_warned_slot)
-                {
-                    g_warned_slot = true;
-                    fbl::logf("[menu] объект сайдбара 0x%08X не читается\n",
-                              static_cast<unsigned>(slot));
-                }
-
-                return 0;
+                g_warned_slot = true;
+                fbl::logf("[menu] слот сайдбара 0x%08X пуст/не похож на узел, ищу сканом\n",
+                          static_cast<unsigned>(slot));
             }
 
-            const uint32_t vtable = *reinterpret_cast<const uint32_t*>(slot);
-            if (!in_image(vtable))
-            {
-                if (!g_warned_slot)
-                {
-                    g_warned_slot = true;
-                    fbl::logf("[menu] у сайдбара 0x%08X странный vtable 0x%08X\n",
-                              static_cast<unsigned>(slot), static_cast<unsigned>(vtable));
-                }
-
-                return 0;
-            }
-
-            const node_vector v = read_vector(slot);
-            if (!v.begin || v.end < v.begin || v.cap < v.end)
-            {
-                if (!g_warned_vec)
-                {
-                    g_warned_vec = true;
-                    fbl::logf("[menu] вектор сайдбара не сходится: begin=0x%08X end=0x%08X "
-                              "cap=0x%08X\n", static_cast<unsigned>(v.begin),
-                              static_cast<unsigned>(v.end), static_cast<unsigned>(v.cap));
-                }
-
-                return 0;
-            }
-
-            if (!fbl::readable(reinterpret_cast<void*>(v.begin), v.end - v.begin))
-                return 0;
-
-            return slot;
+            return find_root_scan();
         }
 
         uint32_t hash_for_text(const char* needle)
@@ -606,6 +840,20 @@ namespace fbl
                     if (h1 == hash || h2 == hash)
                         return tab;
                 }
+            }
+
+            // Корень мог быть не тем (или пустым) — ищем узел сканом по образу.
+            uintptr_t parent = 0;
+            const uintptr_t found = find_child_scan(hash, &parent);
+
+            if (found)
+            {
+                if (!g_scanned_root && parent)
+                    g_scanned_root = parent;
+
+                fbl::logf("[menu] узел 0x%08X найден сканом под 0x%08X\n",
+                          static_cast<unsigned>(found), static_cast<unsigned>(parent));
+                return found;
             }
 
             return 0;

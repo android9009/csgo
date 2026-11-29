@@ -129,13 +129,27 @@ namespace
         // Сначала по хешу из списка фич NL, а если в этой сборке он другой —
         // по подписи: локализация NL сама называет свои узлы, мы это слышим
         // через хук и запоминаем.
-        uintptr_t node = fbl::menu::find_node(fbl::menu::kHashLegitbot);
+        // Хеши Legitbot у разных сборок NL разные: старый 0x5E9E2857 и тот,
+        // что отдала локализация у пользователя (0x7E23C25F). Плюс попытка
+        // по подписи из живой таблицы локализации.
+        uintptr_t node = 0;
+
+        for (uint32_t hash : { fbl::menu::kHashLegitbot, 0x7E23C25Fu })
+        {
+            node = fbl::menu::find_node(hash);
+
+            if (node)
+            {
+                fbl::logf("[tab] Legitbot найден по хешу 0x%08X\n", hash);
+                break;
+            }
+        }
 
         if (!node)
         {
             const uint32_t by_text = fbl::menu::hash_for_text("Legitbot");
 
-            if (by_text && by_text != fbl::menu::kHashLegitbot)
+            if (by_text)
             {
                 node = fbl::menu::find_node(by_text);
 
@@ -144,11 +158,15 @@ namespace
             }
         }
 
+        uintptr_t tab = 0;
+
         if (node)
         {
+            // Найденный узел — сам таб Legitbot, группы живут прямо в нём.
             fbl::menu::rename_node(node, "Patch");
             fbl::menu::clear_children(node);
-            fbl::logf("[tab] Legitbot -> Patch (label swapped, contents cleared)\n");
+            tab = node;
+            fbl::logf("[tab] Legitbot -> Patch (подпись подменена, содержимое очищено)\n");
         }
         else
         {
@@ -157,18 +175,19 @@ namespace
             fbl::menu::dump_tree();
 
             node = fbl::menu::add_category("Patch");
-            fbl::logf("[tab] Legitbot not found, created own category (%u)\n",
+            fbl::logf("[tab] Legitbot not found, created own category (0x%08X)\n",
                       static_cast<unsigned>(node));
-        }
 
-        if (!node)
-            return false;
+            if (!node)
+                return false;
 
-        const uintptr_t tab = fbl::menu::add_tab(node, kGearIcon, "Settings");
-        if (!tab)
-        {
-            fbl::logf("[tab] tab not created\n");
-            return false;
+            tab = fbl::menu::add_tab(node, kGearIcon, "Settings");
+
+            if (!tab)
+            {
+                fbl::logf("[tab] tab not created\n");
+                return false;
+            }
         }
 
         // --- группы ---

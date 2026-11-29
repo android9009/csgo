@@ -336,6 +336,17 @@ bool local_server_start()
     if (fbl::ls::running())
         return true;   // повторный вызов не переаллоцирует строку с путём
 
+    // Файловые операции ставим ДО поиска каталога: resolve_data_dir() ходит
+    // по кандидатам через них (list_dir/dir_exists/make_dir). Из-за обратного
+    // порядка поиск всегда возвращал "не найден и не создан" — видел в логе
+    // пользователя.
+    fbl::ls::fs_ops fs = { 0 };
+    fs.list_dir     = list_dir;
+    fs.dir_exists   = dir_exists;
+    fs.make_dir     = make_dir;
+    fs.file_exists  = file_exists;
+    fbl::ls::set_fs_ops(fs);
+
     g_data_dir = resolve_data_dir();
 
     // Сначала пробуем настоящий Rust-сервер (nl_server.exe): он держит те же
@@ -347,13 +358,6 @@ bool local_server_start()
         fbl::logf("[srv] nl_server.exe: %s (%s)\n", nlsrv::describe(st), dll_dir.c_str());
         external = st == nlsrv::state::running || st == nlsrv::state::started;
     }
-
-    fbl::ls::fs_ops fs = { 0 };
-    fs.list_dir     = list_dir;
-    fs.dir_exists   = dir_exists;
-    fs.make_dir     = make_dir;
-    fs.file_exists  = file_exists;
-    fbl::ls::set_fs_ops(fs);
 
     fbl::ls::settings_backend backend = { 0 };
     backend.get_kv     = branding_kv;
