@@ -44,6 +44,23 @@ jobs:
           Copy-Item server/rust-server/target/release/neverlose-server.exe Release/nl_server.exe -Force
           Get-Item Release/nl_server.exe | Select-Object FullName, Length
 
+      # Скрипт панели лежит в ресурсах DLL (IDR_LUA_PANEL). Проверяем, что он
+      # реально там: иначе панель просто не появится, и по логу это не видно.
+      - name: Проверить, что Lua-панель внутри DLL
+        shell: cmd
+        run: |
+          if not exist Release\neverlose.dll (
+            echo [x] neverlose.dll не собралась
+            exit /b 1
+          )
+          for %%A in (Release\neverlose.dll) do echo [i] neverlose.dll = %%~zA байт
+          findstr /M /C:"kalolose_panel" Release\neverlose.dll >nul
+          if errorlevel 1 (
+            echo [x] в DLL нет kalolose_panel.lua ^(ресурс IDR_LUA_PANEL не попал^)
+            exit /b 1
+          )
+          echo [ok] Lua-панель внутри DLL
+
       - name: Что получилось
         if: always()
         shell: pwsh
