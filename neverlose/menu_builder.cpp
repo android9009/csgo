@@ -50,6 +50,58 @@ namespace fbl
             bool        g_hooked           = false;
 
             bool in_image(uintptr_t ptr);   // определён ниже
+            bool safe_read_u32(uintptr_t addr, uint32_t* out);   // определён ниже
+
+            // Что это за узел — по vtable (первое поле узла).
+            node_kind kind_of(uintptr_t node)
+            {
+                if (!node)
+                    return node_kind::unknown;
+
+                uint32_t vtable = 0;
+                if (!safe_read_u32(node, &vtable))
+                    return node_kind::unknown;
+
+                switch (vtable)
+                {
+                case kVtCategory: return node_kind::category;
+                case kVtTab:      return node_kind::tab;
+                case kVtGroup:    return node_kind::group;
+                default:          return node_kind::unknown;
+                }
+            }
+
+            // Поиск подстроки без учёта регистра. Учитываем только ASCII:
+            // кириллица в UTF-8 так не складывается, поэтому в needles
+            // передаём сразу нужные варианты ("Легит" и "легит").
+            inline int lower_ascii(int c)
+            {
+                return (c >= 'A' && c <= 'Z') ? c + ('a' - 'A') : c;
+            }
+
+            inline bool strstr_ci(const char* hay, const char* needle)
+            {
+                if (!hay || !needle || !*needle)
+                    return false;
+
+                for (const char* p = hay; *p; ++p)
+                {
+                    const char* h = p;
+                    const char* n = needle;
+
+                    while (*h && *n && lower_ascii(static_cast<unsigned char>(*h)) ==
+                                           lower_ascii(static_cast<unsigned char>(*n)))
+                    {
+                        ++h;
+                        ++n;
+                    }
+
+                    if (!*n)
+                        return true;
+                }
+
+                return false;
+            }
 
             // ---------------- поиск дерева без зашитого слота ----------------
             //
@@ -460,17 +512,32 @@ namespace fbl
                 char     text[64];
             };
 
-            constexpr int kMaxL10n = 256;
+            constexpr int kMaxL10n = 1024;
             l10n_entry   g_l10n[kMaxL10n];
             int          g_l10n_count = 0;
+            bool         g_l10n_full   = false;
 
             bool g_warned_slot = false;
             bool g_warned_vec  = false;
 
             void record_l10n(uint32_t hash, const void* out)
             {
-                if (!hash || g_l10n_count >= kMaxL10n)
+                if (!hash)
                     return;
+
+                if (g_l10n_count >= kMaxL10n)
+                {
+                    // Таблица заполнилась: дальше подписи не запоминаем, но
+                    // хотя бы один раз говорим об этом в лог.
+                    if (!g_l10n_full)
+                    {
+                        g_l10n_full = true;
+                        fbl::logf("[l10n] таблица подписей заполнена (%d), новые не пишем\n",
+                                  kMaxL10n);
+                    }
+
+                    return;
+                }
 
                 for (int i = 0; i < g_l10n_count; ++i)
                     if (g_l10n[i].hash == hash)
@@ -869,13 +936,34 @@ namespace fbl
             if (!needle || !*needle)
                 return 0;
 
+            // Подпись ищем без учёта регистра: в разных сборках NL один и тот
+            // же узел зовётся "Legitbot", "Legit Bot", "LEGITBOT".
+            // Из всех совпадений берём самое короткое — оно ближе всего к
+            // точному имени узла, а не к длинной фразе, где оно упомянуто.
+            uint32_t best_hash = 0;
+            size_t   best_len  = 0;
+            const char* best_text = "";
+
             for (int i = 0; i < g_l10n_count; ++i)
             {
-                if (strstr(g_l10n[i].text, needle))
-                    return g_l10n[i].hash;
+                if (!strstr_ci(g_l10n[i].text, needle))
+                    continue;
+
+                const size_t len = strlen(g_l10n[i].text);
+
+                if (!best_hash || len < best_len)
+                {
+                    best_hash = g_l10n[i].hash;
+                    best_len  = len;
+                    best_text = g_l10n[i].text;
+                }
             }
 
-            return 0;
+            if (best_hash)
+                fbl::logf("[menu] подпись '%s' -> хеш 0x%08X (%s)\n",
+                          needle, best_hash, best_text);
+
+            return best_hash;
         }
 
         const char* text_for_hash(uint32_t hash)
@@ -938,6 +1026,14 @@ namespace fbl
 
         uintptr_t find_node(uint32_t hash)
         {
+            return find_node_ex(hash, nullptr);
+        }
+
+        uintptr_t find_node_ex(uint32_t hash, node_kind* kind)
+        {
+            if (kind)
+                *kind = node_kind::unknown;
+
             if (!hash)
                 return 0;
 
@@ -966,6 +1062,10 @@ namespace fbl
                     {
                         fbl::logf("[menu] find_node: found hash 0x%08X in category 0x%08X\n",
                                   hash, static_cast<unsigned>(cat));
+
+                        if (kind)
+                            *kind = node_kind::category;
+
                         return cat;
                     }
 
@@ -984,6 +1084,10 @@ namespace fbl
                         {
                             fbl::logf("[menu] find_node: found hash 0x%08X in tab 0x%08X\n",
                                       hash, static_cast<unsigned>(tab));
+
+                            if (kind)
+                                *kind = node_kind::tab;
+
                             return tab;
                         }
                     }
@@ -998,6 +1102,10 @@ namespace fbl
             {
                 fbl::logf("[menu] find_node: find_node_by_value returned 0x%08X\n",
                           static_cast<unsigned>(by_value));
+
+                if (kind)
+                    *kind = kind_of(by_value);
+
                 return by_value;
             }
 
@@ -1014,6 +1122,10 @@ namespace fbl
 
                 fbl::logf("[menu] узел 0x%08X найден сканом под 0x%08X\n",
                           static_cast<unsigned>(found), static_cast<unsigned>(parent));
+
+                if (kind)
+                    *kind = kind_of(found);
+
                 return found;
             }
 
@@ -1113,8 +1225,22 @@ namespace fbl
 
         uint32_t value_offset()
         {
-            if (g_value_offset != 0xFFFFFFFFu)
+            // Удачный результат кешируем навсегда, неудачный — нет: первый
+            // заход бывает до того, как меню доготовилось, и раньше провал
+            // оставался на всю сессию (клики потом не читались вовсе).
+            if (g_value_offset != 0xFFFFFFFFu && g_value_offset != 0)
                 return g_value_offset;
+
+            if (g_value_offset == 0)
+            {
+                static DWORD last_fail = 0;
+                const DWORD now = GetTickCount();
+
+                if (last_fail && now - last_fail < 3000)
+                    return 0;
+
+                last_fail = now;
+            }
 
             uint32_t found = 0;
 
@@ -1152,6 +1278,26 @@ namespace fbl
 
             g_value_offset = found;
             return found;
+        }
+
+        uint32_t node_vtable(uintptr_t node)
+        {
+            uint32_t tail = 0;
+            return (node && safe_read_u32(node, &tail)) ? tail : 0;
+        }
+
+        void set_probe_parent(uintptr_t tab)
+        {
+            if (!tab || g_last_tab == tab)
+                return;
+
+            g_last_tab = tab;
+
+            // Родитель сменился — старый пробник больше не показателен,
+            // смещение пересчитаем на следующем обращении.
+            g_value_offset = 0xFFFFFFFFu;
+            fbl::logf("[menu] пробник value_offset привязан к табу 0x%08X\n",
+                      static_cast<unsigned>(tab));
         }
 
         bool checkbox_get(uintptr_t widget, bool fallback)

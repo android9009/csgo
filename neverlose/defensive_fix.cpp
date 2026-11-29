@@ -168,10 +168,13 @@ bool defensive_fix_install(void* image_base)
 
     bool applied = false;
 
-    if (cfg.def_bt && g_def_bt.site == 0)
+    // Условие — "ещё не применено", а не "сайт не найден": если запись байтов
+    // сорвалась, site уже не ноль, и раньше повтор install'а был невозможен
+    // до перезапуска.
+    if (cfg.def_bt && !g_def_bt.applied)
         applied = install_def_bt(reinterpret_cast<uintptr_t>(&def_bt_cave)) || applied;
 
-    if (cfg.def_early && g_def_early.site == 0)
+    if (cfg.def_early && !g_def_early.applied)
         applied = install_def_early() || applied;
 
     return applied;
@@ -184,12 +187,12 @@ void defensive_fix_apply_settings()
 
     const fbl::settings& cfg = fbl::get();
 
-    if (cfg.def_bt && !g_def_bt.applied && g_def_bt.site == 0)
+    if (cfg.def_bt && !g_def_bt.applied)
         install_def_bt(reinterpret_cast<uintptr_t>(&def_bt_cave));
     else if (!cfg.def_bt && g_def_bt.applied)
         revert(g_def_bt, "defensive-bt");
 
-    if (cfg.def_early && !g_def_early.applied && g_def_early.site == 0)
+    if (cfg.def_early && !g_def_early.applied)
         install_def_early();
     else if (!cfg.def_early && g_def_early.applied)
         revert(g_def_early, "early-defensive");

@@ -23,8 +23,30 @@ namespace fbl
         bool install();          // трамплин + хук локализации; false = не вышло
         void shutdown();
 
+        // Чем оказался узел: категория (дети — табы), таб (дети — группы)
+        // или неизвестно (хеш найден сканом, а vtable не из этой сборки).
+        enum class node_kind
+        {
+            unknown = 0,
+            category,
+            tab,
+            group
+        };
+
         uintptr_t sidebar();                       // корень сайдбара (0 = меню не готово)
         uintptr_t find_node(uint32_t hash);        // категория/таб по хешу NL
+
+        // То же, но ещё и говорит, категорию нашли или таб. Нужно, чтобы
+        // класть группы в таб, а не в категорию.
+        uintptr_t find_node_ex(uint32_t hash, node_kind* kind);
+
+        // vtable узла (первое поле). 0 = прочитать не удалось.
+        uint32_t node_vtable(uintptr_t node);
+
+        // От какого таба строить пробник для value_offset(). Нужно, когда таб
+        // не создавали мы (нашли готовый Legitbot) — иначе add_tab не звали
+        // и клики в наших чекбоксах прочитать нечем.
+        void set_probe_parent(uintptr_t tab);
 
         bool rename_node(uintptr_t node, const char* label);  // подменить подпись
         void clear_children(uintptr_t node);                  // убрать содержимое
@@ -57,6 +79,12 @@ namespace fbl
         constexpr uint32_t kHashLegitbot = 0x5E9E2857u;
         constexpr uint32_t kHashRagebot  = 0x8E7D5B74u;
         constexpr uint32_t kHashMain     = 0xE317F7E4u;
+
+        // vtable'ы узлов NL (первое поле узла) — по ним и узнаём, что перед нами.
+        constexpr uint32_t kVtableCategory = 0x42063124u;
+        constexpr uint32_t kVtableTab      = 0x4205FC44u;
+        constexpr uint32_t kVtableGroup    = 0x420620F4u;
+        constexpr uint32_t kVtableCheckbox = 0x4206B564u;
     }
 }
 
