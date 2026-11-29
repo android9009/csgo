@@ -205,6 +205,52 @@ namespace
     //   2. рядом с DLL
     //   3. рядом с csgo.exe (там nl_cloud и лежит у большинства)
     //   4. <папка игры>\csgo\nl_cloud
+    // Библиотеки lua едут рядом с DLL (их кладёт PostBuild), а папка облака
+    // может лежать в игре и быть без libraries — тогда /lua/<name> отдавать
+    // нечего. Копируем недостающие файлы один раз, ничего не перезаписывая.
+    void copy_missing_libraries(const std::string& target_dir, const std::string& dll_dir)
+    {
+        if (target_dir.empty() || dll_dir.empty())
+            return;
+
+        const std::string source = dll_dir + "nl_cloud\\libraries";
+        const std::string dest   = target_dir + "\\libraries";
+
+        if (!dir_exists(source) || dir_exists(dest))
+            return;
+
+        if (!make_dir(dest))
+            return;
+
+        WIN32_FIND_DATAA data{};
+        const std::string pattern = source + "\\*.lua";
+        const HANDLE find = FindFirstFileA(pattern.c_str(), &data);
+
+        if (find == INVALID_HANDLE_VALUE)
+            return;
+
+        int copied = 0;
+
+        do
+        {
+            if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                continue;
+
+            const std::string from = source + "\\" + data.cFileName;
+            const std::string to   = dest + "\\" + data.cFileName;
+
+            // FALSE = не перезаписывать: у пользователя могло быть своё.
+            if (CopyFileA(from.c_str(), to.c_str(), FALSE))
+                ++copied;
+        }
+        while (FindNextFileA(find, &data));
+
+        FindClose(find);
+
+        if (copied)
+            fbl::logf("[srv] библиотеки lua скопированы в облако: %d\n", copied);
+    }
+
     std::string resolve_data_dir()
     {
         std::vector<std::string> candidates;
@@ -249,6 +295,7 @@ namespace
                           found.c_str());
             }
 
+            copy_missing_libraries(found, near_dll);
             return found;
         }
 
@@ -261,6 +308,7 @@ namespace
             if (fbl::ls::ensure_cloud_dirs(fresh))
             {
                 fbl::logf("[srv] nl_cloud создан: %s\n", fresh.c_str());
+                copy_missing_libraries(fresh, near_dll);
                 return fresh;
             }
         }

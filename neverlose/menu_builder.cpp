@@ -65,7 +65,7 @@ namespace fbl
                 uintptr_t end;
             };
 
-            constexpr int kMaxRegions    = 96;
+            constexpr int kMaxRegions    = 384;
             constexpr int kMaxCandidates = 192;
 
             mem_region g_regions[kMaxRegions];
@@ -211,7 +211,8 @@ namespace fbl
                     address = end > address ? end : address + 0x1000;
                 }
 
-                fbl::logf("[menu] скан образа: узлов-кандидатов %d\n", g_parent_count);
+                if (g_parent_count)
+                    fbl::logf("[menu] скан образа: узлов-кандидатов %d\n", g_parent_count);
             }
 
             // Известные подписи категорий — по ним узнаём корень сайдбара.
@@ -239,6 +240,55 @@ namespace fbl
                 }
 
                 return false;
+            }
+
+            // Узлы меню лежат в куче, а не в образе (скан образа дал 0
+            // кандидатов), поэтому ищем сам хеш: у узла он лежит по +0x0C.
+            // Нашли значение — значит узел начинается на 12 байт раньше.
+            uintptr_t find_node_by_value(uint32_t hash)
+            {
+                if (!hash)
+                    return 0;
+
+                // Дорогой проход — не чаще раза в 3 секунды.
+                static DWORD last_attempt = 0;
+                const DWORD now = GetTickCount();
+
+                if (last_attempt && now - last_attempt < 3000)
+                    return 0;
+
+                last_attempt = now;
+
+                collect_regions();
+
+                for (int i = 0; i < g_region_count; ++i)
+                {
+                    const uintptr_t base = g_regions[i].base;
+                    const uintptr_t end  = g_regions[i].end;
+
+                    if (end - base > 0x4000000)   // больше 64 МБ — пропускаем
+                        continue;
+
+                    for (uintptr_t p = (base + 3) & ~static_cast<uintptr_t>(3); p + 4 <= end; p += 4)
+                    {
+                        if (*reinterpret_cast<const uint32_t*>(p) != hash)
+                            continue;
+
+                        if (p < 0x0C)
+                            continue;
+
+                        const uintptr_t node = p - 0x0C;
+
+                        if (!looks_like_node(node))
+                            continue;
+
+                        fbl::logf("[menu] узел с хешем 0x%08X найден в памяти: 0x%08X\n",
+                                  hash, static_cast<unsigned>(node));
+                        return node;
+                    }
+                }
+
+                return 0;
             }
 
             // Ищем любой узел с нужным хешем среди детей кандидатов.
@@ -315,7 +365,6 @@ namespace fbl
                 // Меню могло ещё не создаться — сбрасываем кеш, чтобы
                 // следующий заход сканировал заново, а не жил с пустым.
                 g_parent_count = -1;
-                fbl::logf("[menu] сайдбар сканом не найден (кандидатов не было)\n");
                 return 0;
             }
 
@@ -841,6 +890,10 @@ namespace fbl
                         return tab;
                 }
             }
+
+            // Узлы живут в куче — ищем прямо значение хеша в памяти.
+            if (const uintptr_t by_value = find_node_by_value(hash))
+                return by_value;
 
             // Корень мог быть не тем (или пустым) — ищем узел сканом по образу.
             uintptr_t parent = 0;
