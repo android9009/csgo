@@ -262,6 +262,9 @@ namespace fbl
 
                 collect_regions();
 
+                fbl::logf("[menu] сканируем память на хеш 0x%08X (регионов %d)\n",
+                          hash, g_region_count);
+
                 for (int i = 0; i < g_region_count; ++i)
                 {
                     const uintptr_t base = g_regions[i].base;
@@ -280,8 +283,14 @@ namespace fbl
 
                         const uintptr_t node = p - 0x0C;
 
+                        const uint32_t vtable = *reinterpret_cast<const uint32_t*>(node);
+
                         if (!looks_like_node(node))
+                        {
+                            fbl::logf("[menu] хеш 0x%08X по адресу 0x%08X, узел 0x%08X, но looks_like_node=false (vtable=0x%08X)\n",
+                                      hash, static_cast<unsigned>(p), static_cast<unsigned>(node), vtable);
                             continue;
+                        }
 
                         fbl::logf("[menu] узел с хешем 0x%08X найден в памяти: 0x%08X\n",
                                   hash, static_cast<unsigned>(node));
