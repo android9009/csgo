@@ -64,6 +64,22 @@
 (`FBL_LAG_RECORD_PRESERVE 0`, `FBL_LAG_RECORD_SKIP_BREAK 0`, `FBL_DEFENSIVE_BT 0`,
 `FBL_DEFENSIVE_EARLY 0`, `FBL_BT_WINDOW_FIX 0`) — владелец байтов теперь Lua-панель.
 
+## Проверка скрипта без игры
+
+`libraries/patches/tests/panel_sim.py` прогоняет `kalolose_panel.lua` в моке
+окружения NL (LuaJIT 2.1 + поддельные `ffi`/`ui`/`events` и байтовая память по
+адресам сайтов): компилирует файл, строит меню, дёргает переключатели и сверяет
+байты, профили, откат по `shutdown` и поведение на несовпавшей сборке.
+
+```bash
+python -m venv /tmp/luachk && /tmp/luachk/bin/pip install lupa
+/tmp/luachk/bin/python libraries/patches/tests/panel_sim.py   # "ВСЁ ЗЕЛЁНОЕ"
+```
+
+Это ловит ошибки, которые в игре видно только как «таба нет»: например
+`cannot use '...' outside a vararg function` — файл не компилируется целиком,
+и NL тихо не грузит скрипт.
+
 ## Важно про бэктрак
 
 Тот же патч есть в лоадере: `neverlose/backtrack_fix.cpp`, вызов в `fix_dump()` под

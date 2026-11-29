@@ -567,13 +567,12 @@ local function stamp()
 end
 
 local function say(fmt, ...)
-    local text
+    -- ВАЖНО: "..." нельзя использовать внутри вложенной функции (Lua 5.1/LuaJIT
+    -- ругается "cannot use '...' outside a vararg function"), поэтому формат
+    -- отдаём pcall'у вместе с аргументами, а не через замыкание.
+    local ok, text = pcall(string.format, fmt, ...)
 
-    pcall(function()
-        text = string.format(fmt, ...)
-    end)
-
-    if not text then
+    if not ok or type(text) ~= "string" then
         return
     end
 
