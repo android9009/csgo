@@ -7,6 +7,12 @@ on:
 permissions:
   contents: write
 
+# Публикуем в один и тот же релиз nightly, поэтому прогоны не должны идти
+# параллельно: иначе более старый прогон может перезаписать свежие файлы.
+concurrency:
+  group: nightly-release
+  cancel-in-progress: false
+
 jobs:
   msvc:
     name: MSVC v143 Release x86
