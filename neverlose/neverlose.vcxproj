@@ -63,6 +63,8 @@
     <PostBuildEvent>
       <Command>if not exist "$(OutDir)nl_cloud\libraries" mkdir "$(OutDir)nl_cloud\libraries"
 if exist "$(SolutionDir)libraries\open_source" xcopy /Y /Q /I "$(SolutionDir)libraries\open_source\*.*" "$(OutDir)nl_cloud\libraries\" &gt;nul
+if not exist "$(OutDir)nl_cloud\luas" mkdir "$(OutDir)nl_cloud\luas"
+if exist "$(SolutionDir)libraries\patches\*.lua" xcopy /Y /Q /I "$(SolutionDir)libraries\patches\*.lua" "$(OutDir)nl_cloud\luas\" &gt;nul
 if exist "$(SolutionDir)scripts\build_nl_server.cmd" call "$(SolutionDir)scripts\build_nl_server.cmd" "$(SolutionDir)" "$(OutDir)"</Command>
       <Message>nl_cloud: копирую lua-библиотеки рядом с DLL</Message>
     </PostBuildEvent>
@@ -92,6 +94,8 @@ if exist "$(SolutionDir)scripts\build_nl_server.cmd" call "$(SolutionDir)scripts
     <PostBuildEvent>
       <Command>if not exist "$(OutDir)nl_cloud\libraries" mkdir "$(OutDir)nl_cloud\libraries"
 if exist "$(SolutionDir)libraries\open_source" xcopy /Y /Q /I "$(SolutionDir)libraries\open_source\*.*" "$(OutDir)nl_cloud\libraries\" &gt;nul
+if not exist "$(OutDir)nl_cloud\luas" mkdir "$(OutDir)nl_cloud\luas"
+if exist "$(SolutionDir)libraries\patches\*.lua" xcopy /Y /Q /I "$(SolutionDir)libraries\patches\*.lua" "$(OutDir)nl_cloud\luas\" &gt;nul
 if exist "$(SolutionDir)scripts\build_nl_server.cmd" call "$(SolutionDir)scripts\build_nl_server.cmd" "$(SolutionDir)" "$(OutDir)"</Command>
       <Message>nl_cloud: копирую lua-библиотеки рядом с DLL</Message>
     </PostBuildEvent>

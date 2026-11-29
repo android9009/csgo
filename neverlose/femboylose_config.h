@@ -72,8 +72,11 @@
 //    FBL_LAG_RECORD_DEBUG   1 -> писать разбор в %TEMP%\kalolose_lag_record.log
 // ---------------------------------------------------------------------------
 #define FBL_LAG_RECORD             1
-#define FBL_LAG_RECORD_PRESERVE    1
-#define FBL_LAG_RECORD_SKIP_BREAK  1
+// Байтовые патчи теперь ставит Lua-панель (libraries/patches/kalolose_panel.lua),
+// иначе DLL и скрипт будут спорить за одни и те же байты. 1 -> вернуть
+// применение из C++ (без Lua-панели).
+#define FBL_LAG_RECORD_PRESERVE    0
+#define FBL_LAG_RECORD_SKIP_BREAK  0
 #define FBL_LAG_RECORD_FALLBACK    2
 #define FBL_LAG_RECORD_MAX_TICKS   12
 #define FBL_LAG_RECORD_DEBUG       1
@@ -107,8 +110,24 @@
 #define FBL_BT_NO_EXTRAP           1
 #define FBL_BT_FAKEDUCK            0
 
-#define FBL_DEFENSIVE_BT           1
-#define FBL_DEFENSIVE_EARLY        1
+// То же: дефенсив-патчи переехали в Lua-панель.
+#define FBL_DEFENSIVE_BT           0
+#define FBL_DEFENSIVE_EARLY        0
+
+// ---------------------------------------------------------------------------
+//  Таб "Patch" в меню NL (C++).
+//
+//    0 -> выключен. Меню патчей живёт в Lua: libraries/patches/kalolose_panel.lua
+//         (своя категория "Patch" в сайдбаре NL, ставит байты сама).
+//    1 -> вернуть C++-таб на месте Legitbot. Работает только там, где удаётся
+//         найти узел меню; поиск узла включает скан кучи, который может
+//         подвесить игру, поэтому по умолчанию 0.
+// ---------------------------------------------------------------------------
+#define FBL_PATCH_TAB              0
+
+// То же для нативного окна бэктрека (neverlose/backtrack_fix.cpp): байты
+// ставит Lua-панель, C++ патч включается только по этой галочке.
+#define FBL_BT_WINDOW_FIX          0
 
 
 #endif // FEMBOYLOSE_CONFIG_H

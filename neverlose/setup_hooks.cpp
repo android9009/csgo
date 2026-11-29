@@ -186,14 +186,21 @@ void neverlose::setup_hooks()
     // Дефенсив: включается и на бэктрак-выстрелах + на тик раньше.
     defensive_fix_install(g_neverlose.base());
 
-    // Таб "Patch" на месте Legitbot + живое применение настроек.
+    // Применение настроек модулей. Таб "Patch" в C++ выключен по умолчанию
+    // (FBL_PATCH_TAB): меню патчей теперь в Lua — libraries/patches/kalolose_panel.lua.
     fbl::settings_subscribe(lag_record_apply_settings);
     fbl::settings_subscribe(native_bt_apply_settings);
     fbl::settings_subscribe(defensive_fix_apply_settings);
+
+#if FBL_PATCH_TAB
     fbl::settings_subscribe(patch_tab_apply_presets);
+#endif
+
     fbl::settings_apply_all();
 
+#if FBL_PATCH_TAB
     patch_tab_start();
+#endif
 
     HMODULE ws2 = WaitForSingleModule("ws2_32.dll");
     FARPROC getaddrinfo = GetProcAddress(ws2, "getaddrinfo");

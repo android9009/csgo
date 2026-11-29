@@ -2,6 +2,7 @@
 #include "nops.h"
 #include "internal_fixes.h"
 #include "token.h"
+#include "femboylose_config.h"
 
 constexpr auto g_stupid_ahh_shit_flow_fix = std::to_array<DWORD>
 ({
@@ -176,7 +177,13 @@ void neverlose::fix_dump()
     // Neverlose computes the backtrack window as 0.200000003 - interval_per_tick.
     // NOPing both subtracts keeps the full 0.200s, i.e. one extra tick of
     // backtrack. Byte-verified, see backtrack_fix.cpp.
+    //
+    // По умолчанию не ставим: те же байты правит Lua-панель
+    // (libraries/patches/kalolose_panel.lua), иначе DLL и скрипт спорят
+    // за одни и те же байты.
+#if FBL_BT_WINDOW_FIX
     apply_backtrack_window_fix();
+#endif
 
     fix_sha256();
     hijack_requestor();
