@@ -155,64 +155,51 @@ namespace fbl
                 g_parent_count = 0;
                 collect_regions();
 
-                for (uintptr_t address = kImageBase; address < kImageEnd;)
+                fbl::logf("[menu] building parent cache: %d regions\n", g_region_count);
+
+                // Сканируем все committed регионы (включая кучу), а не только
+                // образ — узлы меню у пользователя в куче, сайдбар-рут тоже там.
+                for (int r = 0; r < g_region_count && g_parent_count < kMaxCandidates; ++r)
                 {
-                    MEMORY_BASIC_INFORMATION mbi{};
+                    const uintptr_t base = g_regions[r].base;
+                    const uintptr_t end  = g_regions[r].end;
 
-                    if (!VirtualQuery(reinterpret_cast<void*>(address), &mbi, sizeof(mbi)))
-                        break;
+                    if (end - base > 0x4000000)   // больше 64 МБ — пропускаем
+                        continue;
 
-                    const uintptr_t base = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
-                    const uintptr_t size = mbi.RegionSize;
-
-                    if (!size)
-                        break;
-
-                    const uintptr_t end = base + size;
-                    const uintptr_t from = address > base ? address : base;
-
-                    if (mbi.State == MEM_COMMIT && !(mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+                    for (uintptr_t p = (base + 3) & ~static_cast<uintptr_t>(3); p + 4 <= end; p += 4)
                     {
-                        for (uintptr_t p = (from + 3) & ~static_cast<uintptr_t>(3); p + 4 <= end; p += 4)
+                        const uintptr_t candidate = *reinterpret_cast<const uint32_t*>(p);
+                        if (!in_image(candidate))
+                            continue;
+
+                        if (!looks_like_node(candidate))
+                            continue;
+
+                        if (!vector_count(candidate))
+                            continue;
+
+                        bool known = false;
+                        for (int i = 0; i < g_parent_count; ++i)
                         {
-                            const uintptr_t candidate = *reinterpret_cast<const uint32_t*>(p);
-                            if (!in_image(candidate))
-                                continue;
-
-                            if (!looks_like_node(candidate))
-                                continue;
-
-                            if (!vector_count(candidate))
-                                continue;
-
-                            bool known = false;
-                            for (int i = 0; i < g_parent_count; ++i)
+                            if (g_parents[i] == candidate)
                             {
-                                if (g_parents[i] == candidate)
-                                {
-                                    known = true;
-                                    break;
-                                }
-                            }
-
-                            if (known)
-                                continue;
-
-                            g_parents[g_parent_count++] = candidate;
-
-                            if (g_parent_count >= kMaxCandidates)
+                                known = true;
                                 break;
+                            }
                         }
+
+                        if (known)
+                            continue;
+
+                        g_parents[g_parent_count++] = candidate;
                     }
-
-                    if (g_parent_count >= kMaxCandidates)
-                        break;
-
-                    address = end > address ? end : address + 0x1000;
                 }
 
                 if (g_parent_count)
-                    fbl::logf("[menu] скан образа: узлов-кандидатов %d\n", g_parent_count);
+                    fbl::logf("[menu] скан памяти: узлов-кандидатов %d\n", g_parent_count);
+                else
+                    fbl::logf("[menu] скан памяти: кандидатов не найдено\n");
             }
 
             // Известные подписи категорий — по ним узнаём корень сайдбара.
@@ -273,6 +260,24 @@ namespace fbl
                     if (end - base > 0x4000000)   // больше 64 МБ — пропускаем
                         continue;
 
+                    // Узлы меню живут в куче — сканируем только writable регионы.
+                    MEMORY_BASIC_INFORMATION mbi{};
+                    if (!VirtualQuery(reinterpret_cast<void*>(base), &mbi, sizeof(mbi)))
+                        continue;
+
+#if defined(PAGE_READWRITE)
+                    const unsigned long kWritable = PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+#else
+                    const unsigned long kWritable = 0x04 | 0x08 | 0x40 | 0x80;
+#endif
+
+                    if (!(mbi.Protect & kWritable))
+                        continue;
+
+                    fbl::logf("[menu] регион %d: 0x%08X-0x%08X (%u байт)\n",
+                              i, static_cast<unsigned>(base), static_cast<unsigned>(end - base),
+                              static_cast<unsigned>(end - base));
+
                     for (uintptr_t p = (base + 3) & ~static_cast<uintptr_t>(3); p + 4 <= end; p += 4)
                     {
                         if (*reinterpret_cast<const uint32_t*>(p) != hash)
@@ -311,10 +316,16 @@ namespace fbl
 
                 build_parent_cache();
 
+                fbl::logf("[menu] find_child_scan: хеш 0x%08X, кандидатов %d\n",
+                          hash, g_parent_count);
+
                 for (int i = 0; i < g_parent_count; ++i)
                 {
                     const uintptr_t parent = g_parents[i];
                     const uint32_t children = vector_count(parent);
+
+                    fbl::logf("[menu]   кандидат 0x%08X: детей %u\n",
+                              static_cast<unsigned>(parent), children);
 
                     for (uint32_t j = 0; j < children; ++j)
                     {
@@ -330,6 +341,8 @@ namespace fbl
                             if (parent_out)
                                 *parent_out = parent;
 
+                            fbl::logf("[menu]   найден хеш 0x%08X у ребёнка 0x%08X (родитель 0x%08X)\n",
+                                      hash, static_cast<unsigned>(child), static_cast<unsigned>(parent));
                             return child;
                         }
                     }
