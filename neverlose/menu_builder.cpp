@@ -193,6 +193,11 @@ namespace fbl
                             continue;
 
                         g_parents[g_parent_count++] = candidate;
+
+                        fbl::logf("[menu] кандидат 0x%08X: vtable=0x%08X детей=%u\n",
+                                  static_cast<unsigned>(candidate),
+                                  static_cast<unsigned>(*reinterpret_cast<const uint32_t*>(candidate)),
+                                  vector_count(candidate));
                     }
                 }
 
@@ -885,11 +890,17 @@ namespace fbl
             if (!hash)
                 return 0;
 
+            fbl::logf("[menu] find_node entered: hash=0x%08X\n", hash);
+
             const uintptr_t root = sidebar();
+
+            fbl::logf("[menu] find_node: sidebar=0x%08X\n", static_cast<unsigned>(root));
 
             if (root)
             {
                 const uint32_t categories = vector_count(root);
+
+                fbl::logf("[menu] find_node: root has %u categories\n", categories);
 
                 for (uint32_t i = 0; i < categories; ++i)
                 {
@@ -901,7 +912,11 @@ namespace fbl
                     const uint32_t cat_hash2 = *reinterpret_cast<const uint32_t*>(cat + 0x14);
 
                     if (cat_hash == hash || cat_hash2 == hash)
+                    {
+                        fbl::logf("[menu] find_node: found hash 0x%08X in category 0x%08X\n",
+                                  hash, static_cast<unsigned>(cat));
                         return cat;
+                    }
 
                     const uint32_t tabs = vector_count(cat);
 
@@ -915,7 +930,11 @@ namespace fbl
                         const uint32_t h2 = *reinterpret_cast<const uint32_t*>(tab + 0x14);
 
                         if (h1 == hash || h2 == hash)
+                        {
+                            fbl::logf("[menu] find_node: found hash 0x%08X in tab 0x%08X\n",
+                                      hash, static_cast<unsigned>(tab));
                             return tab;
+                        }
                     }
                 }
             }
@@ -923,8 +942,15 @@ namespace fbl
             // Узлы меню живут в куче, а не в образе (скан образа дал 0
             // кандидатов), поэтому ищем сам хеш в памяти: узел начинается
             // на 0x0C раньше значения хеша (+0x0C).
+            fbl::logf("[menu] find_node: calling find_node_by_value(0x%08X)\n", hash);
             if (const uintptr_t by_value = find_node_by_value(hash))
+            {
+                fbl::logf("[menu] find_node: find_node_by_value returned 0x%08X\n",
+                          static_cast<unsigned>(by_value));
                 return by_value;
+            }
+
+            fbl::logf("[menu] find_node: find_node_by_value returned 0\n");
 
             // Корень мог быть не тем (или пустым) — ищем узел сканом по образу.
             uintptr_t parent = 0;
@@ -940,6 +966,7 @@ namespace fbl
                 return found;
             }
 
+            fbl::logf("[menu] find_node: hash 0x%08X not found, returning 0\n", hash);
             return 0;
         }
 
