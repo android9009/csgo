@@ -58,9 +58,8 @@ jobs:
             Release/nl_cloud/**
           if-no-files-found: warn
 
-      # Бинарники публикуем в релиз nightly: инжектор тянет nl_server.exe
-      # именно оттуда (releases/latest/download/nl_server.exe), поэтому качать
-      # артефакт руками не обязательно.
+      # Бинарники публикуем в релиз nightly: полный комплект — DLL + инжектор + сервер
+      # Инжектор скачивает недостающие файлы отсюда (releases/latest/download/...)
       - name: Опубликовать бинарники в релиз nightly
         if: success()
         shell: bash
@@ -69,11 +68,9 @@ jobs:
         run: |
           gh release view nightly >/dev/null 2>&1 || \
             gh release create nightly --title "nightly" \
-              --notes "Только Rust-сервер (nl_server.exe), автосборка из \`${{ github.sha }}\`. DLL и инжектор собираются из репозитория."
-          # В релизе держим ровно один файл — сервер. Остальное собирается локально.
-          for stale in neverlose.dll injector.exe; do
-            gh release delete-asset nightly "$stale" --yes >/dev/null 2>&1 || true
-          done
+              --notes "Полный комплект: neverlose.dll + injector.exe + nl_server.exe. Автосборка из `${{ github.sha }}`."
+          gh release upload nightly Release/neverlose.dll --clobber
+          gh release upload nightly Release/injector.exe --clobber
           gh release upload nightly Release/nl_server.exe --clobber
           gh release edit nightly --latest
 

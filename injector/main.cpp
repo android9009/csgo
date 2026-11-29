@@ -38,8 +38,13 @@ namespace
     constexpr const char* kServerUrl =
         "https://github.com/android9009/csgo/releases/latest/download/nl_server.exe";
 
-    // Меньше этого — значит вместо exe скачалась страница ошибки/404.
+    // DLL тоже качается из того же релиза, если её нет рядом с инжектором.
+    constexpr const char* kDllUrl =
+        "https://github.com/android9009/csgo/releases/latest/download/neverlose.dll";
+
+    // Меньше этого — значит вместо файла скачалась страница ошибки/404.
     constexpr DWORD kServerMinSize = 200 * 1024;
+    constexpr DWORD kDllMinSize = 50 * 1024;
 
     // ---------------------------------------------------------------------
     //  Лог инжектора лежит рядом с ним самим (Release\injector.log), чтобы
@@ -154,6 +159,67 @@ namespace
             note("[-] пришло %lu байт вместо exe, пробую прежний файл\n", size);
 
         return file_len(dest) >= kServerMinSize;
+    }
+
+    // true — в dest лежит рабочий DLL (свежескачанный или прежний из кэша).
+    bool fetch_dll(const char* dest, bool* downloaded)
+    {
+        *downloaded = false;
+
+        char tmp[MAX_PATH * 2] = { 0 };
+        snprintf(tmp, sizeof(tmp), "%s.new", dest);
+        DeleteFileA(tmp);
+
+        note("[*] качаю neverlose.dll из релиза на GitHub...\n");
+        const HRESULT hr = URLDownloadToFileA(nullptr, kDllUrl, tmp, 0, nullptr);
+        const DWORD size = SUCCEEDED(hr) ? file_len(tmp) : 0;
+
+        if (size >= kDllMinSize)
+        {
+            if (MoveFileExA(tmp, dest, MOVEFILE_REPLACE_EXISTING))
+            {
+                *downloaded = true;
+                return true;
+            }
+
+            DeleteFileA(tmp);
+            return file_len(dest) >= kDllMinSize;
+        }
+
+        DeleteFileA(tmp);
+
+        if (FAILED(hr))
+            note("[-] скачать не удалось (0x%08lX), пробую прежний файл\n",
+                   static_cast<unsigned long>(hr));
+        else
+            note("[-] пришло %lu байт вместо dll, пробую прежний файл\n", size);
+
+        return file_len(dest) >= kDllMinSize;
+    }
+
+    // Убедиться, что neverlose.dll лежит рядом с инжектором. Если нет —
+    // качаем из релиза. Возвращает true, если dll найдена или скачана.
+    bool ensure_dll()
+    {
+        char exe_dir[MAX_PATH] = { 0 };
+        own_exe_dir(exe_dir, sizeof(exe_dir));
+
+        char dll_path[MAX_PATH * 2] = { 0 };
+        snprintf(dll_path, sizeof(dll_path), "%s\\%s", exe_dir, kDllName);
+
+        if (file_len(dll_path) >= kDllMinSize)
+            return true;
+
+        bool downloaded = false;
+        if (fetch_dll(dll_path, &downloaded))
+        {
+            note("[*] neverlose.dll %s: %s\n",
+                 downloaded ? "скачан" : "взят из кэша", dll_path);
+            return true;
+        }
+
+        note("[!] neverlose.dll не скачался: инъекция невозможна\n");
+        return false;
     }
 
     bool is_dir(const char* path)
@@ -737,6 +803,15 @@ namespace
 int main()
 {
     log_open();
+
+    // Сначала гарантируем наличие neverlose.dll рядом с инжектором —
+    // качаем из релиза, если нет.
+    if (!ensure_dll())
+    {
+        note("[-] cannot proceed without neverlose.dll\n");
+        Sleep(2000);
+        return 1;
+    }
 
     // Try to get headless launch choice from environment variable
     char headless_env[32] = {0};
