@@ -11,6 +11,7 @@
 #include <ws2tcpip.h>
 
 #include "local_server.h"
+#include "lua_panel.h"
 #include "local_server_core.h"
 #include "nl_server.h"
 #include "fbl_settings.h"
@@ -296,6 +297,11 @@ namespace
             }
 
             copy_missing_libraries(found, near_dll);
+
+            // Скрипт-панель патчей едет внутри DLL и выкладывается в облако
+            // игры — так она "врубается вместе с читом", без ручной раскладки.
+            lua_panel_install(found);
+
             return found;
         }
 

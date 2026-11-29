@@ -5,6 +5,7 @@
 #define IDR_BINARY                      101
 #define IDR_CPUID_EMU                   102
 #define IDR_KUSER_SHARED                103
+#define IDR_LUA_PANEL                   104
 
 // Next default values for new objects
 // 

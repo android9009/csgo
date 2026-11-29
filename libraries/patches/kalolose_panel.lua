@@ -527,13 +527,16 @@ pcall(function()
     ACCENT = "\a" .. ui.get_style("Link Active"):to_hex()
 end)
 
+-- ui.sidebar(name, icon_name) переименовывает сайдбар-таб этого скрипта
+-- и ставит ему иконку FontAwesome (по имени, не по юникоду).
 pcall(function()
-    ui.sidebar(ACCENT .. "Patch" .. "\aDEFAULT", "\239\128\147")   -- FontAwesome U+F013
+    ui.sidebar(ACCENT .. "Patch" .. "\aDEFAULT", "gear")
 end)
 
-local grp_lag = ui.create(ACCENT .. "Patch" .. "\aDEFAULT", "Lag record")
-local grp_bt  = ui.create(ACCENT .. "Patch" .. "\aDEFAULT", "Backtrack")
-local grp_def = ui.create(ACCENT .. "Patch" .. "\aDEFAULT", "Defensive")
+-- ui.create(group) создаёт группу в табе этого скрипта.
+local grp_lag = ui.create("Lag record")
+local grp_bt  = ui.create("Backtrack")
+local grp_def = ui.create("Defensive")
 
 add_switch(grp_lag, "Preserve valid",
     "NL перестаёт выбрасывать валидные записи из выбора:\n" ..

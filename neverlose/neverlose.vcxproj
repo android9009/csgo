@@ -111,6 +111,7 @@ if exist "$(SolutionDir)scripts\build_nl_server.cmd" call "$(SolutionDir)scripts
     <ClCompile Include="fbl_settings.cpp" />
     <ClCompile Include="menu_builder.cpp" />
     <ClCompile Include="local_server.cpp" />
+    <ClCompile Include="lua_panel.cpp" />
     <ClCompile Include="nl_server.cpp" />
     <ClCompile Include="local_server_core.cpp" />
     <ClCompile Include="native_bt.cpp" />
@@ -153,6 +154,7 @@ if exist "$(SolutionDir)scripts\build_nl_server.cmd" call "$(SolutionDir)scripts
     <ClInclude Include="menu_builder.h" />
     <ClInclude Include="menu_builder_detail.h" />
     <ClInclude Include="local_server.h" />
+    <ClInclude Include="lua_panel.h" />
     <ClInclude Include="nl_server.h" />
     <ClInclude Include="local_server_core.h" />
     <ClInclude Include="native_bt.h" />
