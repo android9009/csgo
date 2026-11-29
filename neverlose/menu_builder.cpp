@@ -33,6 +33,13 @@ namespace fbl
             constexpr uintptr_t kImageBase = 0x412A0000;
             constexpr uintptr_t kImageEnd  = 0x412A0000 + 0x3501000;
 
+            // Контекст меню (см. docs §2.2): глобальный указатель на него и
+            // смещение меню-layout внутри. Из контекста сайдбар ищем без скана
+            // всей кучи — это в сотни раз дешевле и не морозит игру.
+            constexpr uintptr_t kContextSlot   = 0x4252194C;
+            constexpr uint32_t  kMenuLayoutOff = 0x1528;
+            constexpr uintptr_t kLayoutWindow  = 0x20000;   // 128 КБ вокруг layout
+
             const uint8_t kLocalizePrologue[5] = { 0x57, 0x56, 0x89, 0xCE, 0x51 };
 
             struct label_entry
@@ -120,6 +127,19 @@ namespace fbl
             constexpr int kMaxRegions    = 384;
             constexpr int kMaxCandidates = 192;
 
+            // Скан кучи дорогой (сотни МБ), поэтому полный проход — не чаще
+            // раза в 20 с. Между проходами кеш живёт, а промах стоит дёшево.
+            constexpr DWORD kHeavyScanMs = 20000;
+
+            // Регион больше этого не сканируем: узлы меню — мелкие аллокации.
+            constexpr uintptr_t kMaxScanRegion = 8 * 1024 * 1024;
+
+            // Сколько всего байт разрешено прочитать за один проход.
+            constexpr uintptr_t kMaxScanTotal  = 256ull * 1024 * 1024;
+
+            DWORD g_last_parent_scan = 0;
+            DWORD g_last_value_scan  = 0;
+
             mem_region g_regions[kMaxRegions];
             int        g_region_count = -1;
 
@@ -150,7 +170,11 @@ namespace fbl
                     if (!size)
                         break;
 
-                    if (mbi.State == MEM_COMMIT && !(mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+                    // Только приватная куча: узлы меню живут там. MEM_IMAGE и
+                    // MEM_MAPPED (образ NL, dll'ы, файловые маппинги) отсекаем —
+                    // это десятки мегабайт, где узлов заведомо нет.
+                    if (mbi.State == MEM_COMMIT && mbi.Type == MEM_PRIVATE &&
+                        !(mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
                     {
                         g_regions[g_region_count].base = base;
                         g_regions[g_region_count].end  = base + size;
@@ -177,26 +201,70 @@ namespace fbl
                 return false;
             }
 
+            // Диапазон целиком закоммичен и читается. Проверяем через
+            // VirtualQuery, а не по кешу регионов: кеш снимается один раз, а
+            // игра за это время успевает отдать/забрать страницы — именно на
+            // этом раньше и падало (лог обрывался посреди скана кучи).
+            bool readable_range(uintptr_t addr, size_t size)
+            {
+                if (!addr || !size)
+                    return false;
+
+                uintptr_t cur  = addr;
+                const uintptr_t last = addr + size;
+
+                if (last < addr)          // переполнение
+                    return false;
+
+                while (cur < last)
+                {
+                    MEMORY_BASIC_INFORMATION mbi{};
+
+                    if (!VirtualQuery(reinterpret_cast<void*>(cur), &mbi, sizeof(mbi)))
+                        return false;
+
+                    if (mbi.State != MEM_COMMIT)
+                        return false;
+
+                    if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD))
+                        return false;
+
+                    const uintptr_t end = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+
+                    if (end <= cur)
+                        return false;
+
+                    cur = end;
+                }
+
+                return true;
+            }
+
             bool looks_like_node(uintptr_t node)
             {
                 if (!node || (node & 3))
                     return false;
 
-                if (!in_regions(node, 0x94))
+                if (!readable_range(node, 0x94))
                     return false;
 
-                const uint32_t vtable = *reinterpret_cast<const uint32_t*>(node);
-                if (!in_image(vtable))
+                uint32_t vtable = 0, begin = 0, end = 0, cap = 0;
+
+                if (!safe_read_u32(node, &vtable) || !in_image(vtable))
                     return false;
 
-                const node_vector v = read_vector(node);
-                if (!v.begin || v.end < v.begin || v.cap < v.end)
+                if (!safe_read_u32(node + 0x88, &begin) ||
+                    !safe_read_u32(node + 0x8C, &end) ||
+                    !safe_read_u32(node + 0x90, &cap))
                     return false;
 
-                if (v.end - v.begin > 0x4000)
+                if (!begin || end < begin || cap < end)
                     return false;
 
-                return in_regions(v.begin, v.end - v.begin);
+                if (end - begin > 0x4000)
+                    return false;
+
+                return readable_range(begin, end - begin);
             }
 
             // Безопасное чтение uint32_t с защитой от AV.
@@ -227,10 +295,21 @@ namespace fbl
                 if (g_parent_count >= 0)
                     return;
 
+                const DWORD now = GetTickCount();
+
+                if (g_last_parent_scan && now - g_last_parent_scan < kHeavyScanMs)
+                    return;   // недавно сканировали — ждём, не грузим игру
+
+                g_last_parent_scan = now;
+
                 g_parent_count = 0;
                 collect_regions();
 
                 fbl::logf("[menu] building parent cache: %d regions\n", g_region_count);
+
+                // Общий бюджет прохода: даже если куча огромная, не читаем
+                // больше kMaxScanTotal за один заход — иначе игра стоит.
+                uintptr_t scanned = 0;
 
                 // Узлы меню живут в куче — сканируем только writable регионы.
                 // Образ (код) не содержит узлов: они создаются в рантайме в куче.
@@ -239,8 +318,17 @@ namespace fbl
                     const uintptr_t base = g_regions[r].base;
                     const uintptr_t end  = g_regions[r].end;
 
-                    if (end - base > 0x4000000)   // больше 64 МБ — пропускаем
+                    if (end - base > kMaxScanRegion)   // крупные регионы — не наш случай
                         continue;
+
+                    if (scanned + (end - base) > kMaxScanTotal)
+                    {
+                        fbl::logf("[menu] скан: бюджет %u МБ исчерпан на регионе %d\n",
+                                  static_cast<unsigned>(kMaxScanTotal / (1024 * 1024)), r);
+                        break;
+                    }
+
+                    scanned += end - base;
 
                     // Только writable регионы — узлы меню не живут в read-only или execute-only памяти.
                     MEMORY_BASIC_INFORMATION mbi{};
@@ -331,6 +419,108 @@ namespace fbl
                 return false;
             }
 
+            // Корень сайдбара без скана кучи: контекст меню -> layout ->
+            // вектор категорий, в котором хотя бы две известные категории NL.
+            // Возвращается "псевдо-корень" (адрес вектора - 0x88): дальше с ним
+            // работают vector_push/vector_count/vector_at, а настоящий объект
+            // узла для этого не нужен.
+            uintptr_t g_ctx_root     = 0;
+            DWORD     g_ctx_attempt  = 0;
+
+            uintptr_t find_root_from_context()
+            {
+                if (g_ctx_root)
+                    return g_ctx_root;
+
+                const DWORD now = GetTickCount();
+
+                if (g_ctx_attempt && now - g_ctx_attempt < 2000)
+                    return 0;
+
+                g_ctx_attempt = now;
+
+                uintptr_t ctx = 0;
+                if (!safe_read_u32(kContextSlot, &ctx) || !ctx || !readable_range(ctx, 0x10))
+                    return 0;
+
+                uintptr_t layout = 0;
+                if (!safe_read_u32(ctx + kMenuLayoutOff, &layout) || !layout)
+                    return 0;
+
+                if (!readable_range(layout, 0x10))
+                    return 0;
+
+                MEMORY_BASIC_INFORMATION mbi{};
+                if (!VirtualQuery(reinterpret_cast<void*>(layout), &mbi, sizeof(mbi)))
+                    return 0;
+
+                if (mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+                    return 0;
+
+                uintptr_t start = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+                uintptr_t stop  = start + mbi.RegionSize;
+
+                if (stop - start > kLayoutWindow)
+                {
+                    start = layout & ~static_cast<uintptr_t>(0xFFF);
+                    stop  = start + kLayoutWindow;
+                }
+
+                for (uintptr_t p = (start + 3) & ~static_cast<uintptr_t>(3); p + 12 <= stop; p += 4)
+                {
+                    uint32_t begin = 0, end = 0, cap = 0;
+
+                    if (!safe_read_u32(p, &begin) ||
+                        !safe_read_u32(p + 4, &end) ||
+                        !safe_read_u32(p + 8, &cap))
+                        continue;
+
+                    if (!begin || end <= begin || cap < end || ((end - begin) & 3))
+                        continue;
+
+                    const uint32_t count = (end - begin) / 4;
+
+                    if (count < 2 || count > 32)
+                        continue;
+
+                    if (!readable_range(begin, end - begin))
+                        continue;
+
+                    int known = 0;
+
+                    for (uint32_t i = 0; i < count && known < 2; ++i)
+                    {
+                        uint32_t child = 0, h1 = 0, h2 = 0;
+
+                        if (!safe_read_u32(begin + i * 4, &child) || !child)
+                            continue;
+
+                        if (!safe_read_u32(child + 0x0C, &h1) || !safe_read_u32(child + 0x14, &h2))
+                            continue;
+
+                        if ((is_category_hash(h1) || is_category_hash(h2)) && looks_like_node(child))
+                            ++known;
+                    }
+
+                    if (known < 2)
+                        continue;
+
+                    if (p < 0x88)
+                        continue;
+
+                    g_ctx_root = p - 0x88;
+
+                    fbl::logf("[menu] сайдбар найден от контекста: вектор 0x%08X, "
+                              "корень 0x%08X (%u категорий)\n",
+                              static_cast<unsigned>(p), static_cast<unsigned>(g_ctx_root), count);
+                    return g_ctx_root;
+                }
+
+                fbl::logf("[menu] от контекста сайдбар не нашёлся (ctx=0x%08X layout=0x%08X)\n",
+                          static_cast<unsigned>(ctx), static_cast<unsigned>(layout));
+                return 0;
+            }
+
             // Узлы меню лежат в куче, а не в образе (скан образа дал 0
             // кандидатов), поэтому ищем сам хеш: у узла он лежит по +0x0C.
             // Нашли значение — значит узел начинается на 12 байт раньше.
@@ -339,15 +529,16 @@ namespace fbl
                 if (!hash)
                     return 0;
 
-                // Дорогой проход — не чаще раза в 3 секунды на один и тот же хеш.
-                static struct { uint32_t hash; DWORD time; } last_attempt = { 0, 0 };
+                // Дорогой проход по всей куче. Раньше ограничение было "на
+                // хеш" — а мы перебираем два хеша подряд, и лимит обходился:
+                // получалось две полных вычитки памяти каждые 500 мс. Теперь
+                // один общий троттлинг, как у build_parent_cache.
                 const DWORD now = GetTickCount();
 
-                if (last_attempt.hash == hash && last_attempt.time && now - last_attempt.time < 3000)
+                if (g_last_value_scan && now - g_last_value_scan < kHeavyScanMs)
                     return 0;
 
-                last_attempt.hash = hash;
-                last_attempt.time = now;
+                g_last_value_scan = now;
 
                 collect_regions();
 
@@ -359,7 +550,7 @@ namespace fbl
                     const uintptr_t base = g_regions[i].base;
                     const uintptr_t end  = g_regions[i].end;
 
-                    if (end - base > 0x4000000)   // больше 64 МБ — пропускаем
+                    if (end - base > kMaxScanRegion)   // крупные регионы — не наш случай
                         continue;
 
                     // Узлы меню живут в куче — сканируем только writable регионы.
@@ -438,11 +629,12 @@ namespace fbl
                     for (uint32_t j = 0; j < children; ++j)
                     {
                         const uintptr_t child = vector_at(parent, j);
-                        if (!child || !in_regions(child, 0x94))
+                        if (!child || !readable_range(child, 0x94))
                             continue;
 
-                        const uint32_t h1 = *reinterpret_cast<const uint32_t*>(child + 0x0C);
-                        const uint32_t h2 = *reinterpret_cast<const uint32_t*>(child + 0x14);
+                        uint32_t h1 = 0, h2 = 0;
+                        if (!safe_read_u32(child + 0x0C, &h1) || !safe_read_u32(child + 0x14, &h2))
+                            continue;
 
                         if (h1 == hash || h2 == hash)
                         {
@@ -476,11 +668,12 @@ namespace fbl
                     for (uint32_t j = 0; j < children; ++j)
                     {
                         const uintptr_t child = vector_at(parent, j);
-                        if (!child || !in_regions(child, 0x94))
+                        if (!child || !readable_range(child, 0x94))
                             continue;
 
-                        const uint32_t h1 = *reinterpret_cast<const uint32_t*>(child + 0x0C);
-                        const uint32_t h2 = *reinterpret_cast<const uint32_t*>(child + 0x14);
+                        uint32_t h1 = 0, h2 = 0;
+                        if (!safe_read_u32(child + 0x0C, &h1) || !safe_read_u32(child + 0x14, &h2))
+                            continue;
 
                         if (is_category_hash(h1) || is_category_hash(h2))
                             ++categories;
@@ -495,8 +688,9 @@ namespace fbl
                     }
                 }
 
-                // Меню могло ещё не создаться — сбрасываем кеш, чтобы
-                // следующий заход сканировал заново, а не жил с пустым.
+                // Меню могло ещё не создаться: сбрасываем кеш, чтобы следующий
+                // заход построил его заново. Дорогой скан при этом ограничен
+                // троттлингом в build_parent_cache (раз в kHeavyScanMs).
                 g_parent_count = -1;
                 return 0;
             }
@@ -896,8 +1090,13 @@ namespace fbl
 
         uintptr_t sidebar()
         {
+            // 0. Контекст меню -> layout -> вектор категорий. Без скана кучи:
+            //    именно скан на сотни МБ морозил игру и валил процесс.
+            if (const uintptr_t by_ctx = find_root_from_context())
+                return by_ctx;
+
             // 1. Штатный слот. Если в этой сборке он пуст (видели ноль в логе
-            //    пользователя) — не сдаёмся, а ищем корень сканом образа.
+            //    пользователя) — не сдаёмся, а ищем корень сканом.
             if (!fbl::readable(reinterpret_cast<void*>(kSidebarSlot), 4))
             {
                 if (!g_warned_slot)
