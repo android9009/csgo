@@ -93,7 +93,7 @@ skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
 ### sha256
 
 ```
-skeet.dll          c9c2d779a1de2602802a05e8ac1a5b000e651945cab7ef269b8cdc1e77ca4a41
+skeet.dll          42ed5bef37898bdaf93248f731abacccfe814216d4ac3ecffe4a66dfc7353a63
 skeet-loader.exe   fef6ecbe6a8087c539d2594f591b70604ce8fac57161f305504c0c732e457bab
 ```
 

@@ -46,12 +46,16 @@ EffectsMenu::EffectsMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities&
     };
     // Шестерёнка живёт на строке, а её под-настройки появляются ниже строки,
     // пока в попапе выбрана соответствующая страница (см. референс).
-    auto cog = [&](Widget& row, std::size_t index, std::initializer_list<std::u16string> pages,
+    auto cog = [&](Widget& row, std::size_t index, std::initializer_list<const char16_t*> pages,
                    std::initializer_list<Widget*> rows) {
-        row.cog.create(&row, std::vector<std::u16string>(pages), identities);
+        std::vector<std::u16string> labels;
+        for (auto* page : pages)
+            labels.emplace_back(page);
+        row.cog.create(&row, labels, identities);
         row.cog->selected = cog_selected;
         row.cog_state = &cogs_[index];
         cogs_[index].rows.assign(rows.begin(), rows.end());
+        cogs_[index].mask = 1;
         for (auto* target : cogs_[index].rows)
             target->set_visible(false);
     };
@@ -107,6 +111,7 @@ EffectsMenu::EffectsMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities&
     checkbox(0x264E3E21, u"Force third person (dead)")
         .callbacks.push_back({this, dead_camera_changed});
     // Free look переехал из MISC вслед за эффектами камеры.
+    add<Label>(category_, 0, u"Free look", identities);
     add<HotkeyWidget>(category_, 0x77D31850, value<HotkeyConfig>(settings, 0x77D31850), true,
                       identities);
     tab.categories.push_back(&category_);
@@ -130,6 +135,7 @@ void EffectsMenu::dead_camera_changed(void* context, Widget&) { // 0x434076B5 / 
 void EffectsMenu::cog_selected(Widget& owner, PopupMenu& menu, std::uint32_t index) {
     // Выбор в попапе шестерёнки переключает под-настройки под строкой.
     menu.set_selected(index);
+    menu.open = false;
     auto& row = static_cast<Widget&>(owner);
     auto* state = row.cog_state;
     if (!state)

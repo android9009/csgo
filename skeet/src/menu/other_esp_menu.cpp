@@ -91,14 +91,9 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     checkbox(0x0E1A7C31, u"Watermark");
     checkbox(0x5C3B9E44, u"Aimbot logs");
     // Эти строки показывают те же настройки, что Effects/Player ESP: новых
-    // дескрипторов нет, чтобы не плодить дубликаты хэшей.
+    // дескрипторов нет, чтобы не плодить дубликаты (см. ниспадающий блок ниже).
     add<Checkbox>(category_, 0x171EED00, u"Remove scope overlay",
                   value<BooleanConfig>(settings, 0x171EED00), identities);
-    checkbox(0xAD37A2EB, u"Force crosshair");
-    add<Checkbox>(category_, 0x245CEDB5, u"Persistent kill feed",
-                  value<BooleanConfig>(settings, 0x245CEDB5), identities);
-    add<Checkbox>(category_, 0x9C345DFA, u"Hit marker",
-                  value<BooleanConfig>(settings, 0x9C345DFA), identities);
     checkbox(0xD7CD1B0B, u"Radar");
     auto& dropped = add<MultiSelect>(category_, 0x6D3D6833, u"Dropped weapons",
                                      value<IntegerConfig>(settings, 0x6D3D6833), identities, false);
@@ -113,7 +108,7 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     checkbox(0xEDF6C582, u"Inaccuracy overlay");
     color(0x2B61D25A);
     checkbox(0x78A1B150, u"Recoil overlay");
-    checkbox(0xAD37A2EB, u"Crosshair");
+    checkbox(0xAD37A2EB, u"Force crosshair");
     checkbox(0xF2937E07, u"Bomb");
     color(0x2ADA481B);
     auto& trajectory = checkbox(0xDC4C1BB9, u"Grenade trajectory");
