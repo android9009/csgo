@@ -109,83 +109,11 @@ struct RootVisualsTab final : Tab {
     ColoredModelsMenu models;
     OtherEspMenu other;
     EffectsMenu effects;
-    // Полоска «Category» (см. референс): страницы переставляют категории и
-    // переключают их видимость, сами категории живут в одном Tab.
     RootVisualsTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"VISUALS", next, b.identities),
           player(*this, b.configuration, b.identities),
           models(*this, b.configuration, b.identities), other(*this, b.configuration, b.identities),
-          effects(*this, b.configuration, b.identities, b.camera) {
-        // У полоски своя рамка без заголовка: высота фиксирована, прокрутки нет.
-        selector_frame = std::make_unique<Category>(this, u"Category", GridPosition{0, 12, 0, 4}, 2,
-                                                   false, b.identities);
-        // Заголовок категории и есть подпись «Category» над иконками.
-        selector_frame->padding = 0;
-        selector_frame->margin = 0;
-        selector_frame->resizable = false;
-        categories.push_back(selector_frame.get());
-        selector = std::make_unique<CategorySelector>(selector_frame.get(), b.identities);
-        selector_frame->elements.push_back(selector.get());
-        selector->page_changed = page_changed;
-        selector->page_changed_context = this;
-        selector->select(0);
-    }
-    MenuInput* menu_input = nullptr;
-    std::unique_ptr<Category> selector_frame;
-    std::unique_ptr<CategorySelector> selector;
-    void apply_page() {
-        auto place = [](Category& category, bool visible, GridPosition grid) {
-            category.column = grid.column;
-            category.column_span = grid.column_span;
-            category.row = grid.row;
-            category.row_span = grid.row_span;
-            category.set_visible(visible);
-        };
-        auto& p = player.category();
-        auto& m = models.category();
-        auto& o = other.category();
-        auto& e = effects.category();
-        const auto page = selector ? selector->active : 0;
-        // Каждая страница — свой набор строк (маски в ColoredModels/OtherEsp),
-        // поэтому переключаем не только раскладку.
-        constexpr std::array<std::uint32_t, 4> page_scope{scope_enemies, scope_teammates,
-                                                          scope_local, scope_misc};
-        menu_input->scope_bits = page_scope[page < 0 || page > 3 ? 0 : std::size_t(page)];
-        switch (page) {
-        case 0: // Enemies: Player ESP | Colored models / Other ESP
-            place(p, true, {0, 12, 4, 20});
-            place(m, true, {12, 12, 4, 8});
-            place(o, true, {12, 12, 12, 12});
-            place(e, false, {12, 12, 12, 12});
-            break;
-        case 1: // Teammates: Colored models | Other ESP
-            place(p, false, {0, 12, 4, 20});
-            place(m, true, {0, 12, 4, 20});
-            place(o, true, {12, 12, 4, 20});
-            place(e, false, {12, 12, 4, 20});
-            break;
-        case 2: // Local: Other ESP | Colored models (как на скрине)
-            place(p, false, {12, 12, 4, 20});
-            place(o, true, {0, 12, 4, 20});
-            place(m, true, {12, 12, 4, 20});
-            place(e, false, {12, 12, 4, 20});
-            break;
-        default: // Misc: Effects | Other ESP
-            place(p, false, {12, 12, 12, 12});
-            place(m, false, {12, 12, 4, 8});
-            place(e, true, {0, 12, 4, 20});
-            place(o, true, {12, 12, 4, 20});
-            break;
-        }
-    }
-    void layout_categories() override {
-        apply_page();
-        Tab::layout_categories();
-    }
-    static void page_changed(void* context, std::int32_t) {
-        auto& tab = *static_cast<RootVisualsTab*>(context);
-        tab.resize(tab.menu_input->slider_metrics);
-    }
+          effects(*this, b.configuration, b.identities, b.camera) {}
 };
 struct RootMiscTab final : Tab {
     RootMenuBindings& bindings;
