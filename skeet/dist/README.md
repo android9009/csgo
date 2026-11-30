@@ -3,11 +3,28 @@
 Готовая сборка из ветки `arena/cccfb477-csgo`.
 
 ```
-skeet.dll          PE32, machine 0x14c (i386), 5 337 600 байт
+skeet.dll          PE32, machine 0x14c (i386), 5 331 968 байт
 skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
+
+## Lua API: бинды снова на своих местах в ссылках строки
+
+`ui.reference` больше **не сортирует** найденные ссылки по типу контрола —
+порядок ровно такой, как в строке меню (главный контрол → его горячая
+клавиша → значения). Искусственный порядок
+(`3,4,6,5,12,13,9,…`, где `9` = hotkey) ставил бинд **последним**, из-за чего:
+
+- `ui.reference('Rage','Aimbot','Double tap')[2]` был не биндом, а комбобоксом
+  `Offensive/Defensive` — cullinan читал строку и падал на арифметике:
+  `cullinan:5303: attempt to perform arithmetic on local 'new' (a string value)`
+  (это `motion.interp` для индикаторов);
+- то же для `AA/Fake lag/Enabled[2]` (там `ui.get(...)` возвращал `'Dynamic'`
+  вместо режима бинда) и `Misc/Ping spike[2]`.
+
+Индикаторы cullinan и `software.is_double_tap_active()` теперь получают
+boolean + режим бинда, как в gamesense.
 
 ## Lua API: алиасы старых строк (cullinan, outlaw)
 

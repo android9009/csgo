@@ -362,35 +362,24 @@ int UiModule::reference(void* state) { // 0x433B846C
         api.pushinteger(state, bindings_.reference(**found));
         return 1;
     }
-    // Собираем ссылки строки и её безымянных продолжений (значения, ключи).
-    std::vector<std::uint32_t> references;
-    std::vector<std::uint8_t> kinds;
+    // Собираем ссылки строки и её безымянных продолжений (значения, ключи)
+    // ровно в том порядке, в котором они стоят в меню. Скрипты адресуют их по
+    // индексу и ждут старое расположение gamesense: "главный контрол, затем
+    // его горячая клавиша, затем значения". Пересортировка по типу контрола
+    // это ломает: hotkey уезжал в конец, и ref[2] у "Double tap" /
+    // "Fake lag → Enabled" оказывался комбобоксом (строкой) вместо бинда.
+    int results = 0;
     do {
-        references.push_back(bindings_.reference(**found));
-        kinds.push_back((*found)->kind);
+        api.pushinteger(state, bindings_.reference(**found));
+        ++results;
         ++found;
+        // Служебные строки (горячая клавиша под своей подписью) не считаются
+        // отдельными контролами: в старой раскладке ссылок на них не было.
+        while (found != elements.end() && (*found)->script_skip && supported(**found))
+            ++found;
     } while (found != elements.end() && supported(**found) && (*found)->name.empty() &&
              (*found)->script_name.empty());
-    // Порядок ссылок — как в старой раскладке gamesense, а не как строки
-    // расставлены в переработанном меню: скрипты берут их по индексу.
-    static constexpr std::array<std::uint8_t, 22> order{3, 4, 6, 5, 12, 13, 9, 10, 11, 8,
-                                                        15, 17, 16, 14, 0, 1, 2, 7, 18, 19, 20, 21};
-    std::vector<std::size_t> sequence(references.size());
-    for (std::size_t index = 0; index < sequence.size(); ++index)
-        sequence[index] = index;
-    std::stable_sort(sequence.begin(), sequence.end(), [&](std::size_t left, std::size_t right) {
-        const auto rank = [&](std::size_t index) {
-            const auto kind = kinds[index] & 31;
-            const auto slot = std::find(order.begin(), order.end(), kind);
-            return slot == order.end()
-                       ? static_cast<std::ptrdiff_t>(order.size()) + static_cast<std::ptrdiff_t>(index)
-                       : static_cast<std::ptrdiff_t>(slot - order.begin());
-        };
-        return rank(left) < rank(right);
-    });
-    for (const auto index : sequence)
-        api.pushinteger(state, references[index]);
-    return static_cast<int>(references.size());
+    return results;
 }
 
 } // namespace skeet::script
