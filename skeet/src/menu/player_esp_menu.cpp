@@ -6,6 +6,7 @@ namespace skeet::ui {
 using namespace menu_detail;
 namespace {
 constexpr Requirement player_esp_settings[] = {
+    {0x245CEDB5, ConfigType::boolean},
     {0x4700A298, ConfigType::hotkey},  {0x45D9D2AC, ConfigType::boolean},
     {0xC410C5D3, ConfigType::boolean}, {0xCFF9EBAD, ConfigType::boolean},
     {0x4D243E0D, ConfigType::color},   {0x49733D3C, ConfigType::boolean},
@@ -43,6 +44,8 @@ PlayerEspMenu::PlayerEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     add<HotkeyWidget>(category_, 0x4700A298, value<HotkeyConfig>(settings, 0x4700A298), true,
                       identities);
     checkbox(0x45D9D2AC, u"Teammates");
+    add<Checkbox>(category_, 0x245CEDB5, u"Persistent kill feed",
+                  value<BooleanConfig>(settings, 0x245CEDB5), identities);
     checkbox(0xC410C5D3, u"Dormant");
     checkbox(0xCFF9EBAD, u"Bounding box");
     color(0x4D243E0D);

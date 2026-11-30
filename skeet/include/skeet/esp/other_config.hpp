@@ -9,6 +9,7 @@ struct ColoredWorldItem {
 };
 struct WorldEspConfig {
     BooleanConfig radar, spectators;
+    BooleanConfig watermark, aimbot_logs;
     IntegerConfig dropped_weapons;
     ColorConfig dropped_weapon_color;
     ColoredWorldItem hostages, bomb;

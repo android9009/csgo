@@ -117,9 +117,9 @@ struct RootVisualsTab final : Tab {
           models(*this, b.configuration, b.identities), other(*this, b.configuration, b.identities),
           effects(*this, b.configuration, b.identities, b.camera) {
         // У полоски своя рамка без заголовка: высота фиксирована, прокрутки нет.
-        selector_frame = std::make_unique<Category>(this, u"", GridPosition{0, 12, 0, 4}, 2, false,
-                                                   b.identities);
-        selector_frame->show_title = false;
+        selector_frame = std::make_unique<Category>(this, u"Category", GridPosition{0, 12, 0, 4}, 2,
+                                                   false, b.identities);
+        // Заголовок категории и есть подпись «Category» над иконками.
         selector_frame->padding = 0;
         selector_frame->margin = 0;
         selector_frame->resizable = false;

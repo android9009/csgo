@@ -1,4 +1,5 @@
 #pragma once
+#include "cog.hpp"
 #include "gui_layout.hpp"
 #include "render_queue.hpp"
 #include "menu/window_events.hpp"
@@ -12,13 +13,6 @@
 namespace skeet::ui {
 
 class PopupMenu;
-class Widget;
-// Строки, которыми управляет шестерёнка: их видимость хранится битовой
-// маской рядом с самим попапом, потому что Widget не владеет ими.
-struct CogState {
-    std::vector<Widget*> rows;
-    std::uint32_t mask = 0;
-};
 
 struct InputMessage {
     std::uint32_t message = 0;
@@ -77,7 +71,7 @@ public:
     // Шестерёнка строки и её выпадающий список (как в референсе): попап живёт
     // вне категории и рисуется поверх меню, поэтому к нему не применяется
     // прокрутка категории.
-    std::unique_ptr<PopupMenu> cog;
+    Cog cog;
     CogState* cog_state = nullptr; // видимостью строк управляет владелец меню
 
     void notify_callbacks();

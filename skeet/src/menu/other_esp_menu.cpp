@@ -7,6 +7,9 @@ using namespace menu_detail;
 namespace {
 constexpr Requirement other_esp_settings[] = {
     {0xD7CD1B0B, ConfigType::boolean}, {0x25B4B670, ConfigType::boolean},
+    {0x0E1A7C31, ConfigType::boolean}, {0x5C3B9E44, ConfigType::boolean},
+    {0x171EED00, ConfigType::boolean}, {0x245CEDB5, ConfigType::boolean},
+    {0x9C345DFA, ConfigType::boolean},
     {0xEDF6C582, ConfigType::boolean}, {0x78A1B150, ConfigType::boolean},
     {0xAD37A2EB, ConfigType::boolean}, {0xF2937E07, ConfigType::boolean},
     {0xDC4C1BB9, ConfigType::boolean}, {0x85BDA341, ConfigType::boolean},
@@ -83,6 +86,19 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
         dependencies_[offset + 1] = {&second, &owner.tied};
         owner.tied.next = &dependencies_[offset];
     };
+    // Порядок строк повторяет референс; хитмаркер/фид живут и в Player ESP,
+    // поэтому здесь читаются те же дескрипторы.
+    checkbox(0x0E1A7C31, u"Watermark");
+    checkbox(0x5C3B9E44, u"Aimbot logs");
+    // Эти строки показывают те же настройки, что Effects/Player ESP: новых
+    // дескрипторов нет, чтобы не плодить дубликаты хэшей.
+    add<Checkbox>(category_, 0x171EED00, u"Remove scope overlay",
+                  value<BooleanConfig>(settings, 0x171EED00), identities);
+    checkbox(0xAD37A2EB, u"Force crosshair");
+    add<Checkbox>(category_, 0x245CEDB5, u"Persistent kill feed",
+                  value<BooleanConfig>(settings, 0x245CEDB5), identities);
+    add<Checkbox>(category_, 0x9C345DFA, u"Hit marker",
+                  value<BooleanConfig>(settings, 0x9C345DFA), identities);
     checkbox(0xD7CD1B0B, u"Radar");
     auto& dropped = add<MultiSelect>(category_, 0x6D3D6833, u"Dropped weapons",
                                      value<IntegerConfig>(settings, 0x6D3D6833), identities, false);

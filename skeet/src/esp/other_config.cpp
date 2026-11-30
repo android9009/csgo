@@ -13,6 +13,8 @@ void colored(ConfigLink& registry, ColoredWorldItem& item, std::uint32_t enabled
 void initialize_world_esp_config(ConfigLink& registry, WorldEspConfig& c) noexcept {
     initialize_boolean_config(registry, c.radar, 0xD7CD1B0Bu);
     initialize_boolean_config(registry, c.spectators, 0x38623779u);
+    initialize_boolean_config(registry, c.watermark, 0x0E1A7C31u);
+    initialize_boolean_config(registry, c.aimbot_logs, 0x5C3B9E44u);
     initialize_integer_config(registry, c.dropped_weapons, 0x6D3D6833u, 0);
     initialize_color_config(registry, c.dropped_weapon_color, 0xA10DC407u, 0xC8FFFFFFu);
     colored(registry, c.hostages, 0x559F78DCu, 0xA6B878A8u, 0xC8FC9F38u);

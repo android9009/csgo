@@ -3,11 +3,43 @@
 Готовая сборка из ветки `arena/cccfb477-csgo`.
 
 ```
-skeet.dll          PE32, machine 0x14c (i386), 5 323 776 байт
+skeet.dll          PE32, machine 0x14c (i386), 5 338 112 байт
 skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
+
+## Что нового в этой сборке (VISUALS)
+
+- **VISUALS → полоска `Category` с иконками** (как в референсе): четыре
+  страницы, каждая переставляет категории и включает свою пару.
+  1. `Player ESP | Colored models / Other ESP`
+  2. `Colored models | Other ESP`
+  3. `Effects | Other ESP`
+  4. `Effects | Other ESP`
+  Иконки нарисованы геометрией (в рендерере нет UI-текстур), активная
+  подсвечивается акцентом.
+- **Effects**: порядок строк как в референсе — Remove flashbang effects →
+  Remove smoke grenades → Remove fog → Remove skybox → Transparent walls →
+  Transparent props → Brightness adjustment → Disable post processing →
+  Disable rendering of teammates → Disable rendering of ragdolls →
+  Bullet tracers → Bullet impacts → Modulate harmless molotovs, затем
+  Override FOV → Override zoom FOV → Visual recoil adjustment →
+  Force third person (+бин) → Force third person (dead) → Free look.
+- **Шестерёнки (⚙) у строк**: `Override FOV` открывает попап с
+  `Override aspect ratio`, `Override scoped view`, `Override viewmodel`;
+  выбранная страница показывает свой слайдер под строкой. `Force third person`
+  тоже получил шестерёнку. Шестерёнка рисуется поверх категории (не обрезается
+  прокруткой), клик по иконке открывает/закрывает попап.
+- Override FOV / Override zoom FOV / Free look переехали из **MISC** в
+  **VISUALS → Effects** (в MISC их больше нет).
+
+## Что нового в этой сборке (RAGE)
+
+- Порядок порогов как в референсе: `Minimum damage` → `Minimum damage override`
+  (чекбокс) → его бин → его слайдер → `Minimum hit chance` →
+  `Minimum hit chance override` (чекбокс) → её бин → её слайдер. Оба
+  оверрайда идут подряд, каждый сразу после своего базового значения.
 
 ## Что в этой сборке
 
@@ -61,7 +93,7 @@ skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
 ### sha256
 
 ```
-skeet.dll          1ea8375c4e73f123c72ae31c9ada851159f7806aa1b62c2ad0a7b77c73e53946
+skeet.dll          636e71ff4f9eef3acaf07ffe27f6efc1446117d9cafe99ab02b1df3671b47376
 skeet-loader.exe   fef6ecbe6a8087c539d2594f591b70604ce8fac57161f305504c0c732e457bab
 ```
 

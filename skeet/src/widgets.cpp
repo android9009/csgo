@@ -64,7 +64,7 @@ void paint_cog(RenderQueue& queue, std::int32_t x, std::int32_t y, std::uint32_t
 }
 } // namespace
 void Widget::draw_cog(RenderQueue& queue, Point origin, std::uint32_t accent) const {
-    if (!cog)
+    if (!cog || !cog->parent)
         return;
     const auto x = sub(add(origin.x, geometry.bounds.width), 14);
     const auto y = add(origin.y, 3);

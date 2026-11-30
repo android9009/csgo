@@ -48,8 +48,7 @@ EffectsMenu::EffectsMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities&
     // пока в попапе выбрана соответствующая страница (см. референс).
     auto cog = [&](Widget& row, std::size_t index, std::initializer_list<std::u16string> pages,
                    std::initializer_list<Widget*> rows) {
-        row.cog = std::make_unique<PopupMenu>(&row, std::vector<std::u16string>(pages),
-                                              identities);
+        row.cog.create(&row, std::vector<std::u16string>(pages), identities);
         row.cog->selected = cog_selected;
         row.cog_state = &cogs_[index];
         cogs_[index].rows.assign(rows.begin(), rows.end());
