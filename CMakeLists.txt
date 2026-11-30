@@ -1,77 +1,75 @@
-cmake_minimum_required(VERSION 3.20)
-project(csgo_clean_base LANGUAGES C CXX)
+cmake_minimum_required(VERSION 3.21)
+project(skeet_reconstructed LANGUAGES C CXX)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(SKEET_COMPILE_JOBS 2 CACHE STRING "Maximum simultaneous client compilations")
+set(SKEET_LINK_THREADS 2 CACHE STRING "Maximum LLVM linker threads")
+foreach(_skeet_limit SKEET_COMPILE_JOBS SKEET_LINK_THREADS)
+  if(NOT "${${_skeet_limit}}" MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "${_skeet_limit} must be a positive integer")
+  endif()
+endforeach()
+set_property(GLOBAL APPEND PROPERTY JOB_POOLS "skeet_compile=${SKEET_COMPILE_JOBS}" "skeet_link=1")
 
-if(NOT WIN32 OR NOT MSVC)
-  message(FATAL_ERROR "Build this x86 DLL with Visual Studio 2022 (MSVC).")
+if(NOT WIN32)
+  message(FATAL_ERROR "The native client requires a Windows x86 toolchain.")
 endif()
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
-  message(FATAL_ERROR "CS:GO is a 32-bit process. Configure with -A Win32.")
+  message(FATAL_ERROR "The native client requires 32-bit pointers. Use the native-core-x86 preset in a separate build directory.")
 endif()
+add_library(skeet_core STATIC)
+set_target_properties(skeet_core PROPERTIES JOB_POOL_COMPILE skeet_compile JOB_POOL_LINK skeet_link)
+include(cmake/client-sources.cmake)
+set_source_files_properties(third_party/miniz/miniz.c PROPERTIES
+  COMPILE_DEFINITIONS "MINIZ_NO_STDIO;MINIZ_NO_ARCHIVE_APIS;MINIZ_NO_ZLIB_COMPATIBLE_NAMES")
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
-# Base sources (everything except vendored third-party code).
-file(GLOB_RECURSE BASE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
-list(FILTER BASE_SOURCES EXCLUDE REGEX "/sdk/third_party/")
-# Menu integration/tabs use C++20 in the GUI library; the native preview stays C++17.
-list(FILTER BASE_SOURCES EXCLUDE REGEX "/menu/")
-list(APPEND BASE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/menu/preview/model_preview.cpp")
-list(FILTER BASE_SOURCES EXCLUDE REGEX "/injector/")
-list(FILTER BASE_SOURCES EXCLUDE REGEX "/tests/")
-# In-source build trees contain CMake compiler-ID programs, not DLL sources.
-list(FILTER BASE_SOURCES EXCLUDE REGEX "/build/")
-
-# Vendored MinHook (Win32).
-set(THIRDPARTY_SOURCES
-  ${CMAKE_CURRENT_SOURCE_DIR}/sdk/third_party/minhook/buffer.c
-  ${CMAKE_CURRENT_SOURCE_DIR}/sdk/third_party/minhook/hook.c
-  ${CMAKE_CURRENT_SOURCE_DIR}/sdk/third_party/minhook/trampoline.c
-  ${CMAKE_CURRENT_SOURCE_DIR}/sdk/third_party/minhook/hde/hde32.c
-)
-
-add_library(csgo_base SHARED ${BASE_SOURCES} ${THIRDPARTY_SOURCES})
-target_include_directories(csgo_base PRIVATE
-  "${CMAKE_CURRENT_SOURCE_DIR}"
-  "${CMAKE_CURRENT_SOURCE_DIR}/sdk/third_party"
-  "${CMAKE_CURRENT_SOURCE_DIR}/sdk/third_party/minhook"
-  "${CMAKE_CURRENT_SOURCE_DIR}/sdk/third_party/json"
-)
-target_compile_definitions(csgo_base PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
-target_compile_options(csgo_base PRIVATE /W4 /permissive- /EHsc /utf-8)
-target_link_libraries(csgo_base PRIVATE d3d9 user32 gdi32 shell32 imm32 dwmapi winmm)
-set_target_properties(csgo_base PROPERTIES PREFIX "" OUTPUT_NAME "$<IF:$<CONFIG:Debug>,csgo_debug,csgo_release>" SUFFIX ".dll")
-
-# The original GUI and DX9 renderer are built as a C++20 library.
-  file(GLOB_RECURSE FATALITY_GUI_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/sdk/third_party/fatality/src/gui/*.cpp")
-  set(FATALITY_RENDERER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/sdk/third_party/fatality/deps/renderer")
-  set(FATALITY_RENDERER_SOURCES
-    ${FATALITY_RENDERER_DIR}/src/adapters/adapter_dx9.cpp
-    ${FATALITY_RENDERER_DIR}/src/buffers/cmd_buffer.cpp
-    ${FATALITY_RENDERER_DIR}/src/buffers/ib_dx9.cpp
-    ${FATALITY_RENDERER_DIR}/src/buffers/vb_dx9.cpp
-    ${FATALITY_RENDERER_DIR}/src/layer.cpp
-    ${FATALITY_RENDERER_DIR}/src/renderer.cpp
-    ${FATALITY_RENDERER_DIR}/src/types/animated_texture.cpp
-    ${FATALITY_RENDERER_DIR}/src/types/font.cpp
-    ${FATALITY_RENDERER_DIR}/src/types/shader.cpp
-    ${FATALITY_RENDERER_DIR}/src/types/texture.cpp)
-  file(GLOB FATALITY_EXTRA_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/menu/tabs/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/menu/bridge.cpp")
-  add_library(fatality_port_check STATIC ${FATALITY_EXTRA_SOURCES} ${FATALITY_GUI_SOURCES} ${FATALITY_RENDERER_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/menu/menu.cpp")
-  set_target_properties(fatality_port_check PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
-  target_include_directories(fatality_port_check PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/sdk/third_party/fatality"
-    "${CMAKE_CURRENT_SOURCE_DIR}/sdk/third_party/fatality/src"
-    "${FATALITY_RENDERER_DIR}/include")
-  target_compile_definitions(fatality_port_check PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
-  target_compile_options(fatality_port_check PRIVATE /utf-8)
-  target_link_libraries(fatality_port_check PRIVATE d3d9 d3dcompiler gdi32 user32)
-  target_link_libraries(csgo_base PRIVATE fatality_port_check d3dcompiler)
-
-# Standalone x86 injector. The DLL and executable are produced in the same configuration directory.
-add_executable(injector WIN32 injector/main.cpp injector/status.hpp)
-target_compile_definitions(injector PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_compile_options(injector PRIVATE /W4 /permissive- /EHsc /utf-8)
-target_link_libraries(injector PRIVATE user32)
+target_include_directories(skeet_core PUBLIC include)
+target_compile_features(skeet_core PUBLIC cxx_std_20)
+include(cmake/luajit-x86.cmake)
+target_link_libraries(skeet_core PUBLIC user32 gdi32 ntdll shell32 ole32 advapi32)
+if(MSVC)
+  target_compile_options(skeet_core PRIVATE /W4 /WX /fp:precise)
+else()
+  target_compile_options(skeet_core PRIVATE -Wall -Wextra -Werror -ffp-contract=off)
+  set_source_files_properties(third_party/miniz/miniz.c PROPERTIES COMPILE_OPTIONS -Wno-unused-function)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(skeet_core PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-fms-extensions>")
+  endif()
+endif()
+# The DLL owns the recovered application and uses the ordinary Windows loader
+# lifecycle. It never maps the captured client or executes retained VM code.
+add_library(skeet_client SHARED src/client/source_dll.cpp)
+set_target_properties(skeet_client PROPERTIES JOB_POOL_COMPILE skeet_compile JOB_POOL_LINK skeet_link)
+target_link_libraries(skeet_client PRIVATE skeet_core)
+target_compile_definitions(skeet_client PRIVATE SKEET_SOURCE_DLL_BUILD)
+set_target_properties(skeet_client PROPERTIES
+  PREFIX ""
+  OUTPUT_NAME "skeet"
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
+  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+if(MSVC)
+  target_compile_options(skeet_client PRIVATE /W4 /WX /fp:precise)
+else()
+  target_compile_options(skeet_client PRIVATE -Wall -Wextra -Werror -ffp-contract=off -fms-extensions)
+  target_link_options(skeet_client PRIVATE -static -Wl,--exclude-all-symbols
+    -Wl,--no-insert-timestamp -Wl,--dynamicbase -Wl,--nxcompat)
+endif()
+if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  target_link_options(skeet_client PRIVATE "-Wl,--threads=${SKEET_LINK_THREADS}")
+  # Force every archive member into the link so missing definitions cannot
+  # hide behind static archive extraction. This is an internal link check;
+  # it has no client bootstrap or exported interface and is never deployed.
+  set(_skeet_linkcheck "${CMAKE_CURRENT_BINARY_DIR}/skeet_core.linkcheck.dll")
+  add_custom_command(OUTPUT "${_skeet_linkcheck}"
+    COMMAND "${CMAKE_CXX_COMPILER}" -static -shared
+      -Wl,--whole-archive "$<TARGET_FILE:skeet_core>" -Wl,--no-whole-archive
+      "${_skeet_luajit_archive}"
+      -Wl,--exclude-all-symbols -Wl,--no-insert-timestamp
+      "-Wl,--threads=${SKEET_LINK_THREADS}"
+      -luser32 -lgdi32 -lntdll -lshell32 -lole32 -ladvapi32 -o "${_skeet_linkcheck}"
+    DEPENDS skeet_core "${_skeet_luajit_archive}"
+    COMMENT "Checking all recovered x86 source definitions at link time"
+    JOB_POOL skeet_link
+    VERBATIM)
+  add_custom_target(skeet_core_linkcheck DEPENDS "${_skeet_linkcheck}")
+  add_dependencies(skeet_client skeet_core_linkcheck)
+endif()
