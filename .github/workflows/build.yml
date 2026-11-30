@@ -42,7 +42,8 @@ jobs:
           $binDir = $clang.Directory.FullName
 
           echo "SKEET_LLVM_MINGW_ROOT=$root" >> $env:GITHUB_ENV
-          echo "LLVM_MINGW_BIN=$binDir" >> $env:GITHUB_PATH
+          echo "LLVM_MINGW_BIN=$binDir" >> $env:GITHUB_ENV
+          echo "$binDir" >> $env:GITHUB_PATH
           Write-Host "LLVM-MinGW root: $root"
           Write-Host "LLVM-MinGW bin: $binDir"
 
