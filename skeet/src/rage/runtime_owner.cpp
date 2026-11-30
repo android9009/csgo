@@ -603,7 +603,8 @@ RuntimeOwner::Data::Frame::Frame(Data& d, client::CommandFrame& frame, void* pla
                records,
                d.history.players().adjustments(),
                pointed<std::int32_t>(d.storage, 0x43469300u),
-               d.jobs},
+               d.jobs,
+               std::uint8_t(d.configuration.rage_settings().global.body_aim_disablers.value)},
       final_target{scanner, d.storage.data().native_cell<std::uint32_t*>(0x43469060u), d.menu,
                    &d.jobs, &history, &preamble},
       readiness{
@@ -858,8 +859,11 @@ const lagcomp::EvaluationState* RuntimeOwner::repair_buffered(client::CommandFra
         throw std::invalid_argument(
             "Buffered RAGE reconstruction requires this invocation's actual local player");
     Data::Frame physical(*data_, frame, player, command);
-    return repair_buffered_shot(frame, player, command, diagnostic, scratch,
-                                BufferedShotRepairBindings(&physical.command));
+    BufferedShotRepairBindings repair(&physical.command);
+    // data_ — фабрика этого же владельца, из неё берём канонические настройки.
+    repair.body_disablers = std::uint32_t(
+        data_->configuration.rage_settings().global.body_aim_disablers.value);
+    return repair_buffered_shot(frame, player, command, diagnostic, scratch, repair);
 }
 void RuntimeOwner::bind_initializer(client::NativeStartupSources& sources) {
     if (&sources.data() != &storage().data())

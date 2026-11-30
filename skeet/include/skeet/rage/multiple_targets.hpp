@@ -14,6 +14,7 @@ struct MultipleTargetBindings {
     const players::State& adjustments;
     std::int32_t maximum_clients;
     engine::JobDispatcher& jobs;
+    std::uint8_t body_disablers = 0; // «Prefer body aim disablers» (0x16C91A85)
 };
 // Complete multi-target acquisition43351C37..433547C9. The canonical
 // preamble owns flags/masks/completion and storage supplies the same candidates

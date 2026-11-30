@@ -19,6 +19,11 @@ struct RageBodyAimPolicy {
     std::uint32_t target_state_flags = 0;
     std::uint32_t disabler_reasons = 0;
     bool context_ready = false;
+    // Для дизаблера "Low damage": урон, который даёт попадание в корпус
+    // (hitgroup 2/3), минимальный требуемый урон и здоровье цели.
+    std::int32_t torso_damage = 0;
+    std::int32_t minimum_damage = 0;
+    std::int32_t target_health = 0;
 };
 // 0x43351A85..0x43351B51, including the final target-state safe-mask gate.
 // Configuration bit 1 (Low inaccuracy) has no effect in this consumer.

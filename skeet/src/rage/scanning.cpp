@@ -300,7 +300,50 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
         }
         context.configuration_flags = admission.evaluation_flags;
     }
-    candidate.prefer_body = policy.prefer_body;
+    // Low damage (0x10): цель, до которой корпус не дотягивает по урону,
+    // больше не получает приоритет "стреляй в тело" — иначе чит уводит
+    // прицел с головы на корпус и выбивает меньше, чем требуется.
+    bool torso_is_low = false;
+    if ((policy.body_disabler_reasons & 0x10U) && policy.minimum_damage > 0) {
+        std::int32_t best_torso = 0;
+        auto bullet = prepare_target_bullet(context.weapon, context.weapon_item_offset,
+                                            context.allow_penetration);
+        for (const auto& descriptor : points) {
+            if (descriptor.hitgroup != 2 && descriptor.hitgroup != 3)
+                continue;
+            const auto projected =
+                scan_detail::project(context, geometry, descriptor.position, bullet.range);
+            if (!projected.found)
+                continue;
+            if (scan_detail::precise_damage(context)) {
+                const auto exact = scan_detail::damage_ray(context, target, geometry,
+                                                           projected.direction, bullet, false);
+                const auto damage = std::int32_t(exact.health_damage);
+                if (damage > best_torso)
+                    best_torso = damage;
+            } else {
+                anti_aim::TargetTraceFilter filter(
+                    context.trace_filter_vtable, context.trace_entities, 0x600400bU, 0x600400bU,
+                    float(policy.minimum_damage) /
+                        rage_detail::hitgroup_multipliers[std::uint32_t(projected.hitgroup) & 15U]);
+                auto query = prepare_target_bullet(context.weapon, context.weapon_item_offset,
+                                                   context.allow_penetration);
+                trace_ballistic_bullet(context.ballistics, context.source, context.origin,
+                                       projected.position, filter.binding(), query);
+                const auto info = context.ballistics.entity_info(target);
+                const auto damage = final_bullet_damage(
+                    query.damage, query.armor_ratio, std::bit_cast<std::int32_t>(query.reserved),
+                    query.weapon_id, projected.hitgroup, info.armor, info.helmet);
+                if (damage > best_torso)
+                    best_torso = damage;
+            }
+        }
+        const auto health = candidate.health;
+        const auto shots = best_torso > 0 && health > 0 ? (health + best_torso - 1) / best_torso : 0;
+        torso_is_low = best_torso > 0 &&
+                       (best_torso < policy.minimum_damage || (shots > 0 && best_torso * shots < health));
+    }
+    candidate.prefer_body = policy.prefer_body && !torso_is_low;
     candidate.prefer_safe = policy.prefer_safe;
     candidate.target_state_flags = evaluation.record.header.flags;
     candidate.weapon_priority_enabled = (evaluation.record.header.player_flags & 1U) != 0;

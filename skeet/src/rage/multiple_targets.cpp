@@ -44,6 +44,7 @@ void acquire_multiple_targets(PreambleState& state, PreambleResult& preamble,
         body.context_flags = state.flags;
         body.weapon_flags = state.weapon_flags;
         body.weapon = reinterpret_cast<void*>(std::uintptr_t(frame.weapon_address));
+        body.body_disablers = bindings.body_disablers;
         probe_body_aim(frame, settings, target, body);
         const TargetPredictionBindings prediction{body,
                                                   bindings.prediction.record_selection,

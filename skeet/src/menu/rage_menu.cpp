@@ -135,6 +135,9 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     disablers.add_option("Target shot fired", 2);
     disablers.add_option("Target resolved", 4);
     disablers.add_option("Safe point headshot", 8);
+    // 0x10 свободен: остальные биты (1,2,4,8) уже заняты и уходят в нативную
+    // маску причин, а здесь нужен только признак для сканера.
+    disablers.add_option("Low damage", 0x10);
     tie(1, *prefer_body_, disablers);
     add<Label>(category_, 0, u"Force body aim", identities);
     key(0x02F59674);

@@ -28,6 +28,7 @@ struct BodyAimProbeContext {
     std::uint8_t* trace_flag; // optional434683D0
     void* const* trace_filter_vtable; // actual external table43475B90
     const anti_aim::TargetTraceEntities& trace_entities;
+    std::uint8_t body_disablers = 0; // «Prefer body aim disablers», бит 0x10 = Low damage
 };
 
 // Exact433533CB..433537A1, including the repeated normalizations and the

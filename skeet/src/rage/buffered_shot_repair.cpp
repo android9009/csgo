@@ -62,7 +62,7 @@ void acquire_repair_target(PreambleState& state, PreambleResult& preamble,
                            AcquisitionStorage& storage, void* target, client::PlayerState& cached,
                            std::uint32_t index, const players::State& adjustments,
                            AcquisitionBranchFrameBindings& current, const client::Command& command,
-                           bool body_probe) {
+                           bool body_probe, std::uint8_t body_disablers) {
     auto& frame = *preamble.frame;
     AcquisitionTargetSettings settings{preamble.scan_template};
     prepare_acquisition_target_settings(frame, target, cached, index,
@@ -72,6 +72,7 @@ void acquire_repair_target(PreambleState& state, PreambleResult& preamble,
     trace.context_flags = state.flags;
     trace.weapon_flags = state.weapon_flags;
     trace.weapon = reinterpret_cast<void*>(std::uintptr_t(frame.weapon_address));
+    trace.body_disablers = body_disablers;
     if (body_probe) {
         if (!(state.flags & 9U))
             clear_mask(state.previous_targets, index);
@@ -150,7 +151,8 @@ const lagcomp::EvaluationState* repair_buffered_shot(client::CommandFrame& frame
                 engine::invoke<std::uint32_t>(static_cast<std::byte*>(target) + 8, 10);
             auto& cached = *branch.records.players.get(index);
             acquire_repair_target(state, preamble, storage, target, cached, index,
-                                  current.single.adjustments, branch, command, false);
+                                  current.single.adjustments, branch, command, false,
+                                  std::uint8_t(bindings.body_disablers));
             finish_target_acquisition(state, storage, current.single.jobs, branch.records.players,
                                       current.single.maximum_clients, branch.records.settings_menu);
         }
@@ -171,7 +173,8 @@ const lagcomp::EvaluationState* repair_buffered_shot(client::CommandFrame& frame
             const auto index =
                 engine::invoke<std::uint32_t>(static_cast<std::byte*>(target) + 8, 10);
             acquire_repair_target(state, preamble, storage, target, cached, index,
-                                  current.multiple.adjustments, branch, command, true);
+                                  current.multiple.adjustments, branch, command, true,
+                                  std::uint8_t(bindings.body_disablers));
         }
         finish_target_acquisition(state, storage, current.multiple.jobs, branch.records.players,
                                   current.multiple.maximum_clients, branch.records.settings_menu);
