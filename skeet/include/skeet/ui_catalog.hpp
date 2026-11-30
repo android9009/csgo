@@ -9,7 +9,7 @@ struct ConfigName {
     std::u16string_view label;
 };
 // Recovered text/config identities. This does not reconstruct control construction.
-inline constexpr std::array<ConfigName, 193> config_names = {{
+inline constexpr std::array<ConfigName, 195> config_names = {{
     {0x23060EC5u, u"Enabled"},
     {0x65E86322u, u"Target selection"},
     {0x5B900854u, u"Target hitbox"},
@@ -106,6 +106,8 @@ inline constexpr std::array<ConfigName, 193> config_names = {{
     {0x67F8885Cu, u"Shadow"},
     {0xE217C264u, u"Props"},
     {0xD7CD1B0Bu, u"Radar"},
+    {0x0E1A7C31u, u"Watermark"},
+    {0x5C3B9E44u, u"Aimbot logs"},
     {0x6D3D6833u, u"Dropped weapons"},
     {0x25B4B670u, u"Grenades"},
     {0xEDF6C582u, u"Inaccuracy overlay"},
@@ -207,7 +209,7 @@ inline constexpr std::array<ConfigName, 193> config_names = {{
     {0xB6218FECu, u"Model options"},
     {0x9AB5333Cu, u"Filter by weapon"},
 }};
-inline constexpr std::array<std::u16string_view, 417> text_catalog = {{
+inline constexpr std::array<std::u16string_view, 419> text_catalog = {{
     u"RAGE",
     u"Weapon type",
     u"Aimbot",
@@ -397,6 +399,8 @@ inline constexpr std::array<std::u16string_view, 417> text_catalog = {{
     u"Props",
     u"Other ESP",
     u"Radar",
+    u"Watermark",
+    u"Aimbot logs",
     u"Dropped weapons",
     u"Icon",
     u"Text",
