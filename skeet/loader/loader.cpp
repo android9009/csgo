@@ -36,7 +36,8 @@ constexpr wchar_t kGameRelative[] = L"\\steamapps\\common\\Counter-Strike Global
 constexpr DWORD kGameWaitMs = 180000;   // сколько ждём загрузку client.dll
 constexpr DWORD kInjectTimeoutMs = 20000;
 constexpr DWORD kSteamWaitMs = 120000; // сколько ждём загрузку Steam
-constexpr DWORD kMenuWaitMs = 60000;   // сколько ждём сервер-браузер (меню игры)
+constexpr DWORD kMenuMinAgeMs = 25000;  // процесс не моложе — значит уже меню, а не загрузка
+constexpr DWORD kMenuSettleMs = 3000;   // пауза после появления окна меню
 
 // Тихий выход с кодом ошибки: ничего не печатаем и не показываем.
 int stop(int code) noexcept {
@@ -434,33 +435,77 @@ bool module_present(DWORD pid, const wchar_t* name) {
     return found;
 }
 
-// Игра готова принимать DLL, когда загрузился её клиентский модуль.
-// client.dll грузится почти сразу после старта процесса, а читам нужен уже
-// живой движок: VGUI2 (панели/меню) и сервер-браузер, который поднимается в
-// главном меню. Инжект сразу после client.dll — это и есть "поймал игру на
-// старте", из-за чего инициализация падала.
+// Окно игры принадлежит нашему процессу, видимо и не свёрнуто.
+// GetWindowThreadProcessId отсекает чужие окна того же класса.
+struct WindowProbe {
+    DWORD pid;
+    bool found;
+};
+BOOL WINAPI probe_window(HWND window, LPARAM raw) {
+    auto& probe = *reinterpret_cast<WindowProbe*>(raw);
+    if (!window)
+        return TRUE;
+    wchar_t text[64]{};
+    GetClassNameW(window, text, 64);
+    if (_wcsicmp(text, kWindowClass) != 0)
+        return TRUE;
+    DWORD owner = 0;
+    GetWindowThreadProcessId(window, &owner);
+    if (owner != probe.pid)
+        return TRUE;
+    if (!IsWindowVisible(window) || IsIconic(window))
+        return TRUE;
+    probe.found = true;
+    return FALSE;
+}
+bool game_window_alive(DWORD pid) {
+    WindowProbe probe{pid, false};
+    EnumWindows(&probe_window, reinterpret_cast<LPARAM>(&probe));
+    return probe.found;
+}
+
+// Время работы процесса: главное меню CS:GO поднимается не сразу, и инжект в
+// первые секунды жизни процесса ломает инициализацию читa. 25 секунд — это
+// уже заведомо меню, а не загрузка.
+DWORD process_age_ms(DWORD pid) {
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process)
+        return 0;
+    FILETIME created{}, exited{}, kernel{}, user{};
+    DWORD age = 0;
+    if (GetProcessTimes(process, &created, &exited, &kernel, &user)) {
+        ULARGE_INTEGER stamp{};
+        stamp.LowPart = created.dwLowDateTime;
+        stamp.HighPart = created.dwHighDateTime;
+        FILETIME now{};
+        GetSystemTimeAsFileTime(&now);
+        ULARGE_INTEGER current{};
+        current.LowPart = now.dwLowDateTime;
+        current.HighPart = now.dwHighDateTime;
+        if (current.QuadPart > stamp.QuadPart)
+            age = DWORD((current.QuadPart - stamp.QuadPart) / 10000ULL);
+    }
+    CloseHandle(process);
+    return age;
+}
+
+bool game_ready(DWORD pid) {
+    return module_present(pid, L"client.dll") && module_present(pid, L"engine.dll") &&
+           module_present(pid, L"vgui2.dll") && game_window_alive(pid) &&
+           process_age_ms(pid) >= kMenuMinAgeMs;
+}
+
+// Ждём главное меню: все модули игры, живое окно и достаточный возраст
+// процесса. Само по себе наличие client.dll/panorama.dll ничего не значит —
+// они грузятся ещё во время заставки, поэтому раньше и инжектило слишком рано.
 bool wait_for_game_ready(DWORD pid) {
     const DWORD start = GetTickCount();
-    bool client = false, engine = false, vgui = false, server_browser = false;
     while (GetTickCount() - start < kGameWaitMs) {
         if (!module_present(pid, L"csgo.exe"))
             return false; // процесс закрылся
-        client = client || module_present(pid, L"client.dll");
-        engine = engine || module_present(pid, L"engine.dll");
-        vgui = vgui || module_present(pid, L"vgui2.dll");
-        // Сервер-браузер (panorama) — признак, что меню игры уже отрисовано.
-        server_browser = server_browser || module_present(pid, L"panorama.dll");
-        if (client && engine && vgui) {
-            if (server_browser) {
-                Sleep(1000); // даём меню дорисоваться
-                return true;
-            }
-            // Сборка без panorama: не держим пользователя вечно, но и не
-            // прыгаем в процесс сразу после client.dll.
-            if (GetTickCount() - start >= kMenuWaitMs) {
-                Sleep(1000);
-                return true;
-            }
+        if (game_ready(pid)) {
+            Sleep(kMenuSettleMs); // окно появилось — даём меню дорисоваться
+            return true;
         }
         Sleep(250);
     }
