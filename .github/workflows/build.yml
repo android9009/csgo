@@ -38,12 +38,12 @@ jobs:
           echo "LLVM_MINGW_BIN=$binDir" >> $env:GITHUB_ENV
           echo "$binDir" >> $env:GITHUB_PATH
 
-      - name: Собрать skeet_client
+      - name: Собрать skeet
         shell: pwsh
         env:
           SKEET_LLVM_MINGW_ROOT: ${{ env.SKEET_LLVM_MINGW_ROOT }}
         run: |
-          $buildDir = Join-Path $PSScriptRoot "fixed-source\build\native-core-x86"
+          $buildDir = Join-Path $PSScriptRoot "fixed-source/build/native-core-x86"
 
           # Сначала конфигурируем
           & cmake -S $PSScriptRoot/fixed-source -B $buildDir -G Ninja `
@@ -56,13 +56,13 @@ jobs:
           & cmake --build $buildDir --target skeet_client --parallel 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          Get-ChildItem -Path "$buildDir\bin" | Select-Object Name, Length
+          Get-ChildItem -Path "$buildDir/bin" | Select-Object Name, Length
 
       - name: Сохранить артефакт
         uses: actions/upload-artifact@v4
         with:
-          name: skeet-client-dll
-          path: fixed-source/build/native-core-x86/bin/skeet_client.dll
+          name: skeet-dll
+          path: fixed-source/build/native-core-x86/bin/skeet.dll
 
       - name: Опубликовать в релиз nightly
         if: success()
@@ -72,6 +72,6 @@ jobs:
         run: |
           gh release view nightly >/dev/null 2>&1 || \
             gh release create nightly --title "nightly" \
-              --notes "skeet_client.dll (Windows x86, LLVM-MinGW). Автосборка из `${{ github.sha }}`."
-          gh release upload nightly fixed-source/build/native-core-x86/bin/skeet_client.dll --clobber
+              --notes "skeet.dll (Windows x86, LLVM-MinGW). Автосборка из `${{ github.sha }}`."
+          gh release upload nightly fixed-source/build/native-core-x86/bin/skeet.dll --clobber
           gh release edit nightly --latest

@@ -43,7 +43,7 @@ target_link_libraries(skeet_client PRIVATE skeet_core)
 target_compile_definitions(skeet_client PRIVATE SKEET_SOURCE_DLL_BUILD)
 set_target_properties(skeet_client PROPERTIES
   PREFIX ""
-  OUTPUT_NAME "skeet_client"
+  OUTPUT_NAME "skeet"
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
 if(MSVC)
