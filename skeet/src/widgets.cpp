@@ -268,8 +268,12 @@ void Slider::update_value_text() { // 0x4334A31C
         length = swprintf_s(value_text.data(), value_text.size(), L"%d", scaled);
     } else {
         const auto scaled = float(current) * display_scale;
-        length = swprintf_s(value_text.data(), value_text.size(),
-                            display_scale == 0.001f ? L"%.3f" : L"%.2f", double(scaled));
+        // Формат и аргумент должны совпадать по типу: swprintf_s с "%d" и
+        // double (или с "%f" и int) в MSVC-UB, а в нашем CRT-заменителе —
+        // мгновенный сбой. Поэтому две отдельные ветки.
+        length = display_scale == 0.001f
+                     ? swprintf_s(value_text.data(), value_text.size(), L"%.3f", scaled)
+                     : swprintf_s(value_text.data(), value_text.size(), L"%.2f", scaled);
         while (length > 1 && value_text[length - 2] != L'.' && value_text[length - 1] == L'0')
             value_text[--length] = 0;
     }
