@@ -66,8 +66,8 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
         dependencies_[index] = {&target, &source.tied};
         source.tied.next = &dependencies_[index];
     };
-    // Override FOV / zoom FOV / Free look переехали в VISUALS → Effects (как в
-    // референсе), поэтому в MISC их больше нет.
+    slider(0xFC225A4F, u"Override FOV", 1, 135, 0xB0);
+    slider(0xCA80F9ED, u"Override zoom FOV", 0, 100, 0x25);
     auto& knife = checkbox(0x7A5909EE, u"Knifebot");
     auto& knife_mode = add<MultiSelect>(category_, 0xA7C81D9B, u"",
                                         value<IntegerConfig>(settings, 0xA7C81D9B), identities);
@@ -93,6 +93,8 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
     ping.callbacks.push_back({this, ping_spike_changed});
     key(0x3C4135FF);
     tie(3, ping, slider(0xC5290E81, u"", 1, 200, 0x0073006D));
+    add<Label>(category_, 0, u"Free look", identities);
+    key(0x77D31850);
     checkbox(0x245CEDB5, u"Persistent kill feed");
     add<Label>(category_, 0, u"Last second defuse", identities);
     key(0x473CC2DE);

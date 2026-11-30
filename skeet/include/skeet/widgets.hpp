@@ -1,5 +1,4 @@
 #pragma once
-#include "cog.hpp"
 #include "gui_layout.hpp"
 #include "render_queue.hpp"
 #include "menu/window_events.hpp"
@@ -7,12 +6,9 @@
 #include <atomic>
 #include <string>
 #include <unordered_map>
-#include <memory>
 #include <vector>
 
 namespace skeet::ui {
-
-class PopupMenu;
 
 struct InputMessage {
     std::uint32_t message = 0;
@@ -30,9 +26,6 @@ struct MenuInput {
         : mouse_flags(flags), lock_category_layout(layout_lock) {}
     std::uint32_t mouse_flags = 0; // Native window +0x34: open, drag and resize state.
     std::uint32_t button_flags = 0; // Native window +0x38: mouse buttons, Shift and Ctrl.
-    // Текущая страница VISUALS (иконки Category). Строки с маской не из этого
-    // набора не рисуются и не занимают место в раскладке.
-    std::uint32_t scope_bits = 0xFFFFFFFFu;
     float scale = 1.0f;
     SliderMetrics slider_metrics{};
     // Category dragging and window resizing read the same native byte.
@@ -71,15 +64,6 @@ public:
     std::uint32_t color = 0xc8ffffff;
     std::u16string name;
     std::vector<WidgetCallback> callbacks;
-    // Шестерёнка строки и её выпадающий список (как в референсе): попап живёт
-    // вне категории и рисуется поверх меню, поэтому к нему не применяется
-    // прокрутка категории.
-    Cog cog;
-    CogState* cog_state = nullptr; // видимостью строк управляет владелец меню
-    // Маска страниц Category, на которых строка показывается (0xFFFFFFFF —
-    // строка не привязана к страницам).
-    std::uint32_t scope_mask = 0xFFFFFFFFu;
-    bool scope_visible() const noexcept;
 
     void notify_callbacks();
     void set_visible(bool value);
@@ -98,9 +82,6 @@ public:
     virtual void resize(const SliderMetrics& metrics);
     virtual void dpi_changed(float scale, const SliderMetrics& metrics);
     virtual void draw(RenderQueue& queue, Point origin, std::uint32_t accent) const;
-    void draw_cog(RenderQueue& queue, Point origin, std::uint32_t accent) const;
-    bool cog_hit(Point local) const noexcept;
-    bool cog_mouse(const InputMessage& message, Point local);
 };
 
 class Label : public Widget {

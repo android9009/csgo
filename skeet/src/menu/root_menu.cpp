@@ -1,5 +1,4 @@
 #include "skeet/menu/root_menu.hpp"
-#include "skeet/category_selector.hpp"
 #include "skeet/config_storage/load_state.hpp"
 #include "skeet/menu/category_config.hpp"
 #include "skeet/menu/anti_aim_menu.hpp"

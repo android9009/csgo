@@ -1,5 +1,4 @@
 #include "skeet/menu_tree.hpp"
-#include "skeet/popup_menu.hpp"
 #include <algorithm>
 #include <bit>
 #include <immintrin.h>
@@ -79,7 +78,7 @@ void Category::reset_input() { // 0x433CDFD7
 }
 bool Category::keyboard(const InputMessage& message) { // 0x433FBE32
     for (auto* child : std::span(elements))
-        if (child->enabled && child->visible && child->scope_visible() && child->keyboard(message))
+        if (child->enabled && child->visible && child->keyboard(message))
             return true;
     return false;
 }
@@ -104,7 +103,7 @@ void Category::reflow() { // 0x433AD23F, typed owning-container entry
     const auto initial_height = geometry.bounds.height;
     auto next_row = padding, inline_row = padding;
     for (auto* child : std::span(elements)) {
-        if (!child->visible || !child->scope_visible())
+        if (!child->visible)
             continue;
         auto& bounds = child->geometry.bounds;
         if (!child->inline_element) {
@@ -257,21 +256,8 @@ bool Category::mouse(const InputMessage& message, Point cursor) { // 0x4333F951
     }
     if (message.message == 0x202)
         drag_state = 0;
-    // Шестерёнка строки (см. VISUALS/Effects) — часть той же строки, поэтому
-    // проверяется раньше остальных элементов.
-    for (auto* child : std::span(elements)) {
-        if (!child->visible || !child->scope_visible())
-            continue;
-        const auto& b = child->geometry.bounds;
-        const Point relative{sub(content.x, b.x), sub(content.y, b.y)};
-        if (child->cog_mouse(message, relative)) {
-            child->request_focus();
-            return true;
-        }
-    }
     for (auto* child : input_order()) {
-        if (child->enabled && child->visible && child->scope_visible() &&
-            (!outside || child->input_priority() > 0) &&
+        if (child->enabled && child->visible && (!outside || child->input_priority() > 0) &&
             child->mouse(message, content)) {
             child->request_focus();
             return true;

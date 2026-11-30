@@ -3,60 +3,11 @@
 Готовая сборка из ветки `arena/cccfb477-csgo`.
 
 ```
-skeet.dll          PE32, machine 0x14c (i386), 5 337 600 байт
+skeet.dll          PE32, machine 0x14c (i386), 5 323 776 байт
 skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
-
-## Что нового в этой сборке (VISUALS)
-
-### Страницы Category — это разные наборы настроек
-
-Четыре иконки сверху — не «просто раскладка». Каждая страница задаёт
-`scope_bits`, и строки с чужой маской не рисуются, не кликаются и не занимают
-место в раскладке:
-
-1. **Enemies** — `Player ESP` (полный список) + `Colored models` (Player /
-   Player behind wall / Disable model occlusion) + `Other ESP` сверху.
-2. **Teammates** — `Colored models` (Teammate / Teammate behind wall) +
-   `Other ESP`.
-3. **Local** — `Other ESP` (Dropped weapons, Grenades, bomb, trajectory…) +
-   `Colored models` (Local player, transparency, fake, on shot, hands,
-   viewmodel, weapons).
-4. **Misc** — `Effects` + `Other ESP` (общие строки: watermark, aimbot logs,
-   radar, spectators, индикаторы, оверлеи).
-
-
-- **VISUALS → полоска `Category` с иконками** (как в референсе): четыре
-  страницы, каждая переставляет категории и включает свою пару.
-  1. `Player ESP | Colored models / Other ESP`
-  2. `Colored models | Other ESP`
-  3. `Effects | Other ESP`
-  4. `Effects | Other ESP`
-  Иконки нарисованы геометрией (в рендерере нет UI-текстур), активная
-  подсвечивается акцентом.
-- **Effects**: порядок строк как в референсе — Remove flashbang effects →
-  Remove smoke grenades → Remove fog → Remove skybox → Transparent walls →
-  Transparent props → Brightness adjustment → Disable post processing →
-  Disable rendering of teammates → Disable rendering of ragdolls →
-  Bullet tracers → Bullet impacts → Modulate harmless molotovs, затем
-  Override FOV → Override zoom FOV → Visual recoil adjustment →
-  Force third person (+бин) → Force third person (dead) → Free look.
-- **Шестерёнки (⚙) у строк**: `Override FOV` открывает попап с
-  `Override aspect ratio`, `Override scoped view`, `Override viewmodel`;
-  выбранная страница показывает свой слайдер под строкой. `Force third person`
-  тоже получил шестерёнку. Шестерёнка рисуется поверх категории (не обрезается
-  прокруткой), клик по иконке открывает/закрывает попап.
-- Override FOV / Override zoom FOV / Free look переехали из **MISC** в
-  **VISUALS → Effects** (в MISC их больше нет).
-
-## Что нового в этой сборке (RAGE)
-
-- Порядок порогов как в референсе: `Minimum damage` → `Minimum damage override`
-  (чекбокс) → его бин → его слайдер → `Minimum hit chance` →
-  `Minimum hit chance override` (чекбокс) → её бин → её слайдер. Оба
-  оверрайда идут подряд, каждый сразу после своего базового значения.
 
 ## Что в этой сборке
 
@@ -110,7 +61,7 @@ skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
 ### sha256
 
 ```
-skeet.dll          d05fb2d55b95e914866c01c919087f5179b6820758351b29bc85398b2bd9693b
+skeet.dll          95584b7f86e0edf1b3621deb0b74fbc083565c8b50d526bd9cbdd49812e2b0d9
 skeet-loader.exe   fef6ecbe6a8087c539d2594f591b70604ce8fac57161f305504c0c732e457bab
 ```
 

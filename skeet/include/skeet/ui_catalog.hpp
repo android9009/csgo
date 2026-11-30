@@ -9,7 +9,7 @@ struct ConfigName {
     std::u16string_view label;
 };
 // Recovered text/config identities. This does not reconstruct control construction.
-inline constexpr std::array<ConfigName, 195> config_names = {{
+inline constexpr std::array<ConfigName, 187> config_names = {{
     {0x23060EC5u, u"Enabled"},
     {0x65E86322u, u"Target selection"},
     {0x5B900854u, u"Target hitbox"},
@@ -106,8 +106,6 @@ inline constexpr std::array<ConfigName, 195> config_names = {{
     {0x67F8885Cu, u"Shadow"},
     {0xE217C264u, u"Props"},
     {0xD7CD1B0Bu, u"Radar"},
-    {0x0E1A7C31u, u"Watermark"},
-    {0x5C3B9E44u, u"Aimbot logs"},
     {0x6D3D6833u, u"Dropped weapons"},
     {0x25B4B670u, u"Grenades"},
     {0xEDF6C582u, u"Inaccuracy overlay"},
@@ -162,12 +160,6 @@ inline constexpr std::array<ConfigName, 195> config_names = {{
     {0xD54A1CBDu, u"Bullet impacts"},
     {0xC82CBD3Bu, u"Modulate harmless molotovs"},
     {0xFC225A4Fu, u"Override FOV"},
-    {0x8C1F4A62u, u"Override aspect ratio"},
-    {0x5D2B7E14u, u""},
-    {0x39A6C2F0u, u"Override scoped view"},
-    {0x7E40B315u, u""},
-    {0x2B7D94E1u, u"Override viewmodel"},
-    {0x4F18A6C3u, u""},
     {0xCA80F9EDu, u"Override zoom FOV"},
     {0x7A5909EEu, u"Knifebot"},
     {0x2E314CE2u, u"Zeusbot"},
@@ -209,7 +201,7 @@ inline constexpr std::array<ConfigName, 195> config_names = {{
     {0xB6218FECu, u"Model options"},
     {0x9AB5333Cu, u"Filter by weapon"},
 }};
-inline constexpr std::array<std::u16string_view, 419> text_catalog = {{
+inline constexpr std::array<std::u16string_view, 411> text_catalog = {{
     u"RAGE",
     u"Weapon type",
     u"Aimbot",
@@ -399,8 +391,6 @@ inline constexpr std::array<std::u16string_view, 419> text_catalog = {{
     u"Props",
     u"Other ESP",
     u"Radar",
-    u"Watermark",
-    u"Aimbot logs",
     u"Dropped weapons",
     u"Icon",
     u"Text",
@@ -467,12 +457,6 @@ inline constexpr std::array<std::u16string_view, 419> text_catalog = {{
     u"MISC",
     u"Miscellaneous",
     u"Override FOV",
-    u"Override aspect ratio",
-    u"",
-    u"Override scoped view",
-    u"",
-    u"Override viewmodel",
-    u"",
     u"Override zoom FOV",
     u"Knifebot",
     u"Swing",

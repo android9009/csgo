@@ -94,10 +94,6 @@ void EspOwnerRuntime::initialize_configuration() {
     boolean(p.teammates, 0x45D9D2ACu);
     boolean(w.radar, 0xD7CD1B0Bu);
     boolean(w.spectators, 0x38623779u);
-    // Строки Other ESP «Watermark» и «Aimbot logs»: дескрипторы должны попасть в
-    // живой реестр здесь же, иначе меню падает на require_settings.
-    boolean(w.watermark, 0x0E1A7C31u);
-    boolean(w.aimbot_logs, 0x5C3B9E44u);
     integer(w.dropped_weapons, 0x6D3D6833u, 0);
     color(w.dropped_weapon_color, 0xA10DC407u, 0xC8FFFFFFu);
     boolean(p.out_of_fov, 0x95A660ABu);

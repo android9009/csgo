@@ -4,8 +4,6 @@ target_sources(skeet_core PRIVATE
   src/gui_layout.cpp
   src/scrollbar.cpp
   src/widgets.cpp
-  src/category_selector.cpp
-  src/cog.cpp
   src/button.cpp
   src/combobox.cpp
   src/hotkey_widget.cpp

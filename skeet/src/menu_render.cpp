@@ -149,7 +149,7 @@ void Category::draw(RenderQueue& queue, Point origin, std::uint32_t accent) cons
             const auto child_bottom = add(bounds.y, bounds.height);
             if (child_bottom < offset || bottom < child_bottom)
                 child->reset_input();
-            if (!child->visible || !child->scope_visible() || visible_count == ordered.size())
+            if (!child->visible || visible_count == ordered.size())
                 continue;
             ++visible_count;
             if (bounds.y <= bottom && child_bottom >= offset)

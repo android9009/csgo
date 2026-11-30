@@ -7,9 +7,6 @@ using namespace menu_detail;
 namespace {
 constexpr Requirement other_esp_settings[] = {
     {0xD7CD1B0B, ConfigType::boolean}, {0x25B4B670, ConfigType::boolean},
-    {0x0E1A7C31, ConfigType::boolean}, {0x5C3B9E44, ConfigType::boolean},
-    {0x171EED00, ConfigType::boolean}, {0x245CEDB5, ConfigType::boolean},
-    {0x9C345DFA, ConfigType::boolean},
     {0xEDF6C582, ConfigType::boolean}, {0x78A1B150, ConfigType::boolean},
     {0xAD37A2EB, ConfigType::boolean}, {0xF2937E07, ConfigType::boolean},
     {0xDC4C1BB9, ConfigType::boolean}, {0x85BDA341, ConfigType::boolean},
@@ -86,14 +83,6 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
         dependencies_[offset + 1] = {&second, &owner.tied};
         owner.tied.next = &dependencies_[offset];
     };
-    // Порядок строк повторяет референс; хитмаркер/фид живут и в Player ESP,
-    // поэтому здесь читаются те же дескрипторы.
-    checkbox(0x0E1A7C31, u"Watermark");
-    checkbox(0x5C3B9E44, u"Aimbot logs");
-    // Эти строки показывают те же настройки, что Effects/Player ESP: новых
-    // дескрипторов нет, чтобы не плодить дубликаты (см. ниспадающий блок ниже).
-    add<Checkbox>(category_, 0x171EED00, u"Remove scope overlay",
-                  value<BooleanConfig>(settings, 0x171EED00), identities);
     checkbox(0xD7CD1B0B, u"Radar");
     auto& dropped = add<MultiSelect>(category_, 0x6D3D6833, u"Dropped weapons",
                                      value<IntegerConfig>(settings, 0x6D3D6833), identities, false);
@@ -108,7 +97,7 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     checkbox(0xEDF6C582, u"Inaccuracy overlay");
     color(0x2B61D25A);
     checkbox(0x78A1B150, u"Recoil overlay");
-    checkbox(0xAD37A2EB, u"Force crosshair");
+    checkbox(0xAD37A2EB, u"Crosshair");
     checkbox(0xF2937E07, u"Bomb");
     color(0x2ADA481B);
     auto& trajectory = checkbox(0xDC4C1BB9, u"Grenade trajectory");
@@ -147,32 +136,6 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     }
     danger_zone.callbacks.push_back({this, danger_zone_changed}); // 0x433C1019
     danger_zone_changed(this, danger_zone); // 0x4348ABA1..0x4348ABAD
-    // Какие строки на какой странице Category видны. Всё, чего нет в таблице,
-    // живёт на странице Misc; вода/логи/оверлеи — общие (Enemies+Teammates).
-    struct ScopedRow {
-        std::uint32_t hash, mask;
-    };
-    constexpr ScopedRow scopes[]{
-        {0xD7CD1B0B, scope_enemies | scope_teammates}, // Radar
-        {0x0E1A7C31, scope_enemies | scope_teammates}, // Watermark
-        {0x5C3B9E44, scope_enemies | scope_teammates}, // Aimbot logs
-        {0x38623779, scope_enemies | scope_teammates}, // Spectators
-        {0x171EED00, scope_enemies | scope_local},     // Remove scope overlay
-        {0xEDF6C582, scope_enemies | scope_local},     // Inaccuracy overlay
-        {0x78A1B150, scope_enemies | scope_local},     // Recoil overlay
-        {0x1E7432A5, scope_enemies | scope_local},     // Penetration reticle
-        {0xAD37A2EB, scope_enemies | scope_teammates}, // Force crosshair
-        {0x245CEDB5, scope_enemies | scope_teammates}, // Persistent kill feed
-        {0x9C345DFA, scope_enemies | scope_teammates}, // Hit marker
-    };
-    for (auto* widget : category_.elements) {
-        std::uint32_t mask = scope_misc;
-        for (const auto& row : scopes)
-            for (const auto& binding : bindings_)
-                if (binding.widget == widget && binding.config_hash == row.hash)
-                    mask = row.mask;
-        widget->scope_mask = mask;
-    }
     tab.categories.push_back(&category_);
 }
 OtherEspMenu::~OtherEspMenu() {
