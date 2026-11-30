@@ -13,13 +13,17 @@
    `\Steam\steamapps` на всех дисках, затем библиотеки из
    `libraryfolders.vdf` (обе ветки реестра Steam), затем путь по умолчанию.
    Нашёл `...\Counter-Strike Global Offensive\csgo.exe` — запускает именно его.
-5. Перед игрой проверяет Steam: если `steam.exe` не в процессах или в нём ещё
-   нет `steamclient.dll`, поднимает Steam (`steam.exe` того же клиента, иначе
-   `steam://open/main`) и ждёт загрузку до 2 минут. Без этого `csgo.exe`,
-   запущенный напрямую, падает с «Failed to connect with local Steam Client
-   process». Затем стартует `csgo.exe` с рабочей папкой = папка игры и ждёт
-   окно `Valve001` до 3 минут.
-6. Инжектит DLL (`LoadLibraryW` в удалённом потоке) и молча закрывается.
+5. Проверяет Steam: если `steam.exe` не в процессах или в нём ещё нет
+   `steamclient.dll`, поднимает Steam (`steam.exe` того же клиента, иначе
+   `steam://open/main`) и ждёт загрузку до 2 минут.
+6. Пишет `steam_appid.txt` (730) в папку игры, выставляет `SteamAppId`/
+   `SteamGameId`, запускает `csgo.exe -steam -insecure` с рабочей папкой =
+   папка игры. Без appid и `-steam` игра падает с «Failed to connect with local
+   Steam Client process».
+7. Ждёт загрузку `client.dll` в процессе игры (до 3 минут) и инжектит DLL по
+   PID (`LoadLibraryW` в удалённом потоке), затем убирает `steam_appid.txt`.
+   Если `csgo.exe` уже был запущен — только ждёт `client.dll` и инжектит.
+8. Молча закрывается.
 
 ## Что важно знать
 

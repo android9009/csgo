@@ -33,7 +33,7 @@ constexpr wchar_t kVersionName[] = L"version.txt";     // метка скача�
 constexpr wchar_t kCacheFolder[] = L"skeet-loader";
 constexpr wchar_t kWindowClass[] = L"Valve001";
 constexpr wchar_t kGameRelative[] = L"\\steamapps\\common\\Counter-Strike Global Offensive\\csgo.exe";
-constexpr DWORD kGameWaitMs = 180000;   // сколько ждём окно игры
+constexpr DWORD kGameWaitMs = 180000;   // сколько ждём загрузку client.dll
 constexpr DWORD kInjectTimeoutMs = 20000;
 constexpr DWORD kSteamWaitMs = 120000; // сколько ждём загрузку Steam
 
@@ -389,14 +389,74 @@ std::wstring find_game() {
     return {};
 }
 
-bool inject(HWND window, const std::wstring& dll) {
+// --------------------------------------------------------------- инъекция ----
+// Инжектим по PID, а не по окну: у csgo.exe окно класса Valve001 появляется
+// позже, чем client.dll, и по окну легко попасть в чужой процесс (или в окно
+// самой игры до готовности модулей).
+DWORD process_id_of(const wchar_t* name) {
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE)
+        return 0;
     DWORD pid = 0;
-    GetWindowThreadProcessId(window, &pid);
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof entry;
+    if (Process32FirstW(snapshot, &entry)) {
+        do {
+            if (_wcsicmp(entry.szExeFile, name) == 0) {
+                pid = entry.th32ProcessID;
+                break;
+            }
+        } while (Process32NextW(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+    return pid;
+}
+
+bool module_present(DWORD pid, const wchar_t* name) {
     if (!pid)
         return false;
-    HANDLE process = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
-                                     PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ,
-                                 FALSE, pid);
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
+    if (snapshot == INVALID_HANDLE_VALUE)
+        return false;
+    MODULEENTRY32W entry{};
+    entry.dwSize = sizeof entry;
+    bool found = false;
+    if (Module32FirstW(snapshot, &entry)) {
+        do {
+            if (_wcsicmp(entry.szModule, name) == 0) {
+                found = true;
+                break;
+            }
+        } while (Module32NextW(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+    return found;
+}
+
+// Игра готова принимать DLL, когда загрузился её клиентский модуль.
+bool wait_for_game_ready(DWORD pid) {
+    const DWORD start = GetTickCount();
+    while (GetTickCount() - start < kGameWaitMs) {
+        if (!module_present(pid, L"csgo.exe"))
+            return false; // процесс закрылся
+        if (module_present(pid, L"client.dll"))
+            return true;
+        Sleep(250);
+    }
+    return false;
+}
+
+bool inject(DWORD pid, const std::wstring& dll) {
+    if (!pid)
+        return false;
+    HANDLE process = nullptr;
+    for (int attempt = 0; attempt != 40 && !process; ++attempt) {
+        process = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
+                                  PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ,
+                              FALSE, pid);
+        if (!process)
+            Sleep(250);
+    }
     if (!process)
         return false;
     const SIZE_T bytes = (dll.size() + 1) * sizeof(wchar_t);
@@ -406,7 +466,9 @@ bool inject(HWND window, const std::wstring& dll) {
     if (ok) {
         const auto load_library = reinterpret_cast<LPTHREAD_START_ROUTINE>(
             GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "LoadLibraryW"));
-        HANDLE thread = CreateRemoteThread(process, nullptr, 0, load_library, remote, 0, nullptr);
+        HANDLE thread = load_library
+                            ? CreateRemoteThread(process, nullptr, 0, load_library, remote, 0, nullptr)
+                            : nullptr;
         if (thread) {
             WaitForSingleObject(thread, kInjectTimeoutMs);
             DWORD exit_code = 0;
@@ -421,16 +483,6 @@ bool inject(HWND window, const std::wstring& dll) {
         VirtualFreeEx(process, remote, 0, MEM_RELEASE);
     CloseHandle(process);
     return ok;
-}
-
-HWND wait_for_game_window() {
-    const DWORD start = GetTickCount();
-    while (GetTickCount() - start < kGameWaitMs) {
-        if (HWND window = FindWindowW(kWindowClass, nullptr))
-            return window;
-        Sleep(500);
-    }
-    return nullptr;
 }
 
 // Скачивание DLL: сначала CDN, потом API (на случай блокировки raw).
@@ -499,33 +551,66 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     // --------------------------------------------------------------- игра -----
-    HWND window = FindWindowW(kWindowClass, nullptr);
-    if (!window) {
-        const std::wstring game = find_game();
-        if (game.empty())
+    // Порядок как в рабочем инжекторе CS:GO:
+    //   уже запущено  -> ждём client.dll -> инжект;
+    //   иначе         -> поднимаем Steam, пишем steam_appid.txt, стартуем
+    //                   csgo.exe c -steam и SteamAppId, ждём client.dll, инжект,
+    //                   убираем steam_appid.txt (чтобы Steam не ругался).
+    DWORD pid = process_id_of(L"csgo.exe");
+    if (pid) {
+        if (!wait_for_game_ready(pid))
             return stop(1);
-        // csgo.exe сам по себе падает с "Failed to connect with local Steam
-        // Client process", поэтому сначала поднимаем Steam и ждём steamclient,
-        // и только потом стартуем exe из папки игры (рабочая папка = папка игры,
-        // иначе игра не находит свои файлы).
-        if (!steam_running()) {
-            if (g_steam_exe.empty())
-                g_steam_exe = steam_for_root(game);
-            if (!g_steam_exe.empty())
-                run(L"\"" + g_steam_exe + L"\"");
-            else
-                run(L"steam://open/main");
-            if (!wait_for_steam())
-                return stop(1);
-        }
-        const auto slash = game.find_last_of(L'\\');
-        const std::wstring working = slash == std::wstring::npos ? std::wstring{} : game.substr(0, slash);
-        if (!run_in(L"\"" + game + L"\"", working))
-            return stop(1);
-        window = wait_for_game_window();
-        if (!window)
+        return inject(pid, dll_path) ? 0 : stop(1);
+    }
+
+    const std::wstring game = find_game();
+    if (game.empty())
+        return stop(1);
+    const auto slash = game.find_last_of(L'\\');
+    const std::wstring game_folder =
+        slash == std::wstring::npos ? std::wstring{} : game.substr(0, slash);
+    if (game_folder.empty())
+        return stop(1);
+
+    if (!steam_running()) {
+        if (g_steam_exe.empty())
+            g_steam_exe = steam_for_root(game);
+        if (!g_steam_exe.empty())
+            run(L"\"" + g_steam_exe + L"\"");
+        else
+            run(L"steam://open/main");
+        if (!wait_for_steam())
             return stop(1);
     }
 
-    return inject(window, dll_path) ? 0 : stop(1);
+    // csgo.exe без appid и без -steam умирает с "Failed to connect with local
+    // Steam Client process". steam_appid.txt + SteamAppId/SteamGameId + -steam
+    // заставляют его подняться самостоятельным процессом под клиентом Steam.
+    const std::wstring appid_path = game_folder + L"\\steam_appid.txt";
+    write_file(appid_path, std::vector<char>{'7', '3', '0'});
+    SetEnvironmentVariableW(L"SteamAppId", L"730");
+    SetEnvironmentVariableW(L"SteamGameId", L"730");
+    const bool started = run_in(L"\"" + game + L"\" -steam -insecure", game_folder);
+    if (!started) {
+        DeleteFileW(appid_path.c_str());
+        return stop(1);
+    }
+
+    DWORD started_pid = 0;
+    for (int attempt = 0; attempt != 120 && !started_pid; ++attempt) {
+        started_pid = process_id_of(L"csgo.exe");
+        if (!started_pid)
+            Sleep(250);
+    }
+    if (!started_pid || !wait_for_game_ready(started_pid)) {
+        DeleteFileW(appid_path.c_str());
+        return stop(1);
+    }
+
+    const bool injected = inject(started_pid, dll_path);
+    // Файл нужен только на время старта: с ним Steam может ругаться на
+    // несовпадение appid при следующем обычном запуске.
+    Sleep(1500);
+    DeleteFileW(appid_path.c_str());
+    return injected ? 0 : stop(1);
 }

@@ -34,10 +34,13 @@ bool convar_nonzero(const void* object) noexcept {
 // The override value is a second chance number that only wins while its key is
 // held down and the override checkbox is on. Anything else keeps the weapon's
 // own Minimum hit chance, so the base slider is never rewritten in its place.
+// Override "Off" (0) is a real value, not a missing one: it switches the chance
+// test off completely, exactly like Minimum hit chance "Off". It used to be
+// treated as "no override", which made Off silently fall back to the base
+// slider and keep rejecting shots.
 std::int32_t effective_hit_chance(const AimbotSettings& weapon, const GlobalSettings& global,
                                   InputBitmap input, const PreambleState& state) noexcept {
-    if ((state.flags & 0x20U) == 0 && weapon.hit_chance_override.value &&
-        weapon.override_hit_chance.value > 0 &&
+    if (weapon.hit_chance_override.value &&
         hotkey_active(weapon.hit_chance_override_key.value.binding, input))
         return weapon.override_hit_chance.value;
     return (state.flags & 0x20U) ? global.double_tap_hit_chance.value
