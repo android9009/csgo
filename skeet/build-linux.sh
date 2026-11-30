@@ -194,4 +194,11 @@ assert machine == 0x14C, f"wrong machine {machine:#x}, expected i386"
 assert magic == 0x10B, f"not PE32 ({magic:#x})"
 print(f"OK  PE32 i386, {len(d):,} bytes")
 PY
+# --------------------------------------------------------------- loader ------
+# skeet-loader.exe (лоадер: качает свежую DLL с GitHub, запускает игру, инжектит).
+if [ "${SKIP_LOADER:-0}" != "1" ]; then
+  log "building skeet-loader.exe"
+  ZIG="$ZIG" bash "$SRC/loader/build-loader.sh" "$BUILD/bin/skeet-loader.exe"
+fi
+
 log "done: $BUILD/bin/skeet.dll"

@@ -40,11 +40,25 @@ skeet.dll          PE32, machine 0x14c (i386), 5 322 240 байт
 - `Prefer body aim` виден всегда, независимо от выбранных хитбоксов; значение
   больше не сбрасывается.
 
+## Лоадер
+
+`dist/skeet-loader.exe` — «одна кнопка»: сам скачивает свежую DLL с GitHub,
+сам запускает CS:GO и сам её инжектит. Подробности — `loader/README.md`.
+
+- Двойной клик, ничего указывать не нужно. Кэш обитает в
+  `%LOCALAPPDATA%\skeet-loader` (`skeet.dll` + `version.txt`).
+- Версия = sha последнего коммита ветки; новый пуш → лоадер сам перекачает DLL.
+- Запускать лучше от администратора (иначе инжект в чужой процесс запрещён).
+
+```powershell
+.\skeet-loader.exe
+```
+
 ## Сборка
 
 ```sh
-bash build-linux.sh          # из каталога skeet/, zig cc, 903 TU
-sha256sum dist/skeet.dll
+bash build-linux.sh          # из каталога skeet/, zig cc, 903 TU (+ лоадер)
+sha256sum dist/skeet.dll dist/skeet-loader.exe
 ```
 
 `sha256 = 56de3a30c439e3d5eb4461a7f8af531c39351260d873aacbe8a2abde63b4ff8b`
