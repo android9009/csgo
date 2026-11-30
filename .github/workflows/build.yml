@@ -15,33 +15,48 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # LLVM-MinGW для кросс-сборки Windows x86 (i686-w64-mingw32)
+      # Установить CMake и Ninja (если нет предустановленных)
+      - name: Установить CMake
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: "3.28.x"
+
+      - name: Установить Ninja
+        uses: seanmiddleditch/gha-setup-ninja@v3
+
+      # Скачать LLVM-MinGW для Windows (x86_64 хост, кросс под i686 Windows)
       - name: Скачать LLVM-MinGW (Windows)
         shell: pwsh
         run: |
           $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-msvcrt-x86_64.zip"
           $out = "$env:RUNNER_TEMP/llvm-mingw.zip"
           Invoke-WebRequest -Uri $url -OutFile $out
-          Expand-Archive -Path $out -DestinationPath "$env:RUNNER_TEMP/llvm-mingw"
-          # Найти папку с bin внутри архива
-          $binDir = Get-ChildItem -Path "$env:RUNNER_TEMP/llvm-mingw" -Filter "bin" -Directory -Recurse | Select-Object -First 1
-          if (-not $binDir) {
-            throw "Не найдена папка bin в архиве LLVM-MinGW"
+          Expand-Archive -Path $out -DestinationPath "$env:RUNNER_TEMP/llvm-mingw" -Force
+
+          # Найти корень: папка, которая содержит bin\i686-w64-mingw32-clang++.exe
+          $clang = Get-ChildItem -Path "$env:RUNNER_TEMP/llvm-mingw" -Filter "i686-w64-mingw32-clang++.exe" -File -Recurse | Select-Object -First 1
+          if (-not $clang) {
+            throw "Не найден i686-w64-mingw32-clang++.exe в архиве LLVM-MinGW"
           }
-          $root = $binDir.Parent.FullName
+          $root = $clang.Directory.Parent.Parent.FullName
+          $binDir = $clang.Directory.FullName
+
           echo "SKEET_LLVM_MINGW_ROOT=$root" >> $env:GITHUB_ENV
-          echo "LLVM_MINGW_BIN=$($binDir.FullName)" >> $env:GITHUB_PATH
+          echo "LLVM_MINGW_BIN=$binDir" >> $env:GITHUB_PATH
           Write-Host "LLVM-MinGW root: $root"
+          Write-Host "LLVM-MinGW bin: $binDir"
 
       - name: Проверить инструменты
         shell: pwsh
         run: |
           cmake --version | Select-Object -First 1
           ninja --version
-          i686-w64-mingw32-clang++.exe --version | Select-Object -First 1
+          & "$env:LLVM_MINGW_BIN\i686-w64-mingw32-clang++.exe" --version | Select-Object -First 1
 
       - name: Собрать skeet_core + skeet_client
         shell: pwsh
+        env:
+          SKEET_LLVM_MINGW_ROOT: ${{ env.SKEET_LLVM_MINGW_ROOT }}
         run: |
           $buildDir = Join-Path $PSScriptRoot "fixed-source\build\native-core-x86"
           & cmake -S $PSScriptRoot/fixed-source -B $buildDir -G Ninja `
