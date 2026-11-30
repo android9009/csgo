@@ -44,7 +44,7 @@ jobs:
 
           # Сначала конфигурируем
           & cmake -S $PSScriptRoot/fixed-source -B $buildDir -G Ninja `
-            "-DCMAKE_TOOLCHAIN_FILE=$PSScriptRoot/fixed-source/cmake/llvm-mingw-x86.cmake" `
+            "-DCMAKE_TOOLCHAIN_FILE=$PSScriptRoot/.github/cmake/skeet-toolchain-x86.cmake" `
             "-DSKEET_LLVM_MINGW_ROOT=$env:SKEET_LLVM_MINGW_ROOT" `
             -DCMAKE_BUILD_TYPE=Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
