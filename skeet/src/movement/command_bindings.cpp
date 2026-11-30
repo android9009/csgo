@@ -94,7 +94,9 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
     auto& flags = b.scheduler_flags;
     const DuckPeekSettings settings{b.duck_peek_hotkey, b.infinite_duck != 0};
     DuckPeekFrame frame{};
-    frame.physics.player_flags = movement_command_player_flags(player, b);
+    // Outside a live round there is no local player; report "not on ground" so
+    // the shared processor takes its reset branch instead of dereferencing it.
+    frame.physics.player_flags = player ? movement_command_player_flags(player, b) : 0u;
     if (!(frame.physics.player_flags & on_ground) || (command.buttons & jump_button) ||
         (!hotkey_active(settings.hotkey, b.input) && !(flags & 0x100u))) {
         process_duck_peek(settings, b.input, state, frame, command, flags, send);

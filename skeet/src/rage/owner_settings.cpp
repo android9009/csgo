@@ -18,7 +18,7 @@ void initialize_settings(ConfigRegistries& r, AimbotSettings& a,
     initialize_hotkey_config(r, a.hit_chance_override_key, 0x6F2B95E0, 0x1B, HotkeyMode::hold);
     initialize_integer_config(d, a.accuracy_boost, 0x4346EDB5, 1);
     initialize_boolean_config(d, a.delay_shot, 0xA09C0D52);
-    initialize_hotkey_config(r, a.delay_shot_key, 0x6C3E4F1A, 0x1B, HotkeyMode::always);
+    initialize_hotkey_config(r, a.delay_shot_key, 0x6C3E4F1A, 0x1B, HotkeyMode::hold);
     initialize_boolean_config(d, v.enabled, 0x535095F5);
     initialize_color_config(d, v.color, 0x7451E155, 0xCEE55200);
     initialize_boolean_config(d, v.safe_point, 0xE9CC8B95);

@@ -47,7 +47,7 @@ bash build-linux.sh          # из каталога skeet/, zig cc, 903 TU
 sha256sum dist/skeet.dll
 ```
 
-`sha256 = 8f34af537bdca040af7765985468612992eeadd92367ded4f1f7bfe46d083cf8`
+`sha256 = 56de3a30c439e3d5eb4461a7f8af531c39351260d873aacbe8a2abde63b4ff8b`
 
 Проверить без запуска игры: `python3 -c "import struct;d=open('dist/skeet.dll','rb').read();e=struct.unpack_from('<I',d,0x3c)[0];print(hex(struct.unpack_from('<H',d,e+4)[0]))"`
 → `0x14c`.

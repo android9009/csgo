@@ -135,9 +135,11 @@ struct PerformanceSettings {
 // The "Duck peek assist" key is only ever consulted while the enable checkbox
 // above it is on; every owner that reads the binding goes through this helper
 // so the checkbox really is the master switch. With the checkbox off the row
-// reports a disabled (always-on) binding that no movement path can match.
+// reports a dead binding: toggle mode with the toggle bit clear is never active
+// (it does not even read the input bitmap), so no movement path can match it
+// and nothing is left to interpret a stale or half-written key.
 inline const HotkeyBinding& duck_peek_binding(const GlobalSettings& settings) noexcept {
-    static constexpr HotkeyBinding disabled{0, HotkeyMode::always};
+    static constexpr HotkeyBinding disabled{0, HotkeyMode::toggle};
     return settings.duck_peek_enabled.value ? settings.duck_peek_assist.value.binding : disabled;
 }
 
