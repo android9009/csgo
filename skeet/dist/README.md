@@ -3,11 +3,31 @@
 Готовая сборка из ветки `arena/cccfb477-csgo`.
 
 ```
-skeet.dll          PE32, machine 0x14c (i386), 5 323 776 байт
+skeet.dll          PE32, machine 0x14c (i386), 5 331 456 байт
 skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
+
+## Lua API: старые ссылки меню сохранены
+
+Меню выглядит как переработанное, но поиск строк для скриптов остался прежним:
+
+- у каждого контрола появилось отдельное «скриптовое» имя (`script_name`);
+  если его нет, `ui.reference` ищет по подписи, как раньше;
+- поиск идёт **сначала** по старому имени gamesense, и только потом по новой
+  подписи, поэтому переименование строки в меню больше не ломает луашки;
+- строки, которые в старой раскладке были подписью + клавишей
+  (`Duck peek assist`), отдают ровно одну ссылку — на клавишу; служебные
+  виджеты помечены `script_skip` и не попадают в нумерацию;
+- порядок ссылок RAGE Aimbot/Other совпадает с оригиналом:
+  `Minimum hit chance → Minimum damage → override (+ключ, +слайдер) → … →
+  Double tap → Automatic scope`, `Delay shot` снова в **RAGE → Other**,
+  `Double tap quick stop` снова существует, лишние строки
+  (`Minimum hit chance override`, `Log misses due to spread`) переехали в
+  отдельные скрытые виджеты и ссылок не сдвигают;
+- `client.system_time()` теперь возвращает пять значений, как в оригинале
+  (часы, минуты, секунды, миллисекунды, день года).
 
 ## VISUALS — откат
 
@@ -69,7 +89,7 @@ VISUALS выглядит и ведёт себя ровно как до этих 
 ### sha256
 
 ```
-skeet.dll          95584b7f86e0edf1b3621deb0b74fbc083565c8b50d526bd9cbdd49812e2b0d9
+skeet.dll          9f8a21d3d4b30d2c387d994697cc17e41f050bc6e8a5e27b6f94fc141051f147
 skeet-loader.exe   fef6ecbe6a8087c539d2594f591b70604ce8fac57161f305504c0c732e457bab
 ```
 

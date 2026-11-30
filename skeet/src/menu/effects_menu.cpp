@@ -62,8 +62,10 @@ EffectsMenu::EffectsMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities&
     checkbox(0x171EED00, u"Remove scope overlay");
     checkbox(0xEAFCEAD9, u"Instant scope");
     checkbox(0xA8321370, u"Disable post processing");
-    checkbox(0xD35F8540, u"Force third person (alive)")
-        .callbacks.push_back({this, alive_camera_changed});
+    auto& alive_person = checkbox(0xD35F8540, u"Force third person (alive)");
+    // В старой раскладке включённая строка называется "Force third person".
+    alive_person.script_name = u"Force third person";
+    alive_person.callbacks.push_back({this, alive_camera_changed});
     add<HotkeyWidget>(category_, 0x3685FCE3, value<HotkeyConfig>(settings, 0x3685FCE3), true,
                       identities);
     checkbox(0x264E3E21, u"Force third person (dead)")

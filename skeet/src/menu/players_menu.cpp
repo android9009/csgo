@@ -11,6 +11,9 @@ PlayersMenu::PlayersMenu(Tab& tab, WidgetIdentities& identities, players::State&
     tab.categories.push_back(&players_);
     list_ = &add<Listbox>(players_, 0, u"Player list", Point{158, 425}, &selected_player, false,
                           identities);
+    // Так строка называется в меню, а в старой раскладке gamesense — "Player
+    // List": скрипты берут её по имени, регистр не важен, важен пробел.
+    list_->script_name = u"Player List";
     list_->callbacks.push_back({this, selection_changed});
     add<Button>(players_, 0, u"Reset all", Point{158, 28}, WidgetCallback{this, reset_clicked},
                 identities);

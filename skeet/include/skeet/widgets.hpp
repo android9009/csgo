@@ -63,6 +63,13 @@ public:
     std::uint32_t text_flags = 0;
     std::uint32_t color = 0xc8ffffff;
     std::u16string name;
+    // Имя строки в старой (gamesense) раскладке меню. Логика луашек ищет
+    // элементы по нему, поэтому оно не зависит от того, как подпись
+    // выглядит сейчас в нашем меню.
+    std::u16string script_name;
+    // Служебные строки (например, горячая клавиша под своей подписью) не
+    // попадают в нумерацию ссылок ui.reference, как и в оригинале.
+    bool script_skip = false;
     std::vector<WidgetCallback> callbacks;
 
     void notify_callbacks();

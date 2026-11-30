@@ -144,11 +144,18 @@ int ClientModule::diagnostics(Export operation, void* state) {
         const auto seconds = ticks / 10000000;
         const auto remainder = ticks % 10000000;
         const auto day = std::uint32_t(seconds % 86400);
+        // Как в оригинале: часы, минуты, секунды, миллисекунды и день года.
+        // Скрипты распаковывают из вызова двадцать значений, поэтому набор
+        // должен оставаться стабильным.
+        const auto date = std::time(nullptr);
+        std::tm calendar{};
+        localtime_s(&calendar, &date);
         api.pushinteger(state, static_cast<std::int16_t>(day / 3600));
         api.pushinteger(state, static_cast<std::int16_t>((day % 3600) / 60));
         api.pushinteger(state, static_cast<std::int16_t>((day % 3600) % 60));
         api.pushinteger(state, static_cast<std::int16_t>(remainder / 10000));
-        return 4;
+        api.pushinteger(state, calendar.tm_yday + 1);
+        return 5;
     }
     case Export::unix_time: //4337D252
         if (!bindings.clock.unix_seconds)
