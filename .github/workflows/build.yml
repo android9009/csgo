@@ -55,17 +55,20 @@ jobs:
         env:
           SKEET_LLVM_MINGW_ROOT: ${{ env.SKEET_LLVM_MINGW_ROOT }}
         run: |
-          Write-Host "CMake: $(cmake --version | Select-Object -First 1)"
-          Write-Host "Ninja: $(ninja --version)"
-          Write-Host "Clang++: $("$env:LLVM_MINGW_BIN\i686-w64-mingw32-clang++.exe" --version | Select-Object -First 1)"
+          Write-Host "=== СREDING ENVIRONMENT ==="
+          Write-Host "SKEET_LLVM_MINGW_ROOT = $env:SKEET_LLVM_MINGW_ROOT"
+          Write-Host "LLVM_MINGW_BIN = $env:LLVM_MINGW_BIN"
+          Write-Host "CMake = $(cmake --version | Select-Object -First 1)"
+          Write-Host "Ninja = $(ninja --version)"
+          Write-Host "Clang++ = $("$env:LLVM_MINGW_BIN\i686-w64-mingw32-clang++.exe" --version | Select-Object -First 1)"
+          Write-Host "=== Файлы в bin ==="
+          Get-ChildItem -Path "$env:LLVM_MINGW_BIN" | Select-Object Name | Format-Table -AutoSize -Wrap
 
           $buildDir = Join-Path $PSScriptRoot "fixed-source\build\native-core-x86"
           & cmake -S $PSScriptRoot/fixed-source -B $buildDir -G Ninja `
             "-DCMAKE_TOOLCHAIN_FILE=$PSScriptRoot/fixed-source/cmake/llvm-mingw-x86.cmake" `
             "-DSKEET_LLVM_MINGW_ROOT=$env:SKEET_LLVM_MINGW_ROOT" `
-            "-DCMAKE_MAKE_PROGRAM=$(Get-Command ninja).Source" `
-            -DCMAKE_BUILD_TYPE=Release `
-            "-DSKEET_COMPILE_JOBS=2" "-DSKEET_LINK_THREADS=1"
+            -DCMAKE_BUILD_TYPE=Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           & cmake --build $buildDir --target skeet_client --parallel 2
