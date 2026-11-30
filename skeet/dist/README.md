@@ -4,7 +4,7 @@
 
 ```
 skeet.dll          PE32, machine 0x14c (i386), 5 322 240 байт
-skeet-loader.exe   PE32, machine 0x14c (i386),   236 544 байт
+skeet-loader.exe   PE32, machine 0x14c (i386),   231 424 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
@@ -46,7 +46,8 @@ skeet-loader.exe   PE32, machine 0x14c (i386),   236 544 байт
 `dist/skeet-loader.exe` — «одна кнопка»: сам скачивает свежую DLL с GitHub,
 сам запускает CS:GO и сам её инжектит. Подробности — `loader/README.md`.
 
-- Двойной клик, ничего указывать не нужно. Кэш обитает в
+- Двойной клик, ничего указывать не нужно. Работает молча: без консоли, без
+  окон и без лог-файлов — успех виден по меню чита в игре. Кэш обитает в
   `%LOCALAPPDATA%\skeet-loader` (`skeet.dll` + `version.txt`).
 - Версия = sha последнего коммита ветки; новый пуш → лоадер сам перекачает DLL.
 - Запускать лучше от администратора (иначе инжект в чужой процесс запрещён).
@@ -61,7 +62,7 @@ skeet-loader.exe   PE32, machine 0x14c (i386),   236 544 байт
 
 ```
 skeet.dll          3051826e2872457c2ffe8d1aa1dcf26be8db83f8fa90d9abd3c5e1711813aed4
-skeet-loader.exe   f72dfaf19c2d508a7e4e89afa6b2b00e40d5a2cf2305a65b7338df9089f02ea1
+skeet-loader.exe   0b02c0c91f04eebf77714b08e28cf3e93fffe45d9a577951e9b4161d976a91cd
 ```
 
 ## Сборка

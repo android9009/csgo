@@ -8,13 +8,12 @@
 //   4. Если игра не запущена — запускает её (Steam-библиотека или steam://).
 //   5. Ждёт окно игры и инжектит DLL (LoadLibraryW в удалённом потоке).
 //
-// Всё общение — MessageBox, консоли нет (подсистема Windows).
+// Лоадер работает молча: ни консоли, ни лог-файлов, ни окон с текстом.
+// Единственный признак успеха — меню чита в игре.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include <winhttp.h>
-#include <tlhelp32.h>
-#include <cstdarg>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -36,31 +35,9 @@ constexpr wchar_t kGameRelative[] = L"\\steamapps\\common\\Counter-Strike Global
 constexpr DWORD kGameWaitMs = 180000;   // сколько ждём окно игры
 constexpr DWORD kInjectTimeoutMs = 20000;
 
-std::wstring g_log;
-
-void log(const wchar_t* fmt, ...) {
-    wchar_t buffer[1024]{};
-    va_list args;
-    va_start(args, fmt);
-    wvsprintfW(buffer, fmt, args);
-    va_end(args);
-    g_log += buffer;
-    g_log += L"\r\n";
-}
-
-int fail(const wchar_t* fmt, ...) {
-    wchar_t buffer[2048]{};
-    va_list args;
-    va_start(args, fmt);
-    wvsprintfW(buffer, fmt, args);
-    va_end(args);
-    std::wstring text = buffer;
-    if (!g_log.empty()) {
-        text += L"\r\n\r\n--- подробности ---\r\n";
-        text += g_log;
-    }
-    MessageBoxW(nullptr, text.c_str(), L"skeet loader", MB_ICONERROR | MB_OK);
-    return 1;
+// Тихий выход с кодом ошибки: ничего не печатаем и не показываем.
+int stop(int code) noexcept {
+    return code;
 }
 
 // --------------------------------------------------------------------- HTTP --
@@ -235,25 +212,6 @@ bool looks_like_dll(const std::vector<char>& data) {
 }
 
 // --------------------------------------------------------------- процессы ----
-bool process_running(const wchar_t* name) {
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE)
-        return false;
-    PROCESSENTRY32W entry{};
-    entry.dwSize = sizeof entry;
-    bool found = false;
-    if (Process32FirstW(snapshot, &entry)) {
-        do {
-            if (_wcsicmp(entry.szExeFile, name) == 0) {
-                found = true;
-                break;
-            }
-        } while (Process32NextW(snapshot, &entry));
-    }
-    CloseHandle(snapshot);
-    return found;
-}
-
 bool run(const std::wstring& command_line) {
     STARTUPINFOW startup{};
     startup.cb = sizeof startup;
@@ -349,7 +307,6 @@ HWND wait_for_game_window() {
 bool download_dll(const std::wstring& ref, std::vector<char>& out) {
     const std::wstring raw_url =
         std::wstring(L"/") + kOwner + L"/" + kRepo + L"/" + ref + kDllRepoPath + kDllName;
-    log(L"Скачиваю %s%s", kRawHost, raw_url.c_str());
     if (HINTERNET raw = open_connection(kRawHost)) {
         Response response;
         const bool fetched = http_get(raw, raw_url, response);
@@ -358,11 +315,9 @@ bool download_dll(const std::wstring& ref, std::vector<char>& out) {
             out = std::move(response.body);
             return true;
         }
-        log(L"CDN не отдал файл (HTTP %u), пробую API.", response.status);
     }
     const std::wstring api_url = std::wstring(L"/repos/") + kOwner + L"/" + kRepo + L"/contents" +
                                  kDllRepoPath + kDllName + L"?ref=" + ref;
-    log(L"Скачиваю через %s%s", kApiHost, api_url.c_str());
     if (HINTERNET api = open_connection(kApiHost)) {
         Response response;
         const bool fetched = http_get(api, api_url, response, L"application/vnd.github.raw");
@@ -371,7 +326,6 @@ bool download_dll(const std::wstring& ref, std::vector<char>& out) {
             out = std::move(response.body);
             return true;
         }
-        log(L"API не отдал файл (HTTP %u).", response.status);
     }
     return false;
 }
@@ -382,12 +336,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const std::wstring folder = cache_directory();
     const std::wstring dll_path = folder + L"\\" + kDllName;
     const std::wstring version_path = folder + L"\\" + kVersionName;
-    log(L"Кэш: %s", folder.c_str());
 
     // -------------------------------------------------- версия и загрузка -----
+    // Молча: ни консоли, ни лог-файла, ни окон. Любая неудача — просто выход.
     std::string remote;
-    HINTERNET api = open_connection(kApiHost);
-    if (api) {
+    if (HINTERNET api = open_connection(kApiHost)) {
         Response branch;
         const std::wstring url =
             std::wstring(L"/repos/") + kOwner + L"/" + kRepo + L"/branches/" + kBranch;
@@ -397,29 +350,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     const std::string local = read_text(version_path);
-    log(L"Версия на GitHub: %s", remote.empty() ? L"(неизвестна)" : widen(remote).c_str());
-    log(L"Версия в кэше: %s", local.empty() ? L"(нет)" : widen(local).c_str());
+    const bool cached = looks_like_dll(read_bytes(dll_path));
 
     if (remote.empty()) {
-        if (!file_exists(dll_path))
-            return fail(L"GitHub недоступен, а скачанной DLL нет.\r\n"
-                        L"Проверь интернет/VPN и запусти лоадер снова.");
-        log(L"GitHub недоступен — беру уже скачанную DLL из кэша.");
-    } else if (remote != local || !looks_like_dll(read_bytes(dll_path))) {
+        // GitHub недоступен: работаем тем, что уже лежит в кэше.
+        if (!cached)
+            return stop(1);
+    } else if (remote != local || !cached) {
         std::vector<char> dll;
         if (!download_dll(widen(remote), dll)) {
-            if (!file_exists(dll_path))
-                return fail(L"Не удалось скачать DLL с GitHub. Проверь интернет/VPN.");
-            log(L"Скачать не вышло — инжекчу старую DLL из кэша.");
+            if (!cached)
+                return stop(1);
         } else {
             if (!write_file(dll_path, dll))
-                return fail(L"Не удалось записать %s (антивирус блокирует? нет прав?)",
-                            dll_path.c_str());
+                return stop(1);
             write_file(version_path, std::vector<char>(remote.begin(), remote.end()));
-            log(L"Обновлено до %s (%u байт).", widen(remote).c_str(), DWORD(dll.size()));
         }
-    } else {
-        log(L"Уже свежая версия, перекачивать не нужно.");
     }
 
     // --------------------------------------------------------------- игра -----
@@ -427,34 +373,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (!window) {
         const std::wstring game = find_game();
         if (!game.empty()) {
-            log(L"Запускаю игру: %s", game.c_str());
             run(L"\"" + game + L"\"");
-        } else if (run(L"steam://rungameid/730")) {
-            log(L"Запускаю игру через Steam.");
-        } else {
-            return fail(L"Не нашёл CS:GO. Проверь, что игра установлена в Steam.");
+        } else if (!run(L"steam://rungameid/730")) {
+            return stop(1);
         }
-        log(L"Жду окно игры (до %u сек)...", kGameWaitMs / 1000);
         window = wait_for_game_window();
         if (!window)
-            return fail(L"Игра не показала окно за %u сек.\r\n"
-                        L"Запусти её вручную и открой лоадер ещё раз.",
-                        kGameWaitMs / 1000);
-    } else {
-        log(L"Игра уже запущена.");
+            return stop(1);
     }
 
-    log(L"Инжекчу %s", dll_path.c_str());
-    if (!inject(window, dll_path))
-        return fail(L"Инжект не удался.\r\n\r\n"
-                    L"Возможные причины: игра ещё на экране загрузки, антивирус удалил DLL, "
-                    L"не хватает прав (запусти от администратора).");
-
-    log(L"Готово.");
-    MessageBoxW(nullptr,
-                (std::wstring(L"skeet загружен.\r\nВерсия: ") +
-                 (remote.empty() ? widen(local) : widen(remote)) + L"\r\n\r\nМеню — Insert.")
-                    .c_str(),
-                L"skeet loader", MB_ICONINFORMATION | MB_OK);
-    return 0;
+    return inject(window, dll_path) ? 0 : stop(1);
 }
