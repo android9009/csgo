@@ -15,6 +15,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Установить CMake
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: "3.28.x"
+
       - name: Установить Ninja
         uses: seanmiddleditch/gha-setup-ninja@v3
 
@@ -28,6 +33,7 @@ jobs:
 
           $clang = Get-ChildItem -Path "$env:RUNNER_TEMP/llvm-mingw" -Filter "i686-w64-mingw32-clang++.exe" -File -Recurse | Select-Object -First 1
           if (-not $clang) {
+            Get-ChildItem -Path "$env:RUNNER_TEMP/llvm-mingw" -Recurse | Select-Object -First 100 | ForEach-Object { Write-Host $_.FullName }
             throw "Не найден i686-w64-mingw32-clang++.exe"
           }
 
@@ -37,28 +43,52 @@ jobs:
           echo "SKEET_LLVM_MINGW_ROOT=$root" >> $env:GITHUB_ENV
           echo "LLVM_MINGW_BIN=$binDir" >> $env:GITHUB_ENV
           echo "$binDir" >> $env:GITHUB_PATH
+          Write-Host "LLVM-MinGW root: $root"
+          Write-Host "LLVM-MinGW bin: $binDir"
 
-      - name: Собрать skeet
+      - name: Диагностика CMake
+        shell: pwsh
+        env:
+          SKEET_LLVM_MINGW_ROOT: ${{ env.SKEET_LLVM_MINGW_ROOT }}
+        run: |
+          Write-Host "=== Инструменты ==="
+          Write-Host "cmake: $(cmake --version | Select-Object -First 1)"
+          Write-Host "ninja: $(ninja --version)"
+          Write-Host "clang: $("$env:LLVM_MINGW_BIN\i686-w64-mingw32-clang++.exe" --version | Select-Object -First 1)"
+          Write-Host "SKEET_LLVM_MINGW_ROOT: $env:SKEET_LLVM_MINGW_ROOT"
+          Write-Host "LLVM_MINGW_BIN: $env:LLVM_MINGW_BIN"
+
+          Write-Host "=== Файлы в bin ==="
+          Get-ChildItem -Path "$env:LLVM_MINGW_BIN" | Select-Object Name | Format-Table -AutoSize -Wrap
+
+          Write-Host "=== Попытка конфигурации CMake ==="
+          $buildDir = Join-Path $PSScriptRoot "fixed-source/build/native-core-x86"
+          & cmake -S $PSScriptRoot/fixed-source -B $buildDir -G Ninja `
+            "-DCMAKE_TOOLCHAIN_FILE=$PSScriptRoot/.github/cmake/skeet-toolchain-x86.cmake" `
+            "-DSKEET_LLVM_MINGW_ROOT=$env:SKEET_LLVM_MINGW_ROOT" `
+            -DCMAKE_BUILD_TYPE=Release 2>&1
+          Write-Host "CMake exit code: $LASTEXITCODE"
+
+          if (Test-Path "$buildDir/CMakeCache.txt") {
+            Write-Host "=== CMakeCache существует ==="
+            Get-Content "$buildDir/CMakeCache.txt" | Select-Object -First 20
+          }
+
+      - name: Собрать skeet (только если конфигурация успешна)
+        if: success()
         shell: pwsh
         env:
           SKEET_LLVM_MINGW_ROOT: ${{ env.SKEET_LLVM_MINGW_ROOT }}
         run: |
           $buildDir = Join-Path $PSScriptRoot "fixed-source/build/native-core-x86"
-
-          # Сначала конфигурируем
-          & cmake -S $PSScriptRoot/fixed-source -B $buildDir -G Ninja `
-            "-DCMAKE_TOOLCHAIN_FILE=$PSScriptRoot/.github/cmake/skeet-toolchain-x86.cmake" `
-            "-DSKEET_LLVM_MINGW_ROOT=$env:SKEET_LLVM_MINGW_ROOT" `
-            -DCMAKE_BUILD_TYPE=Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          # Потом собираем
-          & cmake --build $buildDir --target skeet_client --parallel 2
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          Get-ChildItem -Path "$buildDir/bin" | Select-Object Name, Length
+          & cmake --build $buildDir --target skeet_client --parallel 2 2>&1
+          Write-Host "Build exit code: $LASTEXITCODE"
+          if (Test-Path "$buildDir/bin/skeet.dll") {
+            Get-Item "$buildDir/bin/skeet.dll" | Select-Object Name, Length
+          }
 
       - name: Сохранить артефакт
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: skeet-dll
