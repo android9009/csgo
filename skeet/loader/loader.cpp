@@ -36,6 +36,7 @@ constexpr wchar_t kGameRelative[] = L"\\steamapps\\common\\Counter-Strike Global
 constexpr DWORD kGameWaitMs = 180000;   // сколько ждём загрузку client.dll
 constexpr DWORD kInjectTimeoutMs = 20000;
 constexpr DWORD kSteamWaitMs = 120000; // сколько ждём загрузку Steam
+constexpr DWORD kMenuWaitMs = 60000;   // сколько ждём сервер-браузер (меню игры)
 
 // Тихий выход с кодом ошибки: ничего не печатаем и не показываем.
 int stop(int code) noexcept {
@@ -434,13 +435,33 @@ bool module_present(DWORD pid, const wchar_t* name) {
 }
 
 // Игра готова принимать DLL, когда загрузился её клиентский модуль.
+// client.dll грузится почти сразу после старта процесса, а читам нужен уже
+// живой движок: VGUI2 (панели/меню) и сервер-браузер, который поднимается в
+// главном меню. Инжект сразу после client.dll — это и есть "поймал игру на
+// старте", из-за чего инициализация падала.
 bool wait_for_game_ready(DWORD pid) {
     const DWORD start = GetTickCount();
+    bool client = false, engine = false, vgui = false, server_browser = false;
     while (GetTickCount() - start < kGameWaitMs) {
         if (!module_present(pid, L"csgo.exe"))
             return false; // процесс закрылся
-        if (module_present(pid, L"client.dll"))
-            return true;
+        client = client || module_present(pid, L"client.dll");
+        engine = engine || module_present(pid, L"engine.dll");
+        vgui = vgui || module_present(pid, L"vgui2.dll");
+        // Сервер-браузер (panorama) — признак, что меню игры уже отрисовано.
+        server_browser = server_browser || module_present(pid, L"panorama.dll");
+        if (client && engine && vgui) {
+            if (server_browser) {
+                Sleep(1000); // даём меню дорисоваться
+                return true;
+            }
+            // Сборка без panorama: не держим пользователя вечно, но и не
+            // прыгаем в процесс сразу после client.dll.
+            if (GetTickCount() - start >= kMenuWaitMs) {
+                Sleep(1000);
+                return true;
+            }
+        }
         Sleep(250);
     }
     return false;
