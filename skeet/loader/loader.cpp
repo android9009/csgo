@@ -14,6 +14,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <winhttp.h>
+#include <tlhelp32.h>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -34,6 +35,7 @@ constexpr wchar_t kWindowClass[] = L"Valve001";
 constexpr wchar_t kGameRelative[] = L"\\steamapps\\common\\Counter-Strike Global Offensive\\csgo.exe";
 constexpr DWORD kGameWaitMs = 180000;   // сколько ждём окно игры
 constexpr DWORD kInjectTimeoutMs = 20000;
+constexpr DWORD kSteamWaitMs = 120000; // сколько ждём загрузку Steam
 
 // Тихий выход с кодом ошибки: ничего не печатаем и не показываем.
 int stop(int code) noexcept {
@@ -212,25 +214,108 @@ bool looks_like_dll(const std::vector<char>& data) {
 }
 
 // --------------------------------------------------------------- процессы ----
-bool run(const std::wstring& command_line) {
+bool run_in(const std::wstring& command_line, const std::wstring& working_directory) {
     STARTUPINFOW startup{};
     startup.cb = sizeof startup;
     PROCESS_INFORMATION info{};
     std::wstring mutable_command = command_line;
+    const wchar_t* directory = working_directory.empty() ? nullptr : working_directory.c_str();
     if (!CreateProcessW(nullptr, mutable_command.data(), nullptr, nullptr, FALSE, 0, nullptr,
-                        nullptr, &startup, &info))
+                        directory, &startup, &info))
         return false;
     CloseHandle(info.hThread);
     CloseHandle(info.hProcess);
     return true;
+}
+bool run(const std::wstring& command_line) {
+    return run_in(command_line, {});
+}
+
+// Живой steam.exe — по списку процессов (клиент бывает и свёрнут в трей,
+// по окну его не найти).
+bool steam_running() {
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE)
+        return false;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof entry;
+    bool found = false;
+    if (Process32FirstW(snapshot, &entry)) {
+        do {
+            if (_wcsicmp(entry.szExeFile, L"steam.exe") == 0) {
+                found = true;
+                break;
+            }
+        } while (Process32NextW(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+    return found;
+}
+
+// Steam загрузился, когда появился модуль steamclient.dll в процессе steam.exe:
+// именно к нему подключается csgo.exe, иначе получается "Failed to connect with
+// local Steam Client process".
+bool steam_client_ready() {
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE)
+        return false;
+    DWORD pid = 0;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof entry;
+    if (Process32FirstW(snapshot, &entry)) {
+        do {
+            if (_wcsicmp(entry.szExeFile, L"steam.exe") == 0) {
+                pid = entry.th32ProcessID;
+                break;
+            }
+        } while (Process32NextW(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+    if (!pid)
+        return false;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE, pid);
+    if (!process)
+        return false;
+    HANDLE modules = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
+    bool ready = false;
+    if (modules != INVALID_HANDLE_VALUE) {
+        MODULEENTRY32W module{};
+        module.dwSize = sizeof module;
+        if (Module32FirstW(modules, &module)) {
+            do {
+                if (_wcsicmp(module.szModule, L"steamclient.dll") == 0) {
+                    ready = true;
+                    break;
+                }
+            } while (Module32NextW(modules, &module));
+        }
+        CloseHandle(modules);
+    }
+    CloseHandle(process);
+    return ready;
+}
+
+bool wait_for_steam() {
+    const DWORD start = GetTickCount();
+    while (GetTickCount() - start < kSteamWaitMs) {
+        if (steam_client_ready())
+            return true;
+        Sleep(500);
+    }
+    return false;
 }
 
 // Ищем CS:GO там, где она реально лежит:
 //   1. SteamLibrary на всех дисках (C..Z) и во всех типовых папках,
 //   2. библиотеки из libraryfolders.vdf обеих веток реестра Steam,
 //   3. путь по умолчанию.
+std::wstring g_steam_exe; // steam.exe клиента, которому принадлежит игра
+
 constexpr wchar_t kGameSuffix[] =
     L"\\steamapps\\common\\Counter-Strike Global Offensive\\csgo.exe";
+
+// steam.exe по пути игры: <...>\Counter-Strike Global Offensive\csgo.exe
+std::wstring steam_for_root(const std::wstring& game_path);
 
 void collect_library_roots(std::vector<std::wstring>& roots, const std::wstring& steam_root) {
     if (steam_root.empty())
@@ -261,6 +346,20 @@ std::wstring registry_steam(const wchar_t* key, const wchar_t* value) {
     return buffer;
 }
 
+// steam.exe того же клиента, что владеет библиотекой с игрой: <root>\steam.exe
+// или <root>\..\..\steam.exe (когда root — сама SteamLibrary).
+std::wstring steam_for_root(const std::wstring& root) {
+    std::vector<std::wstring> candidates{root + L"\\steam.exe"};
+    // C:\SteamLibrary -> C:\steam.exe
+    const auto slash = root.find_last_of(L'\\');
+    if (slash != std::wstring::npos)
+        candidates.push_back(root.substr(0, slash) + L"\\steam.exe");
+    for (const auto& candidate : candidates)
+        if (file_exists(candidate))
+            return candidate;
+    return {};
+}
+
 std::wstring find_game() {
     std::vector<std::wstring> roots;
     // Steam из реестра (обе ветки: 64-битная и WOW6432Node).
@@ -282,8 +381,10 @@ std::wstring find_game() {
         if (probe.size() > 10 && probe.compare(probe.size() - 10, 10, L"\\steamapps") == 0)
             probe.resize(probe.size() - 10);
         const std::wstring candidate = probe + kGameSuffix;
-        if (file_exists(candidate))
+        if (file_exists(candidate)) {
+            g_steam_exe = steam_for_root(root);
             return candidate;
+        }
     }
     return {};
 }
@@ -401,11 +502,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     HWND window = FindWindowW(kWindowClass, nullptr);
     if (!window) {
         const std::wstring game = find_game();
-        if (!game.empty()) {
-            run(L"\"" + game + L"\"");
-        } else if (!run(L"steam://rungameid/730")) {
+        if (game.empty())
             return stop(1);
+        // csgo.exe сам по себе падает с "Failed to connect with local Steam
+        // Client process", поэтому сначала поднимаем Steam и ждём steamclient,
+        // и только потом стартуем exe из папки игры (рабочая папка = папка игры,
+        // иначе игра не находит свои файлы).
+        if (!steam_running()) {
+            if (g_steam_exe.empty())
+                g_steam_exe = steam_for_root(game);
+            if (!g_steam_exe.empty())
+                run(L"\"" + g_steam_exe + L"\"");
+            else
+                run(L"steam://open/main");
+            if (!wait_for_steam())
+                return stop(1);
         }
+        const auto slash = game.find_last_of(L'\\');
+        const std::wstring working = slash == std::wstring::npos ? std::wstring{} : game.substr(0, slash);
+        if (!run_in(L"\"" + game + L"\"", working))
+            return stop(1);
         window = wait_for_game_window();
         if (!window)
             return stop(1);

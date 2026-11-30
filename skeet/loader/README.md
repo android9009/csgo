@@ -12,9 +12,14 @@
    `C:\..\Z:\SteamLibrary`, `\Steam`, `\Games\SteamLibrary`,
    `\Steam\steamapps` на всех дисках, затем библиотеки из
    `libraryfolders.vdf` (обе ветки реестра Steam), затем путь по умолчанию.
-   Нашёл — запускает exe напрямую, не нашёл — `steam://rungameid/730`.
-   Дальше ждёт окно `Valve001` до 3 минут.
-5. Инжектит DLL (`LoadLibraryW` в удалённом потоке) и молча закрывается.
+   Нашёл `...\Counter-Strike Global Offensive\csgo.exe` — запускает именно его.
+5. Перед игрой проверяет Steam: если `steam.exe` не в процессах или в нём ещё
+   нет `steamclient.dll`, поднимает Steam (`steam.exe` того же клиента, иначе
+   `steam://open/main`) и ждёт загрузку до 2 минут. Без этого `csgo.exe`,
+   запущенный напрямую, падает с «Failed to connect with local Steam Client
+   process». Затем стартует `csgo.exe` с рабочей папкой = папка игры и ждёт
+   окно `Valve001` до 3 минут.
+6. Инжектит DLL (`LoadLibraryW` в удалённом потоке) и молча закрывается.
 
 ## Что важно знать
 
@@ -38,4 +43,5 @@ bash build-linux.sh                    # полная сборка: DLL + лоа
 ```
 
 Тот же zig, что и для DLL (`x86-windows-gnu`, `-m32`, `-Wl,--subsystem,windows`),
-линкуется с `winhttp`, `advapi32`, `user32`, `shell32`.
+линкуется с `winhttp`, `advapi32`, `user32`, `shell32` (список процессов и
+модулей — через `CreateToolhelp32Snapshot`, отдельная библиотека не нужна).
