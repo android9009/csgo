@@ -225,37 +225,66 @@ bool run(const std::wstring& command_line) {
     return true;
 }
 
-// Установку ищем по библиотекам Steam (libraryfolders.vdf), затем по умолчанию.
+// Ищем CS:GO там, где она реально лежит:
+//   1. SteamLibrary на всех дисках (C..Z) и во всех типовых папках,
+//   2. библиотеки из libraryfolders.vdf обеих веток реестра Steam,
+//   3. путь по умолчанию.
+constexpr wchar_t kGameSuffix[] =
+    L"\\steamapps\\common\\Counter-Strike Global Offensive\\csgo.exe";
+
+void collect_library_roots(std::vector<std::wstring>& roots, const std::wstring& steam_root) {
+    if (steam_root.empty())
+        return;
+    roots.push_back(steam_root);
+    const std::string text = read_text(steam_root + L"\\steamapps\\libraryfolders.vdf");
+    std::size_t pos = 0;
+    while ((pos = text.find("\"path\"", pos)) != std::string::npos) {
+        const auto open = text.find('"', text.find('"', pos + 6) + 1);
+        const auto close = open == std::string::npos ? open : text.find('"', open + 1);
+        if (open == std::string::npos || close == std::string::npos)
+            break;
+        std::wstring root;
+        for (std::size_t i = open + 1; i < close; ++i)
+            root += wchar_t(static_cast<unsigned char>(text[i]));
+        if (!root.empty())
+            roots.push_back(root);
+        pos = close;
+    }
+}
+
+std::wstring registry_steam(const wchar_t* key, const wchar_t* value) {
+    wchar_t buffer[MAX_PATH]{};
+    DWORD size = sizeof buffer;
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, key, value, RRF_RT_REG_SZ, nullptr, buffer, &size) !=
+        ERROR_SUCCESS)
+        return {};
+    return buffer;
+}
+
 std::wstring find_game() {
-    wchar_t steam[MAX_PATH]{};
-    DWORD size = sizeof steam;
     std::vector<std::wstring> roots;
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Valve\\Steam", L"InstallPath",
-                     RRF_RT_REG_SZ, nullptr, steam, &size) == ERROR_SUCCESS) {
-        roots.emplace_back(steam);
-        const std::string text =
-            read_text(std::wstring(steam) + L"\\steamapps\\libraryfolders.vdf");
-        std::size_t pos = 0;
-        while ((pos = text.find("\"path\"", pos)) != std::string::npos) {
-            const auto open = text.find('"', text.find('"', pos + 6) + 1);
-            const auto close = open == std::string::npos ? open : text.find('"', open + 1);
-            if (open == std::string::npos || close == std::string::npos)
-                break;
-            std::wstring root;
-            for (std::size_t i = open + 1; i < close; ++i)
-                root += wchar_t(static_cast<unsigned char>(text[i]));
-            if (!root.empty())
-                roots.push_back(root);
-            pos = close;
+    // Steam из реестра (обе ветки: 64-битная и WOW6432Node).
+    collect_library_roots(roots,
+                          registry_steam(L"SOFTWARE\\Valve\\Steam", L"InstallPath"));
+    collect_library_roots(roots,
+                          registry_steam(L"SOFTWARE\\WOW6432Node\\Valve\\Steam", L"InstallPath"));
+    // Типовые SteamLibrary на всех дисках: если vdf нет
+    // (свежая установка, перенос библиотеки), игра всё равно найдётся.
+    for (wchar_t drive = L'C'; drive <= L'Z'; ++drive) {
+        const std::wstring prefix{drive, L':'};
+        for (const wchar_t* folder :
+             {L"\\SteamLibrary", L"\\Steam", L"\\Games\\SteamLibrary", L"\\Steam\\steamapps"}) {
+            roots.push_back(prefix + folder);
         }
     }
     for (const auto& root : roots) {
-        const std::wstring candidate = root + kGameRelative;
+        std::wstring probe = root;
+        if (probe.size() > 10 && probe.compare(probe.size() - 10, 10, L"\\steamapps") == 0)
+            probe.resize(probe.size() - 10);
+        const std::wstring candidate = probe + kGameSuffix;
         if (file_exists(candidate))
             return candidate;
     }
-    if (file_exists(L"C:\\Program Files (x86)\\Steam" + std::wstring(kGameRelative)))
-        return L"C:\\Program Files (x86)\\Steam" + std::wstring(kGameRelative);
     return {};
 }
 

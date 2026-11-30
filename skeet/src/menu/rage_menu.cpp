@@ -1,6 +1,7 @@
 #include "skeet/menu/rage_menu.hpp"
 #include "config_binding.hpp"
 #include <algorithm>
+#include <stdexcept>
 
 namespace skeet::ui {
 using namespace menu_detail;
@@ -60,6 +61,13 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
                            value<IntegerConfig>(settings, hash), true, suffix, 1.0f, identities);
     };
     auto tie = [&](std::size_t index, Checkbox& source, Widget& target) {
+        // Один слот — одна пара виджетов: при коллизии вторая зависимость
+        // затирала первую (оверрайд-слайдер переставал показываться, а его
+        // слот уходил в чужой список) и меню падало на пустой записи.
+        if (index >= dependencies_.size())
+            throw std::logic_error("Aimbot dependency slot is out of range");
+        if (dependencies_[index].widget)
+            throw std::logic_error("Aimbot dependency slot is already used");
         target.set_visible(false);
         dependencies_[index] = {&target, &source.tied};
         auto* end = &source.tied;
@@ -169,7 +177,9 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     // Its hold key only matters while the checkbox is on.
     auto& delay = checkbox(0xA09C0D52, u"Delay shot");
     auto& delay_key = key(0x6C3E4F1A);
-    tie(7, delay, delay_key);
+    // Slot 7 belongs to the hit chance override slider; a second entry in the
+    // same slot would silently drop one of the two links.
+    tie(8, delay, delay_key);
     checkbox(0x9E2B2E76, u"Automatic scope");
     // Re-run the dependent rows once every control exists: a restored config
     // loads before construction finishes and must not touch a null pointer.

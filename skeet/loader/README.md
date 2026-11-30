@@ -8,8 +8,12 @@
    `skeet/dist/skeet.dll` этой ревизии и перезаписывает кэш.
    Источники: сначала `raw.githubusercontent.com`, если он недоступен —
    `api.github.com` (raw-эндпоинт с `Accept: application/vnd.github.raw`).
-4. Если игра не запущена — находит `csgo.exe` в библиотеках Steam и запускает
-   (иначе `steam://rungameid/730`), затем ждёт окно `Valve001` до 3 минут.
+4. Если игра не запущена — ищет `csgo.exe` так:
+   `C:\..\Z:\SteamLibrary`, `\Steam`, `\Games\SteamLibrary`,
+   `\Steam\steamapps` на всех дисках, затем библиотеки из
+   `libraryfolders.vdf` (обе ветки реестра Steam), затем путь по умолчанию.
+   Нашёл — запускает exe напрямую, не нашёл — `steam://rungameid/730`.
+   Дальше ждёт окно `Valve001` до 3 минут.
 5. Инжектит DLL (`LoadLibraryW` в удалённом потоке) и молча закрывается.
 
 ## Что важно знать
