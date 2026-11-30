@@ -630,11 +630,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     // --------------------------------------------------------------- игра -----
-    // Порядок как в рабочем инжекторе CS:GO:
-    //   уже запущено  -> ждём client.dll -> инжект;
-    //   иначе         -> поднимаем Steam, пишем steam_appid.txt, стартуем
-    //                   csgo.exe c -steam и SteamAppId, ждём client.dll, инжект,
-    //                   убираем steam_appid.txt (чтобы Steam не ругался).
+    // Игру запускает ТОЛЬКО Steam (steam://rungameid/730), ровно как при
+    // обычном запуске вручную. Свой запуск csgo.exe с steam_appid.txt,
+    // SteamAppId и "-steam -insecure" даёт другое окружение: игра стартует
+    // в другом режиме, и инициализация SDK падает, хотя инжект в уже
+    // запущенную Steam'ом игру проходит нормально.
     DWORD pid = process_id_of(L"csgo.exe");
     if (pid) {
         if (!wait_for_game_ready(pid))
@@ -645,51 +645,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const std::wstring game = find_game();
     if (game.empty())
         return stop(1);
-    const auto slash = game.find_last_of(L'\\');
-    const std::wstring game_folder =
-        slash == std::wstring::npos ? std::wstring{} : game.substr(0, slash);
-    if (game_folder.empty())
-        return stop(1);
-
     if (!steam_running()) {
-        if (g_steam_exe.empty())
-            g_steam_exe = steam_for_root(game);
-        if (!g_steam_exe.empty())
-            run(L"\"" + g_steam_exe + L"\"");
+        const std::wstring steam = steam_for_root(game);
+        if (!steam.empty())
+            run(L"\"" + steam + L"\"");
         else
             run(L"steam://open/main");
         if (!wait_for_steam())
             return stop(1);
     }
 
-    // csgo.exe без appid и без -steam умирает с "Failed to connect with local
-    // Steam Client process". steam_appid.txt + SteamAppId/SteamGameId + -steam
-    // заставляют его подняться самостоятельным процессом под клиентом Steam.
-    const std::wstring appid_path = game_folder + L"\\steam_appid.txt";
-    write_file(appid_path, std::vector<char>{'7', '3', '0'});
-    SetEnvironmentVariableW(L"SteamAppId", L"730");
-    SetEnvironmentVariableW(L"SteamGameId", L"730");
-    const bool started = run_in(L"\"" + game + L"\" -steam -insecure", game_folder);
-    if (!started) {
-        DeleteFileW(appid_path.c_str());
+    // Запуск через Steam по appid — то же самое, что нажать "Играть".
+    if (!run(L"steam://rungameid/730"))
         return stop(1);
-    }
 
     DWORD started_pid = 0;
-    for (int attempt = 0; attempt != 120 && !started_pid; ++attempt) {
+    for (int attempt = 0; attempt != 240 && !started_pid; ++attempt) {
         started_pid = process_id_of(L"csgo.exe");
         if (!started_pid)
             Sleep(250);
     }
-    if (!started_pid || !wait_for_game_ready(started_pid)) {
-        DeleteFileW(appid_path.c_str());
+    if (!started_pid || !wait_for_game_ready(started_pid))
         return stop(1);
-    }
-
-    const bool injected = inject(started_pid, dll_path);
-    // Файл нужен только на время старта: с ним Steam может ругаться на
-    // несовпадение appid при следующем обычном запуске.
-    Sleep(1500);
-    DeleteFileW(appid_path.c_str());
-    return injected ? 0 : stop(1);
+    return inject(started_pid, dll_path) ? 0 : stop(1);
 }

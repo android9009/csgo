@@ -16,10 +16,11 @@
 5. Проверяет Steam: если `steam.exe` не в процессах или в нём ещё нет
    `steamclient.dll`, поднимает Steam (`steam.exe` того же клиента, иначе
    `steam://open/main`) и ждёт загрузку до 2 минут.
-6. Пишет `steam_appid.txt` (730) в папку игры, выставляет `SteamAppId`/
-   `SteamGameId`, запускает `csgo.exe -steam -insecure` с рабочей папкой =
-   папка игры. Без appid и `-steam` игра падает с «Failed to connect with local
-   Steam Client process».
+6. Запускает игру **через Steam** (`steam://rungameid/730`) — ровно как
+   кнопка «Играть». Свой прямой запуск `csgo.exe` с `steam_appid.txt`,
+   `SteamAppId` и `-steam -insecure` больше не используется: он поднимал игру
+   в другом режиме, и SDK-инициализация чита падала, хотя инжект в игру,
+   запущенную Steam'ом, работал.
 7. Ждёт именно главное меню, а не просто загруженные модули: в процессе есть
    `client.dll`, `engine.dll`, `vgui2.dll`, окно `Valve001` принадлежит этому
    процессу, видимо и не свёрнуто, а сам процесс живёт не меньше 25 секунд.

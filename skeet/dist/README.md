@@ -4,7 +4,7 @@
 
 ```
 skeet.dll          PE32, machine 0x14c (i386), 5 323 776 байт
-skeet-loader.exe   PE32, machine 0x14c (i386),   238 592 байт
+skeet-loader.exe   PE32, machine 0x14c (i386),   237 568 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
@@ -62,7 +62,7 @@ skeet-loader.exe   PE32, machine 0x14c (i386),   238 592 байт
 
 ```
 skeet.dll          211209370ef110756d0b4e8f08aabfb10ff65b63b3e4317f4d0f2fb285fcac22
-skeet-loader.exe   a958f053ee130071f71a59dc55fcb135977681ad6a64a6f75cbc4221770a0c5e
+skeet-loader.exe   1c1b6739ad338909fff7b0c6a514f72e601e570dc0d3142091e6dcb93a9db311
 ```
 
 ## Сборка
