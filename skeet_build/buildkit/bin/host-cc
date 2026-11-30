@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Host (Linux) 32-bit static compiler for LuaJIT host tools.
+exec "$(dirname "$(readlink -f "$0")")/zig-wrapper.sh" cc-host "$@"

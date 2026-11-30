@@ -1,0 +1,3 @@
+#!/bin/sh
+# LuaJIT's Makefile is a plain GNU make; any modern make works.
+exec /usr/bin/make "$@"
