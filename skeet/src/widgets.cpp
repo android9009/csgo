@@ -36,6 +36,12 @@ Widget::Widget(Widget* owner, std::u16string_view label, std::uint8_t type, bool
 void Widget::reset_input() {
     hovered = false;
 } // 0x433E2E4E
+bool Widget::scope_visible() const noexcept { // страница VISUALS
+    const auto* state = find_menu();
+    if (!state || scope_mask == 0xFFFFFFFFu)
+        return true;
+    return (scope_mask & state->scope_bits) != 0;
+}
 bool Widget::hit_test(Point cursor) const {
     return contains(geometry.bounds, cursor);
 }
@@ -64,7 +70,7 @@ void paint_cog(RenderQueue& queue, std::int32_t x, std::int32_t y, std::uint32_t
 }
 } // namespace
 void Widget::draw_cog(RenderQueue& queue, Point origin, std::uint32_t accent) const {
-    if (!cog || !cog->parent)
+    if (!cog || !cog->parent || !visible || !scope_visible())
         return;
     const auto x = sub(add(origin.x, geometry.bounds.width), 14);
     const auto y = add(origin.y, 3);

@@ -134,6 +134,13 @@ private:
 // VISUALS / Colored models, 0x434897F6..0x4348A2C7. All eight material
 // selectors use the same recovered seven choices. Secondary colors appear
 // only for material IDs 2..5 while the corresponding model group is enabled.
+// Область видимости строк на страницах VISUALS (иконки Category).
+enum : std::uint32_t {
+    scope_enemies = 1,
+    scope_teammates = 2,
+    scope_local = 4,
+    scope_misc = 8,
+};
 class ColoredModelsMenu final : public BoundMenuControls {
 public:
     ColoredModelsMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities);
@@ -144,7 +151,6 @@ public:
     const Category& category() const noexcept {
         return category_;
     }
-
 private:
     struct MaterialGroup {
         Checkbox* primary = nullptr;
@@ -159,6 +165,7 @@ private:
     Tab& tab_;
     Category category_;
     std::array<MaterialGroup, 8> groups_{};
+    std::array<std::uint32_t, 8> group_scopes_{};
 };
 
 // VISUALS / Effects, 0x4348ABAE..0x4348B01C. The two camera callbacks

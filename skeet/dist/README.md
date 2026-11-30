@@ -3,13 +3,30 @@
 Готовая сборка из ветки `arena/cccfb477-csgo`.
 
 ```
-skeet.dll          PE32, machine 0x14c (i386), 5 338 112 байт
+skeet.dll          PE32, machine 0x14c (i386), 5 339 136 байт
 skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
 
 ## Что нового в этой сборке (VISUALS)
+
+### Страницы Category — это разные наборы настроек
+
+Четыре иконки сверху — не «просто раскладка». Каждая страница задаёт
+`scope_bits`, и строки с чужой маской не рисуются, не кликаются и не занимают
+место в раскладке:
+
+1. **Enemies** — `Player ESP` (полный список) + `Colored models` (Player /
+   Player behind wall / Disable model occlusion) + `Other ESP` сверху.
+2. **Teammates** — `Colored models` (Teammate / Teammate behind wall) +
+   `Other ESP`.
+3. **Local** — `Other ESP` (Dropped weapons, Grenades, bomb, trajectory…) +
+   `Colored models` (Local player, transparency, fake, on shot, hands,
+   viewmodel, weapons).
+4. **Misc** — `Effects` + `Other ESP` (общие строки: watermark, aimbot logs,
+   radar, spectators, индикаторы, оверлеи).
+
 
 - **VISUALS → полоска `Category` с иконками** (как в референсе): четыре
   страницы, каждая переставляет категории и включает свою пару.
@@ -93,8 +110,8 @@ skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
 ### sha256
 
 ```
-skeet.dll          42ed5bef37898bdaf93248f731abacccfe814216d4ac3ecffe4a66dfc7353a63
-skeet-loader.exe   fef6ecbe6a8087c539d2594f591b70604ce8fac57161f305504c0c732e457bab
+skeet.dll          311acaf33e609aa09220aecb29f2f8ebfe42a225dc56c631799b9a55c7a5384d
+skeet-loader.exe   311acaf33e609aa09220aecb29f2f8ebfe42a225dc56c631799b9a55c7a5384d
 ```
 
 ## Сборка

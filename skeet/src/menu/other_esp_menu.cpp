@@ -147,6 +147,32 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     }
     danger_zone.callbacks.push_back({this, danger_zone_changed}); // 0x433C1019
     danger_zone_changed(this, danger_zone); // 0x4348ABA1..0x4348ABAD
+    // Какие строки на какой странице Category видны. Всё, чего нет в таблице,
+    // живёт на странице Misc; вода/логи/оверлеи — общие (Enemies+Teammates).
+    struct ScopedRow {
+        std::uint32_t hash, mask;
+    };
+    constexpr ScopedRow scopes[]{
+        {0xD7CD1B0B, scope_enemies | scope_teammates}, // Radar
+        {0x0E1A7C31, scope_enemies | scope_teammates}, // Watermark
+        {0x5C3B9E44, scope_enemies | scope_teammates}, // Aimbot logs
+        {0x38623779, scope_enemies | scope_teammates}, // Spectators
+        {0x171EED00, scope_enemies | scope_local},     // Remove scope overlay
+        {0xEDF6C582, scope_enemies | scope_local},     // Inaccuracy overlay
+        {0x78A1B150, scope_enemies | scope_local},     // Recoil overlay
+        {0x1E7432A5, scope_enemies | scope_local},     // Penetration reticle
+        {0xAD37A2EB, scope_enemies | scope_teammates}, // Force crosshair
+        {0x245CEDB5, scope_enemies | scope_teammates}, // Persistent kill feed
+        {0x9C345DFA, scope_enemies | scope_teammates}, // Hit marker
+    };
+    for (auto* widget : category_.elements) {
+        std::uint32_t mask = scope_misc;
+        for (const auto& row : scopes)
+            for (const auto& binding : bindings_)
+                if (binding.widget == widget && binding.config_hash == row.hash)
+                    mask = row.mask;
+        widget->scope_mask = mask;
+    }
     tab.categories.push_back(&category_);
 }
 OtherEspMenu::~OtherEspMenu() {

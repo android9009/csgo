@@ -145,22 +145,32 @@ struct RootVisualsTab final : Tab {
         auto& m = models.category();
         auto& o = other.category();
         auto& e = effects.category();
-        // Верхние 4 ряда всегда заняты полоской Category.
-        switch (selector ? selector->active : 0) {
-        case 0: // Player ESP | Colored models / Other ESP
+        const auto page = selector ? selector->active : 0;
+        // Каждая страница — свой набор строк (маски в ColoredModels/OtherEsp),
+        // поэтому переключаем не только раскладку.
+        constexpr std::array<std::uint32_t, 4> page_scope{scope_enemies, scope_teammates,
+                                                          scope_local, scope_misc};
+        menu_input->scope_bits = page_scope[page < 0 || page > 3 ? 0 : std::size_t(page)];
+        switch (page) {
+        case 0: // Enemies: Player ESP | Colored models / Other ESP
             place(p, true, {0, 12, 4, 20});
             place(m, true, {12, 12, 4, 8});
             place(o, true, {12, 12, 12, 12});
             place(e, false, {12, 12, 12, 12});
             break;
-        case 1: // Colored models | Other ESP
+        case 1: // Teammates: Colored models | Other ESP
             place(p, false, {0, 12, 4, 20});
             place(m, true, {0, 12, 4, 20});
             place(o, true, {12, 12, 4, 20});
             place(e, false, {12, 12, 4, 20});
             break;
-        case 2: // Effects | Other ESP
-        default:
+        case 2: // Local: Other ESP | Colored models (как на скрине)
+            place(p, false, {12, 12, 4, 20});
+            place(o, true, {0, 12, 4, 20});
+            place(m, true, {12, 12, 4, 20});
+            place(e, false, {12, 12, 4, 20});
+            break;
+        default: // Misc: Effects | Other ESP
             place(p, false, {12, 12, 12, 12});
             place(m, false, {12, 12, 4, 8});
             place(e, true, {0, 12, 4, 20});
