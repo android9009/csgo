@@ -103,7 +103,7 @@ struct TickShiftRuntimeOwner::Data {
           input(s.input_runtime().bitmap()), runtime{state, 0, 0, 0, 0, 0, {}, {}, {}},
           controls{c.rage_settings().tick_shift, input},
           settings{controls,
-                   c.rage_settings().global.duck_peek_assist.value.binding,
+                   skeet::rage::duck_peek_binding(c.rage_settings().global),
                    s.data().native_cell<std::uint8_t>(0x43467560u),
                    s.data().native_cell<std::int32_t>(0x43469274u),
                    s.data().native_cell<std::int32_t>(0x43468290u),

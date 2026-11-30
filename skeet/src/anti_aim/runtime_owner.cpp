@@ -247,7 +247,7 @@ struct RuntimeOwner::Data {
                s.data().native_cell<std::int32_t>(0x434759F4u),
                s.data().native_cell<std::uint8_t>(0x43468410u),
                s.data().native_cell<RageVector>(0x434759D0u),
-               c.rage_settings().global.duck_peek_assist.value.binding,
+               skeet::rage::duck_peek_binding(c.rage_settings().global),
                input,
                s.data().native_cell<std::uint8_t*>(0x434683D0u),
                s.data().native_cell<std::uint8_t>(0x43468D7Cu),

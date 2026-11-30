@@ -20,7 +20,7 @@ void draw_movement_indicators(ui::RenderQueue& queue, script::Bridge& scripts,
         bool active = (flags & 0x40) != 0;
         if (!active)
             active =
-                hotkey_active(rage.duck_peek_assist.value.binding, input) || (flags & 0x100) != 0;
+                hotkey_active(rage::duck_peek_binding(rage), input) || (flags & 0x100) != 0;
         if (active)
             esp::draw_indicator(scripts, queue, cursor, "DUCK", 0xC8FFFFFFu, layout, -1, -1.0f);
     }

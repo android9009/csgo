@@ -25,6 +25,7 @@ void initialize_global_settings(ConfigRegistries& r, GlobalSettings& c) noexcept
     initialize_boolean_config(d, c.automatic_penetration, 0x64715C40);
     initialize_boolean_config(d, c.silent_aim, 0x86BFE317);
     initialize_boolean_config(d, c.remove_recoil, 0x63660060);
+    initialize_boolean_config(d, c.duck_peek_enabled, 0x4C1B7E92);
     initialize_hotkey_config(r, c.duck_peek_assist, 0xD23ED2A7, 0x1B, HotkeyMode::hold);
     initialize_boolean_config(d, c.reduce_aim_step, 0x4034958C);
     initialize_integer_config(d, c.aim_step_limit, 0x20E889DE, 15);
@@ -51,6 +52,7 @@ void initialize_aimbot_settings(ConfigRegistries& r, AimbotSettings& c) noexcept
     initialize_hotkey_config(r, c.hit_chance_override_key, 0x6F2B95E0, 0x1B, HotkeyMode::hold);
     initialize_integer_config(d, c.accuracy_boost, 0x4346EDB5, 1);
     initialize_boolean_config(d, c.delay_shot, 0xA09C0D52);
+    initialize_hotkey_config(r, c.delay_shot_key, 0x6C3E4F1A, 0x1B, HotkeyMode::always);
     initialize_boolean_config(d, c.force_body_aim_on_peek, 0x9BBD48EA);
 }
 void initialize_tick_shift_settings(ConfigRegistries& r, TickShiftSettings& c) noexcept {

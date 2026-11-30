@@ -21,6 +21,7 @@ constexpr Requirement requirements[] = {
     {0x67C9986D, ConfigType::hotkey},    {0x31E2D7DD, ConfigType::integer},
     {0x3F69C17C, ConfigType::integer},   {0x2B56E048, ConfigType::integer},
     {0x9E2B2E76, ConfigType::boolean},  {0xA09C0D52, ConfigType::boolean},
+    {0x6C3E4F1A, ConfigType::hotkey},
     {0x4C7E1A93, ConfigType::boolean},
     {0x8A31C7D4, ConfigType::integer}, {0x6F2B95E0, ConfigType::hotkey},
 };
@@ -165,7 +166,10 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     tie(6, double_tap, double_tap_stop);
     // Delay shot is per weapon group too (the whole Aimbot category is
     // serialized into the group blob), so it lives here instead of in Other.
-    checkbox(0xA09C0D52, u"Delay shot");
+    // Its hold key only matters while the checkbox is on.
+    auto& delay = checkbox(0xA09C0D52, u"Delay shot");
+    auto& delay_key = key(0x6C3E4F1A);
+    tie(7, delay, delay_key);
     checkbox(0x9E2B2E76, u"Automatic scope");
     // Re-run the dependent rows once every control exists: a restored config
     // loads before construction finishes and must not touch a null pointer.

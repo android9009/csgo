@@ -165,7 +165,7 @@ struct LocalAnimationRuntimeOwner::Data {
                    source.data().native_cell<MovementCommandOwner*>(0x434759B0u)),
                config.movement().infinite_duck.value,
                source.data().native_cell<std::uint32_t>(0x434759C0u),
-               config.rage_settings().global.duck_peek_assist.value.binding,
+               skeet::rage::duck_peek_binding(config.rage_settings().global),
                source.input_runtime().bitmap(),
                source.data().native_cell<float>(0x4346D654u),
                std::uint32_t(field(source, 0x3309C0CF)),

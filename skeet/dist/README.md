@@ -3,7 +3,7 @@
 Готовая сборка из ветки `arena/cccfb477-csgo`.
 
 ```
-skeet.dll          PE32, machine 0x14c (i386), 5 321 728 байт
+skeet.dll          PE32, machine 0x14c (i386), 5 322 240 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
@@ -29,7 +29,12 @@ skeet.dll          PE32, machine 0x14c (i386), 5 321 728 байт
 - Меню Other: `Double tap` больше нет (переехал в Aimbot), `Duck peek assist`
   теперь чекбокс + бин. Удалены: `Reduce aim step`, `Maximum FOV`,
   `Log misses due to spread` (FOV всегда 180°, лог всегда включён).
-- `Delay shot` переехал в Aimbot — теперь у каждой группы оружия своё значение.
+- `Delay shot` переехал в Aimbot — теперь у каждой группы оружия своё значение,
+  а под чекбоксом появился его бин (`Delay shot key`, по умолчанию `[-]`,
+  hold): строка работает только при зажатом бине и включённом чекбоксе.
+- `Duck peek assist` — сверху чекбокс-включение, под ним бин: пока чекбокс
+  выключен, бин не читается вообще (все пути движения/индикаторов получают
+  отключённый биндинг), поэтому нажатие бина без галочки ничего не делает.
 - `Multi-point scale` виден всегда; слайдеры `Minimum hit chance override` и
   `Minimum damage override` появляются только при включённом чекбоксе.
 - `Prefer body aim` виден всегда, независимо от выбранных хитбоксов; значение
@@ -42,7 +47,7 @@ bash build-linux.sh          # из каталога skeet/, zig cc, 903 TU
 sha256sum dist/skeet.dll
 ```
 
-`sha256 = 734e1078d3ea474b0fa8c5f61ce549fe8ebbce47cdd3fec48b22205c7b944769`
+`sha256 = 8f34af537bdca040af7765985468612992eeadd92367ded4f1f7bfe46d083cf8`
 
 Проверить без запуска игры: `python3 -c "import struct;d=open('dist/skeet.dll','rb').read();e=struct.unpack_from('<I',d,0x3c)[0];print(hex(struct.unpack_from('<H',d,e+4)[0]))"`
 → `0x14c`.

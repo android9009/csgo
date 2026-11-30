@@ -331,7 +331,7 @@ CommandCaptureContext CommandCaptureRuntimeOwner::capture(const CommandRecapture
             state.capture_fields,
             state.convars,
             state.globals.engine_client,
-            settings.duck_peek_assist.value.binding,
+            skeet::rage::duck_peek_binding(settings),
             state.storage.input_runtime().bitmap(),
             &settings.reduce_aim_step.value,
             &settings.aim_step_limit.value,

@@ -111,7 +111,10 @@ PreambleScanTemplate prepare_template(const PreambleState& state, const client::
     result.minimum_cosine = b.trigonometry.cosine(180.0f * 0.01745329238474369049f);
     result.options[0] = g.prefer_safe_point.value;
     result.options[1] = g.prefer_body_aim.value;
-    result.options[2] = w.delay_shot.value;
+    // Delay shot only applies while its own key is held, like the other
+    // key-gated rows of the sheet.
+    result.options[2] = w.delay_shot.value &&
+                        hotkey_active(w.delay_shot_key.value.binding, b.input);
     result.options[3] = w.force_body_aim_on_peek.value;
     if (frame.weapon_id_d8 == 31) {
         if (result.damage < 105)

@@ -14,6 +14,7 @@ struct PingSpikeConfig;
 }
 namespace skeet::rage {
 struct GlobalSettings;
+struct AimbotSettings;
 }
 
 namespace skeet::client {

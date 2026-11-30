@@ -9,7 +9,7 @@ struct ConfigName {
     std::u16string_view label;
 };
 // Recovered text/config identities. This does not reconstruct control construction.
-inline constexpr std::array<ConfigName, 184> config_names = {{
+inline constexpr std::array<ConfigName, 187> config_names = {{
     {0x23060EC5u, u"Enabled"},
     {0x65E86322u, u"Target selection"},
     {0x5B900854u, u"Target hitbox"},
@@ -31,6 +31,9 @@ inline constexpr std::array<ConfigName, 184> config_names = {{
     {0x2B56E048u, u"Double tap fake lag limit"},
     {0x9FBDD0E6u, u"Double tap quick stop"},
     {0x9E2B2E76u, u"Automatic scope"},
+    {0x4C1B7E92u, u"Duck peek assist"},
+    {0xD23ED2A7u, u"Duck peek assist key"},
+    {0x6C3E4F1Au, u"Delay shot key"},
     {0x4346EDB5u, u"Accuracy boost"},
     {0xA4D31376u, u"Anti-aim correction"},
     {0x59BD212Au, u"Automatic fire"},
@@ -270,6 +273,7 @@ inline constexpr std::array<std::u16string_view, 411> text_catalog = {{
     u"Quick peek assist distance",
     u"\u221e",
     u"Duck peek assist",
+    u"Delay shot key",
     u"Reduce aim step",
     u"Reduce aim step limit",
     u"Maximum FOV",

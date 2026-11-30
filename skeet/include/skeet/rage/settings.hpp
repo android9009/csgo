@@ -57,6 +57,10 @@ struct GlobalSettings {
                              0}; //0x434684D0
     BooleanConfig remove_recoil{{{nullptr, nullptr, 0x63660060u}, 1, ConfigType::boolean, 0},
                                 0}; //0x43467134
+    // "Duck peek assist" is an enable checkbox plus its own hold key: the key
+    // alone does nothing while the checkbox is off (0xD23ED2A7 stays the key).
+    BooleanConfig duck_peek_enabled{{{nullptr, nullptr, 0x4C1B7E92u}, 1, ConfigType::boolean, 0},
+                                    0}; //"Duck peek assist" enable
     HotkeyConfig duck_peek_assist{{{nullptr, nullptr, 0xD23ED2A7u}, 8, ConfigType::hotkey, 0},
                                   {}}; //0x43467C7C;Escape,hold
     BooleanConfig reduce_aim_step{{{nullptr, nullptr, 0x4034958Cu}, 1, ConfigType::boolean, 0},
@@ -100,6 +104,9 @@ struct AimbotSettings {
     HotkeyConfig hit_chance_override_key; // "Override hit chance" key, mode-independent
     IntegerConfig accuracy_boost; // +0E4; 1
     BooleanConfig delay_shot; // +0F8
+    // "Delay shot key": the row only fires while its key is held; the checkbox
+    // above it stays the master switch (0xA09C0D52 + 0x6C3E4F1A).
+    HotkeyConfig delay_shot_key; // "Delay shot key"
     BooleanConfig force_body_aim_on_peek; // +15C
 };
 
@@ -124,6 +131,15 @@ struct PerformanceSettings {
     IntegerConfig mitigations; // owner 0x4347E6F2, +014; stored value survives
     BooleanConfig warning; // +028; shared MISC / Settings descriptor 0x740C32AE
 };
+
+// The "Duck peek assist" key is only ever consulted while the enable checkbox
+// above it is on; every owner that reads the binding goes through this helper
+// so the checkbox really is the master switch. With the checkbox off the row
+// reports a disabled (always-on) binding that no movement path can match.
+inline const HotkeyBinding& duck_peek_binding(const GlobalSettings& settings) noexcept {
+    static constexpr HotkeyBinding disabled{0, HotkeyMode::always};
+    return settings.duck_peek_enabled.value ? settings.duck_peek_assist.value.binding : disabled;
+}
 
 void initialize_global_settings(ConfigRegistries&, GlobalSettings&) noexcept;
 void initialize_aimbot_settings(ConfigRegistries&, AimbotSettings&) noexcept;

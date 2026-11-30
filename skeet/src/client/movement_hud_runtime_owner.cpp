@@ -220,7 +220,7 @@ struct MovementHudRuntimeOwner::Data {
                            source.input_runtime().bitmap(),
                            command_fields(source),
                            views.budget,
-                           config.rage_settings().global.duck_peek_assist.value.binding,
+                           skeet::rage::duck_peek_binding(config.rage_settings().global),
                            config.movement().infinite_duck.value,
                            config.anti_aim_other().slow_motion_key.value.binding,
                            config.rage_settings().global.activation.value.binding,
