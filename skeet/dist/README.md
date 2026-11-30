@@ -21,10 +21,12 @@ skeet.dll          PE32, machine 0x14c (i386), 5 325 312 байт
 - Меню Aimbot: без подписей у селектора цели, `Target hitbox`, `Multi-point` и
   `Multi-point scale`; Double tap в этой вкладке больше нет.
 - Меню Other: `Double tap` (ключ, режим, значения) стоит под `Remove recoil`;
-  `Duck peek assist` теперь чекбокс + бин; `Quick stop` — чекбокс, под ним его
-  бин и комбо, и второй комбо quick stop для double tap (`Early` /
-  `Move between shots`). Удалены: `Reduce aim step`, `Maximum FOV`,
-  `Log misses due to spread` (FOV всегда 180°, лог всегда включён).
+  `Duck peek assist` теперь чекбокс + бин. Удалены: `Reduce aim step`,
+  `Maximum FOV`, `Log misses due to spread` (FOV всегда 180°, лог всегда
+  включён).
+- Aimbot: `Quick stop` — чекбокс, под ним его бин, комбо политик и второй комбо
+  quick stop для double tap (`Early` / `Move between shots`); всё видно только
+  при включённом чекбоксе.
 - `Delay shot` переехал в Aimbot — теперь у каждой группы оружия своё значение.
 - `Multi-point scale` виден всегда; слайдеры `Minimum hit chance override` и
   `Minimum damage override` появляются только при включённом чекбоксе.
@@ -38,7 +40,7 @@ bash build-linux.sh          # из каталога skeet/, zig cc, 903 TU
 sha256sum dist/skeet.dll
 ```
 
-`sha256 = 89e4d4845e202e7987653f55696641d4472a3e408038562c290afa9889182afd`
+`sha256 = fd0678921961fb1e9efe202d9d964ef5d36077e930c47a62b99a08018521322a`
 
 Проверить без запуска игры: `python3 -c "import struct;d=open('dist/skeet.dll','rb').read();e=struct.unpack_from('<I',d,0x3c)[0];print(hex(struct.unpack_from('<H',d,e+4)[0]))"`
 → `0x14c`.

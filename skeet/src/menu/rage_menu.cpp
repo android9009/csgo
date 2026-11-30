@@ -17,6 +17,7 @@ constexpr Requirement requirements[] = {
     {0x16C91A85, ConfigType::integer}, {0x02F59674, ConfigType::hotkey},
     {0x9BBD48EA, ConfigType::boolean}, {0xC06FD8CC, ConfigType::boolean},
     {0x1AC79342, ConfigType::hotkey},  {0x11195AD9, ConfigType::integer},
+    {0x9FBDD0E6, ConfigType::integer},
     {0x9E2B2E76, ConfigType::boolean},  {0xA09C0D52, ConfigType::boolean},
     {0x4C7E1A93, ConfigType::boolean},
     {0x8A31C7D4, ConfigType::integer}, {0x6F2B95E0, ConfigType::hotkey},
@@ -142,6 +143,12 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     stop_options.add_option("Taser", 0x40);
     stop_options.add_option("Jump scout", 0x80);
     tie(2, stop, stop_options);
+    // Policies that only double tap can use; the logic merges this mask into the
+    // quick stop mask while a double tap shot is in flight.
+    auto& double_tap_stop = multi(0x9FBDD0E6, u"");
+    double_tap_stop.add_option("Early", 1);
+    double_tap_stop.add_option("Move between shots", 8);
+    tie(8, stop, double_tap_stop);
     // Delay shot is per weapon group (the whole Aimbot category is serialized
     // into the group blob), so it lives here instead of in Other.
     checkbox(0xA09C0D52, u"Delay shot");

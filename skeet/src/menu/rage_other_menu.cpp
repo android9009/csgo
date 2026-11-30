@@ -11,8 +11,6 @@ constexpr Requirement requirements[] = {
     {0x59BD212A, ConfigType::boolean}, {0x64715C40, ConfigType::boolean},
     {0x86BFE317, ConfigType::boolean}, {0x63660060, ConfigType::boolean},
     {0xD23ED2A7, ConfigType::hotkey},
-    {0xC06FD8CC, ConfigType::boolean}, {0x1AC79342, ConfigType::hotkey},
-    {0x11195AD9, ConfigType::integer}, {0x9FBDD0E6, ConfigType::integer},
     {0x0889939F, ConfigType::boolean}, {0x67C9986D, ConfigType::hotkey},
     {0x31E2D7DD, ConfigType::integer}, {0x3F69C17C, ConfigType::integer},
     {0x2B56E048, ConfigType::integer},
@@ -77,31 +75,7 @@ RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     checkbox(0xD23ED2A7, u"Duck peek assist");
     add<HotkeyWidget>(category_, 0xD23ED2A7, value<HotkeyConfig>(settings, 0xD23ED2A7), true,
                       identities);
-    // Quick stop: the checkbox owns its option combo and the double tap quick
-    // stop combo, which only lists the policies double tap can actually use.
-    auto& quick_stop = checkbox(0xC06FD8CC, u"Quick stop");
-    auto& quick_stop_key = add<HotkeyWidget>(category_, 0x1AC79342,
-                                             value<HotkeyConfig>(settings, 0x1AC79342), true,
-                                             identities);
-    auto& quick_stop_options = add<MultiSelect>(category_, 0x11195AD9, u"",
-                                                value<IntegerConfig>(settings, 0x11195AD9),
-                                                identities, false);
-    quick_stop_options.add_option("Early", 1);
-    quick_stop_options.add_option("Slow motion", 4);
-    quick_stop_options.add_option("Duck", 2);
-    quick_stop_options.add_option("Move between shots", 8);
-    quick_stop_options.add_option("Ignore molotov", 0x10);
-    quick_stop_options.add_option("Taser", 0x40);
-    quick_stop_options.add_option("Jump scout", 0x80);
-    auto& double_tap_quick_stop =
-        add<MultiSelect>(category_, 0x9FBDD0E6, u"", value<IntegerConfig>(settings, 0x9FBDD0E6),
-                         identities, false);
-    double_tap_quick_stop.add_option("Early", 1);
-    double_tap_quick_stop.add_option("Move between shots", 8);
-    quick_stop_links_[0] = {&quick_stop_key, &quick_stop_links_[1]};
-    quick_stop_links_[1] = {&quick_stop_options, &quick_stop_links_[2]};
-    quick_stop_links_[2] = {&double_tap_quick_stop, &quick_stop.tied};
-    quick_stop.tied.next = &quick_stop_links_[0];
+    // Quick stop belongs to the Aimbot sheet (RageAimbotMenu), not here.
     // Maximum FOV and "Log misses due to spread" are gone from the sheet: the
     // FOV is pinned to 180 in the RAGE logic and the miss log is always on.
     auto& mitigations =
