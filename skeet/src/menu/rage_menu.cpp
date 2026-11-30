@@ -101,6 +101,18 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     multipoint_scale_->value_labels.emplace(24, L"Auto");
     if (*multipoint_scale_->value == 24)
         multipoint_scale_->update_value_text();
+    // Порядок как в референсе: сначала все пороги урона, затем хитшанс.
+    // Каждый оверрайд идёт сразу после своего базового слайдера, вместе со
+    // своим ключом: базовое значение → чекбокс оверрайда → его ключ → его
+    // значение.
+    add<RageDamageSlider>(category_, 0x18C0E6BE, u"Minimum damage",
+                          value<IntegerConfig>(settings, 0x18C0E6BE), identities);
+    auto& override = checkbox(0xB80303B4, u"Minimum damage override");
+    key(0x7EB3A142);
+    auto& override_damage = add<RageDamageSlider>(
+        category_, 0x7DC413FE, u"", value<IntegerConfig>(settings, 0x7DC413FE), identities);
+    tie(0, override, override_damage);
+
     auto& chance = slider(0x3F5E5553, u"Minimum hit chance", 0, 100, 0x25);
     chance.value_labels.emplace(0, L"Off");
     if (*chance.value == 0)
@@ -114,13 +126,6 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     if (*override_chance.value == 0)
         override_chance.update_value_text();
     tie(7, chance_override, override_chance);
-    add<RageDamageSlider>(category_, 0x18C0E6BE, u"Minimum damage",
-                          value<IntegerConfig>(settings, 0x18C0E6BE), identities);
-    auto& override = checkbox(0xB80303B4, u"Minimum damage override");
-    key(0x7EB3A142);
-    auto& override_damage = add<RageDamageSlider>(
-        category_, 0x7DC413FE, u"", value<IntegerConfig>(settings, 0x7DC413FE), identities);
-    tie(0, override, override_damage);
     checkbox(0xF5A00B3B, u"Prefer safe point");
     add<Label>(category_, 0, u"Force safe point", identities);
     key(0x333C1DBE);

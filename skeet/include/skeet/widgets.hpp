@@ -6,9 +6,19 @@
 #include <atomic>
 #include <string>
 #include <unordered_map>
+#include <memory>
 #include <vector>
 
 namespace skeet::ui {
+
+class PopupMenu;
+class Widget;
+// Строки, которыми управляет шестерёнка: их видимость хранится битовой
+// маской рядом с самим попапом, потому что Widget не владеет ими.
+struct CogState {
+    std::vector<Widget*> rows;
+    std::uint32_t mask = 0;
+};
 
 struct InputMessage {
     std::uint32_t message = 0;
@@ -64,6 +74,11 @@ public:
     std::uint32_t color = 0xc8ffffff;
     std::u16string name;
     std::vector<WidgetCallback> callbacks;
+    // Шестерёнка строки и её выпадающий список (как в референсе): попап живёт
+    // вне категории и рисуется поверх меню, поэтому к нему не применяется
+    // прокрутка категории.
+    std::unique_ptr<PopupMenu> cog;
+    CogState* cog_state = nullptr; // видимостью строк управляет владелец меню
 
     void notify_callbacks();
     void set_visible(bool value);
@@ -82,6 +97,9 @@ public:
     virtual void resize(const SliderMetrics& metrics);
     virtual void dpi_changed(float scale, const SliderMetrics& metrics);
     virtual void draw(RenderQueue& queue, Point origin, std::uint32_t accent) const;
+    void draw_cog(RenderQueue& queue, Point origin, std::uint32_t accent) const;
+    bool cog_hit(Point local) const noexcept;
+    bool cog_mouse(const InputMessage& message, Point local);
 };
 
 class Label : public Widget {

@@ -105,6 +105,20 @@ void MenuWindow::draw(RenderQueue& queue, std::uint32_t accent) { // 0x433AC5E2
     for (auto* tab : std::span(tabs))
         if (tab->visible)
             tab->draw(queue, position, accent);
+    // Шестерёнки строк: попап не должен обрезаться прокруткой категории,
+    // поэтому рисуем их отдельным проходом поверх самой категории.
+    if (auto* tab = tabs.at(navigation.active_tab)) {
+        for (auto* category : tab->categories) {
+            if (!category->visible)
+                continue;
+            const Point origin{add(position.x, category->geometry.bounds.x),
+                               add(sub(position.y, category->scroll.enabled ? category->scroll.position : 0),
+                                   category->geometry.bounds.y)};
+            for (auto* child : category->elements)
+                if (child->visible && child->cog)
+                    child->draw_cog(queue, origin, accent);
+        }
+    }
     if (tab_context_menu && tab_context_menu->open && tab_context_menu->parent->visible) {
         const auto& bounds = tab_context_menu->parent->geometry.bounds;
         tab_context_menu->draw(queue, {add(position.x, bounds.x), add(position.y, bounds.y)}, accent);

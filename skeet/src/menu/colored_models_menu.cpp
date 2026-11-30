@@ -37,7 +37,7 @@ const std::vector<ComboBoxOption> materials = {
 
 ColoredModelsMenu::ColoredModelsMenu(Tab& tab, ConfigRegistries& settings,
                                      WidgetIdentities& identities)
-    : tab_(tab), category_(&tab, u"Colored models", {0, 12, 13, 11}, 16, true, identities) {
+    : tab_(tab), category_(&tab, u"Colored models", {0, 12, 0, 24}, 16, true, identities) {
     require_settings(settings, colored_models_settings);
     storage_.reserve(std::size(colored_models_settings));
     bindings_.reserve(std::size(colored_models_settings));

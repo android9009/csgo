@@ -1,4 +1,5 @@
 #include "skeet/widgets.hpp"
+#include "skeet/popup_menu.hpp"
 #include <bit>
 #include <cwchar>
 #include <immintrin.h>
@@ -53,6 +54,64 @@ void Widget::dpi_changed(float scale, const SliderMetrics&) {
     resize_element(geometry, scale);
 }
 void Widget::draw(RenderQueue&, Point, std::uint32_t) const {} // 0x4334A269
+namespace {
+// Точка-шестерёнка 9x9: восемь зубьев вокруг центра.
+void paint_cog(RenderQueue& queue, std::int32_t x, std::int32_t y, std::uint32_t color) {
+    queue.rectangle({x + 2, y, 5, 9, color});
+    queue.rectangle({x, y + 2, 9, 5, color});
+    queue.rectangle({x + 1, y + 1, 7, 7, color});
+    queue.rectangle({x + 3, y + 3, 3, 3, 0x00000000U});
+}
+} // namespace
+void Widget::draw_cog(RenderQueue& queue, Point origin, std::uint32_t accent) const {
+    if (!cog)
+        return;
+    const auto x = sub(add(origin.x, geometry.bounds.width), 14);
+    const auto y = add(origin.y, 3);
+    paint_cog(queue, x, y, cog->open || cog->hovered ? accent : 0x64ffffffU);
+    if (cog->open)
+        cog->draw(queue, {x, add(y, 12)}, accent);
+}
+bool Widget::cog_hit(Point local) const noexcept {
+    if (!cog)
+        return false;
+    const auto x = sub(geometry.bounds.width, 16);
+    return local.x >= x && local.x <= add(x, 14) && local.y >= 1 && local.y <= 15;
+}
+bool Widget::cog_mouse(const InputMessage& message, Point local) {
+    if (!cog)
+        return false;
+    // Попап рисуется от шестерёнки: его локальные координаты считаются от
+    // самой иконки, а hit-test — от родителя, поэтому пересчитываем курсор.
+    const Point origin{sub(geometry.bounds.width, 14), add(3, 12)};
+    const Point inside{sub(local.x, origin.x), sub(local.y, origin.y)};
+    if (cog->open) {
+        const auto hover = cog->selected;
+        cog->selected = nullptr;
+        const bool handled = cog->mouse(message, inside);
+        cog->selected = hover;
+        if (handled) {
+            if (!cog->open && cog_state && cog->selected_item != UINT32_MAX) {
+                cog_state->mask = 1U << cog->selected_item;
+                for (std::size_t i = 0; i < cog_state->rows.size(); ++i)
+                    cog_state->rows[i]->set_visible((cog_state->mask & (1U << i)) != 0);
+                notify_callbacks();
+            }
+            return true;
+        }
+        if (message.message == 0x201 && !cog->hit_test(inside))
+            cog->open = false;
+    }
+    if (cog_hit(local)) {
+        if (message.message == 0x201) {
+            cog->open = !cog->open;
+            cog->geometry.bounds.x = -cog->geometry.bounds.width;
+            cog->geometry.bounds.y = 0;
+        }
+        return true;
+    }
+    return false;
+}
 void Widget::notify_callbacks() { // 0x4334E09F
     const auto pending = std::span(callbacks);
     for (const auto& callback : pending)

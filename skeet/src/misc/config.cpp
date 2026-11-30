@@ -4,6 +4,12 @@ namespace skeet::misc {
 void initialize_fov_config(ConfigRegistries& r, FovConfig& c) noexcept {
     initialize_integer_config(r.descriptors, c.fov, 0xFC225A4Fu, 90);
     initialize_integer_config(r.descriptors, c.zoom_fov, 0xCA80F9EDu, 100);
+    initialize_boolean_config(r.descriptors, c.aspect_ratio_enabled, 0x8C1F4A62u);
+    initialize_integer_config(r.descriptors, c.aspect_ratio, 0x5D2B7E14u, 133);
+    initialize_boolean_config(r.descriptors, c.scoped_view_enabled, 0x39A6C2F0u);
+    initialize_integer_config(r.descriptors, c.scoped_view, 0x7E40B315u, 100);
+    initialize_boolean_config(r.descriptors, c.viewmodel_enabled, 0x2B7D94E1u);
+    initialize_integer_config(r.descriptors, c.viewmodel_fov, 0x4F18A6C3u, 68);
 }
 void initialize_knife_config(ConfigRegistries& r, KnifeConfig& c) noexcept {
     initialize_boolean_config(r.descriptors, c.enabled, 0x7A5909EEu);

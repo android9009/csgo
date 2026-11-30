@@ -179,6 +179,10 @@ private:
     static void brightness_changed(void* context, Widget& source);
     static void alive_camera_changed(void* context, Widget& source);
     static void dead_camera_changed(void* context, Widget& source);
+    static void cog_selected(Widget& owner, PopupMenu& menu, std::uint32_t index);
+    // Видимость под-настроек шестерёнок: 1 — Override FOV, 2 — Override
+    // viewmodel. Маска хранится рядом с попапами (CogState).
+    std::array<CogState, 2> cogs_{};
     Tab& tab_;
     Category category_;
     effects::CameraRuntime& camera_;

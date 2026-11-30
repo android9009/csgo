@@ -5,6 +5,12 @@
 namespace skeet::misc {
 struct FovConfig {
     IntegerConfig fov, zoom_fov;
+    // Под-настройки строки «Override FOV» (шестерёнка в референсе).
+    BooleanConfig aspect_ratio_enabled, scoped_view_enabled;
+    IntegerConfig aspect_ratio, scoped_view; // множитель x100
+    // Шестерёнка строки «Override viewmodel».
+    BooleanConfig viewmodel_enabled;
+    IntegerConfig viewmodel_fov; // 54..68
 }; // owner 0x4347DDCD: +0xC/+0x20
 struct KnifeConfig {
     BooleanConfig enabled;

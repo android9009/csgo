@@ -1,4 +1,5 @@
 #include "skeet/menu_tree.hpp"
+#include "skeet/popup_menu.hpp"
 #include <algorithm>
 #include <bit>
 #include <immintrin.h>
@@ -256,6 +257,18 @@ bool Category::mouse(const InputMessage& message, Point cursor) { // 0x4333F951
     }
     if (message.message == 0x202)
         drag_state = 0;
+    // Шестерёнка строки (см. VISUALS/Effects) — часть той же строки, поэтому
+    // проверяется раньше остальных элементов.
+    for (auto* child : std::span(elements)) {
+        if (!child->visible)
+            continue;
+        const auto& b = child->geometry.bounds;
+        const Point relative{sub(content.x, b.x), sub(content.y, b.y)};
+        if (child->cog_mouse(message, relative)) {
+            child->request_focus();
+            return true;
+        }
+    }
     for (auto* child : input_order()) {
         if (child->enabled && child->visible && (!outside || child->input_priority() > 0) &&
             child->mouse(message, content)) {
