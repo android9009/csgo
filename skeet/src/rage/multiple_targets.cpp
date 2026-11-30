@@ -21,7 +21,7 @@ void acquire_multiple_targets(PreambleState& state, PreambleResult& preamble,
     const auto& preparation = bindings.preparation;
     auto& players = bindings.records.players;
     const TargetView view{frame.origin_dc, field<RageVector>(&frame, 0x1A8),
-                          preparation.weapon_settings.maximum_fov.value,
+                          180, // FOV is pinned; the menu row is gone
                           std::bit_cast<float>(preamble.scan_template[7])};
     for (std::int32_t entity = std::int32_t(preamble.first_entity);
          entity <= bindings.maximum_clients; ++entity) {

@@ -12,7 +12,6 @@ constexpr Requirement requirements[] = {
     {0x86BFE317, ConfigType::boolean}, {0x63660060, ConfigType::boolean},
     {0xA09C0D52, ConfigType::boolean}, {0xD23ED2A7, ConfigType::hotkey},
     {0x4034958C, ConfigType::boolean}, {0x20E889DE, ConfigType::integer},
-    {0xD6D22A5A, ConfigType::integer}, {0xE82BE8DD, ConfigType::boolean},
     {0x0889939F, ConfigType::boolean}, {0x67C9986D, ConfigType::hotkey},
     {0x31E2D7DD, ConfigType::integer}, {0x3F69C17C, ConfigType::integer},
     {0x2B56E048, ConfigType::integer},
@@ -80,9 +79,8 @@ RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     add<Slider>(category_, 0x20E889DE, u"Reduce aim step limit", 2, 29,
                 value<IntegerConfig>(settings, 0x20E889DE), true, 0xB0, 1.0f, identities)
         .set_visible(false);
-    add<Slider>(category_, 0xD6D22A5A, u"Maximum FOV", 1, 180,
-                value<IntegerConfig>(settings, 0xD6D22A5A), true, 0xB0, 1.0f, identities);
-    checkbox(0xE82BE8DD, u"Log misses due to spread");
+    // Maximum FOV and "Log misses due to spread" are gone from the sheet: the
+    // FOV is pinned to 180 in the RAGE logic and the miss log is always on.
     auto& mitigations =
         add<MultiSelect>(category_, 0x2B385DC7, u"Low FPS mitigations",
                          value<IntegerConfig>(settings, 0x2B385DC7), identities, false);

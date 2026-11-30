@@ -3,7 +3,7 @@
 Готовая сборка из ветки `arena/cccfb477-csgo`.
 
 ```
-skeet_client.dll   PE32, machine 0x14c (i386), 5 327 360 байт
+skeet_client.dll   PE32, machine 0x14c (i386), 5 325 312 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
@@ -18,8 +18,13 @@ skeet_client.dll   PE32, machine 0x14c (i386), 5 327 360 байт
   `rage`/`aimbot`), т.е. у Scout/AWP/Rifle… свои значения.
 - **VISUALS → Other ESP → Feature indicators**: новый пункт `Hitchance override`
   (бит 512) рисует индикатор `HC` — и в обычном, и в live-пути HUD.
-- Меню: у селектора цели убрана подпись; в `Other` пункт `Double tap` (с ключом,
-  режимом и значениями) перенесён под `Remove recoil`, `Delay shot` — в Aimbot.
+- Меню Aimbot: без подписей у селектора цели, `Target hitbox`, `Multi-point` и
+  `Multi-point scale`; Double tap в этой вкладке больше нет.
+- Меню Other: `Double tap` (ключ, режим, значения) стоит под `Remove recoil`;
+  `Reduce aim step` остался, `Maximum FOV` и `Log misses due to spread` удалены —
+  FOV всегда 180°, лог спред-миссов включён всегда.
+- `Prefer body aim` показывается, когда селектор хитбоксов это допускает
+  (голова + группа кроме головы), значение сохраняется.
 
 ## Сборка
 
@@ -28,7 +33,7 @@ bash build-linux.sh          # из каталога skeet/, zig cc, 903 TU
 sha256sum dist/skeet_client.dll
 ```
 
-`sha256 = d55eda3d3f8286a3d31dfc2a62ca517792f19e1e77e0eae2b229112310ddd82e`
+`sha256 = dc634c6fa2374816c5d33b54f4e35c391c2d9b80418aa176c6b56d92c108d6bf`
 
 Проверить без запуска игры: `python3 -c "import struct;d=open('dist/skeet_client.dll','rb').read();e=struct.unpack_from('<I',d,0x3c)[0];print(hex(struct.unpack_from('<H',d,e+4)[0]))"`
 → `0x14c`.

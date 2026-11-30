@@ -17,10 +17,7 @@ constexpr Requirement requirements[] = {
     {0x16C91A85, ConfigType::integer}, {0x02F59674, ConfigType::hotkey},
     {0x9BBD48EA, ConfigType::boolean}, {0xC06FD8CC, ConfigType::boolean},
     {0x1AC79342, ConfigType::hotkey},  {0x11195AD9, ConfigType::integer},
-    {0x0889939F, ConfigType::boolean}, {0x67C9986D, ConfigType::hotkey},
-    {0x31E2D7DD, ConfigType::integer}, {0x3F69C17C, ConfigType::integer},
-    {0x2B56E048, ConfigType::integer}, {0x9FBDD0E6, ConfigType::integer},
-    {0x9E2B2E76, ConfigType::boolean}, {0x4C7E1A93, ConfigType::boolean},
+    {0x9E2B2E76, ConfigType::boolean},  {0x4C7E1A93, ConfigType::boolean},
     {0x8A31C7D4, ConfigType::integer}, {0x6F2B95E0, ConfigType::hotkey},
 };
 void hitboxes(MultiSelect& control) {
@@ -76,14 +73,16 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
                            {u"Cycle (2x)", 3},
                            {u"Near crosshair", 1},
                            {u"Best hit chance", 6}});
-    auto& selected = multi(0x5B900854, u"Target hitbox", true);
+    // The hitbox multiselect and the multipoint pair read as value rows: the
+    // reference sheet shows no captions above them.
+    auto& selected = multi(0x5B900854, u"", true);
     hitboxes(selected);
     selected.callbacks.push_back({this, hitboxes_changed});
-    auto& points = multi(0xBFABB4A0, u"Multi-point");
+    auto& points = multi(0xBFABB4A0, u"");
     hitboxes(points);
     points.callbacks.push_back({this, multipoint_changed});
     key(0x29E2C8ED);
-    multipoint_scale_ = &slider(0xA25029BA, u"Multi-point scale", 24, 100, 0x25);
+    multipoint_scale_ = &slider(0xA25029BA, u"", 24, 100, 0x25);
     multipoint_scale_->set_visible(false);
     multipoint_scale_->value_labels.emplace(24, L"Auto");
     if (*multipoint_scale_->value == 24)
@@ -113,8 +112,13 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     key(0x333C1DBE);
     auto& unsafe = multi(0xECBBD134, u"Avoid unsafe hitboxes");
     hitboxes(unsafe);
+    // "Prefer body aim" is offered whenever the selector can justify it (head
+    // plus at least one non-head group); the stored value is preserved.
     prefer_body_ = &checkbox(0x2B54548D, u"Prefer body aim");
-    prefer_body_->set_visible(false);
+    {
+        const auto mask = std::uint32_t(selected.value ? *selected.value : 0);
+        prefer_body_->set_visible((mask & 2) && (mask & 0xE) != 2);
+    }
     auto& disablers = multi(0x16C91A85, u"Prefer body aim disablers");
     disablers.add_option("Low inaccuracy", 1);
     disablers.add_option("Target shot fired", 2);
@@ -136,21 +140,12 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     stop_options.add_option("Taser", 0x40);
     stop_options.add_option("Jump scout", 0x80);
     tie(2, stop, stop_options);
-    auto& double_tap = checkbox(0x0889939F, u"Double tap");
-    double_tap.color = 0xBB82F0F0;
-    key(0x67C9986D);
-    auto& mode = add<ComboBox>(category_, 0x31E2D7DD, u"",
-                               value<IntegerConfig>(settings, 0x31E2D7DD), false, identities);
-    mode.set_options({{u"Offensive", 0}, {u"Defensive", 1}});
-    tie(3, double_tap, mode);
-    tie(4, double_tap, slider(0x3F69C17C, u"Double tap hit chance", 0, 100, 0x25));
-    tie(5, double_tap, slider(0x2B56E048, u"Double tap fake lag limit", 1, 10));
-    auto& double_stop = multi(0x9FBDD0E6, u"Double tap quick stop");
-    double_stop.add_option("Slow motion", 4);
-    double_stop.add_option("Duck", 2);
-    double_stop.add_option("Move between shots", 8);
-    tie(6, double_tap, double_stop);
+    // Double tap lives in the Other sheet (0x43487B08..), not in Aimbot.
     checkbox(0x9E2B2E76, u"Automatic scope");
+    // Re-run the dependent rows once every control exists: a restored config
+    // loads before construction finishes and must not touch a null pointer.
+    selected.config_loaded();
+    points.config_loaded();
 }
 RageAimbotMenu::~RageAimbotMenu() {
     std::erase(tab_.categories, &category_);
