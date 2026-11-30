@@ -136,6 +136,10 @@ int UiValues::get(void* state) {
     if (!record)
         return 0;
     if (record->widget) {
+        if (record->widget->script_stub) {
+            stub_value(state, *record->widget);
+            return 1;
+        }
         if (const auto count = get_widget(state, *record->widget))
             return count;
         return bridge_.api->lerror(state, "invalid ui element type to ui.get");
@@ -201,6 +205,48 @@ int UiValues::name(void* state) {
     bridge_.api->pushlstring(state, text.data(), text.size());
     return 1;
 }
+void UiValues::stub_value(void* state, ui::Widget& widget) {
+    // Настройка, которую описывает прототип, переехала в другой лист меню.
+    // Скрипт не должен падать: булевы/целые строки читаются как «выключено»,
+    // цвет — как непрозрачный чёрный, ключ — как «не назначен».
+    const auto& api = *bridge_.api;
+    switch (widget.kind) {
+    case 4:
+        api.pushlstring(state, "", 0);
+        break;
+    case 9:
+    case 12:
+        for (int index = 0; index < (widget.kind == 9 ? 3 : 4); ++index)
+            api.pushinteger(state, 0);
+        if (widget.kind == 12)
+            api.pushinteger(state, 255);
+        break;
+    case 13:
+        api.createtable(state, 0, 0);
+        break;
+    case 10:
+        api.pushlstring(state, "", 0);
+        break;
+    default:
+        api.pushinteger(state, 0);
+        break;
+    }
+}
+int UiValues::get_name(void* state) {
+    // Старое имя строки из раскладки gamesense: его видит скрипт, тогда как в
+    // меню строка может называться иначе. Нужно для проверки совместимости.
+    auto* record = checked_binding(state, 1);
+    if (!record)
+        return 0;
+    const auto name = record->widget && !record->widget->script_name.empty()
+                          ? record->widget->script_name
+                          : (record->widget ? record->widget->name : std::u16string());
+    if (name.empty())
+        return 0;
+    const auto text = utf8(name);
+    bridge_.api->pushlstring(state, text.data(), text.size());
+    return 1;
+}
 int UiValues::is_menu_open(void* state) {
     bridge_.api->pushboolean(state, (window().input.mouse_flags & 1) != 0);
     return 1;
@@ -248,6 +294,9 @@ int UiValues::visible_entry(void* state) {
 int UiValues::enabled_entry(void* state) {
     return owner(state).set_enabled(state);
 }
+int UiValues::script_name_entry(void* state) {
+    return owner(state).get_name(state);
+}
 int UiValues::name_entry(void* state) {
     return owner(state).name(state);
 }
@@ -277,13 +326,14 @@ void UiValues::register_into(int table_index) {
     closure_context = api.touserdata;
     const auto index =
         table_index < 0 && table_index > -10000 ? api.gettop(state) + table_index + 1 : table_index;
-    for (const auto& function : std::array<std::pair<const char*, LuaApi::CFunction>, 12>{
+    for (const auto& function : std::array<std::pair<const char*, LuaApi::CFunction>, 13>{
              {{"get", get_entry},
               {"set", set_entry},
               {"set_callback", callback_entry},
               {"set_visible", visible_entry},
               {"set_enabled", enabled_entry},
               {"name", name_entry},
+              {"get_name", script_name_entry},
               {"is_menu_open", open_entry},
               {"mouse_position", mouse_entry},
               {"menu_position", position_entry},

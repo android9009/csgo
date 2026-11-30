@@ -48,6 +48,11 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
     storage_.reserve(32);
     bindings_.reserve(32);
     tab.categories.push_back(&category_);
+    // FOV-строки и Free look переехали в VISUALS → Effects; в MISC они
+    // остаются только как имена для скриптов.
+    category_.add_script_stub(u"Override FOV", 5, true, identities);
+    category_.add_script_stub(u"Override zoom FOV", 5, true, identities);
+    category_.add_script_stub(u"Free look", 9, true, identities);
     auto checkbox = [&](std::uint32_t hash, std::u16string_view name) -> Checkbox& {
         return add<Checkbox>(category_, hash, name, value<BooleanConfig>(settings, hash),
                              identities);

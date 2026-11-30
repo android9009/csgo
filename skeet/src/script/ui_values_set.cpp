@@ -192,8 +192,13 @@ int UiValues::set(void* state) {
     auto* record = checked_binding(state, 1);
     if (!record)
         return 0;
-    if (record->widget)
+    if (record->widget) {
+        // Прототип — это переехавшая строка: запись в него просто игнорируется,
+        // чтобы скрипт не получал ошибку и не терял состояние.
+        if (record->widget->script_stub)
+            return 0;
         return set_widget(state, *record->widget, arguments);
+    }
     if (!record->configuration ||
         config_native_header(*record->configuration).type != ConfigType::blob)
         return api.argerror(state, 1, "invalid item");

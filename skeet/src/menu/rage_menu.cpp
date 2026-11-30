@@ -21,7 +21,8 @@ constexpr Requirement requirements[] = {
     {0x9FBDD0E6, ConfigType::integer},   {0x0889939F, ConfigType::boolean},
     {0x67C9986D, ConfigType::hotkey},    {0x31E2D7DD, ConfigType::integer},
     {0x3F69C17C, ConfigType::integer},   {0x2B56E048, ConfigType::integer},
-    {0x9E2B2E76, ConfigType::boolean},
+    {0x9E2B2E76, ConfigType::boolean},  {0xA09C0D52, ConfigType::boolean},
+    {0x6C3E4F1A, ConfigType::hotkey},
     {0x4C7E1A93, ConfigType::boolean},
     {0x8A31C7D4, ConfigType::integer}, {0x6F2B95E0, ConfigType::hotkey},
 };
@@ -76,8 +77,11 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     };
     checkbox(0x23060EC5, u"Enabled");
     key(0x861E7F9A);
-    auto& selection = add<ComboBox>(category_, 0x65E86322, u"Target selection",
+    // The reference sheet keeps the target selector unlabelled: the option text
+    // itself ("Cycle") already names the row.
+    auto& selection = add<ComboBox>(category_, 0x65E86322, u"",
                                     value<IntegerConfig>(settings, 0x65E86322), false, identities);
+    selection.script_name = u"Target selection";
     selection.set_options({{u"Highest damage", 2},
                            {u"Cycle", 0},
                            {u"Cycle (2x)", 3},
@@ -85,19 +89,34 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
                            {u"Best hit chance", 6}});
     // The hitbox multiselect and the multipoint pair read as value rows: the
     // reference sheet shows no captions above them.
-    auto& selected = multi(0x5B900854, u"Target hitbox", true);
+    auto& selected = multi(0x5B900854, u"", true);
+    selected.script_name = u"Target hitbox";
     hitboxes(selected);
     selected.callbacks.push_back({this, hitboxes_changed});
-    auto& points = multi(0xBFABB4A0, u"Multi-point");
+    auto& points = multi(0xBFABB4A0, u"");
+    points.script_name = u"Multi-point";
     hitboxes(points);
     points.callbacks.push_back({this, multipoint_changed});
     key(0x29E2C8ED);
     // Always visible: the automatic value ("Auto" = 24) already says that the
     // scale is not overridden, so hiding the row only made the sheet jump.
-    multipoint_scale_ = &slider(0xA25029BA, u"Multi-point scale", 24, 100, 0x25);
+    multipoint_scale_ = &slider(0xA25029BA, u"", 24, 100, 0x25);
+    multipoint_scale_->script_name = u"Multi-point scale";
     multipoint_scale_->value_labels.emplace(24, L"Auto");
     if (*multipoint_scale_->value == 24)
         multipoint_scale_->update_value_text();
+    // Порядок как в референсе: сначала все пороги урона, затем хитшанс.
+    // Каждый оверрайд идёт сразу после своего базового слайдера, вместе со
+    // своим ключом: базовое значение → чекбокс оверрайда → его ключ → его
+    // значение.
+    add<RageDamageSlider>(category_, 0x18C0E6BE, u"Minimum damage",
+                          value<IntegerConfig>(settings, 0x18C0E6BE), identities);
+    auto& override = checkbox(0xB80303B4, u"Minimum damage override");
+    key(0x7EB3A142);
+    auto& override_damage = add<RageDamageSlider>(
+        category_, 0x7DC413FE, u"", value<IntegerConfig>(settings, 0x7DC413FE), identities);
+    tie(0, override, override_damage);
+
     auto& chance = slider(0x3F5E5553, u"Minimum hit chance", 0, 100, 0x25);
     chance.value_labels.emplace(0, L"Off");
     if (*chance.value == 0)
@@ -111,13 +130,6 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     if (*override_chance.value == 0)
         override_chance.update_value_text();
     tie(7, chance_override, override_chance);
-    add<RageDamageSlider>(category_, 0x18C0E6BE, u"Minimum damage",
-                          value<IntegerConfig>(settings, 0x18C0E6BE), identities);
-    auto& override = checkbox(0xB80303B4, u"Minimum damage override");
-    key(0x7EB3A142);
-    auto& override_damage = add<RageDamageSlider>(
-        category_, 0x7DC413FE, u"", value<IntegerConfig>(settings, 0x7DC413FE), identities);
-    tie(0, override, override_damage);
     checkbox(0xF5A00B3B, u"Prefer safe point");
     add<Label>(category_, 0, u"Force safe point", identities);
     key(0x333C1DBE);
@@ -163,16 +175,30 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     auto& tap_mode = add<ComboBox>(category_, 0x31E2D7DD, u"",
                                    value<IntegerConfig>(settings, 0x31E2D7DD), false, identities);
     tap_mode.set_options({{u"Offensive", 0}, {u"Defensive", 1}});
-    auto& tap_chance = slider(0x3F69C17C, u"Double tap hit chance", 0, 100, 0x25);
-    auto& tap_lag = slider(0x2B56E048, u"Double tap fake lag limit", 1, 10);
-    auto& double_tap_stop = multi(0x9FBDD0E6, u"Double tap quick stop");
+    auto& tap_chance = slider(0x3F69C17C, u"", 0, 100, 0x25);
+    tap_chance.script_name = u"Double tap hit chance";
+    auto& tap_lag = slider(0x2B56E048, u"", 1, 10);
+    tap_lag.script_name = u"Double tap fake lag limit";
+    auto& double_tap_stop = multi(0x9FBDD0E6, u"");
+    double_tap_stop.script_name = u"Double tap quick stop";
+    double_tap_stop.add_option("Early", 1);
+    double_tap_stop.add_option("Move between shots", 8);
+    // Варианты, которые скрипты читают по названию.
     double_tap_stop.add_option("Slow motion", 4);
     double_tap_stop.add_option("Duck", 2);
-    double_tap_stop.add_option("Move between shots", 8);
     tie(3, double_tap, tap_mode);
     tie(4, double_tap, tap_chance);
     tie(5, double_tap, tap_lag);
     tie(6, double_tap, double_tap_stop);
+    // Delay shot is per weapon group too (the whole Aimbot category is
+    // serialized into the group blob), so it lives here instead of in Other.
+    // Its hold key only matters while the checkbox is on.
+    auto& delay = checkbox(0xA09C0D52, u"Delay shot");
+    delay.script_name = u"Delay shot";
+    auto& delay_key = key(0x6C3E4F1A);
+    // Slot 7 belongs to the hit chance override slider; a second entry in the
+    // same slot would silently drop one of the two links.
+    tie(8, delay, delay_key);
     checkbox(0x9E2B2E76, u"Automatic scope");
     // Re-run the dependent rows once every control exists: a restored config
     // loads before construction finishes and must not touch a null pointer.

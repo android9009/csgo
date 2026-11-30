@@ -24,6 +24,10 @@ public:
     int set_visible(void*); // 433B1EEE
     int set_enabled(void*); // 433B5A87
     int name(void*); // 4338A6D6
+    // Старое имя строки (для скриптов); в меню подпись может быть другой.
+    int get_name(void*);
+    // Значение для строки-прототипа, чья настройка живёт в другом листе.
+    void stub_value(void*, ui::Widget&);
     int is_menu_open(void*); // 433F0AC2
     int mouse_position(void*); // 43386DE8
     int menu_position(void*); // 433D6C58
@@ -47,6 +51,7 @@ private:
     static int visible_entry(void*);
     static int enabled_entry(void*);
     static int name_entry(void*);
+    static int script_name_entry(void*);
     static int open_entry(void*);
     static int mouse_entry(void*);
     static int position_entry(void*);
