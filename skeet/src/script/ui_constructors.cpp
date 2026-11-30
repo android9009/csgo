@@ -347,7 +347,10 @@ int UiModule::reference(void* state) { // 0x433B846C
         found = std::find_if(elements.begin(), elements.end(), [&](const ui::Widget* widget) {
             return equal_visible_name(*widget, target.label.data());
         });
-    if (found != elements.end() && (*found)->kind == 8)
+    // Строка, помеченная script_skip, для скриптов является только подписью:
+    // ссылкой считается следующая за ней настройка (как в старой раскладке,
+    // где над клавишей стоял Label).
+    if (found != elements.end() && ((*found)->kind == 8 || (*found)->script_skip))
         ++found;
     auto supported = [](const ui::Widget& widget) {
         return (0x377cu & (1u << (widget.kind & 31))) != 0;
@@ -366,8 +369,6 @@ int UiModule::reference(void* state) { // 0x433B846C
         references.push_back(bindings_.reference(**found));
         kinds.push_back((*found)->kind);
         ++found;
-        while (found != elements.end() && (*found)->script_skip && supported(**found))
-            ++found;
     } while (found != elements.end() && supported(**found) && (*found)->name.empty() &&
              (*found)->script_name.empty());
     // Порядок ссылок — как в старой раскладке gamesense, а не как строки
