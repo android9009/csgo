@@ -9,87 +9,23 @@ permissions:
 
 jobs:
   build:
-    name: Windows x86 Release (LLVM-MinGW)
+    name: Windows x86 Release
     runs-on: windows-latest
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Установить CMake
-        uses: jwlawson/actions-setup-cmake@v2
-        with:
-          cmake-version: "3.28.x"
-
-      - name: Установить Ninja
-        uses: seanmiddleditch/gha-setup-ninja@v3
-
-      # Скачать LLVM-MinGW для Windows (x86_64 хост, кросс под i686 Windows)
-      - name: Скачать LLVM-MinGW (Windows)
+      - name: Диагностика среды
         shell: pwsh
         run: |
+          Write-Host "=== Известные инструменты ==="
+          Get-Command cmake | Select-Object Name, Source, Version
+          Get-Command ninja | Select-Object Name, Source, Version
+          Write-Host "=== Скачиваем LLVM-MinGW ==="
           $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-msvcrt-x86_64.zip"
           $out = "$env:RUNNER_TEMP/llvm-mingw.zip"
           Invoke-WebRequest -Uri $url -OutFile $out
+          Write-Host "Размер архива: $((Get-Item $out).Length) байт"
           Expand-Archive -Path $out -DestinationPath "$env:RUNNER_TEMP/llvm-mingw" -Force
-
-          # Найти clang++ в архиве
-          $clang = Get-ChildItem -Path "$env:RUNNER_TEMP/llvm-mingw" -Filter "i686-w64-mingw32-clang++.exe" -File -Recurse | Select-Object -First 1
-          if (-not $clang) {
-            Write-Host "=== ВСЕ ФАЙЛЫ В АРХИВЕ ==="
-            Get-ChildItem -Path "$env:RUNNER_TEMP/llvm-mingw" -Recurse | Select-Object -First 50 | ForEach-Object { Write-Host $_.FullName }
-            throw "Не найден i686-w64-mingw32-clang++.exe в архиве LLVM-MinGW"
-          }
-
-          $root = $clang.Directory.Parent.FullName
-          $binDir = $clang.Directory.FullName
-
-          echo "SKEET_LLVM_MINGW_ROOT=$root" >> $env:GITHUB_ENV
-          echo "LLVM_MINGW_BIN=$binDir" >> $env:GITHUB_ENV
-          echo "$binDir" >> $env:GITHUB_PATH
-          Write-Host "LLVM-MinGW root: $root"
-          Write-Host "LLVM-MinGW bin: $binDir"
-          Write-Host "Clang++: $($clang.FullName)"
-
-      - name: Собрать skeet_core + skeet_client
-        shell: pwsh
-        env:
-          SKEET_LLVM_MINGW_ROOT: ${{ env.SKEET_LLVM_MINGW_ROOT }}
-        run: |
-          Write-Host "=== СREDING ENVIRONMENT ==="
-          Write-Host "SKEET_LLVM_MINGW_ROOT = $env:SKEET_LLVM_MINGW_ROOT"
-          Write-Host "LLVM_MINGW_BIN = $env:LLVM_MINGW_BIN"
-          Write-Host "CMake = $(cmake --version | Select-Object -First 1)"
-          Write-Host "Ninja = $(ninja --version)"
-          Write-Host "Clang++ = $("$env:LLVM_MINGW_BIN\i686-w64-mingw32-clang++.exe" --version | Select-Object -First 1)"
-          Write-Host "=== Файлы в bin ==="
-          Get-ChildItem -Path "$env:LLVM_MINGW_BIN" | Select-Object Name | Format-Table -AutoSize -Wrap
-
-          $buildDir = Join-Path $PSScriptRoot "fixed-source\build\native-core-x86"
-          & cmake -S $PSScriptRoot/fixed-source -B $buildDir -G Ninja `
-            "-DCMAKE_TOOLCHAIN_FILE=$PSScriptRoot/fixed-source/cmake/llvm-mingw-x86.cmake" `
-            "-DSKEET_LLVM_MINGW_ROOT=$env:SKEET_LLVM_MINGW_ROOT" `
-            -DCMAKE_BUILD_TYPE=Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          & cmake --build $buildDir --target skeet_client --parallel 2
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          Get-ChildItem -Path "$buildDir\bin" | Select-Object Name, Length
-
-      - name: Сохранить артефакт
-        uses: actions/upload-artifact@v4
-        with:
-          name: skeet-client-dll
-          path: fixed-source/build/native-core-x86/bin/skeet_client.dll
-
-      - name: Опубликовать в релиз nightly
-        if: success()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          gh release view nightly >/dev/null 2>&1 || \
-            gh release create nightly --title "nightly" \
-              --notes "skeet_client.dll (Windows x86, LLVM-MinGW). Автосборка из `${{ github.sha }}`."
-          gh release upload nightly fixed-source/build/native-core-x86/bin/skeet_client.dll --clobber
-          gh release edit nightly --latest
+          Write-Host "=== Все .exe в bin ==="
+          Get-ChildItem -Path "$env:RUNNER_TEMP/llvm-mingw" -Filter "*.exe" -Recurse | Select-Object Name, DirectoryName | Format-Table -AutoSize -Wrap
