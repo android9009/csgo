@@ -531,6 +531,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         WinHttpCloseHandle(api);
     }
 
+    // Качаем рядом во временный файл и подменяем кэш атомарно. Старая DLL
+    // удаляется только в момент успешной замены: если качать напрямую в
+    // skeet.dll, то при запущенной игре файл заблокирован (он уже отображён в
+    // процесс), запись обрывается и остаётся обрезанная DLL.
+    const std::wstring temp_path = dll_path + L".new";
+    DeleteFileW(temp_path.c_str()); // остаток от прошлого запуска
+
     const std::string local = read_text(version_path);
     const bool cached = looks_like_dll(read_bytes(dll_path));
 
@@ -540,13 +547,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             return stop(1);
     } else if (remote != local || !cached) {
         std::vector<char> dll;
-        if (!download_dll(widen(remote), dll)) {
+        const bool fetched = download_dll(widen(remote), dll) && write_file(temp_path, dll);
+        bool replaced = false;
+        if (fetched)
+            replaced = MoveFileExW(temp_path.c_str(), dll_path.c_str(),
+                                   MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+        if (replaced) {
+            write_file(version_path, std::vector<char>(remote.begin(), remote.end()));
+        } else {
+            // Не удалось (нет прав, диск занят, файл держит запущенная игра) —
+            // старую копию не трогаем, новую подхватим в следующий запуск.
+            DeleteFileW(temp_path.c_str());
             if (!cached)
                 return stop(1);
-        } else {
-            if (!write_file(dll_path, dll))
-                return stop(1);
-            write_file(version_path, std::vector<char>(remote.begin(), remote.end()));
         }
     }
 
