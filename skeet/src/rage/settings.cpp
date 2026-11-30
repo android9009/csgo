@@ -46,6 +46,9 @@ void initialize_aimbot_settings(ConfigRegistries& r, AimbotSettings& c) noexcept
     initialize_integer_config(d, c.override_damage, 0x7DC413FE, 10);
     initialize_integer_config(d, c.multipoint_scale, 0xA25029BA, 90);
     initialize_integer_config(d, c.multipoint, 0xBFABB4A0, 0);
+    initialize_boolean_config(d, c.hit_chance_override, 0x4C7E1A93);
+    initialize_integer_config(d, c.override_hit_chance, 0x8A31C7D4, 50);
+    initialize_hotkey_config(r, c.hit_chance_override_key, 0x6F2B95E0, 0x1B, HotkeyMode::hold);
     initialize_integer_config(d, c.accuracy_boost, 0x4346EDB5, 1);
     initialize_boolean_config(d, c.delay_shot, 0xA09C0D52);
     initialize_boolean_config(d, c.force_body_aim_on_peek, 0x9BBD48EA);

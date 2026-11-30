@@ -13,6 +13,9 @@ void initialize_settings(ConfigRegistries& r, AimbotSettings& a,
     initialize_integer_config(d, a.override_damage, 0x7DC413FE, 10);
     initialize_integer_config(d, a.multipoint_scale, 0xA25029BA, 90);
     initialize_integer_config(d, a.multipoint, 0xBFABB4A0, 0);
+    initialize_boolean_config(d, a.hit_chance_override, 0x4C7E1A93);
+    initialize_integer_config(d, a.override_hit_chance, 0x8A31C7D4, 50);
+    initialize_hotkey_config(r, a.hit_chance_override_key, 0x6F2B95E0, 0x1B, HotkeyMode::hold);
     initialize_integer_config(d, a.accuracy_boost, 0x4346EDB5, 1);
     initialize_boolean_config(d, a.delay_shot, 0xA09C0D52);
     initialize_boolean_config(d, v.enabled, 0x535095F5);

@@ -29,8 +29,8 @@ log() { printf '\033[1;36m==> %s\033[0m\n' "$*"; }
 
 # ---------------------------------------------------------------- toolchain --
 if [ -z "${ZIG:-}" ]; then
-  if [ -x "$TOOLCHAIN/zig" ]; then
-    ZIG="$TOOLCHAIN/zig"
+  if [ -x "$TOOLCHAIN/zig-install/zig" ]; then
+    ZIG="$TOOLCHAIN/zig-install/zig"
   else
     log "fetching zig (pinned) into $TOOLCHAIN"
     mkdir -p "$TOOLCHAIN"
@@ -44,24 +44,25 @@ if [ -z "${ZIG:-}" ]; then
         --platform manylinux2014_x86_64 --python-version 311 \
         --implementation py --abi none \
         -d "$tmp" "ziglang==$ZIG_VERSION" >/dev/null
-      python3 - "$tmp" <<'PY'
-import sys, zipfile, pathlib, glob
-tmp = pathlib.Path(sys.argv[1])
+      python3 - "$tmp" "$TOOLCHAIN/zig-install" <<'PY'
+import sys, zipfile, pathlib, glob, shutil, os
+tmp, dest = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 whl = glob.glob(str(tmp / "ziglang-*.whl"))[0]
 with zipfile.ZipFile(whl) as z:
-    name = [n for n in z.namelist() if n.endswith("/zig")][0]
-    z.extract(name, tmp / "wheel")
-    (tmp / "zig").write_bytes((tmp / "wheel" / name).read_bytes())
-    (tmp / "zig").chmod(0o755)
+    z.extractall(tmp / "wheel")
+# the wheel root holds the whole zig distribution (lib/, doc/, zig)
+root = pathlib.Path(glob.glob(str(tmp / "wheel/ziglang*"))[0])
+if dest.exists():
+    shutil.rmtree(dest)
+shutil.copytree(root, dest)
+os.chmod(dest / "zig", 0o755)
 PY
-      ZIG="$tmp/zig"
-      # a temp-path zig cannot be reused next run; install it properly
-      cp "$ZIG" "$TOOLCHAIN/zig"
-      ZIG="$TOOLCHAIN/zig"
+      ZIG="$TOOLCHAIN/zig-install/zig"
     else
       tar -xJf "$tmp/zig.tar.xz" -C "$tmp"
-      cp "$tmp"/zig-linux-x86_64-*/zig "$TOOLCHAIN/zig"
-      ZIG="$TOOLCHAIN/zig"
+      rm -rf "$TOOLCHAIN/zig-install"
+      mv "$tmp"/zig-linux-x86_64-* "$TOOLCHAIN/zig-install"
+      ZIG="$TOOLCHAIN/zig-install/zig"
       rm -rf "$tmp"
     fi
   fi

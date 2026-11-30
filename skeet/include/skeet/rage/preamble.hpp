@@ -72,6 +72,12 @@ struct PreambleOffsets {
 using PreambleTargetRefresh =
     std::variant<std::reference_wrapper<const anti_aim::TargetRefreshContext>,
                  std::reference_wrapper<const client::TargetRefreshRuntimeOwner>>;
+// Effective minimum hit chance in whole percent. The override row wins only
+// while its hotkey is held and only when it is not "Never" (1); otherwise the
+// double-tap chance or the weapon's own Minimum hit chance applies. Kept free
+// of the bindings structs so acquisition paths can share it.
+std::int32_t effective_hit_chance(const AimbotSettings& weapon, const GlobalSettings& global,
+                                  InputBitmap input, const PreambleState& state) noexcept;
 struct PreambleBindings {
     const GlobalSettings& settings;
     const AimbotSettings& weapon_settings;

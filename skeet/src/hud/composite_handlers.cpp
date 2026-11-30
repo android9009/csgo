@@ -27,6 +27,12 @@ void LiveRageHudBinding::draw(ui::RenderQueue& queue, void* player, std::int32_t
         if ((std::uint32_t(indicators.value) & 256u) && config.damage_override.value &&
             hotkey_active(config.damage_override_key.value.binding, input))
             esp::draw_indicator(scripts, queue, cursor, "MD", 0xc8ffffffu, layout, -1, -1.0f);
+        // The live entity path repeats the composite indicator set, so the
+        // hitchance override has to report itself here as well.
+        if ((std::uint32_t(indicators.value) & 512u) && config.hit_chance_override.value &&
+            config.override_hit_chance.value > 0 &&
+            hotkey_active(config.hit_chance_override_key.value.binding, input))
+            esp::draw_indicator(scripts, queue, cursor, "HC", 0xc8ffffffu, layout, -1, -1.0f);
     }
     esp::draw_live_hitbox_highlight(queue, visualization, highlight, player, highlight_context);
 }

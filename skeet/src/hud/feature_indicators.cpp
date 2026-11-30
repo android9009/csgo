@@ -83,6 +83,12 @@ void draw_rage_indicators(ui::RenderQueue& queue, script::Bridge& scripts,
         if ((mask & 256) && config.damage_override.value &&
             hotkey_active(config.damage_override_key.value.binding, input))
             esp::draw_indicator(scripts, queue, cursor, "MD", 0xC8FFFFFFu, layout, -1, -1.0f);
+        // The override chance wins over the base slider while its key is held,
+        // so the HUD reports "HC" the same way the forced rows report SAFE,
+        // BODY and MD.
+        if ((mask & 512) && config.hit_chance_override.value && config.override_hit_chance.value > 0 &&
+            hotkey_active(config.hit_chance_override_key.value.binding, input))
+            esp::draw_indicator(scripts, queue, cursor, "HC", 0xC8FFFFFFu, layout, -1, -1.0f);
     }
     esp::draw_hitbox_highlight(queue, visualization, highlight_state, local, highlight_context);
 }

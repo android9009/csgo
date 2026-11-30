@@ -30,6 +30,20 @@ bool convar_nonzero(const void* object) noexcept {
     return field<std::uint32_t>(object, 0x30) !=
            std::uint32_t(reinterpret_cast<std::uintptr_t>(object));
 }
+} // namespace
+// The override value is a second chance number that only wins while its key is
+// held down and the override checkbox is on. Anything else keeps the weapon's
+// own Minimum hit chance, so the base slider is never rewritten in its place.
+std::int32_t effective_hit_chance(const AimbotSettings& weapon, const GlobalSettings& global,
+                                  InputBitmap input, const PreambleState& state) noexcept {
+    if ((state.flags & 0x20U) == 0 && weapon.hit_chance_override.value &&
+        weapon.override_hit_chance.value > 0 &&
+        hotkey_active(weapon.hit_chance_override_key.value.binding, input))
+        return weapon.override_hit_chance.value;
+    return (state.flags & 0x20U) ? global.double_tap_hit_chance.value
+                                 : weapon.minimum_hit_chance.value;
+}
+namespace {
 std::int32_t sub(std::int32_t first, std::int32_t second) noexcept {
     return std::bit_cast<std::int32_t>(std::uint32_t(first) - std::uint32_t(second));
 }
@@ -90,9 +104,8 @@ PreambleScanTemplate prepare_template(const PreambleState& state, const client::
                             ? std::uint32_t(w.multipoint.value)
                             : 0;
     result.damage = w.minimum_damage.value;
-    result.chance = float((state.flags & 0x20U) ? b.settings.double_tap_hit_chance.value
-                                                : w.minimum_hit_chance.value) *
-                    0.01f;
+    result.chance =
+        float(effective_hit_chance(b.weapon_settings, b.settings, b.input, state)) * 0.01f;
     result.minimum_cosine =
         b.trigonometry.cosine(float(w.maximum_fov.value) * 0.01745329238474369049f);
     result.options[0] = g.prefer_safe_point.value;
@@ -195,8 +208,7 @@ PreambleResult prepare_rage_command(PreambleState& state, client::CommandFrame& 
     state.flags = (original.flags & 0x8000000U) ? 0x20U : 0;
     if (original.flags & 0x4000U)
         state.flags |= 4;
-    else if ((state.flags & 0x20U) ? b.settings.double_tap_hit_chance.value > 0
-                                   : b.weapon_settings.minimum_hit_chance.value > 0)
+    else if (effective_hit_chance(b.weapon_settings, b.settings, b.input, state) > 0)
         state.flags |= 0x10;
     if (original.flags & 8U)
         state.flags |= 0x200;

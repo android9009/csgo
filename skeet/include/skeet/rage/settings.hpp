@@ -95,6 +95,9 @@ struct AimbotSettings {
     IntegerConfig override_damage; // +0A8; 10
     IntegerConfig multipoint_scale; // +0BC; 90
     IntegerConfig multipoint; // +0D0; 0
+    BooleanConfig hit_chance_override; // "Minimum hit chance override" row
+    IntegerConfig override_hit_chance; // its value row; 0 = Off (no override)
+    HotkeyConfig hit_chance_override_key; // "Override hit chance" key, mode-independent
     IntegerConfig accuracy_boost; // +0E4; 1
     BooleanConfig delay_shot; // +0F8
     BooleanConfig force_body_aim_on_peek; // +15C

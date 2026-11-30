@@ -121,6 +121,7 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     indicators.add_option("Freestanding", 32);
     indicators.add_option("On shot anti-aim", 64);
     indicators.add_option("Minimum damage override", 256);
+    indicators.add_option("Hitchance override", 512);
     auto& shared = checkbox(0x0E533025, u"Shared ESP");
     add<HotkeyWidget>(category_, 0x7174D684, value<HotkeyConfig>(settings, 0x7174D684), true,
                       identities);

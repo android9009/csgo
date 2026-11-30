@@ -20,7 +20,8 @@ constexpr Requirement requirements[] = {
     {0x0889939F, ConfigType::boolean}, {0x67C9986D, ConfigType::hotkey},
     {0x31E2D7DD, ConfigType::integer}, {0x3F69C17C, ConfigType::integer},
     {0x2B56E048, ConfigType::integer}, {0x9FBDD0E6, ConfigType::integer},
-    {0x9E2B2E76, ConfigType::boolean},
+    {0x9E2B2E76, ConfigType::boolean}, {0x4C7E1A93, ConfigType::boolean},
+    {0x8A31C7D4, ConfigType::integer}, {0x6F2B95E0, ConfigType::hotkey},
 };
 void hitboxes(MultiSelect& control) {
     control.add_option("Head", 2);
@@ -66,7 +67,9 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     };
     checkbox(0x23060EC5, u"Enabled");
     key(0x861E7F9A);
-    auto& selection = add<ComboBox>(category_, 0x65E86322, u"Target selection",
+    // The reference sheet keeps the target selector unlabelled: the option text
+    // itself ("Cycle") already names the row.
+    auto& selection = add<ComboBox>(category_, 0x65E86322, u"",
                                     value<IntegerConfig>(settings, 0x65E86322), false, identities);
     selection.set_options({{u"Highest damage", 2},
                            {u"Cycle", 0},
@@ -89,6 +92,15 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     chance.value_labels.emplace(0, L"Off");
     if (*chance.value == 0)
         chance.update_value_text();
+    // The override chance keeps its own descriptor, so the base slider is never
+    // rewritten; it only applies while the key below it is held.
+    auto& chance_override = checkbox(0x4C7E1A93, u"Minimum hit chance override");
+    key(0x6F2B95E0);
+    auto& override_chance = slider(0x8A31C7D4, u"", 0, 100, 0x25);
+    override_chance.value_labels.emplace(0, L"Off");
+    if (*override_chance.value == 0)
+        override_chance.update_value_text();
+    tie(7, chance_override, override_chance);
     add<RageDamageSlider>(category_, 0x18C0E6BE, u"Minimum damage",
                           value<IntegerConfig>(settings, 0x18C0E6BE), identities);
     auto& override = checkbox(0xB80303B4, u"Minimum damage override");
