@@ -4,6 +4,7 @@
 
 ```
 skeet.dll          PE32, machine 0x14c (i386), 5 322 240 байт
+skeet-loader.exe   PE32, machine 0x14c (i386),   236 544 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
@@ -56,14 +57,19 @@ skeet.dll          PE32, machine 0x14c (i386), 5 322 240 байт
 .\skeet-loader.exe
 ```
 
+### sha256
+
+```
+skeet.dll          3051826e2872457c2ffe8d1aa1dcf26be8db83f8fa90d9abd3c5e1711813aed4
+skeet-loader.exe   f72dfaf19c2d508a7e4e89afa6b2b00e40d5a2cf2305a65b7338df9089f02ea1
+```
+
 ## Сборка
 
 ```sh
 bash build-linux.sh          # из каталога skeet/, zig cc, 903 TU (+ лоадер)
 sha256sum dist/skeet.dll dist/skeet-loader.exe
 ```
-
-`sha256 = 56de3a30c439e3d5eb4461a7f8af531c39351260d873aacbe8a2abde63b4ff8b`
 
 Проверить без запуска игры: `python3 -c "import struct;d=open('dist/skeet.dll','rb').read();e=struct.unpack_from('<I',d,0x3c)[0];print(hex(struct.unpack_from('<H',d,e+4)[0]))"`
 → `0x14c`.
