@@ -38,8 +38,7 @@ private:
 };
 
 // RAGE / Aimbot, 0x4348713C..0x43487B07. Descriptors are owned by the
-// supplied runtime registry. Construction deliberately leaves dependent
-// controls hidden until the original configuration-loaded lifecycle runs.
+// supplied runtime registry.
 class RageAimbotMenu final : public BoundMenuControls {
 public:
     RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities);
@@ -52,17 +51,11 @@ public:
     }
 
 private:
-    static void hitboxes_changed(void* context, Widget& source);
-    static void multipoint_changed(void* context, Widget& source);
     Tab& tab_;
     Category category_;
-    Checkbox* prefer_body_ = nullptr;
-    Slider* multipoint_scale_ = nullptr;
-    std::array<VisibilityLink, 7> dependencies_{};
 };
 
-// RAGE / Other, 0x43487B08..0x43487F7C, including the independently
-// recovered QuickPeekMenu at its exact position in this category.
+// RAGE / Other, 0x43487B08..0x43487F7C.
 class RageOtherMenu final : public BoundMenuControls {
 public:
     RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities);
@@ -73,14 +66,10 @@ public:
     const Category& category() const noexcept {
         return category_;
     }
-    const QuickPeekMenu& quick_peek() const noexcept {
-        return *quick_peek_;
-    }
 
 private:
     Tab& tab_;
     Category category_;
-    std::unique_ptr<QuickPeekMenu> quick_peek_;
-    std::array<VisibilityLink, 2> experimental_links_{};
 };
+
 } // namespace skeet::ui

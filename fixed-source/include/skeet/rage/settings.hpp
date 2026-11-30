@@ -47,12 +47,17 @@ struct GlobalSettings {
         0}; // 0x4346A664; stored value survives
     BooleanConfig automatic_scope{{{nullptr, nullptr, 0x9E2B2E76u}, 1, ConfigType::boolean, 0},
                                   0}; //0x434693C4
-    BooleanConfig anti_aim_correction{{{nullptr, nullptr, 0xA4D31376u}, 1, ConfigType::boolean, 0},
-                                      0}; // 0x4346753C
+    BooleanConfig minimum_damage_override{{{nullptr, nullptr, 0x44440001u}, 1, ConfigType::boolean, 0}, 0};
+    IntegerConfig force_safe_point_dropdown{{{nullptr, nullptr, 0x44440002u}, 4, ConfigType::integer, 0}, 0};
+    IntegerConfig force_body_aim_dropdown{{{nullptr, nullptr, 0x44440003u}, 4, ConfigType::integer, 0}, 0};
+    BooleanConfig anti_aim_fire{{{nullptr, nullptr, 0xA4D31376u}, 1, ConfigType::boolean, 0},
+                                0}; // 0x4346753C
     BooleanConfig automatic_fire{{{nullptr, nullptr, 0x59BD212Au}, 1, ConfigType::boolean, 0},
                                  0}; //0x43468400
     BooleanConfig automatic_penetration{
         {{nullptr, nullptr, 0x64715C40u}, 1, ConfigType::boolean, 0}, 0}; //0x4346A3D0
+    BooleanConfig skeet_max_fake_lag{{{nullptr, nullptr, 0x44440004u}, 1, ConfigType::boolean, 0}, 0};
+    BooleanConfig aim_through_walls{{{nullptr, nullptr, 0x44440005u}, 1, ConfigType::boolean, 0}, 0};
     BooleanConfig silent_aim{{{nullptr, nullptr, 0x86BFE317u}, 1, ConfigType::boolean, 0},
                              0}; //0x434684D0
     BooleanConfig remove_recoil{{{nullptr, nullptr, 0x63660060u}, 1, ConfigType::boolean, 0},
@@ -98,6 +103,8 @@ struct AimbotSettings {
     IntegerConfig accuracy_boost; // +0E4; 1
     BooleanConfig delay_shot; // +0F8
     BooleanConfig force_body_aim_on_peek; // +15C
+    IntegerConfig quick_peek_assist; // +160
+    IntegerConfig retreat_on_shot; // +164
 };
 
 // One native owner (0x4347DEEC) supplies both RAGE tick-shift settings and the AA

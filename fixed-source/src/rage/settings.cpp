@@ -20,9 +20,14 @@ void initialize_global_settings(ConfigRegistries& r, GlobalSettings& c) noexcept
     initialize_integer_config(d, c.double_tap_quick_stop, 0x9FBDD0E6,
                               c.double_tap_quick_stop.value);
     initialize_boolean_config(d, c.automatic_scope, 0x9E2B2E76);
-    initialize_boolean_config(d, c.anti_aim_correction, 0xA4D31376);
+    initialize_boolean_config(d, c.minimum_damage_override, 0x44440001);
+    initialize_integer_config(d, c.force_safe_point_dropdown, 0x44440002);
+    initialize_integer_config(d, c.force_body_aim_dropdown, 0x44440003);
+    initialize_boolean_config(d, c.anti_aim_fire, 0xA4D31376);
     initialize_boolean_config(d, c.automatic_fire, 0x59BD212A);
     initialize_boolean_config(d, c.automatic_penetration, 0x64715C40);
+    initialize_boolean_config(d, c.skeet_max_fake_lag, 0x44440004);
+    initialize_boolean_config(d, c.aim_through_walls, 0x44440005);
     initialize_boolean_config(d, c.silent_aim, 0x86BFE317);
     initialize_boolean_config(d, c.remove_recoil, 0x63660060);
     initialize_hotkey_config(r, c.duck_peek_assist, 0xD23ED2A7, 0x1B, HotkeyMode::hold);
@@ -49,6 +54,8 @@ void initialize_aimbot_settings(ConfigRegistries& r, AimbotSettings& c) noexcept
     initialize_integer_config(d, c.accuracy_boost, 0x4346EDB5, 1);
     initialize_boolean_config(d, c.delay_shot, 0xA09C0D52);
     initialize_boolean_config(d, c.force_body_aim_on_peek, 0x9BBD48EA);
+    initialize_integer_config(d, c.quick_peek_assist, 0x44440006, 0);
+    initialize_integer_config(d, c.retreat_on_shot, 0x44440007, 0);
 }
 void initialize_tick_shift_settings(ConfigRegistries& r, TickShiftSettings& c) noexcept {
     auto& d = r.descriptors;
