@@ -16,11 +16,14 @@ static_assert(sizeof(Work) <= sizeof(AcquisitionWorkItem));
 #else
 #define ACQUISITION_FASTCALL
 #endif
+bool scan_work_required(const Work& work) {
+    const auto index = work.request->evaluation.candidate.entity_index & 63U;
+    return !(work.state->previous_targets[index >> 5] & (1U << (index & 31U)));
+}
 void ACQUISITION_FASTCALL scan_work(void* item) {
     Work work;
     std::memcpy(&work, item, sizeof(work));
-    const auto index = work.request->evaluation.candidate.entity_index & 63U;
-    if (!(work.state->previous_targets[index >> 5] & (1U << (index & 31U))))
+    if (scan_work_required(work))
         scan_candidate(*work.context, *work.request);
 }
 #undef ACQUISITION_FASTCALL
@@ -53,8 +56,34 @@ void dispatch_acquisition_scans(AcquisitionStorage& storage, engine::JobDispatch
         return;
     if (!storage.queued.count)
         return;
+    // In steady state every target is already scanned; spawning the pool and
+    // waiting on the completion barrier for nothing hitches the frame. Compact
+    // the queue down to the targets that actually need a scan.
+    std::uint32_t pending = 0;
+    for (std::uint32_t i = 0; i != storage.queued.count; ++i) {
+        Work work;
+        std::memcpy(&work, storage.queued.items[i].bytes.data(), sizeof(work));
+        if (scan_work_required(work)) {
+            if (pending != i)
+                std::memcpy(storage.queued.items[pending].bytes.data(),
+                            storage.queued.items[i].bytes.data(),
+                            sizeof(AcquisitionWorkItem));
+            ++pending;
+        }
+    }
+    storage.queued.count = pending;
+    if (!pending)
+        return;
     auto* task = jobs.create_thirty_six(scan_work);
-    jobs.dispatch_thirty_six(*task, storage.queued.items.data(), storage.queued.count);
+    if (!task) {
+        for (std::uint32_t i = 0; i != pending; ++i) {
+            Work work;
+            std::memcpy(&work, storage.queued.items[i].bytes.data(), sizeof(work));
+            scan_candidate(*work.context, *work.request);
+        }
+        return;
+    }
+    jobs.dispatch_thirty_six(*task, storage.queued.items.data(), pending);
     engine::release_job(*task);
     storage.queued.clear();
 }

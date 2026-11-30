@@ -69,6 +69,33 @@ std::vector<RageAimPoint> descriptors(const ScanContext& context, const ScanPoli
         }
         result.insert(result.end(), safe.begin(), safe.end());
     }
+    // Multipoint deduplication: safe points generated from near-identical
+    // matrix sets land within a few units of each other, and every kept point
+    // costs a full native trace. Keep the single most valuable hitgroup per
+    // spot, drop the near-duplicates.
+    const auto multiplier = [](const RageAimPoint& point) noexcept {
+        return rage_detail::hitgroup_multipliers[std::uint32_t(point.hitgroup) & 15U];
+    };
+    std::size_t write = 0;
+    for (std::size_t read = 0; read != result.size(); ++read) {
+        const auto& point = result[read];
+        bool duplicate = false;
+        for (std::size_t kept = 0; kept != write; ++kept) {
+            auto& previous = result[kept];
+            const auto x = point.position[0] - previous.position[0];
+            const auto y = point.position[1] - previous.position[1];
+            const auto z = point.position[2] - previous.position[2];
+            if ((x * x + y * y) + z * z <= 16.0f) {
+                duplicate = true;
+                if (multiplier(point) > multiplier(previous))
+                    previous = point;
+                break;
+            }
+        }
+        if (!duplicate)
+            result[write++] = point;
+    }
+    result.resize(write);
     return result;
 }
 float safe_multiplier(const ScanContext& context, const ScanPolicy& policy, std::int32_t health,

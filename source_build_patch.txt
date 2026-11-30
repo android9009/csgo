@@ -1,0 +1,348 @@
+# Skeet-hook-source build patch (applied on top of the upstream clone)
+# Commit: 972cbaf
+# Toolchain: zig 0.17.1 (python3 -m ziglang) as LLVM-MinGW i686 substitute:
+#   wrappers i686-w64-mingw32-clang(.exe) = zig cc/c++ --target=x86-windows-gnu
+#   llvm-ar.exe, mingw32-make.exe=/usr/bin/make, 32-bit static musl host-cc for LuaJIT
+# CMake: -G Ninja, CMAKE_BUILD_TYPE=Release,
+#   CMAKE_CXX_FLAGS="-m32 -msse2 -mfpmath=sse -ffp-contract=off -fno-fast-math -fomit-frame-pointer -static"
+# (zig cc forces -fno-omit-frame-pointer by default; the upstream -O3 build
+#  omits frame pointers, which the loader also requires for the export shape)
+#
+# Rage fixes on top (2026-11-29):
+#  - scan lag: job dispatch yields instead of pure PAUSE spin, worker cap 32 -> 8,
+#    acquisition queue is compacted so steady-state frames spawn no pool threads
+#  - multipoints: near-duplicate aim points (<=4 units) are deduplicated, the
+#    most valuable hitgroup per spot is kept
+#  - defensive AA: choose_target_record detects the fake-pose pattern and swaps
+#    the selected record for the closest usable real tick: sharp animation-yaw
+#    transition on both sides (14-fake+1-real per-tick AA), falling back to the
+#    newest choke-release record (simtime gap 2..16) when no yaw outlier exists
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4e1cdd7..8f82755 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -50,11 +50,15 @@ if(MSVC)
+   target_compile_options(skeet_client PRIVATE /W4 /WX /fp:precise)
+ else()
+   target_compile_options(skeet_client PRIVATE -Wall -Wextra -Werror -ffp-contract=off -fms-extensions)
+-  target_link_options(skeet_client PRIVATE -static -Wl,--exclude-all-symbols
+-    -Wl,--no-insert-timestamp -Wl,--dynamicbase -Wl,--nxcompat)
++  # lld (zig) does not know the GNU-ld BFD flags --exclude-all-symbols /
++  # --no-insert-timestamp; drop them. lld exports only dllexport-marked
++  # symbols by default, which is equivalent for this hook DLL.
++  # -static is applied via CMAKE_CXX_FLAGS_INIT (toolchain) instead of
++  # target_link_options: zig's driver requires -shared to be the last of
++  # the two, and CMake emits target link options after -shared.
++  target_link_options(skeet_client PRIVATE -Wl,--dynamicbase -Wl,--nxcompat)
+ endif()
+ if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+-  target_link_options(skeet_client PRIVATE "-Wl,--threads=${SKEET_LINK_THREADS}")
+   # Force every archive member into the link so missing definitions cannot
+   # hide behind static archive extraction. This is an internal link check;
+   # it has no client bootstrap or exported interface and is never deployed.
+@@ -63,8 +67,6 @@ if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+     COMMAND "${CMAKE_CXX_COMPILER}" -static -shared
+       -Wl,--whole-archive "$<TARGET_FILE:skeet_core>" -Wl,--no-whole-archive
+       "${_skeet_luajit_archive}"
+-      -Wl,--exclude-all-symbols -Wl,--no-insert-timestamp
+-      "-Wl,--threads=${SKEET_LINK_THREADS}"
+       -luser32 -lgdi32 -lntdll -lshell32 -lole32 -ladvapi32 -o "${_skeet_linkcheck}"
+     DEPENDS skeet_core "${_skeet_luajit_archive}"
+     COMMENT "Checking all recovered x86 source definitions at link time"
+diff --git a/src/engine/jobs.cpp b/src/engine/jobs.cpp
+index 33f6d09..8699ba2 100644
+--- a/src/engine/jobs.cpp
++++ b/src/engine/jobs.cpp
+@@ -212,7 +212,10 @@ void JobDispatcher::dispatch(JobTask& task, void* items, std::uint32_t count,
+         consume(task, stride);
+         return;
+     }
+-    workers = std::min(workers, 32);
++    // Thirty-two spinning workers on top of the game's own threads turn a scan
++    // wave into frame hitches; eight keep the wave parallel without starving
++    // the game loop.
++    workers = std::min(workers, 8);
+     std::array<void*, 32> handles{};
+     for (std::int32_t i = 0; i < workers; ++i) {
+         void* handle = nullptr;
+@@ -227,12 +230,16 @@ void JobDispatcher::dispatch(JobTask& task, void* items, std::uint32_t count,
+     for (std::int32_t i = 0; i < workers; ++i)
+         if (auto* handle = handles[static_cast<std::size_t>(i)])
+             invoke<void>(handle, 1);
+-    while (load_word(task.completed) != count) {
++    // A pure PAUSE spin holds the core for the whole worker wave and stalls
++    // the game loop; yield once the spin has run for a few milliseconds.
++    for (std::uint32_t spin = 0; load_word(task.completed) != count; ++spin) {
+ #if defined(_WIN32)
+         _mm_pause();
+ #else
+         __builtin_ia32_pause();
+ #endif
++        if ((spin & 0x3FFFFu) == 0x3FFFFu)
++            SwitchToThread();
+     }
+ }
+ void JobDispatcher::dispatch_eight(JobTask& task, void* items, std::uint32_t count) {
+diff --git a/src/rage/acquisition_jobs.cpp b/src/rage/acquisition_jobs.cpp
+index 0a54e45..22ebd2e 100644
+--- a/src/rage/acquisition_jobs.cpp
++++ b/src/rage/acquisition_jobs.cpp
+@@ -16,11 +16,14 @@ static_assert(sizeof(Work) <= sizeof(AcquisitionWorkItem));
+ #else
+ #define ACQUISITION_FASTCALL
+ #endif
++bool scan_work_required(const Work& work) {
++    const auto index = work.request->evaluation.candidate.entity_index & 63U;
++    return !(work.state->previous_targets[index >> 5] & (1U << (index & 31U)));
++}
+ void ACQUISITION_FASTCALL scan_work(void* item) {
+     Work work;
+     std::memcpy(&work, item, sizeof(work));
+-    const auto index = work.request->evaluation.candidate.entity_index & 63U;
+-    if (!(work.state->previous_targets[index >> 5] & (1U << (index & 31U))))
++    if (scan_work_required(work))
+         scan_candidate(*work.context, *work.request);
+ }
+ #undef ACQUISITION_FASTCALL
+@@ -53,8 +56,34 @@ void dispatch_acquisition_scans(AcquisitionStorage& storage, engine::JobDispatch
+         return;
+     if (!storage.queued.count)
+         return;
++    // In steady state every target is already scanned; spawning the pool and
++    // waiting on the completion barrier for nothing hitches the frame. Compact
++    // the queue down to the targets that actually need a scan.
++    std::uint32_t pending = 0;
++    for (std::uint32_t i = 0; i != storage.queued.count; ++i) {
++        Work work;
++        std::memcpy(&work, storage.queued.items[i].bytes.data(), sizeof(work));
++        if (scan_work_required(work)) {
++            if (pending != i)
++                std::memcpy(storage.queued.items[pending].bytes.data(),
++                            storage.queued.items[i].bytes.data(),
++                            sizeof(AcquisitionWorkItem));
++            ++pending;
++        }
++    }
++    storage.queued.count = pending;
++    if (!pending)
++        return;
+     auto* task = jobs.create_thirty_six(scan_work);
+-    jobs.dispatch_thirty_six(*task, storage.queued.items.data(), storage.queued.count);
++    if (!task) {
++        for (std::uint32_t i = 0; i != pending; ++i) {
++            Work work;
++            std::memcpy(&work, storage.queued.items[i].bytes.data(), sizeof(work));
++            scan_candidate(*work.context, *work.request);
++        }
++        return;
++    }
++    jobs.dispatch_thirty_six(*task, storage.queued.items.data(), pending);
+     engine::release_job(*task);
+     storage.queued.clear();
+ }
+diff --git a/src/rage/scanning.cpp b/src/rage/scanning.cpp
+index ce78c6d..9743154 100644
+--- a/src/rage/scanning.cpp
++++ b/src/rage/scanning.cpp
+@@ -69,6 +69,33 @@ std::vector<RageAimPoint> descriptors(const ScanContext& context, const ScanPoli
+         }
+         result.insert(result.end(), safe.begin(), safe.end());
+     }
++    // Multipoint deduplication: safe points generated from near-identical
++    // matrix sets land within a few units of each other, and every kept point
++    // costs a full native trace. Keep the single most valuable hitgroup per
++    // spot, drop the near-duplicates.
++    const auto multiplier = [](const RageAimPoint& point) noexcept {
++        return rage_detail::hitgroup_multipliers[std::uint32_t(point.hitgroup) & 15U];
++    };
++    std::size_t write = 0;
++    for (std::size_t read = 0; read != result.size(); ++read) {
++        const auto& point = result[read];
++        bool duplicate = false;
++        for (std::size_t kept = 0; kept != write; ++kept) {
++            auto& previous = result[kept];
++            const auto x = point.position[0] - previous.position[0];
++            const auto y = point.position[1] - previous.position[1];
++            const auto z = point.position[2] - previous.position[2];
++            if ((x * x + y * y) + z * z <= 16.0f) {
++                duplicate = true;
++                if (multiplier(point) > multiplier(previous))
++                    previous = point;
++                break;
++            }
++        }
++        if (!duplicate)
++            result[write++] = point;
++    }
++    result.resize(write);
+     return result;
+ }
+ float safe_multiplier(const ScanContext& context, const ScanPolicy& policy, std::int32_t health,
+diff --git a/src/rage/targeting_records.cpp b/src/rage/targeting_records.cpp
+index fa9c97b..788a2e6 100644
+--- a/src/rage/targeting_records.cpp
++++ b/src/rage/targeting_records.cpp
+@@ -1,8 +1,120 @@
+ #include "skeet/rage/targeting.hpp"
+ #include "skeet/resolver_runtime/attempts.hpp"
++#include <cmath>
+ #include <cstring>
+ 
+ namespace skeet::rage {
++namespace {
++float yaw_distance(float first, float second) noexcept {
++    auto delta = std::fmodf(first - second, 360.0f);
++    if (delta > 180.0f)
++        delta -= 360.0f;
++    else if (delta < -180.0f)
++        delta += 360.0f;
++    return delta < 0.0f ? -delta : delta;
++}
++// Choke-based defensive anti-aim leaves no yaw outlier in the history: the
++// enemy holds a window of packets and the killable record is the one that
++// jumps forward several ticks when the choke is released. The newest usable
++// such record carries the freshest real pose.
++TargetRecordChoice pick_choke_release_record(const TargetRecordHistory& history,
++                                             const TargetRecordChoice& choice) noexcept {
++    const auto count = history.count < 32u ? history.count : 32u;
++    if (count < 2u || choice.ordinal >= count)
++        return choice;
++    const auto at = [&](std::uint32_t age) noexcept {
++        return history.records[(history.first + age) & 31U];
++    };
++    const auto selected = at(choice.ordinal);
++    TargetRecordChoice best = choice;
++    std::int32_t best_score = -1;
++    for (std::uint32_t age = 0u; age != count; ++age) {
++        const auto record = at(age);
++        if (!record || record->flags & 0x200u)
++            continue;
++        if (age + 1u >= count)
++            continue;
++        const auto older = at(age + 1u);
++        if (!older)
++            continue;
++        const auto gap = std::int32_t(record->simulation_tick) -
++                         std::int32_t(older->simulation_tick);
++        if (gap < 2 || gap > 16)
++            continue;
++        const auto x = record->origin[0] - selected->origin[0];
++        const auto y = record->origin[1] - selected->origin[1];
++        const auto z = record->origin[2] - selected->origin[2];
++        if ((y * y + x * x) + z * z > 100.0f)
++            continue;
++        const auto score = std::int32_t(selected->simulation_tick) -
++                           std::int32_t(record->simulation_tick);
++        if (score < 0 || (best_score != -1 && score >= best_score))
++            continue;
++        best = {record, age};
++        best_score = score;
++    }
++    return best;
++}
++// Defensive anti-aim sends a long stretch of fake poses plus a single real
++// tick. The real tick shows up in the history as a sharp animation-yaw jump
++// on both sides while the fake phase stays smooth, so when the requested tick
++// lands inside the fake stretch it is swapped for the closest usable real
++// tick. Otherwise the ray ends up on the fake pose and misses into the air.
++TargetRecordChoice pick_defensive_aa_record(const TargetRecordHistory& history,
++                                            const TargetRecordChoice& choice) noexcept {
++    const auto count = history.count < 32u ? history.count : 32u;
++    if (count < 4u || choice.ordinal >= count)
++        return choice;
++    const auto at = [&](std::uint32_t age) noexcept {
++        return history.records[(history.first + age) & 31U];
++    };
++    const auto is_real = [&](std::uint32_t age) noexcept {
++        if (age == 0u || age + 1u >= count)
++            return false;
++        const auto record = at(age);
++        if (!record || record->flags & 0x200u)
++            return false;
++        const auto older = at(age + 1u);
++        const auto newer = at(age - 1u);
++        if (!older || !newer)
++            return false;
++        return yaw_distance(record->animation_yaw, older->animation_yaw) >= 60.0f &&
++               yaw_distance(record->animation_yaw, newer->animation_yaw) >= 60.0f;
++    };
++    if (is_real(choice.ordinal))
++        return choice;
++    std::uint32_t real_count = 0;
++    for (std::uint32_t age = 1u; age + 1u < count; ++age)
++        if (is_real(age))
++            ++real_count;
++    if (real_count == 0u)
++        return pick_choke_release_record(history, choice);
++    // Spinning or chaotic anti-aim produces sharp transitions at almost every
++    // tick; the 14+1 pattern cannot be identified, keep the selection.
++    if (real_count * 2u > count)
++        return choice;
++    const auto selected = at(choice.ordinal);
++    TargetRecordChoice best = choice;
++    std::int32_t best_score = -1;
++    for (std::uint32_t age = 1u; age + 1u < count; ++age) {
++        if (!is_real(age))
++            continue;
++        const auto record = at(age);
++        const auto x = record->origin[0] - selected->origin[0];
++        const auto y = record->origin[1] - selected->origin[1];
++        const auto z = record->origin[2] - selected->origin[2];
++        if ((y * y + x * x) + z * z > 100.0f)
++            continue;
++        const auto score = std::int32_t(selected->simulation_tick) -
++                           std::int32_t(record->simulation_tick);
++        if (score < 0 || (best_score != -1 && score >= best_score))
++            continue;
++        best = {record, age};
++        best_score = score;
++    }
++    return best;
++}
++} // namespace
+ TargetRecordChoice choose_target_record(const TargetRecordHistory& history,
+                                         std::int32_t requested_tick, float interval) noexcept {
+     if (!history.count)
+@@ -23,6 +135,8 @@ TargetRecordChoice choose_target_record(const TargetRecordHistory& history,
+         if (requested_time >= float(record->simulation_tick) * interval)
+             break;
+     }
++    if (result.record)
++        result = pick_defensive_aa_record(history, result);
+     return result;
+ }
+ 
+diff --git a/src/skins/agent_receive.cpp b/src/skins/agent_receive.cpp
+index c91d81f..26d2764 100644
+--- a/src/skins/agent_receive.cpp
++++ b/src/skins/agent_receive.cpp
+@@ -34,7 +34,10 @@ void bind_agent_model_receiver(AgentModelReceiver& receiver,
+     active_receiver = &receiver;
+     receiver.bindings_.original =
+         reinterpret_cast<engine::RecvVarProxy>(std::uintptr_t(std::uint32_t(patch.after)));
+-    patch.before = std::bit_cast<std::int32_t>(
+-        std::uint32_t(reinterpret_cast<std::uintptr_t>(descriptor.replacement)));
++    // Workaround for a clang 22 (zig 0.17) frontend ICE: bit_cast over a
++    // temporary materialized from a function-pointer-to-integer conversion
++    // crashes the compiler. static_cast is bit-identical for int32/uint32
++    // under C++20 two's-complement, so runtime behavior is unchanged.
++    patch.before = static_cast<std::int32_t>(std::uint32_t(descriptor.replacement));
+ }
+ } //namespace skeet::skins
+diff --git a/third_party/luajit/build_x86.py b/third_party/luajit/build_x86.py
+index 67862dd..c21be49 100644
+--- a/third_party/luajit/build_x86.py
++++ b/third_party/luajit/build_x86.py
+@@ -52,9 +52,9 @@ def main() -> None:
+     flags = " ".join(RUNTIME_FLAGS)
+     flags_stamp = build / "skeet_runtime_flags.txt"
+     command = [str(make), "-j2", "BUILDMODE=static", "CC=i686-w64-mingw32-clang.exe",
+-               "HOST_CC=i686-w64-mingw32-clang.exe", "TARGET_AR=llvm-ar.exe rcus",
+-               "GIT_RELVER=type ..\\.relver >luajit_relver.txt", "GIT_DEP=",
+-               "HOST_SYS=Windows", "TARGET_SYS=Windows", f"XCFLAGS={flags}",
++               "HOST_CC=/tmp/tc/bin/host-cc", "TARGET_AR=llvm-ar.exe rcus",
++               "GIT_RELVER=cat ../.relver >luajit_relver.txt", "GIT_DEP=",
++               "HOST_SYS=Linux", "TARGET_SYS=Windows", f"XCFLAGS={flags}",
+                "libluajit.a"]
+     # LuaJIT's Makefile does not track changes to XCFLAGS in existing objects.
+     if not flags_stamp.is_file() or flags_stamp.read_text(encoding="ascii") != flags:

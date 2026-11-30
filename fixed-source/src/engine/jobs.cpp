@@ -212,7 +212,10 @@ void JobDispatcher::dispatch(JobTask& task, void* items, std::uint32_t count,
         consume(task, stride);
         return;
     }
-    workers = std::min(workers, 32);
+    // Thirty-two spinning workers on top of the game's own threads turn a scan
+    // wave into frame hitches; eight keep the wave parallel without starving
+    // the game loop.
+    workers = std::min(workers, 8);
     std::array<void*, 32> handles{};
     for (std::int32_t i = 0; i < workers; ++i) {
         void* handle = nullptr;
@@ -227,12 +230,16 @@ void JobDispatcher::dispatch(JobTask& task, void* items, std::uint32_t count,
     for (std::int32_t i = 0; i < workers; ++i)
         if (auto* handle = handles[static_cast<std::size_t>(i)])
             invoke<void>(handle, 1);
-    while (load_word(task.completed) != count) {
+    // A pure PAUSE spin holds the core for the whole worker wave and stalls
+    // the game loop; yield once the spin has run for a few milliseconds.
+    for (std::uint32_t spin = 0; load_word(task.completed) != count; ++spin) {
 #if defined(_WIN32)
         _mm_pause();
 #else
         __builtin_ia32_pause();
 #endif
+        if ((spin & 0x3FFFFu) == 0x3FFFFu)
+            SwitchToThread();
     }
 }
 void JobDispatcher::dispatch_eight(JobTask& task, void* items, std::uint32_t count) {

@@ -50,11 +50,15 @@ if(MSVC)
   target_compile_options(skeet_client PRIVATE /W4 /WX /fp:precise)
 else()
   target_compile_options(skeet_client PRIVATE -Wall -Wextra -Werror -ffp-contract=off -fms-extensions)
-  target_link_options(skeet_client PRIVATE -static -Wl,--exclude-all-symbols
-    -Wl,--no-insert-timestamp -Wl,--dynamicbase -Wl,--nxcompat)
+  # lld (zig) does not know the GNU-ld BFD flags --exclude-all-symbols /
+  # --no-insert-timestamp; drop them. lld exports only dllexport-marked
+  # symbols by default, which is equivalent for this hook DLL.
+  # -static is applied via CMAKE_CXX_FLAGS_INIT (toolchain) instead of
+  # target_link_options: zig's driver requires -shared to be the last of
+  # the two, and CMake emits target link options after -shared.
+  target_link_options(skeet_client PRIVATE -Wl,--dynamicbase -Wl,--nxcompat)
 endif()
 if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  target_link_options(skeet_client PRIVATE "-Wl,--threads=${SKEET_LINK_THREADS}")
   # Force every archive member into the link so missing definitions cannot
   # hide behind static archive extraction. This is an internal link check;
   # it has no client bootstrap or exported interface and is never deployed.
@@ -63,8 +67,6 @@ if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     COMMAND "${CMAKE_CXX_COMPILER}" -static -shared
       -Wl,--whole-archive "$<TARGET_FILE:skeet_core>" -Wl,--no-whole-archive
       "${_skeet_luajit_archive}"
-      -Wl,--exclude-all-symbols -Wl,--no-insert-timestamp
-      "-Wl,--threads=${SKEET_LINK_THREADS}"
       -luser32 -lgdi32 -lntdll -lshell32 -lole32 -ladvapi32 -o "${_skeet_linkcheck}"
     DEPENDS skeet_core "${_skeet_luajit_archive}"
     COMMENT "Checking all recovered x86 source definitions at link time"

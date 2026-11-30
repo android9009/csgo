@@ -34,7 +34,10 @@ void bind_agent_model_receiver(AgentModelReceiver& receiver,
     active_receiver = &receiver;
     receiver.bindings_.original =
         reinterpret_cast<engine::RecvVarProxy>(std::uintptr_t(std::uint32_t(patch.after)));
-    patch.before = std::bit_cast<std::int32_t>(
-        std::uint32_t(reinterpret_cast<std::uintptr_t>(descriptor.replacement)));
+    // Workaround for a clang 22 (zig 0.17) frontend ICE: bit_cast over a
+    // temporary materialized from a function-pointer-to-integer conversion
+    // crashes the compiler. static_cast is bit-identical for int32/uint32
+    // under C++20 two's-complement, so runtime behavior is unchanged.
+    patch.before = static_cast<std::int32_t>(std::uint32_t(descriptor.replacement));
 }
 } //namespace skeet::skins

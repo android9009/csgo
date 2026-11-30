@@ -52,9 +52,9 @@ def main() -> None:
     flags = " ".join(RUNTIME_FLAGS)
     flags_stamp = build / "skeet_runtime_flags.txt"
     command = [str(make), "-j2", "BUILDMODE=static", "CC=i686-w64-mingw32-clang.exe",
-               "HOST_CC=i686-w64-mingw32-clang.exe", "TARGET_AR=llvm-ar.exe rcus",
-               "GIT_RELVER=type ..\\.relver >luajit_relver.txt", "GIT_DEP=",
-               "HOST_SYS=Windows", "TARGET_SYS=Windows", f"XCFLAGS={flags}",
+               "HOST_CC=/tmp/tc/bin/host-cc", "TARGET_AR=llvm-ar.exe rcus",
+               "GIT_RELVER=cat ../.relver >luajit_relver.txt", "GIT_DEP=",
+               "HOST_SYS=Linux", "TARGET_SYS=Windows", f"XCFLAGS={flags}",
                "libluajit.a"]
     # LuaJIT's Makefile does not track changes to XCFLAGS in existing objects.
     if not flags_stamp.is_file() or flags_stamp.read_text(encoding="ascii") != flags:
