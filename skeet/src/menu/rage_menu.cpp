@@ -17,7 +17,8 @@ constexpr Requirement requirements[] = {
     {0x16C91A85, ConfigType::integer}, {0x02F59674, ConfigType::hotkey},
     {0x9BBD48EA, ConfigType::boolean}, {0xC06FD8CC, ConfigType::boolean},
     {0x1AC79342, ConfigType::hotkey},  {0x11195AD9, ConfigType::integer},
-    {0x9E2B2E76, ConfigType::boolean},  {0x4C7E1A93, ConfigType::boolean},
+    {0x9E2B2E76, ConfigType::boolean},  {0xA09C0D52, ConfigType::boolean},
+    {0x4C7E1A93, ConfigType::boolean},
     {0x8A31C7D4, ConfigType::integer}, {0x6F2B95E0, ConfigType::hotkey},
 };
 void hitboxes(MultiSelect& control) {
@@ -82,8 +83,9 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     hitboxes(points);
     points.callbacks.push_back({this, multipoint_changed});
     key(0x29E2C8ED);
+    // Always visible: the automatic value ("Auto" = 24) already says that the
+    // scale is not overridden, so hiding the row only made the sheet jump.
     multipoint_scale_ = &slider(0xA25029BA, u"", 24, 100, 0x25);
-    multipoint_scale_->set_visible(false);
     multipoint_scale_->value_labels.emplace(24, L"Auto");
     if (*multipoint_scale_->value == 24)
         multipoint_scale_->update_value_text();
@@ -140,6 +142,9 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     stop_options.add_option("Taser", 0x40);
     stop_options.add_option("Jump scout", 0x80);
     tie(2, stop, stop_options);
+    // Delay shot is per weapon group (the whole Aimbot category is serialized
+    // into the group blob), so it lives here instead of in Other.
+    checkbox(0xA09C0D52, u"Delay shot");
     // Double tap lives in the Other sheet (0x43487B08..), not in Aimbot.
     checkbox(0x9E2B2E76, u"Automatic scope");
     // Re-run the dependent rows once every control exists: a restored config
@@ -160,8 +165,9 @@ void RageAimbotMenu::hitboxes_changed(void* context, Widget& source) { // 0x433C
     self.prefer_body_->set_visible(allowed);
 }
 void RageAimbotMenu::multipoint_changed(void* context, Widget& source) { // 0x43348202 / 0x43369A9B
-    auto* selected = static_cast<MultiSelect&>(source).value;
-    static_cast<RageAimbotMenu*>(context)->multipoint_scale_->set_visible(selected &&
-                                                                          *selected != 0);
+    // Multi-point scale stays on screen whatever the hitbox selection is, so the
+    // dependent row is not toggled here any more.
+    (void)context;
+    (void)source;
 }
 } // namespace skeet::ui

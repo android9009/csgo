@@ -83,5 +83,6 @@ private:
     std::unique_ptr<QuickPeekMenu> quick_peek_;
     std::array<VisibilityLink, 2> experimental_links_{};
     std::array<VisibilityLink, 3> double_tap_links_{};
+    std::array<VisibilityLink, 3> quick_stop_links_{};
 };
 } // namespace skeet::ui
