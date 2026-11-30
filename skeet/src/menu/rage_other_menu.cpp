@@ -11,9 +11,6 @@ constexpr Requirement requirements[] = {
     {0x59BD212A, ConfigType::boolean}, {0x64715C40, ConfigType::boolean},
     {0x86BFE317, ConfigType::boolean}, {0x63660060, ConfigType::boolean},
     {0xD23ED2A7, ConfigType::hotkey},
-    {0x0889939F, ConfigType::boolean}, {0x67C9986D, ConfigType::hotkey},
-    {0x31E2D7DD, ConfigType::integer}, {0x3F69C17C, ConfigType::integer},
-    {0x2B56E048, ConfigType::integer},
     {0x2B385DC7, ConfigType::integer}, {0x141C9037, ConfigType::boolean},
     {0xEC178029, ConfigType::hotkey},  {0x4F67FC33, ConfigType::integer},
     {0xC9FCBE4B, ConfigType::color},   {0x4CB8E4AA, ConfigType::integer},
@@ -29,8 +26,8 @@ RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     require_settings(settings, requirements);
     tab.categories.push_back(&category_); //43487B42, before the first bound control.
     category_.movable = category_.resizable = false;
-    storage_.reserve(14 + experimental_links_.size());
-    bindings_.reserve(19 + experimental_links_.size());
+    storage_.reserve(10 + experimental_links_.size());
+    bindings_.reserve(12 + experimental_links_.size());
     auto checkbox = [&](std::uint32_t hash, std::u16string_view label) -> Checkbox& {
         return add<Checkbox>(category_, hash, label, value<BooleanConfig>(settings, hash),
                              identities);
@@ -43,31 +40,8 @@ RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     checkbox(0x64715C40, u"Automatic penetration");
     checkbox(0x86BFE317, u"Silent aim");
     checkbox(0x63660060, u"Remove recoil");
-    // Double tap moved up here in the captured layout: its key, its mode and
-    // the two value sliders sit directly under Remove recoil, before the peek
-    // controls. "Delay shot" now lives in the Aimbot sheet.
-    auto& double_tap = checkbox(0x0889939F, u"Double tap");
-    double_tap.color = 0xBB82F0F0;
-    add<HotkeyWidget>(category_, 0x67C9986D, value<HotkeyConfig>(settings, 0x67C9986D), true,
-                      identities);
-    auto& tap_mode = add<ComboBox>(category_, 0x31E2D7DD, u"",
-                                   value<IntegerConfig>(settings, 0x31E2D7DD), false, identities);
-    tap_mode.set_options({{u"Offensive", 0}, {u"Defensive", 1}});
-    tap_mode.set_visible(false);
-    auto& tap_chance = add<Slider>(category_, 0x3F69C17C, u"", 0, 100,
-                                   value<IntegerConfig>(settings, 0x3F69C17C), true, 0x25, 1.0f,
-                                   identities);
-    tap_chance.set_visible(false);
-    auto& tap_lag = add<Slider>(category_, 0x2B56E048, u"", 1, 10,
-                                value<IntegerConfig>(settings, 0x2B56E048), true, 0, 1.0f,
-                                identities);
-    tap_lag.set_visible(false);
-    // Chains the three dependent rows behind the Double tap checkbox; the two
-    // trailing slots are filled by the aim sheet, so this list is local.
-    double_tap_links_[0] = {&tap_mode, &double_tap_links_[1]};
-    double_tap_links_[1] = {&tap_chance, &double_tap_links_[2]};
-    double_tap_links_[2] = {&tap_lag, &double_tap.tied};
-    double_tap.tied.next = &double_tap_links_[0];
+    // Double tap is per weapon group now and lives in the Aimbot sheet with its
+    // key, mode and value sliders; the global sheet keeps no copy of it.
     quick_peek_ = std::make_unique<QuickPeekMenu>(category_, settings, identities);
     const auto peek_bindings = quick_peek_->controls();
     bindings_.insert(bindings_.end(), peek_bindings.begin(), peek_bindings.end());

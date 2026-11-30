@@ -17,7 +17,9 @@ constexpr Requirement requirements[] = {
     {0x16C91A85, ConfigType::integer}, {0x02F59674, ConfigType::hotkey},
     {0x9BBD48EA, ConfigType::boolean}, {0xC06FD8CC, ConfigType::boolean},
     {0x1AC79342, ConfigType::hotkey},  {0x11195AD9, ConfigType::integer},
-    {0x9FBDD0E6, ConfigType::integer},
+    {0x9FBDD0E6, ConfigType::integer},   {0x0889939F, ConfigType::boolean},
+    {0x67C9986D, ConfigType::hotkey},    {0x31E2D7DD, ConfigType::integer},
+    {0x3F69C17C, ConfigType::integer},   {0x2B56E048, ConfigType::integer},
     {0x9E2B2E76, ConfigType::boolean},  {0xA09C0D52, ConfigType::boolean},
     {0x4C7E1A93, ConfigType::boolean},
     {0x8A31C7D4, ConfigType::integer}, {0x6F2B95E0, ConfigType::hotkey},
@@ -36,8 +38,8 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     require_settings(settings, requirements);
     tab.categories.push_back(&category_); //43487180, before the first bound control.
     category_.movable = category_.resizable = false;
-    storage_.reserve(31);
-    bindings_.reserve(31);
+    storage_.reserve(38);
+    bindings_.reserve(38);
     auto checkbox = [&](std::uint32_t hash, std::u16string_view label) -> Checkbox& {
         return add<Checkbox>(category_, hash, label, value<BooleanConfig>(settings, hash),
                              identities);
@@ -115,13 +117,10 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     key(0x333C1DBE);
     auto& unsafe = multi(0xECBBD134, u"Avoid unsafe hitboxes");
     hitboxes(unsafe);
-    // "Prefer body aim" is offered whenever the selector can justify it (head
-    // plus at least one non-head group); the stored value is preserved.
+    // Always visible, like the reference sheet. The hitbox selection no longer
+    // hides it or clears it: the point selection simply has no body point to
+    // prefer while the selector cannot produce one.
     prefer_body_ = &checkbox(0x2B54548D, u"Prefer body aim");
-    {
-        const auto mask = std::uint32_t(selected.value ? *selected.value : 0);
-        prefer_body_->set_visible((mask & 2) && (mask & 0xE) != 2);
-    }
     auto& disablers = multi(0x16C91A85, u"Prefer body aim disablers");
     disablers.add_option("Low inaccuracy", 1);
     disablers.add_option("Target shot fired", 2);
@@ -143,16 +142,30 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     stop_options.add_option("Taser", 0x40);
     stop_options.add_option("Jump scout", 0x80);
     tie(2, stop, stop_options);
-    // Policies that only double tap can use; the logic merges this mask into the
-    // quick stop mask while a double tap shot is in flight.
+    // Double tap belongs to the weapon group: the whole Aimbot category is
+    // serialized into the group blob, so the checkbox, its key, its mode, its
+    // two value sliders and the quick stop policies it may use are all stored
+    // per group. The policies are the unlabelled multiselect under the
+    // checkbox; the logic merges that mask into the quick stop mask while a
+    // double tap shot is in flight.
+    auto& double_tap = checkbox(0x0889939F, u"Double tap");
+    double_tap.color = 0xBB82F0F0;
+    key(0x67C9986D);
+    auto& tap_mode = add<ComboBox>(category_, 0x31E2D7DD, u"",
+                                   value<IntegerConfig>(settings, 0x31E2D7DD), false, identities);
+    tap_mode.set_options({{u"Offensive", 0}, {u"Defensive", 1}});
+    auto& tap_chance = slider(0x3F69C17C, u"", 0, 100, 0x25);
+    auto& tap_lag = slider(0x2B56E048, u"", 1, 10);
     auto& double_tap_stop = multi(0x9FBDD0E6, u"");
     double_tap_stop.add_option("Early", 1);
     double_tap_stop.add_option("Move between shots", 8);
-    tie(8, stop, double_tap_stop);
-    // Delay shot is per weapon group (the whole Aimbot category is serialized
-    // into the group blob), so it lives here instead of in Other.
+    tie(3, double_tap, tap_mode);
+    tie(4, double_tap, tap_chance);
+    tie(5, double_tap, tap_lag);
+    tie(6, double_tap, double_tap_stop);
+    // Delay shot is per weapon group too (the whole Aimbot category is
+    // serialized into the group blob), so it lives here instead of in Other.
     checkbox(0xA09C0D52, u"Delay shot");
-    // Double tap lives in the Other sheet (0x43487B08..), not in Aimbot.
     checkbox(0x9E2B2E76, u"Automatic scope");
     // Re-run the dependent rows once every control exists: a restored config
     // loads before construction finishes and must not touch a null pointer.
@@ -163,13 +176,11 @@ RageAimbotMenu::~RageAimbotMenu() {
     std::erase(tab_.categories, &category_);
 }
 void RageAimbotMenu::hitboxes_changed(void* context, Widget& source) { // 0x433CEE44 / 0x433EFA51
-    auto& self = *static_cast<RageAimbotMenu*>(context);
-    auto* selected = static_cast<MultiSelect&>(source).value;
-    const auto mask = selected ? *selected : 0;
-    const bool allowed = (mask & 2) && (mask & 0xE) != 2;
-    if (!allowed)
-        self.prefer_body_->set_value(false);
-    self.prefer_body_->set_visible(allowed);
+    // The hitbox selection used to hide (and clear) "Prefer body aim" whenever a
+    // non-head group was missing. The row now stays visible for every group and
+    // keeps the user's stored choice.
+    (void)context;
+    (void)source;
 }
 void RageAimbotMenu::multipoint_changed(void* context, Widget& source) { // 0x43348202 / 0x43369A9B
     // Multi-point scale stays on screen whatever the hitbox selection is, so the

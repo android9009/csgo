@@ -58,7 +58,7 @@ private:
     Category category_;
     Checkbox* prefer_body_ = nullptr;
     Slider* multipoint_scale_ = nullptr;
-    std::array<VisibilityLink, 9> dependencies_{};
+    std::array<VisibilityLink, 13> dependencies_{};
 };
 
 // RAGE / Other, 0x43487B08..0x43487F7C, including the independently
@@ -82,6 +82,5 @@ private:
     Category category_;
     std::unique_ptr<QuickPeekMenu> quick_peek_;
     std::array<VisibilityLink, 2> experimental_links_{};
-    std::array<VisibilityLink, 3> double_tap_links_{};
 };
 } // namespace skeet::ui
