@@ -38,7 +38,7 @@ jobs:
           if (-not $clang) {
             throw "Не найден i686-w64-mingw32-clang++.exe в архиве LLVM-MinGW"
           }
-          $root = $clang.Directory.Parent.Parent.FullName
+          $root = $clang.Directory.Parent.FullName
           $binDir = $clang.Directory.FullName
 
           echo "SKEET_LLVM_MINGW_ROOT=$root" >> $env:GITHUB_ENV
