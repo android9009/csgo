@@ -9,10 +9,9 @@
 #         CLEAN=1                 wipe the build directory first
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SRC="$REPO_ROOT/skeet"
+SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # this directory is the repo root
 BUILD="$SRC/build"                 # git-ignored artefacts
-TOOLCHAIN="$REPO_ROOT/.toolchain"  # git-ignored zig install
+TOOLCHAIN="$SRC/.toolchain"        # git-ignored zig install
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 2)}"
 
 while getopts "j:" opt; do

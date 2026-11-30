@@ -1,1 +1,3 @@
-build/
+# build artefacts (see BUILD-LINUX.md)
+/build/
+/.toolchain

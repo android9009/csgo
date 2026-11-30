@@ -13,8 +13,8 @@ LLVM 19 clang plus the mingw-w64 headers, d3d9, libc++ and the
 ## Output
 
 ```
-skeet/build/bin/skeet_client.dll     PE32, machine 0x14c (i386), DLL
-skeet/build/bin/skeet_client.pdb     CodeView debug info
+build/bin/skeet_client.dll     PE32, machine 0x14c (i386), DLL
+build/bin/skeet_client.pdb     CodeView debug info
 ```
 
 Exports (same two read-only entry points as upstream):
@@ -35,20 +35,20 @@ the menu run after the loader lock is released, exactly as upstream.
   the authoritative source order.
 * Network access — the script first tries `ziglang.org`, then falls back to
   the `ziglang` wheel on `pypi.org` (both sandbox-allowlisted here). Zig is
-  installed into `.toolchain/` (git-ignored). To use an existing zig, set
+  installed into `skeet/.toolchain/` (git-ignored). To use an existing zig, set
   `ZIG=/path/to/zig`.
 
 ## Build
 
 ```sh
-bash skeet/build-linux.sh
+bash build-linux.sh          # run from this directory
 ```
 
 Everything heavy lands outside git:
 
 ```
-skeet/build/            objects, dll, pdb          (.gitignore'd)
-.toolchain/             zig + winpthreads patch    (.gitignore'd)
+build/                  objects, dll, pdb          (.gitignore'd)
+.toolchain/             zig install                (.gitignore'd)
 ```
 
 ## Toolchain notes / deviations from upstream
