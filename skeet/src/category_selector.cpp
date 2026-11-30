@@ -52,8 +52,13 @@ CategorySelector::CategorySelector(Widget* owner, WidgetIdentities& identities)
     geometry.bounds.height = 56;
 }
 Point CategorySelector::icon_origin(std::int32_t page) const noexcept {
-    const auto step = scale(scale_, 32);
-    return {add(scale(scale_, 40), mul(page, step)), scale(scale_, 32)};
+    // Иконки распределены по всей ширине полоски четырьмя равными слотами
+    // (в референсе между ними ~65 px при ширине категории ~660 px).
+    const auto size = scale(scale_, 24);
+    const auto slot = geometry.bounds.width / std::int32_t(page_count);
+    const auto x = sub(add(mul(page, slot), slot / 2), size / 2);
+    const auto y = sub(geometry.bounds.height / 2, size / 2);
+    return {x, y};
 }
 void CategorySelector::select(std::int32_t page) {
     if (page < 0 || page >= std::int32_t(page_count))

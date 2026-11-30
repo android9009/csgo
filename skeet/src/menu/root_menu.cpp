@@ -145,30 +145,26 @@ struct RootVisualsTab final : Tab {
         auto& m = models.category();
         auto& o = other.category();
         auto& e = effects.category();
+        // Верхние 4 ряда всегда заняты полоской Category.
         switch (selector ? selector->active : 0) {
-        case 0: // Player ESP | Colored models + Other ESP
-            place(p, true, {0, 12, 0, 24});
-            place(m, true, {12, 12, 0, 12});
+        case 0: // Player ESP | Colored models / Other ESP
+            place(p, true, {0, 12, 4, 20});
+            place(m, true, {12, 12, 4, 8});
             place(o, true, {12, 12, 12, 12});
             place(e, false, {12, 12, 12, 12});
             break;
         case 1: // Colored models | Other ESP
-            place(p, false, {0, 12, 0, 24});
-            place(m, true, {0, 12, 0, 24});
-            place(o, true, {12, 12, 0, 24});
-            place(e, false, {12, 12, 0, 24});
+            place(p, false, {0, 12, 4, 20});
+            place(m, true, {0, 12, 4, 20});
+            place(o, true, {12, 12, 4, 20});
+            place(e, false, {12, 12, 4, 20});
             break;
         case 2: // Effects | Other ESP
+        default:
             place(p, false, {12, 12, 12, 12});
-            place(m, false, {12, 12, 0, 12});
-            place(e, true, {0, 12, 0, 24});
-            place(o, true, {12, 12, 0, 24});
-            break;
-        default: // Effects | Other ESP (полный список)
-            place(p, false, {12, 12, 12, 12});
-            place(m, false, {12, 12, 0, 12});
-            place(e, true, {0, 12, 0, 24});
-            place(o, true, {12, 12, 0, 24});
+            place(m, false, {12, 12, 4, 8});
+            place(e, true, {0, 12, 4, 20});
+            place(o, true, {12, 12, 4, 20});
             break;
         }
     }
