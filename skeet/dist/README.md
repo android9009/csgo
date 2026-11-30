@@ -9,6 +9,14 @@ skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
 
+## VISUALS — откат
+
+Полоска `Category`, страницы настроек, шестерёнки Effects и перенос
+Override FOV / zoom FOV / Free look обратно в MISC — всё это откачено:
+VISUALS выглядит и ведёт себя ровно как до этих правок
+(Player ESP | Colored models / Other ESP | Effects), поэтому меню снова
+стартует без окна «initialization failed».
+
 ## Что в этой сборке
 
 - **RAGE → Aimbot**: `Minimum hit chance override` (чекбокс + бин + свой
