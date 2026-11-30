@@ -7,6 +7,7 @@
 #include "../rage_math.hpp"
 #include <cmath>
 #include <immintrin.h>
+#include <algorithm>
 
 namespace skeet::rage {
 namespace {
@@ -24,6 +25,9 @@ std::vector<RageAimPoint> descriptors(const ScanContext& context, const ScanPoli
                                        context.accuracy_percent,
                                        (context.configuration_flags & 4U) != 0};
     std::vector<RageAimPoint> result;
+    // Один хитбокс даёт до 9 safe-точек плюс обычные: резервируем сразу,
+    // чтобы не переаллоцировать вектор на каждом хитбоксе.
+    result.reserve(256);
     for (const auto index : order) {
         const auto regular =
             generate_rage_regular_hitbox_points(settings, index, local.hitboxes, geometry.primary);
@@ -209,11 +213,38 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                                       context.configuration_flags,
                                       policy.body_disabler_reasons};
     std::vector<TargetPoint> accepted;
-    for (const auto& descriptor : points) {
+    // ЭТАП 1 (производительность): подготовка bullet и чтение брони цели не
+    // зависят от точки — делаем это один раз на кандидата, а не на каждую из
+    // 20..150 точек. Раньше обе операции повторялись и в основной проходке,
+    // и во второй (torso) — то есть до четырёх раз на точку за тик.
+    const auto bullet_template = prepare_target_bullet(context.weapon,
+                                                       context.weapon_item_offset,
+                                                       context.allow_penetration);
+    const auto target_info = context.ballistics.entity_info(target);
+    // Потолок урона в группу: база оружия без падения по дистанции и без
+    // пенетрейшена. Если он ниже требуемого минимума, точка не даст нужный
+    // дамаг ни при каком угле — её незачем трассировать (ЭТАП 1.3).
+    const auto damage_ceiling = [&](std::int32_t hitgroup) noexcept -> std::int32_t {
+        auto damage = bullet_template.base_damage *
+                      rage_detail::hitgroup_multipliers[std::uint32_t(hitgroup) & 15U];
+        if (hitgroup_armored(target_info.armor, target_info.helmet, hitgroup))
+            damage *= bullet_template.armor_ratio * 0.5f;
+        return std::int32_t(damage);
+    };
+    // Урон, уже посчитанный для точки в основной проходке: torso-проходка
+    // ниже переиспользует его вместо повторной трассы того же луча.
+    std::vector<std::int32_t> point_damage(points.size(), -1);
+    for (std::size_t point_index = 0; point_index != points.size(); ++point_index) {
+        const auto& descriptor = points[point_index];
         TargetPoint point{};
         point.hitbox = point.hitgroup = -1;
-        auto bullet = prepare_target_bullet(context.weapon, context.weapon_item_offset,
-                                            context.allow_penetration);
+        // Ранний выход по дамагу: голова (1) и generic (0) сканируются всегда.
+        if (policy.minimum_damage > 0 && descriptor.hitgroup > 1 &&
+            damage_ceiling(descriptor.hitgroup) < policy.minimum_damage) {
+            point_damage[point_index] = 0;
+            continue;
+        }
+        auto bullet = bullet_template;
         const auto projected =
             scan_detail::project(context, geometry, descriptor.position, bullet.range);
         const auto flags = descriptor.flags | request.descriptor_flags;
@@ -247,7 +278,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                 if (scan_detail::precise_damage(context)
                         ? std::isfinite(bullet.damage) && bullet.damage > 0
                         : _mm_cvttss_si32(_mm_set_ss(bullet.damage)) > 0) {
-                    const auto info = context.ballistics.entity_info(target);
+                    const auto& info = target_info;
                     point.position = descriptor.position;
                     point.damage = scan_detail::precise_damage(context)
                                        ? damage_lower_bound(bullet.damage)
@@ -255,6 +286,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                                                        std::bit_cast<std::int32_t>(bullet.reserved),
                                                        bullet.weapon_id, projected.hitgroup,
                                                        info.armor, info.helmet);
+                    point_damage[point_index] = std::int32_t(point.damage);
                     point.hitbox = projected.hitbox;
                     point.hitgroup = projected.hitgroup;
                     point.flags = flags;
@@ -306,37 +338,41 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     bool torso_is_low = false;
     if ((policy.body_disabler_reasons & 0x10U) && policy.minimum_damage > 0) {
         std::int32_t best_torso = 0;
-        auto bullet = prepare_target_bullet(context.weapon, context.weapon_item_offset,
-                                            context.allow_penetration);
-        for (const auto& descriptor : points) {
+        for (std::size_t point_index = 0; point_index != points.size(); ++point_index) {
+            const auto& descriptor = points[point_index];
             if (descriptor.hitgroup != 2 && descriptor.hitgroup != 3)
                 continue;
-            const auto projected =
-                scan_detail::project(context, geometry, descriptor.position, bullet.range);
-            if (!projected.found)
-                continue;
-            if (scan_detail::precise_damage(context)) {
-                const auto exact = scan_detail::damage_ray(context, target, geometry,
-                                                           projected.direction, bullet, false);
-                const auto damage = std::int32_t(exact.health_damage);
-                if (damage > best_torso)
-                    best_torso = damage;
-            } else {
-                anti_aim::TargetTraceFilter filter(
-                    context.trace_filter_vtable, context.trace_entities, 0x600400bU, 0x600400bU,
-                    float(policy.minimum_damage) /
-                        rage_detail::hitgroup_multipliers[std::uint32_t(projected.hitgroup) & 15U]);
-                auto query = prepare_target_bullet(context.weapon, context.weapon_item_offset,
-                                                   context.allow_penetration);
-                trace_ballistic_bullet(context.ballistics, context.source, context.origin,
-                                       projected.position, filter.binding(), query);
-                const auto info = context.ballistics.entity_info(target);
-                const auto damage = final_bullet_damage(
-                    query.damage, query.armor_ratio, std::bit_cast<std::int32_t>(query.reserved),
-                    query.weapon_id, projected.hitgroup, info.armor, info.helmet);
-                if (damage > best_torso)
-                    best_torso = damage;
+            // Урон уже посчитан в основной проходке тем же лучом и с тем же
+            // фильтром — вторая трасса здесь была чистым дублем.
+            auto damage = point_damage[point_index];
+            if (damage < 0) {
+                auto bullet = bullet_template;
+                const auto projected = scan_detail::project(context, geometry,
+                                                            descriptor.position, bullet.range);
+                if (!projected.found)
+                    continue;
+                if (scan_detail::precise_damage(context)) {
+                    const auto exact = scan_detail::damage_ray(context, target, geometry,
+                                                               projected.direction, bullet, false);
+                    damage = std::int32_t(exact.health_damage);
+                } else {
+                    anti_aim::TargetTraceFilter filter(
+                        context.trace_filter_vtable, context.trace_entities, 0x600400bU,
+                        0x600400bU,
+                        float(policy.minimum_damage) /
+                            rage_detail::hitgroup_multipliers[std::uint32_t(projected.hitgroup) &
+                                                              15U]);
+                    trace_ballistic_bullet(context.ballistics, context.source, context.origin,
+                                           projected.position, filter.binding(), bullet);
+                    damage = final_bullet_damage(
+                        bullet.damage, bullet.armor_ratio,
+                        std::bit_cast<std::int32_t>(bullet.reserved), bullet.weapon_id,
+                        projected.hitgroup, target_info.armor, target_info.helmet);
+                }
+                point_damage[point_index] = damage;
             }
+            if (damage > best_torso)
+                best_torso = damage;
         }
         const auto health = candidate.health;
         const auto shots = best_torso > 0 && health > 0 ? (health + best_torso - 1) / best_torso : 0;
@@ -347,6 +383,13 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     candidate.prefer_safe = policy.prefer_safe;
     candidate.target_state_flags = evaluation.record.header.flags;
     candidate.weapon_priority_enabled = (evaluation.record.header.player_flags & 1U) != 0;
+    // ЭТАП 1 (батчинг): сортируем принятые точки по приоритету до выбора —
+    // выбор/уточнение идут по убыванию дамага и вероятности, а не в порядке
+    // обхода хитбоксов.
+    std::stable_sort(accepted.begin(), accepted.end(),
+                     [](const TargetPoint& first, const TargetPoint& second) {
+                         return first.priority > second.priority;
+                     });
     select_target_points(candidate, accepted, admission.priority_mask);
     if (candidate.primary.damage && (candidate.primary.flags & 2U)) {
         scan_detail::refine(context, policy, candidate.health, request.target_player, target,

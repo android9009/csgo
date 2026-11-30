@@ -94,6 +94,12 @@ RecordChoice choose_history_record(const RecordRing& ring, const Vector& cached_
         if (distance_squared(record.header.origin, previous) > 4096.0f)
             return {};
         previous = record.header.origin;
+        // ЭТАП 3: первая подходящая запись — не всегда валидная. Записи без
+        // обновлённой анимации (0x200) и с неинициализированным тиком
+        // отбрасываем, иначе выстрел по ним гарантированно мимо, хотя
+        // соседняя (более старая) запись была пригодна.
+        if ((record.header.flags & 0x200U) != 0 || record.header.simulation_tick <= 0)
+            continue;
         choice = {&record, ordinal};
         if (requested_time >= float(record.header.simulation_tick) * interval)
             break;

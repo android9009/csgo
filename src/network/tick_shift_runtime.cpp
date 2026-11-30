@@ -63,6 +63,16 @@ bool shot_window(const TickShiftState& state, const TickShiftRuntimeBindings& bi
     const auto now = time_ticks(*bindings.current_time, *bindings.tick_interval);
     return add(now, 2) <= state.shot_tick && sub(state.shot_tick, now) < 16;
 }
+// ЭТАП 1 (Double Tap): сдвиг тикбейза доезжает до сервера позже, чем
+// нажимается огонь, поэтому решение о DT-выстреле нужно принимать раньше
+// фактической готовности сдвига. kDoubleTapLeadTicks = 0 возвращает прежнее
+// поведение (готовность строго по available >= limit).
+constexpr std::int32_t kDoubleTapLeadTicks = 6;
+bool double_tap_ready(const TickShiftState& state,
+                      const TickShiftRuntimeSettings& settings) noexcept {
+    return tick_shift_double_tap_setting(settings) == 1 &&
+           add(state.available, kDoubleTapLeadTicks) >= state.limit;
+}
 void flush(TickShiftRuntimeState& runtime, const client::Command& command,
            std::uint32_t& flags) noexcept {
     runtime.network.flags &= ~0x12U;
@@ -242,8 +252,7 @@ void process_tick_shift_runtime(TickShiftRuntimeState& runtime, client::CommandF
         const float magnitude =
             (move.forward_move * move.forward_move + move.side_move * move.side_move) +
             move.up_move * move.up_move;
-        if (state.mode == 1 && state.available >= state.limit &&
-            tick_shift_double_tap_setting(settings) == 1 &&
+        if (state.mode == 1 && double_tap_ready(state, settings) &&
             (classified_weapon(bindings, weapon) || frame.weapon_kind_124 == 9 ||
              frame.weapon_kind_124 == 0) &&
             frame.weapon_id_d8 != 64 && !previous_low_health && health_steps < 6 &&
@@ -288,9 +297,10 @@ void process_tick_shift_runtime(TickShiftRuntimeState& runtime, client::CommandF
                     state.timer_124 = 0.5f;
                 }
             }
-            if (state.available >= state.limit && tick_shift_double_tap_setting(settings) == 1 &&
-                frame.weapon_id_d8 != 64 && (state.flags & 8U) && (flags & 0x20000U) &&
-                shot_window(state, bindings)) {
+            // Сдвиг уже взведён (state.flags & 8), поэтому здесь достаточно
+            // упреждения: выстрел успевает попасть в окно сдвига.
+            if (double_tap_ready(state, settings) && frame.weapon_id_d8 != 64 &&
+                (state.flags & 8U) && (flags & 0x20000U) && shot_window(state, bindings)) {
                 state.flags &= ~1U;
                 force_send(flags);
             }
