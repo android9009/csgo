@@ -28,7 +28,7 @@ constexpr Requirement player_esp_settings[] = {
 }
 
 PlayerEspMenu::PlayerEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities)
-    : tab_(tab), category_(&tab, u"Player ESP", {0, 12, 0, 24}, 17, true, identities) {
+    : tab_(tab), category_(&tab, u"Player ESP", {0, 12, 0, 13}, 17, true, identities) {
     require_settings(settings, player_esp_settings);
     storage_.reserve(std::size(player_esp_settings) + 1);
     bindings_.reserve(std::size(player_esp_settings) + 1);

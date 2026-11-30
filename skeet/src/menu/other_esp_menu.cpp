@@ -68,7 +68,7 @@ constexpr DangerZoneControl danger_zone_controls[] = {
 }
 
 OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities)
-    : tab_(tab), category_(&tab, u"Other ESP", {0, 12, 0, 24}, 9, true, identities) {
+    : tab_(tab), category_(&tab, u"Other ESP", {12, 12, 0, 12}, 9, true, identities) {
     require_settings(settings, other_esp_settings);
     storage_.reserve(std::size(other_esp_settings) + 1);
     bindings_.reserve(std::size(other_esp_settings) + 1);

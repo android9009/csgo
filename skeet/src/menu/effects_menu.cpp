@@ -24,7 +24,7 @@ constexpr Requirement effects_settings[] = {
 
 EffectsMenu::EffectsMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities,
                          effects::CameraRuntime& camera)
-    : tab_(tab), category_(&tab, u"Effects", {0, 12, 0, 24}, 16, true, identities),
+    : tab_(tab), category_(&tab, u"Effects", {12, 12, 12, 12}, 9, true, identities),
       camera_(camera) {
     require_settings(settings, effects_settings);
     if (&camera.force_dead != value<BooleanConfig>(settings, 0x264E3E21) ||
