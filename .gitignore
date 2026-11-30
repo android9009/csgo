@@ -1,0 +1,3 @@
+# build artefacts (see skeet/BUILD-LINUX.md)
+/skeet/build/
+/.toolchain/
