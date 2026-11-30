@@ -72,6 +72,7 @@ struct RootRageTab final : Tab {
           aimbot(*this, b.configuration, b.identities),
           other(*this, b.configuration, b.identities) {
         weapon.selector().icons = b.icons.selector_provider();
+        append_legacy_rage_aliases(aimbot, other, b.identities);
     }
     void activate() override {
         update_rage_hit_chance_visibility(*aimbot.find(0x3f5e5553), bindings.engine,

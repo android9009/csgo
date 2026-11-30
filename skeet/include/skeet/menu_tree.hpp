@@ -29,7 +29,7 @@ public:
     // Строка-прототип для скриптов: видна в элементах категории (по ней ищет
     // ui.reference), но не рисуется, не кликается и не занимает места.
     Widget* add_script_stub(std::u16string_view script_name, std::uint8_t kind, bool has_value,
-                            WidgetIdentities& identities);
+                            WidgetIdentities& identities, Widget* script_target = nullptr);
     void reset_input() override;
     bool keyboard(const InputMessage& message) override;
     void config_loaded() override;

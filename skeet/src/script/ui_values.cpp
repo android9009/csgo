@@ -137,6 +137,12 @@ int UiValues::get(void* state) {
         return 0;
     if (record->widget) {
         if (record->widget->script_stub) {
+            // Алиас читает настоящую настройку; прототип без цели — нейтральное
+            // значение, чтобы скрипт не падал на nil.
+            if (record->widget->script_target) {
+                if (const auto count = get_widget(state, *record->widget->script_target))
+                    return count;
+            }
             stub_value(state, *record->widget);
             return 1;
         }

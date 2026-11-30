@@ -195,8 +195,11 @@ int UiValues::set(void* state) {
     if (record->widget) {
         // Прототип — это переехавшая строка: запись в него просто игнорируется,
         // чтобы скрипт не получал ошибку и не терял состояние.
-        if (record->widget->script_stub)
+        if (record->widget->script_stub) {
+            if (record->widget->script_target)
+                return set_widget(state, *record->widget->script_target, arguments);
             return 0;
+        }
         return set_widget(state, *record->widget, arguments);
     }
     if (!record->configuration ||

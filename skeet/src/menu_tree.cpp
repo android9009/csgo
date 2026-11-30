@@ -68,12 +68,16 @@ Category::Category(Widget* owner, std::u16string_view label, GridPosition positi
         elements.reserve(reserve_elements);
 }
 Widget* Category::add_script_stub(std::u16string_view script_name, std::uint8_t kind,
-                                  bool has_value, WidgetIdentities& identities) {
+                                  bool has_value, WidgetIdentities& identities,
+                                  Widget* script_target) {
     // Строку-прототип держит категория: она попадает в elements, но помечена
     // script_stub, поэтому раскладка, отрисовка и ввод её пропускают.
     auto* stub = new Widget(this, script_name, kind, has_value, identities);
     stub->script_name = script_name;
     stub->script_stub = true;
+    // С целью строка становится алиасом: скрипт читает и меняет настоящую
+    // настройку, даже если она живёт в другом листе меню.
+    stub->script_target = script_target;
     stub->set_visible(false);
     elements.push_back(stub);
     return stub;

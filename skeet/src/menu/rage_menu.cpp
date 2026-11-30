@@ -221,4 +221,23 @@ void RageAimbotMenu::multipoint_changed(void* context, Widget& source) { // 0x43
     (void)context;
     (void)source;
 }
+void append_legacy_rage_aliases(RageAimbotMenu& aimbot, RageOtherMenu& other,
+                                WidgetIdentities& identities) {
+    // Строки, которые в переработанном меню уехали в другие листы или исчезли,
+    // но остаются в старой раскладке gamesense. Для скриптов они читают и
+    // пишут настоящую настройку, а на экране их нет.
+    other.category().add_script_stub(u"Log misses due to spread", 3, true, identities,
+                                        aimbot.find(0xE82BE8DD));
+    other.category().add_script_stub(u"Maximum FOV", 5, true, identities,
+                                        aimbot.find(0xD6D22A5A));
+    other.category().add_script_stub(u"Reduce aim step", 3, true, identities,
+                                        aimbot.find(0x4034958C));
+    other.category().add_script_stub(u"Reduce aim step limit", 5, true, identities,
+                                        aimbot.find(0x20E889DE));
+    // Старое имя строки "Quick stop": в переработанном меню она называется так
+    // же, но скрипты ищут её и с подписью-тёзкой чекбокса, поэтому ссылку на
+    // ключ отдаём через отдельную строку-алиас.
+    other.category().add_script_stub(u"Quick stop", 9, true, identities,
+                                     aimbot.find(0x1AC79342));
+}
 } // namespace skeet::ui

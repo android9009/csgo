@@ -3,11 +3,23 @@
 Готовая сборка из ветки `arena/cccfb477-csgo`.
 
 ```
-skeet.dll          PE32, machine 0x14c (i386), 5 336 576 байт
+skeet.dll          PE32, machine 0x14c (i386), 5 337 600 байт
 skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
+
+## Lua API: алиасы старых строк (cullinan, outlaw)
+
+- `Category::add_script_stub(name, kind, has_value, identities, target)` — теперь
+  умеет **алиас**: строка невидима в меню, но `ui.get`/`ui.set` читают и пишут
+  настоящую настройку (`script_target`), а не нейтральное значение;
+- добавлены алиасы `RAGE → Other`: `Log misses due to spread`,
+  `Maximum FOV`, `Reduce aim step`, `Reduce aim step limit`, `Quick stop`
+  (ссылка на клавишу быстрой остановки). Из-за отсутствия первой строки
+  cullinan падал с `not found` на 8569;
+- `Duck peek assist` отдаёт одну ссылку (см. ниже) — из-за массива падали
+  строки 5739/7250 outlaw.
 
 ## Lua API: старые ссылки меню сохранены (меню при этом прежнее, красивое)
 
@@ -109,7 +121,7 @@ VISUALS выглядит и ведёт себя ровно как до этих 
 ### sha256
 
 ```
-skeet.dll          3fb55872eef9befa87c631f8e9461c901cb97300c93965ce07f92e8e5321a599
+skeet.dll          22828b086aa91da420cc56c2bca1e23197994acd66d7f971e8507df25818bee9
 skeet-loader.exe   fef6ecbe6a8087c539d2594f591b70604ce8fac57161f305504c0c732e457bab
 ```
 
