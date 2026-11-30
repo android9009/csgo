@@ -1,4 +1,4 @@
-# Skeet-hook-source -> skeet_client.dll (Linux cross-build)
+# Skeet-hook-source -> skeet.dll (Linux cross-build)
 
 Builds the Windows **x86 (32-bit)** client DLL of
 [`makavtoJJ1/Skeet-hook-source`](https://github.com/makavtoJJ1/Skeet-hook-source)
@@ -13,8 +13,8 @@ LLVM 19 clang plus the mingw-w64 headers, d3d9, libc++ and the
 ## Output
 
 ```
-build/bin/skeet_client.dll     PE32, machine 0x14c (i386), DLL
-build/bin/skeet_client.pdb     CodeView debug info
+build/bin/skeet.dll            PE32, machine 0x14c (i386), DLL
+build/bin/skeet.pdb            CodeView debug info
 ```
 
 Exports (same two read-only entry points as upstream):

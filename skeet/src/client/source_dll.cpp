@@ -37,7 +37,7 @@ void publish_failure(const char* reason) noexcept {
     // Publish failure before cancelling a pending UI unload request. The
     // request gate must never admit new teardown during startup rollback.
     status.store(SourceDllStatus::initialization_failed, std::memory_order_release);
-    OutputDebugStringA("skeet_client: initialization failed: ");
+    OutputDebugStringA("skeet: initialization failed: ");
     OutputDebugStringA(startup_error);
     OutputDebugStringA("\n");
     auto* failed = application.load(std::memory_order_acquire);
@@ -47,10 +47,10 @@ void publish_failure(const char* reason) noexcept {
         } else {
             status.store(SourceDllStatus::cleanup_failed, std::memory_order_release);
             OutputDebugStringA(
-                "skeet_client: partial state retained because startup cleanup could not complete\n");
+                "skeet: partial state retained because startup cleanup could not complete\n");
         }
     }
-    MessageBoxA(nullptr, startup_error, "skeet_client - initialization failed",
+    MessageBoxA(nullptr, startup_error, "skeet - initialization failed",
                 MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
 }
 DWORD WINAPI initialize_source_application(void* loaded_module) noexcept {

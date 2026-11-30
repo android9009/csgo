@@ -1,9 +1,9 @@
-# skeet_client.dll (prebuilt)
+# skeet.dll (prebuilt)
 
 Готовая сборка из ветки `arena/cccfb477-csgo`.
 
 ```
-skeet_client.dll   PE32, machine 0x14c (i386), 5 325 312 байт
+skeet.dll          PE32, machine 0x14c (i386), 5 325 312 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
@@ -30,10 +30,10 @@ skeet_client.dll   PE32, machine 0x14c (i386), 5 325 312 байт
 
 ```sh
 bash build-linux.sh          # из каталога skeet/, zig cc, 903 TU
-sha256sum dist/skeet_client.dll
+sha256sum dist/skeet.dll
 ```
 
-`sha256 = dc634c6fa2374816c5d33b54f4e35c391c2d9b80418aa176c6b56d92c108d6bf`
+`sha256 = 60f458c748d2839e204335c36c0d7a02f2184198cbbaeaa37f7a720afa6cdcae`
 
-Проверить без запуска игры: `python3 -c "import struct;d=open('dist/skeet_client.dll','rb').read();e=struct.unpack_from('<I',d,0x3c)[0];print(hex(struct.unpack_from('<H',d,e+4)[0]))"`
+Проверить без запуска игры: `python3 -c "import struct;d=open('dist/skeet.dll','rb').read();e=struct.unpack_from('<I',d,0x3c)[0];print(hex(struct.unpack_from('<H',d,e+4)[0]))"`
 → `0x14c`.

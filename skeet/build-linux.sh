@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cross-build skeet_client.dll (Windows x86) on Linux with zig cc.
+# Cross-build skeet.dll (Windows x86) on Linux with zig cc.
 # See BUILD-LINUX.md for the rationale and the deviations from build.ps1.
 #
 # Usage:  bash skeet/build-linux.sh [-j N]
@@ -175,14 +175,14 @@ if compgen -G "$BUILD/obj/*.log" >/dev/null; then
 fi
 
 # ------------------------------------------------------------------- link ----
-log "linking skeet_client.dll"
+log "linking skeet.dll"
 "$ZIG" c++ -target x86-windows-gnu -m32 -shared \
-  -o "$BUILD/bin/skeet_client.dll" \
+  -o "$BUILD/bin/skeet.dll" \
   "$BUILD"/obj/*.o "$LJ_OUT/src/libluajit.a" \
   -luser32 -lgdi32 -lntdll -lshell32 -lole32 -ladvapi32
 rm -f "$BUILD/bin/miniz.lib"   # zig emits a stray import lib next to the DLL
 
-python3 - "$BUILD/bin/skeet_client.dll" <<'PY'
+python3 - "$BUILD/bin/skeet.dll" <<'PY'
 import struct, sys
 d = open(sys.argv[1], "rb").read()
 e = struct.unpack_from("<I", d, 0x3c)[0]
@@ -194,4 +194,4 @@ assert machine == 0x14C, f"wrong machine {machine:#x}, expected i386"
 assert magic == 0x10B, f"not PE32 ({magic:#x})"
 print(f"OK  PE32 i386, {len(d):,} bytes")
 PY
-log "done: $BUILD/bin/skeet_client.dll"
+log "done: $BUILD/bin/skeet.dll"

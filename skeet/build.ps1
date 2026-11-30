@@ -66,5 +66,5 @@ try {
     $buildProcess.PriorityClass = $previousPriority
 }
 if ($Targets -contains 'skeet_client') {
-    Write-Output (Join-Path $buildPath 'bin\skeet_client.dll')
+    Write-Output (Join-Path $buildPath 'bin\skeet.dll')
 }

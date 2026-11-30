@@ -211,8 +211,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pid', type=int, help='Target csgo.exe process ID (required unless --check)')
     parser.add_argument('--dll', type=Path,
-                        default=Path(__file__).resolve().parents[1] / 'build/native-core-x86/bin/skeet_client.dll',
-                        help='Built source DLL; defaults to build/native-core-x86/bin/skeet_client.dll')
+                        default=Path(__file__).resolve().parents[1] / 'build/native-core-x86/bin/skeet.dll',
+                        help='Built source DLL; defaults to build/native-core-x86/bin/skeet.dll')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--inspect', action='store_true', help='Read startup status without loading the DLL')
     mode.add_argument('--check', action='store_true', help='Validate the DLL without opening any game process')
@@ -222,8 +222,8 @@ def main():
     if not args.check and (args.pid is None or args.pid <= 0):
         parser.error('--pid must identify a running csgo.exe unless --check is used')
     dll = args.dll.resolve(strict=True)
-    if not dll.is_file() or dll.name.lower() != 'skeet_client.dll':
-        raise ValueError('Select the built skeet_client.dll')
+    if not dll.is_file() or dll.name.lower() != 'skeet.dll':
+        raise ValueError('Select the built skeet.dll')
     state_rva, error_rva = diagnostic_rvas(dll)
     if args.check:
         print(f'{dll.name}: OK', flush=True)

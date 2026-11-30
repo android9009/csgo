@@ -5,7 +5,7 @@ Load the built source DLL into a running CS:GO instance.
 Build the client with build.ps1 first and start CS:GO through Steam.
 Install the Python dependencies once:
   python -m pip install -r tools/requirements-loader.txt
-The default DLL is build/native-core-x86/bin/skeet_client.dll.
+The default DLL is build/native-core-x86/bin/skeet.dll.
 With multiple CS:GO instances, select one with -ProcessId or -GamePath.
 An already loaded DLL is inspected, never loaded a second time.
 .EXAMPLE
@@ -13,7 +13,7 @@ An already loaded DLL is inspected, never loaded a second time.
 .EXAMPLE
 .\inject.ps1 -Check
 .EXAMPLE
-.\inject.ps1 -ProcessId 1234 -DllPath C:\Build\skeet_client.dll -Inspect
+.\inject.ps1 -ProcessId 1234 -DllPath C:\Build\skeet.dll -Inspect
 #>
 [CmdletBinding()]
 param(
@@ -31,7 +31,7 @@ $ErrorActionPreference = 'Stop'
 
 try {
     if ([string]::IsNullOrWhiteSpace($DllPath)) {
-        $DllPath = Join-Path $PSScriptRoot 'build\native-core-x86\bin\skeet_client.dll'
+        $DllPath = Join-Path $PSScriptRoot 'build\native-core-x86\bin\skeet.dll'
     }
     if ($Check -and $Inspect) {
         throw 'Use either -Check (file validation) or -Inspect (read-only process inspection).'
