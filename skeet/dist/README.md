@@ -3,7 +3,7 @@
 Готовая сборка из ветки `arena/cccfb477-csgo`.
 
 ```
-skeet.dll          PE32, machine 0x14c (i386), 5 323 264 байт
+skeet.dll          PE32, machine 0x14c (i386), 5 323 776 байт
 skeet-loader.exe   PE32, machine 0x14c (i386),   238 080 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
@@ -61,7 +61,7 @@ skeet-loader.exe   PE32, machine 0x14c (i386),   238 080 байт
 ### sha256
 
 ```
-skeet.dll          ee0749f684a0a3de4ef08ddb96fb25631ffb64fcc9f170f500bbfd35ecd12d3d
+skeet.dll          211209370ef110756d0b4e8f08aabfb10ff65b63b3e4317f4d0f2fb285fcac22
 skeet-loader.exe   65229c3e8886413907d4576ec73bfa243f550edceb837c4fcb0b836cc39eea8c
 ```
 

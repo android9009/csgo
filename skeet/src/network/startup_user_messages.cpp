@@ -109,11 +109,35 @@ StartupUserMessageTargets discover_startup_user_message_targets(engine::NativeDa
     const auto* const map = reinterpret_cast<const std::byte*>(std::uintptr_t(address(0x27)));
     using Less = bool(__cdecl*)(const std::int32_t*, const std::int32_t*);
     const auto less = read<Less>(map);
+    // Тело компаратора std::map: подъём кадра, загрузка двух int и сравнение
+    // через setl. В нём нет абсолютных адресов, поэтому оно переезжает вместе
+    // с функцией, а не ломается.
     constexpr unsigned char comparison[]{0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08, 0x8B, 0x08, 0x8B,
                                          0x45, 0x0C, 0x3B, 0x08, 0x0F, 0x9C, 0xC0, 0x5D, 0xC3};
-    require(reinterpret_cast<std::uintptr_t>(less) == base + 0x197570 &&
-                !std::memcmp(reinterpret_cast<const void*>(less), comparison, sizeof comparison),
-            "Startup SDK message map comparator differs");
+    const auto comparator = reinterpret_cast<std::uintptr_t>(less);
+    const bool known = comparator == base + 0x197570 &&
+                       !std::memcmp(reinterpret_cast<const void*>(less), comparison,
+                                    sizeof comparison);
+    if (!known) {
+        // Сборка та же (заголовок, размер образа, диспетчер уже сошлись), но
+        // компоновщик сдвинул код. Ищем компаратор по образу: он должен
+        // существовать ровно один раз и совпадать с тем, что указан в map —
+        // иначе структура отличается и работать вслепую нельзя.
+        const auto image_size = read<std::uint32_t>(nt, 0x50);
+        const auto* const image = reinterpret_cast<const std::byte*>(base);
+        std::uintptr_t found = 0;
+        for (std::uint32_t offset = 0; offset + sizeof comparison <= image_size; ++offset) {
+            if (image[offset] != std::byte(comparison[0]))
+                continue;
+            if (std::memcmp(image + offset, comparison, sizeof comparison) != 0)
+                continue;
+            if (found)
+                throw std::runtime_error("Startup SDK message map comparator is ambiguous");
+            found = base + offset;
+        }
+        require(found && found == comparator,
+                "Startup SDK message map comparator differs");
+    }
     const auto* const nodes = read<const std::byte*>(map, 4);
     const auto capacity = read<std::int32_t>(map, 8);
     require(nodes && capacity > 0 && capacity <= 0xFFFF &&
