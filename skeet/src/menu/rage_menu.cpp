@@ -21,8 +21,7 @@ constexpr Requirement requirements[] = {
     {0x9FBDD0E6, ConfigType::integer},   {0x0889939F, ConfigType::boolean},
     {0x67C9986D, ConfigType::hotkey},    {0x31E2D7DD, ConfigType::integer},
     {0x3F69C17C, ConfigType::integer},   {0x2B56E048, ConfigType::integer},
-    {0x9E2B2E76, ConfigType::boolean},  {0xA09C0D52, ConfigType::boolean},
-    {0x6C3E4F1A, ConfigType::hotkey},
+    {0x9E2B2E76, ConfigType::boolean},
     {0x4C7E1A93, ConfigType::boolean},
     {0x8A31C7D4, ConfigType::integer}, {0x6F2B95E0, ConfigType::hotkey},
 };
