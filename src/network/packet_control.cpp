@@ -277,6 +277,14 @@ std::int32_t cap_fake_lag_commands(const FakeLagState& state, std::int32_t limit
     return std::min(state.configured_cap, limit);
 }
 std::int32_t cap_tick_shift_commands(const TickShiftState& state, std::int32_t limit) noexcept {
+    // Defensive + полный заряд: фейклаг не урезаем. Пока сдвиг заряжен, тикбейз
+    // не двигается, набирать нечего — значит чок можно отдать лаг-пику: враг
+    // видит нас пачками тиков, а мы в любой момент стреляем сдвигом.
+    // Пока идёт заряд, чок урезается до минимума в обоих режимах: иначе заряд
+    // (он требует отправленных команд) не набрать.
+    if (state.mode == 1 && (state.flags & tick_shift_defensive_flag) != 0 &&
+        state.available >= state.limit)
+        return limit;
     return state.mode != 0 || state.available > 0 ? std::min(state.minimum, limit) : limit;
 }
 void update_tick_shift_command(TickShiftState& state, TickShiftFrame& frame, TickShiftCommand& command,

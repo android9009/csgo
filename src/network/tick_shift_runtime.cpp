@@ -64,14 +64,21 @@ bool shot_window(const TickShiftState& state, const TickShiftRuntimeBindings& bi
     return add(now, 2) <= state.shot_tick && sub(state.shot_tick, now) < 16;
 }
 // ЭТАП 1 (Double Tap): сдвиг тикбейза доезжает до сервера позже, чем
-// нажимается огонь, поэтому решение о DT-выстреле нужно принимать раньше
-// фактической готовности сдвига. kDoubleTapLeadTicks = 0 возвращает прежнее
-// поведение (готовность строго по available >= limit).
+// нажимается огонь, поэтому решение о DT-выстреле принимается с упреждением.
+// Упреждение ограничено половиной заряда: без ограничения (было 6 тиков
+// всегда) при дефолтах budget 7 / лаг 2 -> limit 4 условие истинно уже на
+// нулевом заряде, и ранний flush рушит чокинг, из-за которого заряд и
+// набирается. available <= 0 тоже не готовность: сдвига ещё нет.
 constexpr std::int32_t kDoubleTapLeadTicks = 6;
+std::int32_t double_tap_lead(const TickShiftState& state) noexcept {
+    const auto half = (std::max)(1, state.limit / 2);
+    return (std::min)(kDoubleTapLeadTicks, half);
+}
 bool double_tap_ready(const TickShiftState& state,
                       const TickShiftRuntimeSettings& settings) noexcept {
-    return tick_shift_double_tap_setting(settings) == 1 &&
-           add(state.available, kDoubleTapLeadTicks) >= state.limit;
+    if (tick_shift_double_tap_setting(settings) != 1 || state.available <= 0)
+        return false;
+    return add(state.available, double_tap_lead(state)) >= state.limit;
 }
 void flush(TickShiftRuntimeState& runtime, const client::Command& command,
            std::uint32_t& flags) noexcept {
@@ -89,6 +96,7 @@ void select_mode(TickShiftState& state, void* player, const TickShiftRuntimeSett
     const auto budget = network_command_budget(rules != nullptr, rule0, rule1, rule_mode,
                                                settings.configured_budget_43469274);
     state.mode = 0;
+    state.flags &= ~tick_shift_defensive_flag;
     state.budget = budget;
     state.minimum = sub(budget, 1);
     if (!engine::invoke<bool>(bindings.engine_client, 26) || !bindings.checksum || state.budget < 7)
@@ -116,6 +124,8 @@ void select_mode(TickShiftState& state, void* player, const TickShiftRuntimeSett
     state.limit = std::clamp(sub(sub(state.budget, tick_shift_fake_lag_setting(settings)), 1), 1, 15);
     if (state.mode == 2)
         state.flags &= ~1U;
+    if (state.mode == 1 && tick_shift_double_tap_setting(settings) == 1)
+        state.flags |= tick_shift_defensive_flag;
 }
 void copy_snapshot(TickShiftRuntimeBindings& bindings, std::uint32_t previous, std::uint32_t next) {
     //433671B7 reads the owner after the checksum callback on each clone.
@@ -294,7 +304,10 @@ void process_tick_shift_runtime(TickShiftRuntimeState& runtime, client::CommandF
                             flags = (flags & ~0x200U) | 0x400U;
                         }
                     }
-                    state.timer_124 = 0.5f;
+                    // Пауза перезарядки после выстрела — три тика, а не
+                    // полсекунды: после сдвига нужно быстро снова набрать заряд
+                    // и успеть выстрелить, а не стоять.
+                    state.timer_124 = 3.0f * *bindings.tick_interval;
                 }
             }
             // Сдвиг уже взведён (state.flags & 8), поэтому здесь достаточно

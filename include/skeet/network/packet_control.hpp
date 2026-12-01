@@ -168,6 +168,11 @@ struct TickShiftState {
     std::int32_t history_count; // +1C4
     std::array<std::int32_t, 8> history; // +1C8
 };
+// Бит в TickShiftState.flags (+014): даблтап в режиме Defensive. Нативная
+// семантика занимает биты 1,2,4,8,0x10,0x20,0x40,0x80 (0x80 — guard лишнего
+// клона в transition), поэтому берём 0x100. Offensive = бит снят: сдвиг без
+// лаг-пика, фейклаг урезается как раньше.
+inline constexpr std::uint32_t tick_shift_defensive_flag = 0x100U;
 struct TickShiftGates {
     bool connected;
     bool checksum_available;

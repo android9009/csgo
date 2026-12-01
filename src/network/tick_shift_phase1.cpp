@@ -39,6 +39,7 @@ void select_mode(TickShiftState& state, void* player, const TickShiftRuntimeSett
     state.budget = network_command_budget(rules != nullptr, rule0, rule1, rule_mode,
                                           settings.configured_budget_43469274);
     state.mode = 0;
+    state.flags &= ~tick_shift_defensive_flag;
     state.minimum = sub(state.budget, 1);
     if (!engine::invoke<bool>(bindings.engine_client, 26) || !bindings.checksum || state.budget < 7)
         return;
@@ -65,6 +66,10 @@ void select_mode(TickShiftState& state, void* player, const TickShiftRuntimeSett
     state.limit = std::clamp(sub(sub(state.budget, tick_shift_fake_lag_setting(settings)), 1), 1, 15);
     if (state.mode == 2)
         state.flags &= ~1U;
+    // Defensive-даблтап держит лаг-пик (см. cap_tick_shift_commands).
+    // Offensive — только сдвиг тикбейза, без лишнего фейклага.
+    if (state.mode == 1 && tick_shift_double_tap_setting(settings) == 1)
+        state.flags |= tick_shift_defensive_flag;
 }
 void* active_weapon(void* player, const TickShiftPhase1Bindings& bindings) {
     const auto handle = field<std::uint32_t>(player, bindings.active_weapon_cd812654);
@@ -97,6 +102,9 @@ void process_tick_shift_phase1(TickShiftRuntimeState& runtime, TickShiftPhaseSta
                             const TickShiftRuntimeBindings& native,
                             const TickShiftPhase1Bindings& bindings, std::uint32_t& command_flags) {
     auto& state = runtime.network;
+    // Пауза перезарядки должна тикать по тикам команды, а не только по кадрам
+    // HUD: иначе при выключенных индикаторах она не спадает вовсе.
+    state.timer_124 = (std::max)(0.0f, state.timer_124 - *native.tick_interval);
     if (*native.choked_commands == 0)
         state.flags = (state.flags & ~0x54U) | ((state.flags & 2U) << 1) | 3U;
     command_flags &= ~0x800U;
