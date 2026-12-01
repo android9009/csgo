@@ -98,13 +98,24 @@ client::PlayerState& target_state(ShotFeedbackRuntime& runtime, std::int32_t ind
         throw std::out_of_range("Native pending shot requires target index 1..64");
     return *runtime.players.get(std::uint32_t(index));
 }
+// Очередь уведомлений о попаданиях/промахах раньше только пополнялась: за
+// матч это тысячи записей, которые никто не снимал — рост памяти и кэш-промахи
+// тем заметнее, чем дольше сессия. Держим последние kNoticeLimit.
+constexpr std::size_t kNoticeLimit = 64;
+void push_notice(ShotFeedbackState& state, ShotFeedbackNotice notice) {
+    if (state.notices.size() >= kNoticeLimit)
+        state.notices.erase(state.notices.begin(),
+                            state.notices.begin() +
+                                std::ptrdiff_t(state.notices.size() - kNoticeLimit + 1));
+    state.notices.push_back(notice);
+}
 void notify_miss(ShotFeedbackState& state, ShotFeedbackRuntime& runtime,
                  const ShotRecordView& shot, std::uint32_t reason) {
     const auto event = shot.script_shot();
     rage::log_shot_result(runtime.spread_log_settings, runtime.normal_log, shot, false, reason);
     rage::log_jitter_result(runtime.players, runtime.normal_log, shot, false, reason);
     script::dispatch_aim_miss(state.scripts, event, reason);
-    state.notices.push_back({ShotFeedbackNoticeKind::miss, event, reason, 0, 0, 0});
+    push_notice(state, {ShotFeedbackNoticeKind::miss, event, reason, 0, 0, 0});
 }
 void notify_hit(ShotFeedbackState& state, ShotFeedbackRuntime& runtime,
                 const ShotRecordView& shot, const events::ShotEvent& hurt) {
@@ -115,7 +126,7 @@ void notify_hit(ShotFeedbackState& state, ShotFeedbackRuntime& runtime,
                          target, group, damage);
     rage::log_jitter_result(runtime.players, runtime.normal_log, shot, true, 0, target, group, damage);
     script::dispatch_aim_hit(state.scripts, event, target, group, damage);
-    state.notices.push_back({ShotFeedbackNoticeKind::hit, event, 0, target, group, damage});
+    push_notice(state, {ShotFeedbackNoticeKind::hit, event, 0, target, group, damage});
 }
 void erase_shot(ShotFeedbackState& state, std::size_t index) {
     for (std::size_t next = index + 1; next < state.pending.size(); ++next)

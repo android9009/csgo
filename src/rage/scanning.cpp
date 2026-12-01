@@ -213,6 +213,9 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                                       context.configuration_flags,
                                       policy.body_disabler_reasons};
     std::vector<TargetPoint> accepted;
+    // Точки переиспользуют уже выделенную память между тиками: без reserve
+    // вектор перестраивался на каждом кандидате (до ~150 точек).
+    accepted.reserve(192);
     // ЭТАП 1 (производительность): подготовка bullet и чтение брони цели не
     // зависят от точки — делаем это один раз на кандидата, а не на каждую из
     // 20..150 точек. Раньше обе операции повторялись и в основной проходке,
@@ -233,7 +236,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     };
     // Урон, уже посчитанный для точки в основной проходке: torso-проходка
     // ниже переиспользует его вместо повторной трассы того же луча.
-    std::vector<std::int32_t> point_damage(points.size(), -1);
+    std::vector<std::int32_t> point_damage(points.size(), -1);  // размер = число точек
     for (std::size_t point_index = 0; point_index != points.size(); ++point_index) {
         const auto& descriptor = points[point_index];
         TargetPoint point{};
@@ -296,13 +299,12 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                         context.target_mask[index >> 5] |= 1U << (index & 31U);
                     }
                     ++evaluation.ballistic_evaluations;
-                    // Хитшанс нужен не только в экспериментальном режиме
-                    // (0x10): если слайдер Minimum hit chance включён, точка
-                    // обязана нести настоящий шанс, иначе она уходит с 1.0 и
-                    // проходит любой порог — по AWP/SCOUT это и давало hc=100
-                    // с последующим промахом в резолвер.
-                    if ((context.configuration_flags & 0x10U ||
-                         policy.minimum_chance > 0.0f) &&
+                    // Порог Minimum hit chance проверяет финальный гейт
+                    // (evaluate_target_hitchance), поэтому per-point хитшанс
+                    // считается только в экспериментальном режиме (0x10) —
+                    // иначе 32 сэмпла x 3 гипотезы на каждую точку каждого
+                    // кандидата съедали кадры.
+                    if ((context.configuration_flags & 0x10U) &&
                         point.damage >= policy.minimum_damage) {
                         const auto minimum =
                             scan_detail::minimum_multiplier(policy, candidate.health, point.damage,
