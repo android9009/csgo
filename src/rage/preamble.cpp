@@ -103,9 +103,9 @@ PreambleScanTemplate prepare_template(const PreambleState& state, const client::
     result.scale = w.multipoint_scale.value == 24
                        ? 1.0f
                        : minimum_number(0.9f, float(w.multipoint_scale.value) * 0.01f - 0.01f);
-    result.multipoint = hotkey_active(g.multipoint_key.value.binding, b.input)
-                            ? std::uint32_t(w.multipoint.value)
-                            : 0;
+    // Мультипоинты больше не висят на хоткее: если в настройках выбраны
+    // хитбоксы для мультипоинтов, они работают всегда.
+    result.multipoint = std::uint32_t(w.multipoint.value);
     result.damage = w.minimum_damage.value;
     result.chance =
         float(effective_hit_chance(b.weapon_settings, b.settings, b.input, state)) * 0.01f;

@@ -108,8 +108,10 @@ std::array<Hypothesis, 3> solve_hypotheses(const HypothesisInput& in) noexcept {
             pose = (pose / in.maximum_yaw) * 58.0f;
         else if (in.minimum_yaw != 0.0f)
             pose = (pose / in.minimum_yaw) * -58.0f;
-        output[index] = {feet, clamp_native(pose, -60.0f, 60.0f),
-                         clamp_native((pose - -60.0f) / 120.0f + 0.0f, 0.0f, 1.0f),
+        // Максимальный угол позы — 58°, а не 60°: на 58° модель ещё совпадает
+        // с реальной позой, 60° за пределами настроек анти-эйма и даёт миссы.
+        output[index] = {feet, clamp_native(pose, -58.0f, 58.0f),
+                         clamp_native((pose - -58.0f) / 116.0f + 0.0f, 0.0f, 1.0f),
                          clamp_native((movement - -180.0f) / 360.0f + 0.0f, 0.0f, 1.0f)};
     }
     return output;

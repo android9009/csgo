@@ -180,14 +180,20 @@ RageSpreadBasis final_target_spread_basis(const RageVector& point,
     return {center, transverse.side, transverse.upper};
 }
 
-FinalHitchancePlan plan_experimental_hitchance(float minimum_chance) noexcept {
+FinalHitchancePlan plan_experimental_hitchance(float minimum_chance,
+                                              std::uint32_t sample_count) noexcept {
     if (!std::isfinite(minimum_chance) || minimum_chance < 0 || minimum_chance > 1)
         return {0, 1, 0};
     // Count complete seed outcomes, not averaged pose votes. The required count
     // must round upward; early rejection is valid only when it is unreachable.
-    constexpr unsigned samples = CompleteSpread::seed_count;
+    // Отбор кандидатов идёт по половине домена (128 сидов, stride 2), полный
+    // домен считается только для того кандидата, который отбор прошёл.
+    const auto samples = sample_count == 0 || sample_count > CompleteSpread::seed_count
+                             ? CompleteSpread::seed_count
+                             : sample_count;
+    const auto stride = CompleteSpread::seed_count / samples;
     const auto required = std::max(1, std::int32_t(std::ceil(double(minimum_chance) * samples)));
-    return {samples, 1, std::int32_t(samples) - required + 1};
+    return {samples, stride, std::int32_t(samples) - required + 1};
 }
 
 namespace {
@@ -260,8 +266,10 @@ bool complete_seed_hit(BallisticEngine& engine, const FinalHitchanceSample& inpu
     return true;
 }
 unsigned seed_for_sample(const FinalHitchancePlan& plan, unsigned ordinal) {
-    return plan.samples == CompleteSpread::seed_count
-               ? ordinal : cached_spread_seed(ordinal * plan.sample_stride);
+    return plan.sample_stride == 1 ? ordinal : cached_spread_seed(ordinal * plan.sample_stride);
+}
+unsigned complete_seed_for_sample(const FinalHitchancePlan& plan, unsigned ordinal) {
+    return ordinal * plan.sample_stride;
 }
 }
 void evaluate_final_hitchance_sample(BallisticEngine& engine, const FinalHitchanceSample& input,
@@ -406,7 +414,7 @@ RageHitchance evaluate_final_hitchance_inline(BallisticEngine& engine,
                                               std::span<const RageSpreadSample, 128> samples,
                                               const FinalHitchancePlan& plan) {
     FinalHitchanceVotes votes;
-    if (plan.samples != CompleteSpread::seed_count && plan.samples * plan.sample_stride > samples.size())
+    if (!input.complete_spread && plan.samples * plan.sample_stride > samples.size())
         return {};
     if (!input.complete_spread && plan.samples == CompleteSpread::seed_count)
         return {};
@@ -421,7 +429,7 @@ RageHitchance evaluate_final_hitchance_inline(BallisticEngine& engine,
         evaluate_final_hitchance_sample(engine, input,
                                         input.complete_spread ? RageSpreadSample{} : samples[i * plan.sample_stride],
                                         plan.failure_budget, votes,
-                                        input.complete_spread ? seed_for_sample(plan, unsigned(i)) : 0);
+                                        input.complete_spread ? complete_seed_for_sample(plan, unsigned(i)) : 0);
     return final_hitchance_fraction(votes, plan.failure_budget);
 }
 
@@ -460,7 +468,7 @@ RageHitchance evaluate_final_hitchance_parallel(BallisticEngine& engine,
     if (identical_seed_rays(input.complete_spread))
         return evaluate_final_hitchance_inline(engine, input, samples, plan);
     FinalHitchanceVotes votes;
-    if ((plan.samples != CompleteSpread::seed_count && plan.samples * plan.sample_stride > samples.size()) ||
+    if ((!input.complete_spread && plan.samples * plan.sample_stride > samples.size()) ||
         (plan.samples == CompleteSpread::seed_count && !input.complete_spread))
         return {};
     std::array<FinalWork, CompleteSpread::seed_count> work;
@@ -469,7 +477,7 @@ RageHitchance evaluate_final_hitchance_parallel(BallisticEngine& engine,
         work[i] = {&engine, &input,
                    input.complete_spread ? RageSpreadSample{} : samples[i * plan.sample_stride],
                    plan.failure_budget, &votes,
-                   input.complete_spread ? seed_for_sample(plan, unsigned(i)) : 0};
+                   input.complete_spread ? complete_seed_for_sample(plan, unsigned(i)) : 0};
         items[i].work = &work[i];
     }
     auto task = jobs.create_eight(final_sample_job);
@@ -526,7 +534,8 @@ bool evaluate_target_hitchance_impl(FinalHitchanceContext& context,
                                     const TargetCandidate& candidate,
                                     const lagcomp::LagRecord& record, std::int32_t minimum_damage,
                                     float minimum_chance, float& chance,
-                                    final_target_detail::Producer* producer) {
+                                    final_target_detail::Producer* producer,
+                                    std::uint32_t sample_count) {
     // Летальный урон: по цели с HP ниже Minimum damage требуемый урон за
     // попадание — её здоровье (убивает с одного выстрела), иначе финальный
     // гейт отбрасывал бы корпус и оставлял только голову.
@@ -608,7 +617,7 @@ bool evaluate_target_hitchance_impl(FinalHitchanceContext& context,
         return false;
     }
     const auto plan = full_seed
-                          ? plan_experimental_hitchance(minimum_chance)
+                          ? plan_experimental_hitchance(minimum_chance, sample_count)
                           : plan_final_hitchance(
                                 safe && !precise_samples, minimum_chance, context.context_flags, candidate.entity_index,
                                 producer ? producer->state.previous_targets : context.previous_targets);
@@ -716,17 +725,23 @@ bool evaluate_target_hitchance_impl(FinalHitchanceContext& context,
 }
 bool evaluate_target_hitchance(FinalHitchanceContext& context, const TargetCandidate& candidate,
                                const lagcomp::LagRecord& record, std::int32_t minimum_damage,
-                               float minimum_chance, float& chance) {
+                               float minimum_chance, float& chance, std::uint32_t sample_count) {
     return evaluate_target_hitchance_impl(context, candidate, record, minimum_damage,
-                                          minimum_chance, chance, nullptr);
+                                          minimum_chance, chance, nullptr, sample_count);
 }
 bool evaluate_target_hitchance(FinalHitchanceContext& context, const TargetCandidate& candidate,
                                const lagcomp::LagRecord& record, std::int32_t minimum_damage,
                                float minimum_chance, float& chance,
-                               final_target_detail::Producer& producer) {
+                               final_target_detail::Producer& producer,
+                               std::uint32_t sample_count) {
     return evaluate_target_hitchance_impl(context, candidate, record, minimum_damage,
-                                          minimum_chance, chance, &producer);
+                                          minimum_chance, chance, &producer, sample_count);
 }
+
+namespace {
+// Половина домена сидов: 128 из 256 (stride 2) — для отбора кандидатов.
+constexpr std::uint32_t kCheapHitchanceSamples = CompleteSpread::seed_count / 2;
+} // namespace
 
 TargetShotChoice select_target_for_shot(TargetBatch& batch,
                                         std::span<const FinalTargetEvaluation> evaluations,
@@ -747,22 +762,29 @@ TargetShotChoice select_target_for_shot(TargetBatch& batch,
         float chance = 1.0f;
         if (experimental || (context_flags & 0x10U)) {
             const auto& evaluation = evaluations[i];
-            const auto evaluate = [&] {
+            const auto evaluate = [&](std::uint32_t samples) {
                 return evaluate_target_hitchance(*evaluation.context, candidate, *evaluation.record,
                                                  evaluation.minimum_damage,
-                                                 evaluation.minimum_chance, chance);
+                                                 evaluation.minimum_chance, chance, samples);
             };
-            if (!evaluate()) {
+            // Отбор идёт по половине домена сидов, полный домен считается
+            // только для кандидата, прошедшего отбор.
+            const auto accept = [&] {
+                if (!evaluate(kCheapHitchanceSamples))
+                    return false;
+                return evaluate(CompleteSpread::seed_count);
+            };
+            if (!accept()) {
                 if (!(weapon_flags & 0x400U) || !(candidate.flags & 8U))
                     continue;
                 candidate.flags &= ~8U;
                 candidate.primary = candidate.alternate_first;
-                if (!evaluate()) {
+                if (!accept()) {
                     if (!(candidate.flags & 0x10U))
                         continue;
                     candidate.flags &= ~0x10U;
                     candidate.primary = candidate.alternate_second;
-                    if (!evaluate())
+                    if (!accept())
                         continue;
                 }
             }

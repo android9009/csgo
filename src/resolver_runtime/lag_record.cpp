@@ -7,7 +7,7 @@ namespace skeet::resolver_runtime {
 namespace {
 void apply_variant(lagcomp::LagRecord& record, std::size_t index, std::uint8_t attempt) noexcept {
     const auto& variant = record.alternatives[index];
-    float pose = (std::bit_cast<float>(variant.state[1]) - -60.0f) / 120.0f + 0.0f;
+    float pose = (std::bit_cast<float>(variant.state[1]) - -58.0f) / 116.0f + 0.0f;
     pose = pose > 0.0f ? pose : 0.0f;
     pose = pose < 1.0f ? pose : 1.0f;
     record.animation.pose_parameters[11] = pose;

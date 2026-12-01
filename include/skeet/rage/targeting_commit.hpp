@@ -44,7 +44,8 @@ FinalHitchancePlan
 plan_final_hitchance(bool safe, float minimum_chance, std::uint32_t context_flags,
                      std::uint32_t entity_index,
                      const std::array<std::uint32_t, 2>& previous_targets) noexcept;
-FinalHitchancePlan plan_experimental_hitchance(float minimum_chance) noexcept;
+FinalHitchancePlan plan_experimental_hitchance(float minimum_chance,
+                                              std::uint32_t sample_count) noexcept;
 struct FinalHitchanceVotes {
     std::atomic<std::uint32_t> packed{0};
     std::atomic<std::uint32_t> stopped{0};
@@ -154,14 +155,18 @@ struct FinalHitchanceContext {
 // populated the typed inputs. Covers teammate rays, hitbox construction, record
 // transaction, weighted jobs, publication and failure-state updates. A missing
 // target preserves the caller's chance, as in the native entry.
+// sample_count — сколько сидов домена считать (128 для отбора кандидатов,
+// 256 — полный домен для кандидата, который отбор прошёл).
 bool evaluate_target_hitchance(FinalHitchanceContext&, const TargetCandidate&,
                                const lagcomp::LagRecord&, std::int32_t minimum_damage,
-                               float minimum_chance, float& chance);
+                               float minimum_chance, float& chance,
+                               std::uint32_t sample_count = 256U);
 // Concrete4341B4C2 stage overload. The producer performs studio and player-cache
 // reads at their native consumer sites, after the earlier engine trace stages.
 bool evaluate_target_hitchance(FinalHitchanceContext&, const TargetCandidate&,
                                const lagcomp::LagRecord&, std::int32_t minimum_damage,
-                               float minimum_chance, float& chance, final_target_detail::Producer&);
+                               float minimum_chance, float& chance, final_target_detail::Producer&,
+                               std::uint32_t sample_count = 256U);
 struct FinalTargetEvaluation {
     FinalHitchanceContext* context;
     const lagcomp::LagRecord* record;
