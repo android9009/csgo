@@ -97,7 +97,9 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     points.script_name = u"Multi-point";
     hitboxes(points);
     points.callbacks.push_back({this, multipoint_changed});
-    key(0x29E2C8ED);
+    // Мультипоинты больше не висят на хоткее и работают всегда, поэтому
+    // клавиша из листа убрана. Дескриптор 0x29E2C8ED остаётся в конфиге,
+    // чтобы не сдвигать сохранённые настройки.
     // Always visible: the automatic value ("Auto" = 24) already says that the
     // scale is not overridden, so hiding the row only made the sheet jump.
     multipoint_scale_ = &slider(0xA25029BA, u"", 24, 100, 0x25);
