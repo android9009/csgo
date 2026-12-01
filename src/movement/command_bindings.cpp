@@ -92,35 +92,41 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
                             const MovementCommandBindings& b) {
     auto& state = owner.duck_peek;
     auto& flags = b.scheduler_flags;
-    // Fake duck: чекбокс 0x4C1B7E92 — мастер-выключатель, а запускает его
-    // только своя клавиша (0xD23ED2A7). Ни quick stop, ни бит 0x20, ни флаг
-    // 0x100, ни IN_ATTACK тут не участвуют — стрельба fake duck не включает.
-    const bool fake_duck = b.fake_duck != 0 && hotkey_active(b.duck_peek_hotkey, b.input);
+    // Fake duck: чекбокс 0x4C1B7E92 — мастер-выключатель, а включает его только
+    // своя клавиша (0xD23ED2A7) — то же условие, что и у индикатора DUCK.
+    // Пустая привязка не считается клавишей: у неё бит клавиши равен нулю, а
+    // бит 0 в битмапе ввода — это ЛКМ, из-за чего fake duck раньше срабатывал
+    // от стрельбы. Ни quick stop, ни бит 0x20, ни флаг 0x100 тут не участвуют.
+    const bool fake_duck_key = (b.duck_peek_hotkey.packed >> 2) != 0;
+    const bool fake_duck =
+        b.fake_duck != 0 && fake_duck_key && hotkey_active(b.duck_peek_hotkey, b.input);
     const DuckPeekSettings settings{b.duck_peek_hotkey, b.infinite_duck != 0, fake_duck};
     DuckPeekFrame frame{};
     // Outside a live round there is no local player; report "not on ground" so
     // the shared processor takes its reset branch instead of dereferencing it.
     frame.physics.player_flags = player ? movement_command_player_flags(player, b) : 0u;
-    // Fake duck работает всегда, пока включён чекбокс, а не только в момент
-    // выстрела. Схема как в рабочей реализации: IN_BULLRUSH (мгновенное
-    // приседание на полной скорости) плюс чередование стойка/присед по
-    // счётчику зачоканных команд. Стойка уходит в зачоканные команды, присед
-    // приходится на момент отправки пакета — серверная моделька сидит, а
-    // клиент стоит и стреляет как стоя.
+    // Fake duck включается только когда включён чекбокс И нажата его клавиша;
+    // стрельба и один чекбокс его не включают. Схема как в рабочей реализации:
+    // IN_BULLRUSH (мгновенное приседание на полной скорости) плюс чередование
+    // стойка/присед по счётчику зачоканных команд. Стойка уходит в зачоканные
+    // команды, присед приходится на момент отправки пакета — серверная моделька
+    // сидит, а клиент стоит и стреляет как стоя.
     if (fake_duck && (frame.physics.player_flags & on_ground) &&
         !(command.buttons & jump_button)) {
         command.buttons |= 0x400000u; // IN_BULLRUSH
-        // Собственный цикл крутится всегда (6 команд стойки, 2 приседа), а
-        // набранный чок добавляет присед поверх него. Так опция работает и с
-        // fake lag, и без него, и моделька никогда не замирает стоя.
+        // Чередование по чоку, как в рабочей реализации: на зачоканных командах
+        // стойка (и пакет не отправляется), на набранном чоке — присед, так что
+        // на сервер уходит именно присевшее состояние. Если fake lag не копит
+        // чок, работает собственный счётчик — иначе моделька просто замирала.
+        const bool choke_cycle = state.choked > 0;
         state.delay = (state.delay + 1) & 7;
-        const bool crouch = state.delay >= 6 || state.choked >= 7;
+        const bool crouch = choke_cycle ? (state.choked >= 7) : (state.delay >= 4);
         if (crouch)
             command.buttons |= duck_button;
         else {
             command.buttons &= ~duck_button;
-            // Стойку не отдаём серверу: пакет копится, пока не наберётся чок.
-            send = 0;
+            if (choke_cycle)
+                send = 0; // стойку держим в зачоканных командах
         }
         state.crouch_active = crouch ? 1 : 0;
         return;
