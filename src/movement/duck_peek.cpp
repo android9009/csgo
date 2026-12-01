@@ -197,8 +197,15 @@ void process_duck_peek(const DuckPeekSettings& settings, InputBitmap input, Duck
     if (limit < 3)
         limit = budget_limit;
     if (limit < 3) {
-        state.target = 0.0f;
-        return;
+        // Fake duck (quick stop 0x20) приходит сюда через флаг 0x100. Если
+        // лимит фейклага или бюджет команд не дают минимум для цикла, всё
+        // равно приседаем: иначе опция включена, а игрок стоит.
+        if (flags & 0x100u)
+            limit = 6;
+        else {
+            state.target = 0.0f;
+            return;
+        }
     }
     flags |= 0x40u;
     if (limit <= 9)

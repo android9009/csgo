@@ -177,25 +177,6 @@ ProjectedPoint project(const ScanContext& context, const Geometry& geometry,
         result.position[axis] = extended[axis] * intersection.fraction + context.origin[axis];
     return result;
 }
-// Пистолеты и револьвер: у них спред и урон настолько нестабильны, что
-// край хитбокса (multipoint) в бекшуте/спреде почти всегда даёт промах.
-bool pistol_class(std::int32_t weapon_id) noexcept {
-    switch (weapon_id) {
-    case 1:   // deagle
-    case 2:   // dual berettas
-    case 3:   // five-seven
-    case 4:   // glock
-    case 30:  // tec-9
-    case 32:  // p2000
-    case 36:  // p250
-    case 61:  // usp-s
-    case 63:  // cz75
-    case 64:  // revolver
-        return true;
-    default:
-        return false;
-    }
-}
 float minimum_multiplier(const ScanPolicy& policy, std::int32_t health, std::int32_t damage,
                          std::int32_t hitgroup, std::int32_t weapon_id) noexcept {
     if (weapon_id == 31)
@@ -465,83 +446,30 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     }
     if (!candidate.primary.damage)
         return;
-    // Порог Minimum hit chance. Раньше (после отключения per-point хитшанса ради
-    // FPS) решение о выстреле принималось с point.chance = 1.0, поэтому чит
-    // стрелял в спред, например с реальными 22% при пороге 50. Честный шанс
-    // основной точки уже посчитан в refine; здесь он сравнивается с порогом, а
-    // если не проходит — чит ищет точку, которая проходит: сначала резервные,
-    // затем (для пистолетов и револьвера) safe-точки, и стреляет только если
-    // такая точка есть. Иначе кадр уходит без выстрела и точность успевает
-    // восстановиться.
-    if (policy.minimum_chance > 0.0f) {
-        // Честный шанс считал только refine, а он вызывается лишь для
-        // мультипоинт-точек (бит 2). Центральная точка — а выбирается обычно
-        // именно она — приходила с chance = 1.0, и порог её не проверял.
-        // Досчитываем шанс тем же оценивателем, что и refine: один раз на
-        // точку и только когда её шанс ещё не посчитан (force — для точек из
-        // общего списка, которые refine не проходили вовсе).
-        const auto evaluate_chance = [&](TargetPoint& point, bool force) -> float {
-            if (point.damage <= 0)
-                return 0.0f;
-            if (!force && (point.flags & 2U))
-                return point.chance;
-            const auto minimum = scan_detail::minimum_multiplier(
-                policy, candidate.health, point.damage, point.hitgroup, context.weapon_id);
-            const auto delta = rage_point_detail::subtract(point.position, context.origin);
-            const auto axis = rage_point_detail::normalize(
-                delta, std::sqrt((delta[0] * delta[0] + delta[1] * delta[1]) +
-                                 delta[2] * delta[2]));
-            const auto basis = scan_detail::spread_basis(axis);
-            point.chance =
-                (point.flags & 1U)
-                    ? evaluate_scan_safe_hitchance({context.origin, basis, bullet_template.range,
-                                                    point.hitgroup, minimum, geometry.views()},
-                                                   context.samples, context.box_clipper)
-                          .fraction
-                    : scan_detail::normal_chance(context, request.target_player, geometry, basis,
-                                                 bullet_template.range, point.hitgroup, minimum)
-                          .fraction;
-            return point.chance;
-        };
-        const auto passes_hitchance = [&](TargetPoint& point) {
-            return point.damage > 0 &&
-                   !(policy.minimum_chance > evaluate_chance(point, false));
-        };
-        if (!passes_hitchance(candidate.primary)) {
-            bool resolved = false;
-            if ((candidate.flags & 8U) && passes_hitchance(candidate.alternate_first)) {
-                candidate.primary = candidate.alternate_first;
-                candidate.flags &= ~8U;
-                resolved = true;
-            } else if ((candidate.flags & 0x10U) && passes_hitchance(candidate.alternate_second)) {
-                candidate.primary = candidate.alternate_second;
-                candidate.flags &= ~0x10U;
-                resolved = true;
-            }
-            if (!resolved && scan_detail::pistol_class(context.weapon_id)) {
-                // Пистолеты и револьвер: в спред/бекшут целься в safe-точку,
-                // а не в край хитбокса.
-                std::int32_t checks = 3;
-                for (const auto& point : accepted) {
-                    if (checks <= 0)
-                        break;
-                    if (!(point.flags & 1U) || point.damage <= 0)
-                        continue;
-                    --checks;
-                    auto trial = point;
-                    if (!(policy.minimum_chance > evaluate_chance(trial, true))) {
-                        candidate.primary = trial;
-                        candidate.flags &= ~(8U | 0x10U);
-                        resolved = true;
-                        break;
-                    }
-                }
-            }
-            if (!resolved) {
-                // Ни одна точка не дотягивает до порога — выстрела нет.
-                reset_scan_point(candidate.primary);
-                return;
-            }
+    // Порог Minimum hit chance проверяет финальный гейт
+    // (evaluate_target_hitchance): он считает честный шанс ровно для той точки,
+    // по которой собирается выстрел, и уже сравнивает его с порогом. Здесь
+    // остаётся только бесплатная проверка для точек, чей шанс уже посчитан
+    // refine (бит 2): досчитывать шанс для КАЖДОГО кандидата (все записи всех
+    // игроков) — это 32 сэмпла x 3 гипотезы на точку, и именно это съедало
+    // кадры (120 -> 50 fps). Арифметика ниже не делает ни одной трассы.
+    if (policy.minimum_chance > 0.0f && (candidate.primary.flags & 2U) &&
+        policy.minimum_chance > candidate.primary.chance) {
+        bool resolved = false;
+        if ((candidate.flags & 8U) && (candidate.alternate_first.flags & 2U) &&
+            !(policy.minimum_chance > candidate.alternate_first.chance)) {
+            candidate.primary = candidate.alternate_first;
+            candidate.flags &= ~8U;
+            resolved = true;
+        } else if ((candidate.flags & 0x10U) && (candidate.alternate_second.flags & 2U) &&
+                   !(policy.minimum_chance > candidate.alternate_second.chance)) {
+            candidate.primary = candidate.alternate_second;
+            candidate.flags &= ~0x10U;
+            resolved = true;
+        }
+        if (!resolved) {
+            reset_scan_point(candidate.primary);
+            return;
         }
     }
     if (scan_detail::teammate_blocks(context, candidate.primary.position)) {

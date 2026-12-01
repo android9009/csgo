@@ -126,23 +126,19 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
             frame.physics.duck_amount =
                 field<float>(player, b.environment.fields.duck_amount_3309c0cf);
     } else {
+        // Поля позы и бюджета заполняются всегда. Раньше они оставались
+        // нулями, если не проходил гейт по duck rate или по бюджету команд, и
+        // цикл приседания молча вырождался в ноль — именно поэтому fake duck
+        // (quick stop 0x20 -> флаг 0x100) визуально ничего не делал. Сами
+        // отсечки живут в process_duck_peek, где у них есть осмысленный
+        // fallback.
         frame.duck_delay = movement_command_convar_float(b.duck_delay);
         frame.player_duck_time = field<float>(player, b.fields.duck_time_04b798c6);
         frame.current_time = b.current_time;
-        if (!(frame.player_duck_time + frame.duck_delay > frame.current_time)) {
-            frame.physics.duck_speed =
-                field<float>(player, b.environment.fields.duck_speed_fb7e3404);
-            if (!(6.0f > frame.physics.duck_speed)) {
-                frame.command_budget = client::query_command_budget(b.budget);
-                const auto budget =
-                    std::bit_cast<std::int32_t>(std::uint32_t(frame.command_budget) - 1u);
-                if ((budget < *state.configured_limit ? budget : *state.configured_limit) >= 3) {
-                    frame.physics.interval_per_tick = *b.environment.interval;
-                    frame.physics.duck_amount =
-                        field<float>(player, b.environment.fields.duck_amount_3309c0cf);
-                }
-            }
-        }
+        frame.physics.duck_speed = field<float>(player, b.environment.fields.duck_speed_fb7e3404);
+        frame.command_budget = client::query_command_budget(b.budget);
+        frame.physics.interval_per_tick = *b.environment.interval;
+        frame.physics.duck_amount = field<float>(player, b.environment.fields.duck_amount_3309c0cf);
     }
     const auto before = command.buttons;
     process_duck_peek(settings, b.input, state, frame, command, flags, send);
@@ -151,7 +147,8 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
     // leave the player standing while the bind and the HUD indicator showed it
     // as active, so keep a minimal two-command crouch spam as the floor: one
     // crouched, choked command followed by a released one.
-    if (settings.crouch_cycle && !(flags & 0x40u) && command.buttons == before) {
+    if ((settings.crouch_cycle || (flags & 0x100u)) && !(flags & 0x40u) &&
+        command.buttons == before) {
         state.release_latch = state.release_latch ? 0 : 1;
         if (state.release_latch) {
             command.buttons |= duck_button;

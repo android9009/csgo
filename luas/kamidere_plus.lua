@@ -21,6 +21,10 @@ local inspect = require 'gamesense/inspect'
 -- коннект и грузится карта. Теперь, пока локального игрока нет, они вообще не
 -- вызываются. Плюс профилировщик: любой колбэк дольше 20 мс пишет строку в
 -- консоль, чтобы было видно виновника тормозов.
+-- Поставь true, если понадобится снова увидеть, какой колбэк тормозит: любая
+-- строка дольше 20 мс напишет в консоль [kamidere perf]. По умолчанию выкл,
+-- чтобы не тратить кадры на замеры.
+local kamidere_profile = false
 local kamidere_perf_limit = 0.020
 local kamidere_world_events = {
     paint = true,
@@ -51,8 +55,12 @@ do
                     return
                 end
 
+                if not kamidere_profile then
+                    return callback(...)
+                end
+
                 local started = globals.realtime()
-                local ok, a, b, c, d = pcall(callback, ...)
+                local a, b, c, d = callback(...)
                 local elapsed = globals.realtime() - started
 
                 if elapsed >= kamidere_perf_limit then
@@ -60,10 +68,6 @@ do
                         '[kamidere perf] %s: %.1f ms',
                         tostring(name), elapsed * 1000
                     ))
-                end
-
-                if not ok then
-                    error(a, 0)
                 end
 
                 return a, b, c, d
