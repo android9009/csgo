@@ -44,7 +44,10 @@ FiringReadiness evaluate_firing_readiness(FiringState& state, const FiringTarget
         const auto cap = float(bindings.latency_milliseconds) * 0.001f;
         const auto corrected = minimum_number(state.field_198 + bindings.current_time, cap);
         const auto record_time = float(target.field_b4) * bindings.tick_interval;
-        return std::fabs(corrected - (time - record_time)) <= 0.2f;
+        // ЭТАП 1: на DT-кадре добавляем к окну сам сдвиг тикбейза, иначе
+        // выстрел по бэктрек-записи отбрасывается как «не попавший в тик».
+        return std::fabs(corrected - (time - record_time)) <=
+               0.2f + bindings.double_tap_window;
     };
     const auto remember = [&] {
         shared.selected_marker = state.marker;

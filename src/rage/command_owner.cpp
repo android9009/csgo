@@ -129,6 +129,10 @@ void process_rage_command(CommandOwner& owner, client::CommandFrame& original, v
                 field<float>(reinterpret_cast<const void*>(std::uintptr_t(frame.weapon_address)),
                              owner.phase2.offsets.fire_state.next_secondary);
         readiness.scheduler_flags = commit.context_flags;
+        // ЭТАП 1: bit 0x08000000 ставится в packet_control, когда команда
+        // попадает в +-10 тиков от DT-выстрела — это и есть DT-кадр.
+        readiness.double_tap_window =
+            (frame.flags & 0x08000000U) ? 6.0f * readiness.tick_interval : 0.0f;
         const FiringTargetData target{*choice.candidate, timing.field_b4, timing.field_13c};
         const auto ready =
             evaluate_firing_readiness(firing_frame, target, preamble.firing, owner.firing_shared,
