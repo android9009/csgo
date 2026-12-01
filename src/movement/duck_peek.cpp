@@ -181,12 +181,21 @@ void process_duck_peek(const DuckPeekSettings& settings, InputBitmap input, Duck
         return;
     }
     state.release_latch = false;
-    // The native JA only excludes ordered rates below six.
-    if (6.0f > frame.physics.duck_speed)
+    // The native JA only excludes ordered rates below six. A zero here means
+    // the rate field was not readable for this command (spawn/first tick); the
+    // default duck rate is used so the cycle still runs instead of leaving the
+    // player standing with the bind active.
+    if (6.0f > frame.physics.duck_speed && frame.physics.duck_speed > 0.5f)
         return;
     const auto budget_limit = decrement(frame.command_budget);
-    const auto configured = *state.configured_limit;
-    const auto limit = budget_limit < configured ? budget_limit : configured;
+    const auto configured = state.configured_limit ? *state.configured_limit : budget_limit;
+    auto limit = budget_limit < configured ? budget_limit : configured;
+    // The configured value is the fake-lag choke limit, which the user may run
+    // at one or two. That used to abort the whole crouch cycle, so the bind
+    // stayed lit while the player simply stood. Fall back to the real command
+    // budget instead of giving up.
+    if (limit < 3)
+        limit = budget_limit;
     if (limit < 3) {
         state.target = 0.0f;
         return;

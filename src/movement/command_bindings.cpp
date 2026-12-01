@@ -144,7 +144,23 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
             }
         }
     }
+    const auto before = command.buttons;
     process_duck_peek(settings, b.input, state, frame, command, flags, send);
+    // The recovered cycle can still decline (choke budget exhausted, duck rate
+    // below six, duck delay not elapsed). In crouch-cycle mode that used to
+    // leave the player standing while the bind and the HUD indicator showed it
+    // as active, so keep a minimal two-command crouch spam as the floor: one
+    // crouched, choked command followed by a released one.
+    if (settings.crouch_cycle && !(flags & 0x40u) && command.buttons == before) {
+        state.release_latch = state.release_latch ? 0 : 1;
+        if (state.release_latch) {
+            command.buttons |= duck_button;
+            send = 0;
+        } else
+            command.buttons &= ~duck_button;
+        flags |= 0x40u;
+        state.crouch_active = true;
+    }
 }
 
 MovementCommandHull capture_quick_peek_origin_hull(void* player) {
