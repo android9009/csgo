@@ -250,6 +250,16 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     // Урон, уже посчитанный для точки в основной проходке: torso-проходка
     // ниже переиспользует его вместо повторной трассы того же луча.
     std::vector<std::int32_t> point_damage(points.size(), -1);  // размер = число точек
+    // ЭТАП 8 (wallbang / прострел через стену): пробитие — самая дорогая ветка.
+    // На каждую поверхность trace_ballistic_exit шагает по 4 юнита до бюджета
+    // ~90 (до 22 опросов point_contents), плюс трасса и перебор клиентов. По
+    // стене это повторяется для каждой из ~140 точек кандидата, отсюда 120 -> 40
+    // fps. Ограничиваем число «пробивающих» трасс: остальные точки считаем без
+    // пробития — упрутся в стену и отсеются, а по стене всё равно решает первая
+    // (головная) точка.
+    constexpr std::int32_t kPenetratingTracesPerCandidate = 4;
+    std::int32_t penetrating_traces = 0;
+    bool wall_case = false;
     for (std::size_t point_index = 0; point_index != points.size(); ++point_index) {
         const auto& descriptor = points[point_index];
         TargetPoint point{};
@@ -276,6 +286,8 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                                        geometry.views(), context.box_clipper);
             }
             if (safe) {
+                const bool allow_penetration =
+                    !wall_case || penetrating_traces < kPenetratingTracesPerCandidate;
                 anti_aim::TargetTraceFilter native_filter(
                     context.trace_filter_vtable, context.trace_entities, 0x600400bU, 0x600400bU,
                     float(policy.minimum_damage) /
@@ -288,8 +300,14 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                     bullet.damage = exact.health_damage;
                     bullet.flags = exact.flags;
                 } else {
+                    bullet.allow_penetration = allow_penetration ? 1 : 0;
                     trace_ballistic_bullet(context.ballistics, context.source, context.origin,
                                            projected.position, filter, bullet);
+                    // point_count > 0 — луч прошёл хотя бы одну поверхность.
+                    if (bullet.point_count > 0) {
+                        wall_case = true;
+                        ++penetrating_traces;
+                    }
                 }
                 if (scan_detail::precise_damage(context)
                         ? std::isfinite(bullet.damage) && bullet.damage > 0
