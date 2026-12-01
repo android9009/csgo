@@ -49,10 +49,8 @@ struct GlobalSettings {
                              0}; //0x434684D0
     BooleanConfig remove_recoil{{{nullptr, nullptr, 0x63660060u}, 1, ConfigType::boolean, 0},
                                 0}; //0x43467134
-    // "Duck peek assist" is an enable checkbox plus its own hold key: the key
-    // alone does nothing while the checkbox is off (0xD23ED2A7 stays the key).
-    BooleanConfig duck_peek_enabled{{{nullptr, nullptr, 0x4C1B7E92u}, 1, ConfigType::boolean, 0},
-                                    0}; //"Duck peek assist" enable
+    // "Duck peek assist" — только клавиша 0xD23ED2A7. Чекбокса-мастера в меню
+    // нет, поэтому отдельного дескриптора-включателя не существует.
     HotkeyConfig duck_peek_assist{{{nullptr, nullptr, 0xD23ED2A7u}, 8, ConfigType::hotkey, 0},
                                   {}}; //0x43467C7C;Escape,hold
     BooleanConfig reduce_aim_step{{{nullptr, nullptr, 0x4034958Cu}, 1, ConfigType::boolean, 0},
@@ -112,7 +110,7 @@ struct PerformanceSettings {
 };
 
 // 1:1 как в старом сурсе: клавиша duck peek берётся напрямую, без чекбокса-
-// гейта. Чекбокс 0x4C1B7E92 остаётся только как сохранённое значение конфига.
+// гейта.
 inline const HotkeyBinding& duck_peek_binding(const GlobalSettings& settings) noexcept {
     return settings.duck_peek_assist.value.binding;
 }

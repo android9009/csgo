@@ -25,7 +25,6 @@ void initialize_global_settings(ConfigRegistries& r, GlobalSettings& c) noexcept
     initialize_boolean_config(d, c.automatic_penetration, 0x64715C40);
     initialize_boolean_config(d, c.silent_aim, 0x86BFE317);
     initialize_boolean_config(d, c.remove_recoil, 0x63660060);
-    initialize_boolean_config(d, c.duck_peek_enabled, 0x4C1B7E92);
     initialize_hotkey_config(r, c.duck_peek_assist, 0xD23ED2A7, 0x1B, HotkeyMode::hold);
     initialize_boolean_config(d, c.reduce_aim_step, 0x4034958C);
     initialize_integer_config(d, c.aim_step_limit, 0x20E889DE, 15);

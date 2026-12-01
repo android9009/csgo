@@ -62,11 +62,9 @@ void free_look(void* context) { //43493241,43468264
 }
 void duck_peek(void* context) { //434933C0,43467C7C
     auto& source = bindings(context);
-    // The enable checkbox and the key are separate descriptors: without the
-    // checkbox the row does nothing at all, so the key is only ever consulted
-    // while "Duck peek assist" is on. A hold binding also keeps the native
-    // "no key" sentinel (Escape, bit 31) away from the bitmap probe.
-    append(source, source.rage.duck_peek_enabled);
+    // "Duck peek assist" — одна клавиша без чекбокса-мастера. Hold-привязка
+    // дополнительно удерживает нативный сентинел "клавиши нет" (Escape, бит 31)
+    // подальше от проверки по битмапу.
     hold_key(source, source.rage.duck_peek_assist, 0x6cu);
 }
 void shared_esp(void* context) { //434934A1,43467F88
