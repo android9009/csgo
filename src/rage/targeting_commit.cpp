@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <xmmintrin.h>
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include "skeet/rage_segments.hpp"
@@ -522,6 +523,35 @@ void apply_final_hitchance_failure(FinalHitchanceFailure& state) {
 }
 
 namespace {
+// ЭТАП 5 (хитшанс): уверенность резолвера по разбросу трёх гипотез позы.
+// Если гипотезы совпали, шанс не урезается; если разъехались — режем до
+// kUncertainChanceFloor, потому что попадание тогда зависит не от разброса, а
+// от угаданной позы.
+constexpr float kHypothesesCertainUnits = 2.0f;
+constexpr float kHypothesesUncertainUnits = 40.0f;
+constexpr float kUncertainChanceFloor = 0.2f;
+float resolver_confidence(const lagcomp::LagRecord& record) noexcept {
+    float worst = 0.0f;
+    for (unsigned first = 0; first != 3; ++first)
+        for (unsigned second = first + 1; second != 3; ++second) {
+            const auto& a = record.alternatives[first].matrices[0];
+            const auto& b = record.alternatives[second].matrices[0];
+            float sum = 0.0f;
+            for (unsigned row = 0; row != 3; ++row) {
+                const float delta = a.rows[row][3] - b.rows[row][3];
+                sum += delta * delta;
+            }
+            worst = (std::max)(worst, sum);
+        }
+    const float spread = std::sqrt(worst);
+    if (!(spread > kHypothesesCertainUnits))
+        return 1.0f;
+    if (!(spread < kHypothesesUncertainUnits))
+        return kUncertainChanceFloor;
+    const float fraction = (spread - kHypothesesCertainUnits) /
+                           (kHypothesesUncertainUnits - kHypothesesCertainUnits);
+    return 1.0f - (1.0f - kUncertainChanceFloor) * fraction;
+}
 bool evaluate_target_hitchance_impl(FinalHitchanceContext& context,
                                     const TargetCandidate& candidate,
                                     const lagcomp::LagRecord& record, std::int32_t minimum_damage,
@@ -535,8 +565,11 @@ bool evaluate_target_hitchance_impl(FinalHitchanceContext& context,
         return false;
     }
     if ((context.weapon_flags & 0x4000U) && !precise_samples) {
-        chance = 1.0f;
-        return true;
+        // Оружие без разброса (AWP/SCOUT в прицеле): попадание зависит только
+        // от угаданной позы, поэтому честный шанс — уверенность резолвера, а не
+        // 100%. Промах после этого относится к резолверу, а не к спреду.
+        chance = resolver_confidence(record);
+        return !(minimum_chance > chance);
     }
     if (!context.target_player)
         return false;

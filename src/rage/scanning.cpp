@@ -296,7 +296,13 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                         context.target_mask[index >> 5] |= 1U << (index & 31U);
                     }
                     ++evaluation.ballistic_evaluations;
-                    if ((context.configuration_flags & 0x10U) &&
+                    // Хитшанс нужен не только в экспериментальном режиме
+                    // (0x10): если слайдер Minimum hit chance включён, точка
+                    // обязана нести настоящий шанс, иначе она уходит с 1.0 и
+                    // проходит любой порог — по AWP/SCOUT это и давало hc=100
+                    // с последующим промахом в резолвер.
+                    if ((context.configuration_flags & 0x10U ||
+                         policy.minimum_chance > 0.0f) &&
                         point.damage >= policy.minimum_damage) {
                         const auto minimum =
                             scan_detail::minimum_multiplier(policy, candidate.health, point.damage,
@@ -311,9 +317,11 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                                 : scan_detail::normal_chance(context, request.target_player,
                                                              geometry, basis, bullet.range,
                                                              point.hitgroup, minimum);
-                        //433604A7 writes evaluation+38. The temporary point's
-                        //chance remains1 until selection/refinement copies it.
+                        //433604A7 writes evaluation+38. Пишем и в точку: именно
+                        //point.chance проверяет admit_rage_point и печатает
+                        //лог, а candidate.primary перезапишется выбором.
                         candidate.primary.chance = chance.fraction;
+                        point.chance = chance.fraction;
                     }
                     point.priority = rage_point_priority(
                         {point.damage, point.hitgroup, point.flags, point.chance, 0}, requirements);
