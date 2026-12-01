@@ -230,7 +230,7 @@ struct FeedbackRuntimeOwner::Data {
               &s.data().native_cell<std::uint32_t>(0x434759C0u),
               attempts,
               false,
-              c.rage_settings().global.jitter_fix.value != 0},
+              true},
           factory{registry(s, 0x43475B78u),
                   s.command_phases(),
                   s.entity_observers(),

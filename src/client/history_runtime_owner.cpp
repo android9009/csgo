@@ -228,7 +228,7 @@ struct HistoryRuntimeOwner::Data {
                         0,
                         entity.engine,
                         false,
-                        config.rage_settings().global.jitter_fix.value != 0,
+                        true, // Jitter fix включён всегда
                         false},
           jobs(imports.thread_pool, storage.memory()), environment{&storage,
                                                                    trace,

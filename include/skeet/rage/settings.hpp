@@ -61,7 +61,6 @@ struct GlobalSettings {
                                  0}; // 0x4346708C; CRT default 15
     BooleanConfig pattern_recoil_correction{
         {{nullptr, nullptr, 0xA434F7C7u}, 1, ConfigType::boolean, 0}, 0}; //0x43467CA4
-    BooleanConfig jitter_fix{{{nullptr, nullptr, 0x8C2E9D71u}, 1, ConfigType::boolean, 0}, 0};
 };
 
 // Configuration subset of owner 0x434803BC. Its visualization descriptors

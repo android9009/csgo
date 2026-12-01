@@ -467,7 +467,7 @@ RuntimeOwner::Data::Frame::Frame(Data& d, client::CommandFrame& frame, void* pla
               pointed<float>(d.storage, 0x43467EB8u),
               selection_globals.interpolation,
               d.menu.maximum_unlag,
-              d.configuration.rage_settings().global.jitter_fix.value != 0,
+              true,
               false,
               false},
       preamble{
@@ -693,7 +693,7 @@ RuntimeOwner::Data::Frame::Frame(Data& d, client::CommandFrame& frame, void* pla
               &preamble.scheduler_flags,
               attempts,
               false,
-              d.configuration.rage_settings().global.jitter_fix.value != 0},
+              true},
       shot_models{d.configuration.colored_model_settings(),
                   targeting.entity_list,
                   d.storage.data().native_cell<void*>(0x4346A614u),
