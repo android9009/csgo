@@ -35,10 +35,10 @@ struct ActionHistoryFrame {
           extrapolation{seed.extrapolation.players,     preparation,
                         seed.extrapolation.attachments, seed.extrapolation.bones,
                         seed.extrapolation.movement,    seed.extrapolation.prediction_limit,
-                        seed.extrapolation.validate_record, seed.extrapolation.rebuild_pose},
-          history{extrapolation, seed.alternative,   seed.rotation,        seed.matrix_scratch,
+                        seed.extrapolation.rebuild_pose, seed.extrapolation.pose_ticks},
+          history{extrapolation, seed.alternative,   seed.rotation,         seed.matrix_scratch,
                   clock,         seed.interpolation, seed.maximum_unlag_ms, seed.jitter_fix,
-                  seed.animation_rebuild, seed.resolver_corrections},
+                  seed.pose_ticks},
           live_budget(budget) {
         preparation.global_frame = std::bit_cast<std::uint32_t>(clock);
         preparation.current_timing =

@@ -61,6 +61,9 @@ struct GlobalSettings {
                                  0}; // 0x4346708C; CRT default 15
     BooleanConfig pattern_recoil_correction{
         {{nullptr, nullptr, 0xA434F7C7u}, 1, ConfigType::boolean, 0}, 0}; //0x43467CA4
+    // Экстраполяция позы: достраивать позу цели на N тиков вперёд.
+    BooleanConfig extrapolate{{{nullptr, nullptr, 0x7A5C31D9u}, 1, ConfigType::boolean, 0}, 0};
+    IntegerConfig extrapolate_ticks{{{nullptr, nullptr, 0x2E1F6B84u}, 4, ConfigType::integer, 0}, 4};
 };
 
 // Configuration subset of owner 0x434803BC. Its visualization descriptors

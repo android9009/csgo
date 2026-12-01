@@ -25,8 +25,8 @@ struct ExtrapolatedRecordBindings {
     animation::BoneSourceReference<resolver_runtime::HypothesisBuildContext> bones;
     const MovementExtrapolationBindings& movement;
     std::optional<std::int32_t> prediction_limit; // decoded fixture result; absent in live entry
-    bool validate_record = false;
-    bool rebuild_pose = false;
+    bool rebuild_pose = false; // чекбокс Extrapolate
+    std::int32_t pose_ticks = 4; // слайдер тиков (0..16)
 };
 
 // Complete4339C8E2. Unlike the hypothesis builder's80300 mask, this entry

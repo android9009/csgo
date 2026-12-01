@@ -87,9 +87,7 @@ bool select_target_history_record(
                                                          options, destination, output_flags);
     if (!choice.source)
         return false;
-    if (extrapolation.validate_record &&
-        (!record_geometry_valid(*choice.source) ||
-         record_precedes_discontinuity(owner.history, choice.source->header.simulation_tick)))
+    if (record_precedes_discontinuity(owner.history, choice.source->header.simulation_tick))
         return false;
     const bool rebuild_pose = bool(extrapolation.rebuild_pose);
     const auto plan = rebuild_pose ? ExtrapolationPlan{}
@@ -120,7 +118,8 @@ bool select_target_history_record(
     const bool had_alternatives = (choice.source->header.flags & 0x80u) != 0;
     if (rebuild_pose && effective_tick > choice.source->header.simulation_tick) {
         const auto ticks = std::int64_t(effective_tick) - choice.source->header.simulation_tick;
-        if (!(options & 1u) || choice.ordinal || ticks > maximum_pose_extrapolation_ticks ||
+        if (!(options & 1u) || choice.ordinal || bindings.pose_ticks < 1 ||
+            ticks > bindings.pose_ticks ||
             ticks > client::query_command_budget(budget) ||
             extrapolate_lag_record(player, owner, destination, std::int32_t(ticks),
                                     extrapolation.movement, movement, true) != ticks)
@@ -172,8 +171,7 @@ bool select_target_history_record(
         if (predicted_ticks)
             *predicted_ticks = subtract(destination.header.simulation_tick, choice.source->header.simulation_tick);
     }
-    if (extrapolation.validate_record &&
-        (!record_time_valid(destination, timing) || !record_geometry_valid(destination)))
+    if (!record_geometry_valid(destination))
         return false;
     if (selected_source && destination.header.field_00)
         *selected_source = choice.source;

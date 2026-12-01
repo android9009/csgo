@@ -88,21 +88,22 @@ std::optional<ExtrapolatedMotion> fit_span(const lagcomp::LagRecordHeader& older
 }
 
 std::optional<int> pose_receive_age(std::int32_t now, std::int32_t received,
-                                    float receive_interval, float simulation_interval) noexcept {
+                                    float receive_interval, float simulation_interval,
+                                    std::int32_t maximum_ticks) noexcept {
     if (!(receive_interval > 0) || !(simulation_interval > 0) ||
         !std::isfinite(receive_interval) || !std::isfinite(simulation_interval))
         return std::nullopt;
     const auto elapsed = std::int64_t(now) - received;
     const double ticks = double(elapsed) * receive_interval / simulation_interval;
-    if (ticks < 0 || ticks >= maximum_pose_extrapolation_ticks + 0.5)
+    if (maximum_ticks < 1 || ticks < 0 || ticks >= double(maximum_ticks) + 0.5)
         return std::nullopt;
     return int(std::round(ticks));
 }
 
 std::optional<ExtrapolatedMotion> fit_extrapolated_motion(
     const lagcomp::RecordRing& ring, const MovementSimulationRules& rules,
-    std::int32_t ticks) noexcept {
-    if (ticks < 1 || ticks > maximum_pose_extrapolation_ticks || ring.count < 2 ||
+    std::int32_t ticks, std::int32_t maximum_ticks) noexcept {
+    if (maximum_ticks < 1 || ticks < 1 || ticks > maximum_ticks || ring.count < 2 ||
         !(rules.interval_per_tick > 0.0f) || !std::isfinite(rules.interval_per_tick) ||
         !(rules.gravity >= 0.0f) || !std::isfinite(rules.gravity) ||
         !(rules.friction >= 0.0f) || !std::isfinite(rules.friction) ||

@@ -36,7 +36,7 @@ static std::int32_t extrapolate_record(void* player, client::PlayerState& histor
                                        const MovementExtrapolationLiveBindings* live, bool rebuild_pose) {
     if (ticks <= 0)
         return 0;
-    if (ticks > (rebuild_pose ? maximum_pose_extrapolation_ticks : 32))
+    if (ticks > (rebuild_pose ? bindings.pose_ticks : 32))
         return rebuild_pose ? -1 : 0;
     void* const original_state = read<void*>(player, bindings.offsets.animation_state);
     if (!original_state)
@@ -66,7 +66,8 @@ static std::int32_t extrapolate_record(void* player, client::PlayerState& histor
         if (simulation.movement_type != 2 || simulation.duck_amount != seed.duck_amount ||
             simulation.ducking || simulation.hull_maximum.z != seed.collision_max_z)
             return -1;
-        fitted = fit_extrapolated_motion(history.history, simulation.rules, ticks);
+        fitted = fit_extrapolated_motion(history.history, simulation.rules, ticks,
+                                         bindings.pose_ticks);
         if (!fitted)
             return -1;
     }

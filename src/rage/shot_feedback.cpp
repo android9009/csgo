@@ -47,9 +47,6 @@ struct SnapshotFeedbackValues {
     bool ray_tests_disabled() const noexcept {
         return runtime.ray_tests_disabled;
     }
-    bool reworked() const noexcept {
-        return bool(runtime.resolver_rework);
-    }
 };
 static_assert(offsetof(client::NativePlayerStateLayout, resolver_slots) == 0x10);
 static_assert(offsetof(players::Record, adjustments) +
@@ -343,14 +340,14 @@ void classify_shot_ray_body(ShotFeedbackState& state, ShotFeedbackRecord& record
         rage::log_shot_result(runtime.spread_log_settings, runtime.normal_log, shot, false, 5);
         rage::log_jitter_result(runtime.players, runtime.normal_log, shot, false, 5);
     }
-    if ((values.reworked() || jitter) && (shot.flags() & 0x20u)) {
+    if (jitter && (shot.flags() & 0x20u)) {
         return;
     }
     const auto finite = [](const RageVector& value) {
         return std::all_of(value.begin(), value.end(),
                            [](float axis) { return std::isfinite(axis); });
     };
-    if ((values.reworked() || jitter) &&
+    if (jitter &&
         ((origin && !finite(*origin)) ||
          (direction && (!finite(*direction) || distance_squared_zyx(*direction) < 1e-8f)))) {
         origin = nullptr;
@@ -404,7 +401,7 @@ void classify_shot_ray_body(ShotFeedbackState& state, ShotFeedbackRecord& record
     if (reason)
         return;
     // Missing impact data is an unknown miss, not evidence against a pose.
-    if ((values.reworked() || jitter) &&
+    if (jitter &&
         (!verified_intersection || !(record.state.record.header.flags & 4u) ||
          (shot.flags() & 0x1Eu)))
         return;

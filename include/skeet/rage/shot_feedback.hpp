@@ -158,7 +158,6 @@ struct ShotFeedbackRuntime {
     std::int32_t maximum_unlag_milliseconds = 0;
     // Native convar read at 43468EA4; a nonzero value suppresses ray tests.
     bool ray_tests_disabled = false;
-    bool resolver_rework = false;
 };
 
 float quantize_shot_coordinate(float) noexcept; // complete 433E104F

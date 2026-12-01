@@ -14,6 +14,7 @@ constexpr Requirement requirements[] = {
     {0x2B385DC7, ConfigType::integer}, {0x141C9037, ConfigType::boolean},
     {0xEC178029, ConfigType::hotkey},  {0x4F67FC33, ConfigType::integer},
     {0xC9FCBE4B, ConfigType::color},   {0x4CB8E4AA, ConfigType::integer},
+    {0x7A5C31D9, ConfigType::boolean}, {0x2E1F6B84, ConfigType::integer},
 };
 }
 RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities)
@@ -60,8 +61,18 @@ RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     mitigations.add_option("Disable hitbox: feet", 0x10);
     mitigations.add_option("Lower hit chance precision", 0x40);
     mitigations.add_option("Limit targets per tick", 0x80);
-    // "Experimental RAGE" убран целиком вместе со свитчем: строк нет, сохранённый
-    // конфиг ничего не включает, экспериментальные ветки не существуют.
+    // Экстраполяция позы: чекбокс, под ним слайдер тиков (0..16). Слайдер
+    // показывается только при включённом чекбоксе.
+    auto& extrapolate = checkbox(0x7A5C31D9, u"Extrapolate");
+    auto& ticks = add<Slider>(category_, 0x2E1F6B84, u"Ticks", 0, 16,
+                              value<IntegerConfig>(settings, 0x2E1F6B84), true, 0, 1.0f,
+                              identities);
+    ticks.set_visible(false);
+    dependencies_[0] = {&ticks, &extrapolate.tied};
+    auto* end = &extrapolate.tied;
+    while (end->next != &extrapolate.tied)
+        end = end->next;
+    end->next = &dependencies_[0];
 }
 RageOtherMenu::~RageOtherMenu() {
     std::erase(tab_.categories, &category_);

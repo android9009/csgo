@@ -14,8 +14,7 @@ TargetShotChoice select_acquired_target_for_shot(TargetBatch& batch, Acquisition
     auto& context_flags = state.flags;
     if (!batch.count)
         return {};
-    const bool experimental = bindings.validates_records() || bindings.precise_damage() ||
-                              bindings.full_seed_hitchance();
+    const bool experimental = bindings.precise_damage() || bindings.full_seed_hitchance();
     if (!experimental && (context_flags & 0x10U) && frame.weapon_id_d8 == 64 && (frame.flags & 0x40U)) {
         batch.candidates[0]->primary.chance = 1.0f;
         return {batch.candidates[0], 0};

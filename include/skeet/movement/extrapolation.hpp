@@ -31,6 +31,8 @@ struct MovementExtrapolationBindings {
     std::uint8_t* animation_reset; //optional43467B24
     lagcomp::SetAbsoluteVector set_absolute_angles; //optional434688C8
     void* allocator; //actual43467204 interface, Free virtual slot5
+    // Слайдер "Extrapolate → Ticks" (0..16).
+    std::int32_t pose_ticks = 4;
 };
 struct MovementExtrapolationLiveBindings {
     const MovementCaptureInput& capture;

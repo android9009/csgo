@@ -157,7 +157,6 @@ void resolve_movement(client::PlayerState& owner, void* player, void* state,
                       const HistoryAnimationPublishBindings& bindings) {
     if (!studio(player, bindings) || !studio(player, bindings))
         return;
-    const bool reworked = bindings.configuration.reworked();
     auto* native = &owner.native;
     const auto running = read<float>(state, 0xF8);
     const auto ducking = read<float>(state, 0xFC);
@@ -165,11 +164,6 @@ void resolve_movement(client::PlayerState& owner, void* player, void* state,
     const auto horizontal_speed = read<float>(state, 0xEC);
     const auto duck = read<float>(state, 0xA4);
     auto weight = read<float>(native, 0x51C);
-    if (reworked)
-        for (float value : std::array{running, ducking, animation_fraction, horizontal_speed, duck,
-                                      weight, speed_fraction})
-            if (!std::isfinite(value))
-                return;
     bool angled = false;
     float cosine = 0.0f;
     if (weight < 1.0f && read<float>(native, 0x524) != 0.0f) {
@@ -179,8 +173,6 @@ void resolve_movement(client::PlayerState& owner, void* player, void* state,
                      read<float>(state, 0x124);
         const auto run = clamp_unit(running);
         const auto blend = (clamp_unit(ducking) - run) * duck + run;
-        if (reworked && !(blend > 0.0f))
-            return;
         cosine = clamp_unit(bindings.power(weight / blend, bindings.movement_exponent));
         angled = cosine < 0.9902681112289429f;
     }
@@ -203,25 +195,13 @@ void resolve_movement(client::PlayerState& owner, void* player, void* state,
     const auto saved_pose = read<float>(poses, 0x1C);
     const auto sequence = read<std::int32_t>(native, 0x514);
     float expected_speed = 0.0f;
-    if (!reworked && read<float>(native, 0x524) > 0.0f) {
+    if (read<float>(native, 0x524) > 0.0f) {
         const auto playback =
             engine::invoke<float>(player, 222, studio(player, bindings), sequence);
         const auto cycle = ((read<float>(native, 0x524) / bindings.entity.interval) /
                             (1.0f - animation_fraction * 0.15000000596046448f)) /
                            playback;
         expected_speed = (horizontal_speed / cycle) * (1.0f / playback);
-    }
-    if (reworked) {
-        const auto rate = read<float>(native, 0x524);
-        if (!(rate > 0.0f) || !std::isfinite(rate) || !std::isfinite(horizontal_speed) ||
-            !std::isfinite(animation_fraction))
-            return;
-        // Playback appears once in the numerator and once in the denominator.
-        // Cancel it before evaluation rather than producing 0/0 for a paused sequence.
-        expected_speed = horizontal_speed * (1.0f - animation_fraction * 0.15f) *
-                         bindings.entity.interval / rate;
-        if (!(expected_speed > 0.0f) || !std::isfinite(expected_speed))
-            return;
     }
     //The second native slot222 call is unconditional even though its returned
     //playback value is discarded.
@@ -244,31 +224,6 @@ void resolve_movement(client::PlayerState& owner, void* player, void* state,
     best.score = 10.0f;
     std::uint32_t ordinal = 0;
     bool retain = false;
-    if (reworked) {
-        const auto minimum_yaw = read<float>(state, 0x334) * modifier;
-        const auto candidate = [&](float pose_yaw, unsigned branch) {
-            const auto feet_yaw = normalize(quantize_yaw(owner.native.reference_yaw - pose_yaw));
-            const auto movement_yaw = normalize(direction - feet_yaw - yaws[branch]);
-            const auto seed = pose_yaw < -maximum_yaw * 0.5f  ? 0u
-                              : pose_yaw > maximum_yaw * 0.5f ? 2u
-                                                              : 1u;
-            return MovementCandidate{UINT32_MAX, seed, movement_yaw, feet_yaw, pose_yaw, 0.0f};
-        };
-        const auto fit = resolver_runtime::fit_movement_pose(
-            minimum_yaw, maximum_yaw, unsigned(yaw_count), 0.25f, [&](float pose, unsigned branch) {
-                const auto value = candidate(pose, branch);
-                write(poses, 0x1C, clamp_unit((value.movement_yaw + 180.0f) / 360.0f));
-                Vector displacement{};
-                bindings.movement.displacement(bindings.movement.context, studio(player, bindings),
-                                               sequence, reinterpret_cast<const float*>(poses),
-                                               displacement);
-                return std::fabs(length3(displacement) - expected_speed);
-            });
-        if (fit.identified) {
-            best = candidate(fit.pose, fit.branch);
-            best.score = fit.error;
-        }
-    } else
         for (std::uint32_t seed = 0; seed < 3 && !retain; ++seed) {
             auto pose_yaw = seeds[seed];
             if (pose_yaw != 0.0f) {

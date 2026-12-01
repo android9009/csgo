@@ -203,9 +203,6 @@ std::int32_t trace_teammate(const Producer& producer, FinalHitchanceContext& con
 }
 }
 
-bool FinalTargetContextBindings::validates_records() const noexcept {
-    return history && bool(history->extrapolation.validate_record);
-}
 bool FinalTargetContextBindings::precise_damage() const noexcept {
     return scan.damage_context && scan.damage_context->enabled;
 }
@@ -223,28 +220,9 @@ bool evaluate_final_target(client::CommandFrame& frame, PreambleState& state,
     const bool precise_damage = bindings.precise_damage();
     const bool full_seed_hitchance = bindings.full_seed_hitchance();
     const bool precise_samples = precise_damage || full_seed_hitchance;
-    const bool validates_records = bindings.validates_records();
-    if (validates_records) {
-        const auto& history = *bindings.history;
-        const lagcomp::HistoryTickTiming timing{
-            history.current_time, read<float>(&frame, 0x198), history.interpolation,
-            bindings.scan.preparation.entity.interval, history.maximum_unlag_ms,
-            read<std::int32_t>(&frame, 0xD4), std::bit_cast<std::int32_t>(frame.field_18c)};
-        const auto* player = candidate.entity_index && candidate.entity_index <= 64
-                                 ? bindings.scan.players.get(candidate.entity_index) : nullptr;
-        if (!player || !experimental_target_valid(
-                           candidate, evaluation.record, player->history, timing, frame.origin_dc,
-                           frame.spread_d0, frame.inaccuracy_c4,
-                           std::bit_cast<std::int32_t>(evaluation.settings.words[5]),
-                           std::bit_cast<float>(evaluation.settings.words[6]))) {
-            chance = 0;
-            return false;
-        }
-    }
     const bool stock_revolver_bypass = (context_flags & 0x10U) && frame.weapon_id_d8 == 64 &&
                                        (frame.flags & 0x40U);
-    if (!precise_samples && ((frame.flags & 0x4000U) ||
-        (validates_records && (!(context_flags & 0x10U) || stock_revolver_bypass)))) {
+    if (!precise_samples && (frame.flags & 0x4000U)) {
         chance = 1.0f;
         return true;
     }

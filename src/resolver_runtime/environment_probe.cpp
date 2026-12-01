@@ -101,8 +101,6 @@ EnvironmentProbe probe_environment(const RageVector& local_origin, const RageVec
             if ((engine.point_contents(engine.context, sample, 1) & 1U) != 0) {
                 blocked[side] = true;
                 if (blocked[0] && blocked[1]) {
-                    if (engine.reworked())
-                        return result;
                     // 43348FFC bypasses the perpendicular recomputation and
                     // reuses the current local-eye vector in native +74..+7C.
                     result.direction = local;

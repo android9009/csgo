@@ -270,12 +270,12 @@ std::optional<std::int32_t> requested_pose_record_tick(const client::CommandFram
     const auto& newest = ring.at(0);
     const auto index = engine::invoke<std::uint32_t>(static_cast<std::byte*>(target) + 8, 10);
     if ((newest.header.flags & 0x300u) ||
-        !target_history_is_usable(player.native, ring, frame, index, bindings.interval) ||
-        (bindings.validate_record && !lagcomp::record_geometry_valid(newest)))
+        !target_history_is_usable(player.native, ring, frame, index, bindings.interval))
         return std::nullopt;
     const auto received = lagcomp::sample_receive_tick(bindings.engine_client, bindings.receive_interval);
     const auto age = pose_receive_age(received, newest.header.receive_tick,
-                                      bindings.receive_interval, bindings.interval);
+                                      bindings.receive_interval, bindings.interval,
+                                      bindings.pose_ticks);
     if (!age || *age == 0)
         return std::nullopt;
     const auto window = candidate_window(frame, bindings);
@@ -305,7 +305,7 @@ void append_target_record_ticks(const client::CommandFrame& frame, void* target,
     const auto raw_first = add(ceiling_tick(window.low), 1);
     const auto first = std::max(window.corrected, raw_first);
     const auto last = std::min(window.upper, sub(floor_tick(window.high), 1));
-    const bool validate = bool(bindings.validate_record);
+    constexpr bool validate = false;
     const auto timing = candidate_timing(frame, bindings);
     std::uint32_t mask = 0;
     bool extrapolate = false;

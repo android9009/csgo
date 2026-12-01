@@ -91,7 +91,8 @@ RecordCaptureResult prepare_extrapolated_record(client::CommandFrame& frame, voi
         const auto& entity = bindings.preparation.entity;
         const auto receive_tick = sample_receive_tick(entity.engine, entity.receive_interval);
         const auto ticks = pose_receive_age(receive_tick, destination.header.receive_tick,
-                                            entity.receive_interval, entity.interval);
+                                            entity.receive_interval, entity.interval,
+                                            bindings.pose_ticks);
         if (!ticks) {
             captured.changed = -1;
             return captured;

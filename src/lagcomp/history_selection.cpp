@@ -33,9 +33,7 @@ bool select_target_history_record(client::CommandFrame& frame, void* player,
                                                          options, destination, output_flags);
     if (!choice.source)
         return false;
-    if (extrapolation.validate_record &&
-        (!record_geometry_valid(*choice.source) ||
-         record_precedes_discontinuity(owner.history, choice.source->header.simulation_tick)))
+    if (record_precedes_discontinuity(owner.history, choice.source->header.simulation_tick))
         return false;
     const auto plan =
         plan_history_extrapolation(owner.history, choice.ordinal, options, entity.interval,
@@ -103,8 +101,7 @@ bool select_target_history_record(client::CommandFrame& frame, void* player,
     preparation.current_timing = &timing;
     refresh_record_attachments(extrapolation.players, player, destination, preparation,
                                extrapolation.attachments);
-    if (extrapolation.validate_record &&
-        (!record_time_valid(destination, timing) || !record_geometry_valid(destination)))
+    if (!record_geometry_valid(destination))
         return false;
     if (selected_source && destination.header.field_00)
         *selected_source = choice.source;

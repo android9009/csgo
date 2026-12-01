@@ -50,6 +50,8 @@ inline constexpr std::array<ConfigName, 187> config_names = {{
     {0xE82BE8DDu, u"Log misses due to spread"},
     {0x2B385DC7u, u"Low FPS mitigations"},
     {0x8C2E9D71u, u"Jitter fix"},
+    {0x7A5C31D9u, u"Extrapolate"},
+    {0x2E1F6B84u, u"Extrapolation ticks"},
     {0x8DFD54BDu, u"Anti-aimbot angles"},
     {0x96C0EF29u, u"Enabled"},
     {0x6D5F1172u, u"Pitch"},

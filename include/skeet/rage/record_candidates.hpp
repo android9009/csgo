@@ -18,8 +18,8 @@ struct RecordCandidateBindings {
     std::int32_t maximum_unlag_ms; // global43468230
     std::optional<std::int32_t> prediction_limit; // explicit decoded fixture input only
     const client::CommandBudgetBindings* live_budget = nullptr;
-    bool validate_record = false;
     bool rebuild_pose = false;
+    std::int32_t pose_ticks = 4;
 };
 
 std::optional<std::int32_t> requested_pose_record_tick(const client::CommandFrame&, void* target,

@@ -8,7 +8,8 @@ namespace skeet {
 inline constexpr std::int32_t maximum_pose_extrapolation_ticks = 4;
 
 std::optional<int> pose_receive_age(std::int32_t now, std::int32_t received,
-                                    float receive_interval, float simulation_interval) noexcept;
+                                    float receive_interval, float simulation_interval,
+                                    std::int32_t maximum_ticks) noexcept;
 
 struct ExtrapolatedMotion {
     MovementVector velocity_step;
@@ -17,7 +18,8 @@ struct ExtrapolatedMotion {
 };
 
 std::optional<ExtrapolatedMotion> fit_extrapolated_motion(
-    const lagcomp::RecordRing&, const MovementSimulationRules&, std::int32_t ticks) noexcept;
+    const lagcomp::RecordRing&, const MovementSimulationRules&, std::int32_t ticks,
+    std::int32_t maximum_ticks) noexcept;
 
 // Infer a command whose velocity change agrees with the recorded motion.
 // Collision resolution takes place in the full movement tick afterwards.

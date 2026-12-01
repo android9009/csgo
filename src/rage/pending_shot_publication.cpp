@@ -176,8 +176,6 @@ bool publish_pending_shot(const client::CommandFrame& frame, const lagcomp::Eval
     write_mode_yaw(player.native, source);
     // Publication is not feedback. Wait for the actual shot ray before
     // rejecting a pose; a pending high-chance shot has not missed yet.
-    if (bindings.resolver_rework)
-        return true;
     if (bindings.jitter_fix) {
         const auto* evidence = player.jitter.find(source.record.header);
         if (evidence && evidence->applied_to(source.record.header))

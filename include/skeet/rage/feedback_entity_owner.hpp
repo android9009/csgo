@@ -16,7 +16,6 @@ struct FeedbackEntityBindings {
     const float& correction_floor; //43469254
     const float& correction_addend; //43476928
     const std::int32_t& maximum_unlag; //43468230, milliseconds
-    bool resolver_rework = false;
 
     bool enabled(const ShotFeedbackState&) const noexcept;
     float now() const noexcept;
@@ -27,9 +26,6 @@ struct FeedbackEntityBindings {
     float correction_extra() const noexcept;
     std::int32_t maximum_unlag_milliseconds() const noexcept;
     bool ray_tests_disabled() const noexcept;
-    bool reworked() const noexcept {
-        return bool(resolver_rework);
-    }
 };
 struct FeedbackEntityOwner {
     ShotFeedbackState& feedback;

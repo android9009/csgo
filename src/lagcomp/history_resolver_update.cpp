@@ -112,7 +112,7 @@ bool feedback_from_environment(client::PlayerState& owner, void* player, std::ui
     const auto* set =
         header + read<std::int32_t>(header, 0xB0) +
         std::ptrdiff_t(read<std::int32_t>(player, bindings.fields.hitbox_set_c2b6fb10)) * 12;
-    if (read<std::int32_t>(set, 4) < (bindings.configuration.resolver_reworked() ? 4 : 1))
+    if (read<std::int32_t>(set, 4) < 1)
         return false;
     const auto* descriptors = set + read<std::int32_t>(set, 8);
     std::array<resolver_runtime::EnvironmentCapsule, 2> hitboxes;
@@ -138,9 +138,9 @@ bool feedback_from_environment(client::PlayerState& owner, void* player, std::ui
     const auto selection =
         rebase ? resolver_runtime::score_environment_hypotheses(
                      source, hitboxes, direction, eye, {yaw_delta, old_origin, origin},
-                     bindings.environment.trigonometry, bindings.configuration.resolver_reworked())
+                     bindings.environment.trigonometry, false)
                : resolver_runtime::score_environment_hypotheses(source, hitboxes, direction, eye,
-                                                                bindings.configuration.resolver_reworked());
+                                                                false);
     if (!selection.valid())
         return false;
     const auto attempt = resolver_runtime::classify_winning_pose(selection.pose_yaw);
@@ -155,7 +155,7 @@ bool feedback_from_environment(client::PlayerState& owner, void* player, std::ui
         state.resolver_slots[2].attempt = attempt;
     else if (mode == 2)
         state.resolver_slots[1].attempt = attempt;
-    const bool strict = bindings.configuration.resolver_reworked();
+    constexpr bool strict = false;
     const auto history_attempt = strict ? source.header.resolver_mode : previous_attempt;
     if ((!strict || source.header.resolver_index == mode) && history_attempt != attempt) {
         auto history = history_view(owner);
@@ -720,158 +720,12 @@ void begin_replayed_layer(std::byte* layers, unsigned index,
     write(layer, 0x2C, std::uint32_t(0));
 }
 
-void rebuild_history_animation(client::PlayerState& owner, void* player, void* state,
-                               SimulationTickSpan span, std::int32_t shot_tick, std::uint32_t flags,
-                               HistoryResolverUpdateResult& result,
-                               const HistoryResolverUpdateBindings& b, float previous_yaw) {
-    const double interval = b.entity.interval;
-    const auto ticks = span.count;
-    if (!b.animation.update_state || ticks < 2 || ticks > 16 || !std::isfinite(interval) ||
-        interval <= 0.0 || span.last <= span.first || std::int64_t(span.last) - span.first != ticks)
-        return;
-    const auto timeline = history_timeline(owner);
-    if (timeline.packet_count < 2 || timeline.packet_count > timeline.packets.size())
-        return;
-    const auto& received = timeline.packets[timeline.packet_head % timeline.packets.size()];
-    const auto& previous = timeline.packets[(timeline.packet_head + 1u) % timeline.packets.size()];
-    if (previous.field_00 != span.first || received.field_00 != span.last)
-        return;
-    const auto first_time = float(span.first) * b.entity.interval;
-    const auto last_update = read<float>(state, 0x6C);
-    if (!std::isfinite(last_update) || std::fabs(last_update - first_time) > interval ||
-        !(float(span.first + 1) * b.entity.interval > first_time))
-        return;
-    const auto& native = owner.native;
-    const auto saved = capture_step_fields(player, b);
-    auto start = saved;
-    auto end = saved;
-    start.absolute_origin = packet_origin(previous);
-    end.absolute_origin = packet_origin(received);
-    start.flags = previous.fields_04[4];
-    end.flags = received.fields_04[4];
-    start.velocity = read<Vector>(&native, 0x120);
-    start.duck = read<float>(&native, 0x104);
-    start.recoil = read<float>(&native, 0x150);
-    start.lower_body_yaw = read<float>(&native, 0x184);
-    start.angles[0] = read<float>(&native, 0x188);
-    start.angles[1] = read<float>(&native, 0x114);
-    if (!finite_vector(start.absolute_origin) || !finite_vector(end.absolute_origin) ||
-        !finite_vector(start.velocity) || !finite_vector(end.velocity) ||
-        !finite_vector(start.angles) || !finite_vector(end.angles) ||
-        !std::isfinite(start.duck) || !std::isfinite(end.duck) || !std::isfinite(start.recoil) ||
-        !std::isfinite(start.lower_body_yaw) || !std::isfinite(previous_yaw))
-        return;
-    double distance_squared = 0.0;
-    for (unsigned axis = 0; axis < 3; ++axis) {
-        const auto delta = double(end.absolute_origin[axis]) - start.absolute_origin[axis];
-        distance_squared += delta * delta;
-    }
-    if (distance_squared > 4096.0 || ((saved.flags ^ end.flags) & on_ground))
-        return;
-    const auto* descriptor = static_cast<const std::byte*>(player) + b.entity.offsets.animation_layers;
-    auto* layers = read<std::byte*>(descriptor, 0);
-    const auto layer_count = read<std::int32_t>(descriptor, 0xC);
-    if (!layers || layer_count <= int(land_layer) || layer_count > 13)
-        return;
-    const auto old_layers = read<std::array<AnimationLayerState, 13>>(&native, 0x2FC);
-    const auto new_layers = read<std::array<AnimationLayerState, 13>>(&native, 0x468);
-    const bool grounded_before = (start.flags & on_ground) != 0;
-    const bool grounded_after = (end.flags & on_ground) != 0;
-    const auto takeoff = layer_transition(old_layers[jump_layer], new_layers[jump_layer],
-                                          jump_layer, player, span, b);
-    const auto landing = layer_transition(old_layers[land_layer], new_layers[land_layer],
-                                          land_layer, player, span, b);
-    const bool complete_hop = grounded_before && grounded_after && takeoff.step > 0 &&
-                              landing.step > takeoff.step;
-    std::optional<FlightSegment> flight;
-    if (!grounded_before || !grounded_after || complete_hop) {
-        if ((!grounded_before && !grounded_after && landing.step > 0) ||
-            (grounded_before && !takeoff.step) || (grounded_after && !landing.step))
-            return;
-        flight = fit_flight(ticks, grounded_before, grounded_after, takeoff, landing, start, end, b);
-        if (!flight)
-            return;
-    }
-    const double duration = ticks * interval;
-    const MotionAxis x(start.absolute_origin[0], end.absolute_origin[0],
-                       start.velocity[0], end.velocity[0], duration);
-    const MotionAxis y(start.absolute_origin[1], end.absolute_origin[1],
-                       start.velocity[1], end.velocity[1], duration);
-    const MotionAxis ground_z(start.absolute_origin[2], end.absolute_origin[2], 0, 0, duration);
-    const auto abs_velocity = b.fields.absolute_velocity_7a2d60c1;
-    const auto saved_abs_velocity = abs_velocity ? read<Vector>(player, abs_velocity) : Vector{};
-    const auto network_origin = b.entity.offsets.origin;
-    const auto saved_network_origin = network_origin ? read<Vector>(player, network_origin) : Vector{};
-    const auto selected_yaw = read<float>(state, 0x80);
-    for (int i = 0; i < layer_count; ++i)
-        std::memcpy(layers + i * 0x38 + 0x14, &old_layers[i], sizeof(AnimationLayerState));
-    constexpr std::size_t animation_offsets[]{0x98, 0x19C, 0x190, 0x198, 0x180};
-    constexpr std::size_t owner_offsets[]{0x3BC, 0x3C4, 0x3CC, 0x3D8, 0x458};
-    for (unsigned i = 0; i < std::size(animation_offsets); ++i)
-        write(state, animation_offsets[i], read<std::uint32_t>(&native, owner_offsets[i]));
-    write(state, 0x80, previous_yaw);
-    write(state, 0x6C, first_time);
-    auto current = start;
-    for (int step = 1; step < ticks; ++step) {
-        const auto tick = span.first + step;
-        const double t = double(step) / ticks;
-        const bool airborne = flight && step > flight->from &&
-                              (step < flight->until || !grounded_after);
-        current.flags = (current.flags & ~on_ground) | (airborne ? 0u : on_ground);
-        current.duck = clamp_unit(std::lerp(start.duck, end.duck, float(t)));
-        current.absolute_origin = {x.position(t), y.position(t), ground_z.position(t)};
-        current.velocity = {x.speed(t, duration), y.speed(t, duration), 0.0f};
-        if (flight) {
-            if (airborne) {
-                const double air_time = (step - flight->from) * interval;
-                current.absolute_origin[2] = flight->position(air_time);
-                current.velocity[2] = flight->speed(air_time);
-            } else {
-                current.absolute_origin[2] = step <= flight->from ? start.absolute_origin[2]
-                                                               : end.absolute_origin[2];
-            }
-            if (grounded_before && step == takeoff.step)
-                begin_replayed_layer(layers, jump_layer, new_layers[jump_layer]);
-            if (grounded_after && step == landing.step)
-                begin_replayed_layer(layers, land_layer, new_layers[land_layer]);
-        }
-        if ((flags & 4u) && tick == shot_tick) {
-            current.recoil = saved.recoil;
-            current.lower_body_yaw = saved.lower_body_yaw;
-            if (b.shot_angles_active)
-                current.angles = saved.angles;
-        }
-        publish_step_fields(player, current, b);
-        if (network_origin)
-            write(player, network_origin, current.absolute_origin);
-        if (abs_velocity)
-            write(player, abs_velocity, current.velocity);
-        b.animation_time = float(tick) * b.entity.interval;
-        animation::update_animation_state(state, current.angles,
-            {b.animation_frame, b.animation_time, b.entity.interval, b.animation_reset_byte},
-            b.animation);
-    }
-    if (selected_yaw != previous_yaw)
-        write(state, 0x80, selected_yaw);
-    publish_step_fields(player, saved, b);
-    if (network_origin)
-        write(player, network_origin, saved_network_origin);
-    if (abs_velocity)
-        write(player, abs_velocity, saved_abs_velocity);
-    result.speed_fraction = read<float>(state, 0x11C);
-    result.animation_publish_layer_weight = read<float>(layers, 0x138);
-    result.animation_rebuilt = true;
-}
-
 void step_history_animation(client::PlayerState& owner, void* player, void* state,
                             SimulationTickSpan span, std::int32_t shot_tick, std::uint32_t flags,
                             HistoryResolverUpdateResult& result,
                             const HistoryResolverUpdateBindings& bindings, float previous_yaw) {
-    if (bindings.configuration.reworked())
-        rebuild_history_animation(owner, player, state, span, shot_tick, flags, result, bindings,
-                                  previous_yaw);
-    else
-        step_stock_animation(owner, player, state, span, shot_tick, flags, result, bindings);
+    (void)previous_yaw;
+    step_stock_animation(owner, player, state, span, shot_tick, flags, result, bindings);
 }
 } // namespace
 
@@ -884,7 +738,7 @@ update_history_resolver(client::PlayerState& owner, void* player, void* animatio
     HistoryResolverUpdateResult result{read<float>(&owner.native, 0x394),
                                        input.initial_speed_fraction};
     const bool resolve = *bindings.configuration.resolver_enabled != 0;
-    const bool rebuild = bindings.configuration.reworked();
+    constexpr bool rebuild = false;
     const auto angles = bindings.entity.offsets.eye_angles;
     const auto saved_yaw = read<float>(player, angles + 4);
     const auto saved_lower_body = read<float>(player, bindings.entity.offsets.field_a2a8247f);
