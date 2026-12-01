@@ -88,6 +88,21 @@ std::vector<RageAimPoint> descriptors(const ScanContext& context, const ScanPoli
     }
     return result;
 }
+// Верхняя граница урона одной пули в хитгруппу на этой дистанции: падение
+// урона по дистанции (range_modifier), множитель хитгруппы и броня/шлем.
+// Пробитие стен урон только уменьшает, поэтому оценка выше реального
+// значения никогда не окажется — отсев по ней безопасен.
+std::int32_t estimated_hitgroup_damage(const ScanContext& context, const BallisticQuery& bullet,
+                                       const BallisticEntityInfo& info, const RageVector& point,
+                                       std::int32_t hitgroup) {
+    const auto delta = rage_point_detail::subtract(point, context.origin);
+    const auto distance =
+        std::sqrt((delta[0] * delta[0] + delta[1] * delta[1]) + delta[2] * delta[2]);
+    const auto falloff = float(std::pow(double(bullet.range_modifier), double(distance * 0.002f)) *
+                               double(bullet.base_damage));
+    return final_bullet_damage(falloff, bullet.armor_ratio, 1, bullet.weapon_id, hitgroup,
+                               info.armor, info.helmet);
+}
 float safe_multiplier(const ScanContext& context, const ScanPolicy& policy, std::int32_t health,
                       BallisticEntity target, const BallisticQuery& bullet,
                       const scan_detail::ProjectedPoint& point) {
@@ -213,14 +228,44 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
         hypothesis_context, request.target_player, candidate.entity_index, evaluation.record,
         evaluation.source_record, policy.additional_hypotheses, policy.hitboxes.safe, additional,
         attachment_scratch);
+    const auto target = request.target_entity;
+    // Требуемый урон одной пулей: Minimum damage, но не больше здоровья цели.
+    // По цели с 72 HP и минимумом 100 корпус убивает с одного попадания,
+    // поэтому порог опускается до 72, а не отсекает всё кроме головы.
+    const auto required_damage = effective_minimum_damage(policy.minimum_damage, candidate.health);
+    // ЭТАП (летальность по хитгруппам): группу вообще не сканим, если одна
+    // пуля в неё физически не даёт required_damage — падение урона по
+    // дистанции, множитель группы и броня/шлем считаются настоящей формулой,
+    // без трасс. Берём лучший хитбокс группы, поэтому отсекается только то,
+    // куда действительно нельзя выстрелить на нужный урон: по 72 HP корпус
+    // вблизи остаётся, вдали — нет, ноги не сканятся, пока не станут
+    // летальными (или пока минимум урона не опустится ниже урона в ногу).
+    const auto bullet_template = prepare_target_bullet(context.weapon,
+                                                       context.weapon_item_offset,
+                                                       context.allow_penetration);
+    const auto target_info = context.ballistics.entity_info(target);
+    auto scan_policy = policy;
+    if (required_damage > 0) {
+        std::uint32_t allowed = 0;
+        const auto count = std::min(geometry.primary.size(), local.hitboxes.size());
+        for (std::size_t index = 0; index != count; ++index) {
+            const auto hitgroup = local.hitboxes[index].hitgroup;
+            const auto group = 1U << (std::uint32_t(hitgroup) & 31U);
+            const auto safe_group = (index == 11 || index == 12) ? 0x200U : group;
+            if ((allowed & group) && (allowed & safe_group))
+                continue;
+            const auto center = rage_point_detail::midpoint(geometry.primary[index].capsule);
+            if (estimated_hitgroup_damage(context, bullet_template, target_info, center, hitgroup) >=
+                required_damage)
+                allowed |= group | safe_group;
+        }
+        scan_policy.hitboxes.regular &= allowed;
+        scan_policy.hitboxes.safe &= allowed;
+    }
     // Valid scanner models provide the nineteen records referenced by the
     //native generation traversal, even when only a subset is enabled.
-    const auto points = descriptors(context, policy, evaluation.record, local, geometry,
+    const auto points = descriptors(context, scan_policy, evaluation.record, local, geometry,
                                     extra ? &additional : nullptr);
-    const auto target = request.target_entity;
-    // Порог урона одной точкой: на летальной цели (HP ниже Minimum damage)
-    // достаточно её здоровья — тогда корпус/ноги остаются в скане.
-    const auto required_damage = effective_minimum_damage(policy.minimum_damage, candidate.health);
     const RagePointRequirements requirements{candidate.health, required_damage,
                                              policy.minimum_chance, policy.prefer_body};
     RagePointAdmissionState admission{{{}, 0},
@@ -232,24 +277,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     // Точки переиспользуют уже выделенную память между тиками: без reserve
     // вектор перестраивался на каждом кандидате (до ~150 точек).
     accepted.reserve(192);
-    // ЭТАП 1 (производительность): подготовка bullet и чтение брони цели не
-    // зависят от точки — делаем это один раз на кандидата, а не на каждую из
-    // 20..150 точек. Раньше обе операции повторялись и в основной проходке,
-    // и во второй (torso) — то есть до четырёх раз на точку за тик.
-    const auto bullet_template = prepare_target_bullet(context.weapon,
-                                                       context.weapon_item_offset,
-                                                       context.allow_penetration);
-    const auto target_info = context.ballistics.entity_info(target);
-    // Потолок урона в группу: база оружия без падения по дистанции и без
-    // пенетрейшена. Если он ниже требуемого минимума, точка не даст нужный
-    // дамаг ни при каком угле — её незачем трассировать (ЭТАП 1.3).
-    const auto damage_ceiling = [&](std::int32_t hitgroup) noexcept -> std::int32_t {
-        auto damage = bullet_template.base_damage *
-                      rage_detail::hitgroup_multipliers[std::uint32_t(hitgroup) & 15U];
-        if (hitgroup_armored(target_info.armor, target_info.helmet, hitgroup))
-            damage *= bullet_template.armor_ratio * 0.5f;
-        return std::int32_t(damage);
-    };
+    // bullet_template/target_info подготовлены один раз на кандидата выше.
     // Урон, уже посчитанный для точки в основной проходке: torso-проходка
     // ниже переиспользует его вместо повторной трассы того же луча.
     std::vector<std::int32_t> point_damage(points.size(), -1);  // размер = число точек
@@ -261,23 +289,12 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     // пробития — упрутся в стену и отсеются, а по стене всё равно решает первая
     // (головная) точка.
     constexpr std::int32_t kPenetratingTracesPerCandidate = 4;
-    // Летальная цель: хватает любого урона не ниже её здоровья.
-    // (порог уже посчитан выше как required_damage)
     std::int32_t penetrating_traces = 0;
     bool wall_case = false;
     for (std::size_t point_index = 0; point_index != points.size(); ++point_index) {
         const auto& descriptor = points[point_index];
         TargetPoint point{};
         point.hitbox = point.hitgroup = -1;
-        // Ранний выход по дамагу: голова (1) и generic (0) сканируются всегда.
-        // Для летальной цели (health ниже минимума урона) порог смягчается до
-        // её здоровья, иначе все точки корпуса отсекались и с Prefer body aim
-        // чит всё равно стрелял в голову.
-        if (required_damage > 0 && descriptor.hitgroup > 1 &&
-            damage_ceiling(descriptor.hitgroup) < required_damage) {
-            point_damage[point_index] = 0;
-            continue;
-        }
         auto bullet = bullet_template;
         const auto projected =
             scan_detail::project(context, geometry, descriptor.position, bullet.range);
