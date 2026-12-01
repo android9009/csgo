@@ -4,9 +4,8 @@
 
 namespace skeet::rage {
 void log_spread_miss(const ShotLogSettings& settings, misc::NormalLog& output) {
-    // The toggle was removed from the menu; the spread miss log is always on.
+    // Консольный лог промахов из-за спреда тоже убран.
     (void)settings;
-    //4347F7CC..4347F856 recovers these25 bytes for the owner+5C string.
-    output.format("%s", "Missed shot due to spread");
+    (void)output;
 }
 }

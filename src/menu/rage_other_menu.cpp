@@ -14,11 +14,6 @@ constexpr Requirement requirements[] = {
     {0x2B385DC7, ConfigType::integer}, {0x141C9037, ConfigType::boolean},
     {0xEC178029, ConfigType::hotkey},  {0x4F67FC33, ConfigType::integer},
     {0xC9FCBE4B, ConfigType::color},   {0x4CB8E4AA, ConfigType::integer},
-    {rage::experimental_rage_hash, ConfigType::boolean},
-    {rage::experimental_rage_option_hashes[std::size_t(rage::ExperimentalRageOption::animation)],
-     ConfigType::boolean},
-    {rage::experimental_rage_option_hashes[std::size_t(rage::ExperimentalRageOption::extrapolated_pose)],
-     ConfigType::boolean},
 };
 }
 RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities)
@@ -75,17 +70,9 @@ RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     mitigations.add_option("Disable hitbox: feet", 0x10);
     mitigations.add_option("Lower hit chance precision", 0x40);
     mitigations.add_option("Limit targets per tick", 0x80);
-    auto& experimental = checkbox(rage::experimental_rage_hash, u"Experimental RAGE");
-    experimental.color = 0xBB82F0F0;
-    using Option = rage::ExperimentalRageOption;
-    constexpr auto& hashes = rage::experimental_rage_option_hashes;
-    auto& animation = checkbox(hashes[std::size_t(Option::animation)], u"Animation rebuild");
-    auto& extrapolation = checkbox(hashes[std::size_t(Option::extrapolated_pose)],
-                                   u"Extrapolated pose rebuild");
-    experimental_links_[0] = {&animation, &experimental_links_[1]};
-    experimental_links_[1] = {&extrapolation, &experimental.tied};
-    experimental.tied.next = &experimental_links_.front();
-    experimental.config_loaded();
+    // "Experimental RAGE" (Animation rebuild / Extrapolated pose rebuild) убран
+    // целиком: строки не создаются, а сами экспериментальные ветки выключены в
+    // ExperimentalSwitch, поэтому и сохранённый конфиг их не включит.
 }
 RageOtherMenu::~RageOtherMenu() {
     std::erase(tab_.categories, &category_);
