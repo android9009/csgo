@@ -357,11 +357,9 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                                 : scan_detail::normal_chance(context, request.target_player,
                                                              geometry, basis, bullet.range,
                                                              point.hitgroup, minimum);
-                        //433604A7 writes evaluation+38. Пишем и в точку: именно
-                        //point.chance проверяет admit_rage_point и печатает
-                        //лог, а candidate.primary перезапишется выбором.
+                        //433604A7 writes evaluation+38. The temporary point's
+                        //chance remains1 until selection/refinement copies it.
                         candidate.primary.chance = chance.fraction;
-                        point.chance = chance.fraction;
                     }
                     point.priority = rage_point_priority(
                         {point.damage, point.hitgroup, point.flags, point.chance, 0}, requirements);
@@ -453,32 +451,6 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     }
     if (!candidate.primary.damage)
         return;
-    // Порог Minimum hit chance проверяет финальный гейт
-    // (evaluate_target_hitchance): он считает честный шанс ровно для той точки,
-    // по которой собирается выстрел, и уже сравнивает его с порогом. Здесь
-    // остаётся только бесплатная проверка для точек, чей шанс уже посчитан
-    // refine (бит 2): досчитывать шанс для КАЖДОГО кандидата (все записи всех
-    // игроков) — это 32 сэмпла x 3 гипотезы на точку, и именно это съедало
-    // кадры (120 -> 50 fps). Арифметика ниже не делает ни одной трассы.
-    if (policy.minimum_chance > 0.0f && (candidate.primary.flags & 2U) &&
-        policy.minimum_chance > candidate.primary.chance) {
-        bool resolved = false;
-        if ((candidate.flags & 8U) && (candidate.alternate_first.flags & 2U) &&
-            !(policy.minimum_chance > candidate.alternate_first.chance)) {
-            candidate.primary = candidate.alternate_first;
-            candidate.flags &= ~8U;
-            resolved = true;
-        } else if ((candidate.flags & 0x10U) && (candidate.alternate_second.flags & 2U) &&
-                   !(policy.minimum_chance > candidate.alternate_second.chance)) {
-            candidate.primary = candidate.alternate_second;
-            candidate.flags &= ~0x10U;
-            resolved = true;
-        }
-        if (!resolved) {
-            reset_scan_point(candidate.primary);
-            return;
-        }
-    }
     if (scan_detail::teammate_blocks(context, candidate.primary.position)) {
         reset_scan_point(candidate.primary);
         return;
