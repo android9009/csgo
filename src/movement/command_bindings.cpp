@@ -92,13 +92,17 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
                             const MovementCommandBindings& b) {
     auto& state = owner.duck_peek;
     auto& flags = b.scheduler_flags;
-    const DuckPeekSettings settings{b.duck_peek_hotkey, b.infinite_duck != 0};
+    // Fake duck — самостоятельный чекбокс. Присед-цикл крутится, пока зажата
+    // атака; ни quick stop, ни бинд duck peek, ни флаг 0x100 тут не участвуют.
+    const bool fake_duck = b.fake_duck != 0 && (command.buttons & 1u) != 0;
+    const DuckPeekSettings settings{b.duck_peek_hotkey, (b.infinite_duck != 0) || fake_duck,
+                                    fake_duck};
     DuckPeekFrame frame{};
     // Outside a live round there is no local player; report "not on ground" so
     // the shared processor takes its reset branch instead of dereferencing it.
     frame.physics.player_flags = player ? movement_command_player_flags(player, b) : 0u;
     if (!(frame.physics.player_flags & on_ground) || (command.buttons & jump_button) ||
-        (!hotkey_active(settings.hotkey, b.input) && !(flags & 0x100u))) {
+        (!hotkey_active(settings.hotkey, b.input) && !settings.fake_duck)) {
         process_duck_peek(settings, b.input, state, frame, command, flags, send);
         return;
     }
@@ -129,7 +133,7 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
         // Поля позы и бюджета заполняются всегда. Раньше они оставались
         // нулями, если не проходил гейт по duck rate или по бюджету команд, и
         // цикл приседания молча вырождался в ноль — именно поэтому fake duck
-        // (quick stop 0x20 -> флаг 0x100) визуально ничего не делал. Сами
+        // визуально ничего не делал. Сами
         // отсечки живут в process_duck_peek, где у них есть осмысленный
         // fallback.
         frame.duck_delay = movement_command_convar_float(b.duck_delay);
@@ -147,8 +151,7 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
     // leave the player standing while the bind and the HUD indicator showed it
     // as active, so keep a minimal two-command crouch spam as the floor: one
     // crouched, choked command followed by a released one.
-    if ((settings.crouch_cycle || (flags & 0x100u)) && !(flags & 0x40u) &&
-        command.buttons == before) {
+    if (settings.crouch_cycle && !(flags & 0x40u) && command.buttons == before) {
         state.release_latch = state.release_latch ? 0 : 1;
         if (state.release_latch) {
             command.buttons |= duck_button;

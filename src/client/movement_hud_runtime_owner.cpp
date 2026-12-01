@@ -222,6 +222,7 @@ struct MovementHudRuntimeOwner::Data {
                            views.budget,
                            skeet::rage::duck_peek_binding(config.rage_settings().global),
                            config.movement().infinite_duck.value,
+                           config.rage_settings().global.fake_duck.value,
                            config.anti_aim_other().slow_motion_key.value.binding,
                            config.rage_settings().global.activation.value.binding,
                            BunnyHopGuard(engine.variables.at(0x4346A4E4u)),

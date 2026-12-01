@@ -63,6 +63,10 @@ struct GlobalSettings {
                                     0}; //"Duck peek assist" enable
     HotkeyConfig duck_peek_assist{{{nullptr, nullptr, 0xD23ED2A7u}, 8, ConfigType::hotkey, 0},
                                   {}}; //0x43467C7C;Escape,hold
+    // "Fake duck" — completely standalone checkbox: the crouch cycle runs while
+    // the trigger is held. It reads no quick stop policy and no bind, so it can
+    // never again be switched on/off from the Quick stop multiselect.
+    BooleanConfig fake_duck{{{nullptr, nullptr, 0x7C3E5B14u}, 1, ConfigType::boolean, 0}, 0};
     BooleanConfig reduce_aim_step{{{nullptr, nullptr, 0x4034958Cu}, 1, ConfigType::boolean, 0},
                                   0}; // 0x434670B0
     IntegerConfig aim_step_limit{{{nullptr, nullptr, 0x20E889DEu}, 4, ConfigType::integer, 0},

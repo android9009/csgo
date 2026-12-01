@@ -11,6 +11,7 @@ constexpr Requirement requirements[] = {
     {0x59BD212A, ConfigType::boolean}, {0x64715C40, ConfigType::boolean},
     {0x86BFE317, ConfigType::boolean}, {0x63660060, ConfigType::boolean},
     {0x4C1B7E92, ConfigType::boolean},  {0xD23ED2A7, ConfigType::hotkey},
+    {0x7C3E5B14, ConfigType::boolean},
     {0x2B385DC7, ConfigType::integer}, {0x141C9037, ConfigType::boolean},
     {0xEC178029, ConfigType::hotkey},  {0x4F67FC33, ConfigType::integer},
     {0xC9FCBE4B, ConfigType::color},   {0x4CB8E4AA, ConfigType::integer},
@@ -24,8 +25,8 @@ RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     // остаются доступными скриптам здесь, но на экране их нет.
     category_.add_script_stub(u"Delay shot", 3, true, identities);
     category_.movable = category_.resizable = false;
-    storage_.reserve(14 + experimental_links_.size());
-    bindings_.reserve(16 + experimental_links_.size());
+    storage_.reserve(15 + experimental_links_.size());
+    bindings_.reserve(17 + experimental_links_.size());
     auto checkbox = [&](std::uint32_t hash, std::u16string_view label) -> Checkbox& {
         return add<Checkbox>(category_, hash, label, value<BooleanConfig>(settings, hash),
                              identities);
@@ -57,6 +58,10 @@ RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     experimental_links_[2] = {&duck_key, &duck.tied};
     duck.tied.next = &experimental_links_[2];
     duck.config_loaded();
+    // Fake duck: отдельный чекбокс, ничего не знает про Quick stop и не имеет
+    // своей клавиши. Цикл приседания крутится в движковой фазе при удержании
+    // стрельбы, поэтому строку можно ставить где угодно в этом листе.
+    checkbox(0x7C3E5B14, u"Fake duck");
     // Quick stop belongs to the Aimbot sheet (RageAimbotMenu), not here.
     // Maximum FOV and "Log misses due to spread" are gone from the sheet: the
     // FOV is pinned to 180 in the RAGE logic and the miss log is always on.

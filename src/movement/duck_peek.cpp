@@ -135,10 +135,11 @@ void process_duck_peek(const DuckPeekSettings& settings, InputBitmap input, Duck
                        const DuckPeekFrame& frame, UserCommand& command, std::uint32_t& flags,
                        std::uint8_t& send_packet) {
     const bool original_duck = (state.original_buttons & duck_button) != 0;
-    const bool separate_duck = original_duck && state.last_key != 27 &&
-                               std::uint32_t(state.last_key) != (settings.hotkey.packed >> 2);
+    const bool separate_duck =
+        !settings.fake_duck && original_duck && state.last_key != 27 &&
+        std::uint32_t(state.last_key) != (settings.hotkey.packed >> 2);
     if (!(frame.physics.player_flags & on_ground) || (command.buttons & jump_button) ||
-        (!hotkey_active(settings.hotkey, input) && !(flags & 0x100u))) {
+        (!hotkey_active(settings.hotkey, input) && !settings.fake_duck)) {
         state.crouch_active = false;
         state.release_latch = false;
         state.target = 0.0f;
@@ -197,10 +198,11 @@ void process_duck_peek(const DuckPeekSettings& settings, InputBitmap input, Duck
     if (limit < 3)
         limit = budget_limit;
     if (limit < 3) {
-        // Fake duck (quick stop 0x20) приходит сюда через флаг 0x100. Если
-        // лимит фейклага или бюджет команд не дают минимум для цикла, всё
-        // равно приседаем: иначе опция включена, а игрок стоит.
-        if (flags & 0x100u)
+        // Fake duck приходит сюда собственным чекбоксом (не через quick stop и
+        // не через флаг 0x100). Если лимит фейклага или бюджет команд не дают
+        // минимум для цикла, всё равно приседаем: иначе опция включена, а
+        // игрок стоит.
+        if (settings.fake_duck)
             limit = 6;
         else {
             state.target = 0.0f;

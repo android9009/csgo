@@ -161,7 +161,6 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     stop_options.add_option("Early", 1);
     stop_options.add_option("Slow motion", 4);
     stop_options.add_option("Duck", 2);
-    stop_options.add_option("Fake duck", 0x20);
     stop_options.add_option("Move between shots", 8);
     stop_options.add_option("Ignore molotov", 0x10);
     stop_options.add_option("Taser", 0x40);
