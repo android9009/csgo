@@ -6,9 +6,9 @@ namespace skeet {
 struct DuckPeekSettings {
     HotkeyBinding hotkey; // 43467C9C / 43467CA0
     bool crouch_cycle; // 43467CEC
-    // Fake duck: the standalone checkbox. It replaces the old quick stop 0x20
-    // -> scheduler_flags 0x100 trigger, so the cycle no longer depends on a
-    // quick stop policy (and 0x100 is left to the aimbot correctness path).
+    // Fake duck: the standalone checkbox (0x4C1B7E92). It replaces the old
+    // quick stop 0x20 -> scheduler_flags 0x100 trigger, so the cycle no longer
+    // depends on a quick stop policy (0x100 stays on the aimbot path).
     bool fake_duck = false;
 };
 
