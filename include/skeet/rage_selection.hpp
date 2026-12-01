@@ -48,7 +48,8 @@ struct RagePointSelection {
 // Equal priorities retain the first point. Masking applies only to primary choice.
 RagePointSelection select_rage_points(std::span<const RagePointScore> points,
                                       std::uint32_t priority_mask, bool prefer_body,
-                                      bool prefer_safe, std::uint32_t candidate_flags) noexcept;
+                                      bool prefer_safe, std::uint32_t candidate_flags,
+                                      std::int32_t target_health = 0) noexcept;
 
 struct RageCandidatePriority {
     std::int32_t target_health = 0;

@@ -51,7 +51,8 @@ std::uint32_t rage_point_priority(const RagePointScore& point,
 
 RagePointSelection select_rage_points(std::span<const RagePointScore> points,
                                       std::uint32_t priority_mask, bool prefer_body,
-                                      bool prefer_safe, std::uint32_t candidate_flags) noexcept {
+                                      bool prefer_safe, std::uint32_t candidate_flags,
+                                      std::int32_t target_health) noexcept {
     RagePointSelection result;
     result.candidate_flags = candidate_flags;
     if (points.empty())
@@ -61,15 +62,41 @@ RagePointSelection select_rage_points(std::span<const RagePointScore> points,
         if ((points[i].priority & priority_mask) >
             (points[result.primary].priority & priority_mask))
             result.primary = i;
+    // Prefer body aim: если выстрел в корпус летальный (урон точки не меньше
+    // текущего здоровья цели), стрелять надо в корпус, а не в голову. Раньше
+    // корпус попадал только в alternate_first, а он проверяется лишь после
+    // провала хитшанса по голове и только при флаге 0x400 — то есть бот почти
+    // всегда стрелял в голову.
     std::size_t body = no_rage_point;
-    if (prefer_body && points[result.primary].hitgroup == 1) {
+    if (prefer_body) {
         for (std::size_t i = 0; i < points.size(); ++i) {
             if (points[i].hitgroup != 2 && points[i].hitgroup != 3)
                 continue;
             if (body == no_rage_point || points[i].priority > points[body].priority)
                 body = i;
         }
-        if (body != no_rage_point) {
+        const bool body_lethal = body != no_rage_point && target_health > 0 &&
+                                 points[body].damage >= target_health;
+        if (body_lethal && body != result.primary) {
+            // Голова остаётся запасной точкой: если по корпусу не проходит
+            // хитшанс, финальный отбор всё ещё сможет взять её.
+            const auto previous = result.primary;
+            result.primary = body;
+            result.alternate_first = previous;
+            result.candidate_flags |= 8U;
+            body = no_rage_point;
+        }
+    }
+    if (prefer_body && points[result.primary].hitgroup == 1) {
+        if (body == no_rage_point) {
+            for (std::size_t i = 0; i < points.size(); ++i) {
+                if (points[i].hitgroup != 2 && points[i].hitgroup != 3)
+                    continue;
+                if (body == no_rage_point || points[i].priority > points[body].priority)
+                    body = i;
+            }
+        }
+        if (body != no_rage_point && body != result.primary) {
             result.alternate_first = body;
             result.candidate_flags |= 8U;
         }

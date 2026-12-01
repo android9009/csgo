@@ -376,7 +376,22 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     // больше не получает приоритет "стреляй в тело" — иначе чит уводит
     // прицел с головы на корпус и выбивает меньше, чем требуется.
     bool torso_is_low = false;
-    if ((policy.body_disabler_reasons & 0x10U) && required_damage > 0) {
+    if ((policy.body_disabler_reasons & 0x10U) && required_damage > 0 && policy.prefer_body) {
+        // Голова должна реально давать требуемый урон: если она тоже не
+        // дотягивает до порога, уходить с корпуса бессмысленно и "Low damage"
+        // не должен снимать prefer body aim.
+        std::int32_t head_damage = 0;
+        const auto hitbox_count = std::min(geometry.primary.size(), local.hitboxes.size());
+        for (std::size_t index = 0; index != hitbox_count; ++index) {
+            if (local.hitboxes[index].hitgroup != 1)
+                continue;
+            const auto center = rage_point_detail::midpoint(geometry.primary[index].capsule);
+            head_damage = std::max(
+                head_damage,
+                estimated_hitgroup_damage(context, bullet_template, target_info, center, 1));
+            break;
+        }
+        const bool head_viable = head_damage >= required_damage;
         std::int32_t best_torso = 0;
         for (std::size_t point_index = 0; point_index != points.size(); ++point_index) {
             const auto& descriptor = points[point_index];
@@ -416,7 +431,10 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
         }
         const auto health = candidate.health;
         const auto shots = best_torso > 0 && health > 0 ? (health + best_torso - 1) / best_torso : 0;
-        torso_is_low = best_torso > 0 &&
+        // Летальный корпус (урон не меньше здоровья) не считается "низким" ни
+        // при каком пороге: выстрел в тело всё равно забирает цель.
+        const bool body_lethal = best_torso >= health && health > 0;
+        torso_is_low = !body_lethal && head_viable && best_torso > 0 &&
                        (best_torso < required_damage || (shots > 0 && best_torso * shots < health));
     }
     candidate.prefer_body = policy.prefer_body && !torso_is_low;

@@ -118,6 +118,11 @@ void prepare_and_submit_target_records(PreambleState& state, PreambleResult& pre
         scan.prefer_body = policy.body.context_ready;
         scan.additional_hypotheses = policy.delay_shot;
         slot.body_disabler_reasons = policy.body.disabler_reasons;
+        // "Low damage" решается уже в скане: там известен урон корпуса и головы.
+        // Здесь только передаём, что пользователь этот дизаблер включил, иначе
+        // проверка не взводится никогда (torso_damage до скана неизвестен).
+        if (std::uint8_t(bindings.body_disablers) & 0x10U)
+            slot.body_disabler_reasons |= 0x10U;
         slot.settings.words[1] = scan.hitboxes.regular;
         slot.settings.words[2] = scan.hitboxes.safe;
         if (output_flags & 0x40U)

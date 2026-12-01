@@ -9,7 +9,8 @@ void select_target_points(TargetCandidate& candidate, std::span<const TargetPoin
     for (const auto& point : points)
         scores.push_back({point.damage, point.hitgroup, point.flags, point.chance, point.priority});
     const auto selection = select_rage_points(scores, priority_mask, candidate.prefer_body,
-                                              candidate.prefer_safe, candidate.flags);
+                                              candidate.prefer_safe, candidate.flags,
+                                              candidate.health);
     candidate.flags = selection.candidate_flags;
     if (selection.primary != no_rage_point)
         candidate.primary = points[selection.primary];
