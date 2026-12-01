@@ -55,6 +55,7 @@ local refs = {
     hit_chance = nil,
     safe_point = nil,
     multipoint = nil,
+    backtrack = nil,
 }
 local saved = {} -- исходные значения найденных пунктов
 
@@ -74,6 +75,11 @@ local spread_limit = menu:slider("Порог спреда, градусы", 0.1,
     "Суммарный spread + inaccuracy в градусах, выше которого скрипт тормозит себя."
 )
 local trim_multipoint = menu:switch("Срезать мультипойнты по дискредитированной цели", true)
+local backtrack_off = menu:switch("Отрубить бэктрэк (стрелять только по свежей записи)", true)
+local backtrack_value = menu:slider("Глубина бэктрэка, тики", 0, 16, 0, 1,
+    "0 — стрелять только по текущей записи, без игры в старые. Это и есть «отрубить лагрекорд»: " ..
+    "мусорных записей в выборке не остаётся, читу нечего промахивать."
+)
 local show_indicator = menu:switch("Индикатор", true)
 
 -- ====================================================== поиск пунктов ======
@@ -118,6 +124,13 @@ local function resolve_menu()
         { "aimbot", "ragebot", "accuracy", "multipoint" },
         { "aimbot", "ragebot", "accuracy", "multipoint scale" },
         { "aimbot", "ragebot", "main", "multipoint" },
+    })
+    refs.backtrack = try_find({
+        { "aimbot", "ragebot", "accuracy", "backtrack" },
+        { "aimbot", "ragebot", "accuracy", "backtrack time" },
+        { "aimbot", "ragebot", "main", "backtrack" },
+        { "aimbot", "ragebot", "accuracy", "lag record" },
+        { "aimbot", "ragebot", "lag record", "backtrack" },
     })
 
     local found = {}
@@ -265,6 +278,12 @@ local function on_createmove(cmd)
     -- Каждую команду начинаем с исходных значений: дискредитация ставится
     -- заново только на этот тик и только по актуальной цели.
     restore_menu()
+
+    -- Отрубленный бэктрэк: глубину ведём на заданном значении в каждом тике,
+    -- чтобы чит не подмешивал старые записи обратно.
+    if backtrack_off:get() and refs.backtrack and refs.backtrack.set then
+        pcall(refs.backtrack.set, refs.backtrack, math.floor(backtrack_value:get()))
+    end
 
     local local_player = entity.get_local_player()
     if not local_player or not local_player:is_alive() then
