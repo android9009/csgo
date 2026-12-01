@@ -2,6 +2,7 @@
 #include "skeet/network/tick_shift_controls.hpp"
 #include "skeet/engine/interface_call.hpp"
 #include "skeet/misc/grenade_owner.hpp"
+#include "skeet/rage/peek_state.hpp"
 #include <algorithm>
 #include <bit>
 #include <cstring>
@@ -70,6 +71,11 @@ void select_mode(TickShiftState& state, void* player, const TickShiftRuntimeSett
     // Offensive — только сдвиг тикбейза, без лишнего фейклага.
     if (state.mode == 1 && tick_shift_double_tap_setting(settings) == 1)
         state.flags |= tick_shift_defensive_flag;
+    // Лаг-пик включается только когда rage видит реальный размен.
+    if (rage::rage_peek())
+        state.flags |= tick_shift_peek_flag;
+    else
+        state.flags &= ~tick_shift_peek_flag;
 }
 void* active_weapon(void* player, const TickShiftPhase1Bindings& bindings) {
     const auto handle = field<std::uint32_t>(player, bindings.active_weapon_cd812654);

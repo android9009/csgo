@@ -4,6 +4,7 @@
 #include "skeet/client/entity_command_owner.hpp"
 #include "skeet/client/prediction_history_owner.hpp"
 #include "skeet/engine/interface_call.hpp"
+#include "skeet/rage/peek_state.hpp"
 #include <algorithm>
 #include <bit>
 #include <cstring>
@@ -126,6 +127,11 @@ void select_mode(TickShiftState& state, void* player, const TickShiftRuntimeSett
         state.flags &= ~1U;
     if (state.mode == 1 && tick_shift_double_tap_setting(settings) == 1)
         state.flags |= tick_shift_defensive_flag;
+    // Лаг-пик включается только когда rage видит реальный размен.
+    if (rage::rage_peek())
+        state.flags |= tick_shift_peek_flag;
+    else
+        state.flags &= ~tick_shift_peek_flag;
 }
 void copy_snapshot(TickShiftRuntimeBindings& bindings, std::uint32_t previous, std::uint32_t next) {
     //433671B7 reads the owner after the checksum callback on each clone.

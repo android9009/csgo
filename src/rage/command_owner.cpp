@@ -1,6 +1,7 @@
 #include "skeet/rage/command_owner.hpp"
 #include "skeet/rage/acquisition_frame.hpp"
 #include "skeet/rage/final_target_context.hpp"
+#include "skeet/rage/peek_state.hpp"
 #include "skeet/rage/post_firing.hpp"
 #include "skeet/legit/runtime.hpp"
 #include <algorithm>
@@ -64,6 +65,8 @@ void capture_rage_command_frame(CommandOwner& owner, const client::CommandFrame&
 }
 void process_rage_command(CommandOwner& owner, client::CommandFrame& original, void* player,
                           client::Command& command, std::uint8_t& send_packet) {
+    // По умолчанию размена нет; ниже выставляется, если цель реально есть.
+    publish_rage_peek(false);
     auto& state = owner.state;
     auto& storage = owner.acquisition;
     auto preamble = prepare_rage_command(state, original, command, player, storage, owner.preamble);
@@ -169,6 +172,11 @@ void process_rage_command(CommandOwner& owner, client::CommandFrame& original, v
             owner.preamble.scheduler_flags = commit.command_flags;
         }
     }
+    // «Идёт размен»: выбранная цель имеет реальный урон, и выстрел ещё не
+    // зафиксирован. Тикшейфт включает лаг-пик по этому признаку, а не по
+    // факту заряда сдвига (как HACKS->can_peek в старой базе).
+    publish_rage_peek(choice.candidate != nullptr && choice.candidate->primary.damage >= 1 &&
+                      firing.status != TargetFiringStatus::recorded);
     const auto& base = owner.post_firing;
     const auto& movement = base.movement;
     const PostFiringMovementBindings live_movement{owner.preamble.settings,

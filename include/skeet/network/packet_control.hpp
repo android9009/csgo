@@ -173,6 +173,9 @@ struct TickShiftState {
 // клона в transition), поэтому берём 0x100. Offensive = бит снят: сдвиг без
 // лаг-пика, фейклаг урезается как раньше.
 inline constexpr std::uint32_t tick_shift_defensive_flag = 0x100U;
+// Бит «идёт размен» (rage нашёл цель с реальным уроном). Только по нему
+// Defensive открывает лаг-пик: стоя в укрытии чит заряжается быстро.
+inline constexpr std::uint32_t tick_shift_peek_flag = 0x200U;
 struct TickShiftGates {
     bool connected;
     bool checksum_available;

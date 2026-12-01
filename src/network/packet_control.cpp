@@ -277,14 +277,18 @@ std::int32_t cap_fake_lag_commands(const FakeLagState& state, std::int32_t limit
     return std::min(state.configured_cap, limit);
 }
 std::int32_t cap_tick_shift_commands(const TickShiftState& state, std::int32_t limit) noexcept {
-    // Defensive + полный заряд: фейклаг не урезаем. Пока сдвиг заряжен, тикбейз
-    // не двигается, набирать нечего — значит чок можно отдать лаг-пику: враг
-    // видит нас пачками тиков, а мы в любой момент стреляем сдвигом.
-    // Пока идёт заряд, чок урезается до минимума в обоих режимах: иначе заряд
-    // (он требует отправленных команд) не набрать.
+    // Defensive + полный заряд + идёт размен: отдаём чок лаг-пику — враг видит
+    // нас пачками тиков, а мы в любой момент стреляем сдвигом. Но не больше,
+    // чем остаётся после резерва под сам сдвиг (budget - limit + 1), иначе на
+    // выстрел не хватит бюджета команд.
     if (state.mode == 1 && (state.flags & tick_shift_defensive_flag) != 0 &&
-        state.available >= state.limit)
-        return limit;
+        (state.flags & tick_shift_peek_flag) != 0 && state.available >= state.limit) {
+        const auto reserve = std::max(1, add(sub(state.budget, state.limit), 1));
+        return std::max(1, std::min(limit, reserve));
+    }
+    // Вне размена (или пока идёт заряд) чок урезается до минимума в обоих
+    // режимах: заряд требует отправленных команд, а в укрытии скрывать нечего.
+    // Здесь же остаётся поведение Offensive — без лаг-пика вообще.
     return state.mode != 0 || state.available > 0 ? std::min(state.minimum, limit) : limit;
 }
 void update_tick_shift_command(TickShiftState& state, TickShiftFrame& frame, TickShiftCommand& command,
