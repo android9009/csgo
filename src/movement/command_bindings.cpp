@@ -92,9 +92,10 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
                             const MovementCommandBindings& b) {
     auto& state = owner.duck_peek;
     auto& flags = b.scheduler_flags;
-    // Fake duck — самостоятельный чекбокс (0x4C1B7E92). Ни quick stop, ни его
-    // бит 0x20, ни флаг 0x100, ни бинд duck peek в нём не участвуют.
-    const bool fake_duck = b.fake_duck != 0;
+    // Fake duck: чекбокс 0x4C1B7E92 — мастер-выключатель, а запускает его
+    // только своя клавиша (0xD23ED2A7). Ни quick stop, ни бит 0x20, ни флаг
+    // 0x100, ни IN_ATTACK тут не участвуют — стрельба fake duck не включает.
+    const bool fake_duck = b.fake_duck != 0 && hotkey_active(b.duck_peek_hotkey, b.input);
     const DuckPeekSettings settings{b.duck_peek_hotkey, b.infinite_duck != 0, fake_duck};
     DuckPeekFrame frame{};
     // Outside a live round there is no local player; report "not on ground" so
