@@ -2,6 +2,9 @@
 #include "skeet/rage/acquisition.hpp"
 #include "skeet/rage/final_target_context.hpp"
 #include "skeet/rage/preamble.hpp"
+#include "skeet/lagcomp/history_selection.hpp"
+#include "skeet/lagcomp/record_validity.hpp"
+#include <cstring>
 #include "skeet/rage/shot_quality.hpp"
 #include <bit>
 #include <cmath>
@@ -11,6 +14,11 @@ namespace {
 // FL_DUCKING в player_flags записи.
 constexpr std::uint32_t kPlayerDucking = 2u;
 
+template <class T> T frame_field(const client::CommandFrame& frame, std::ptrdiff_t offset) noexcept {
+    T value;
+    std::memcpy(&value, reinterpret_cast<const std::byte*>(&frame) + offset, sizeof value);
+    return value;
+}
 float local_horizontal_speed(const client::CommandFrame& frame) noexcept {
     const float x = frame.velocity_150[0];
     const float y = frame.velocity_150[1];
@@ -61,6 +69,27 @@ TargetShotChoice select_acquired_target_for_shot(TargetBatch& batch, Acquisition
     for (std::size_t ordinal = 0; ordinal != batch.count; ++ordinal) {
         auto& candidate = *batch.candidates[ordinal];
         const auto& evaluation = acquisition_evaluation_for(storage, candidate);
+        // Брик или запись с битым скелетом — по ней только промах. Пропускаем
+        // кандидата на этот тик: если таких не осталось, выстрела не будет.
+        if (!lagcomp::record_shootable(evaluation.record))
+            continue;
+        // Невалидный бэктрэк: запись вышла из окна лагкомпенсации (или её тайминги
+        // не бьются с текущим временем). Стрелять по такой — гарантированный
+        // промах, поэтому кандидат пропускается на этот тик. Экстраполированные
+        // записи не проверяем: у них тик намеренно впереди окна.
+        if (!evaluation.extrapolated && bindings.history) {
+            const auto& history = *bindings.history;
+            const lagcomp::HistoryTickTiming timing{
+                history.current_time,
+                frame_field<float>(frame, 0x198),
+                history.interpolation,
+                history.extrapolation.preparation.entity.interval,
+                history.maximum_unlag_ms,
+                frame_field<std::int32_t>(frame, 0xD4),
+                std::bit_cast<std::int32_t>(frame.field_18c)};
+            if (!lagcomp::record_time_valid(evaluation.record, timing))
+                continue;
+        }
         float chance = 1.0f;
         if (experimental || (context_flags & 0x10U)) {
             const auto evaluate = [&] {

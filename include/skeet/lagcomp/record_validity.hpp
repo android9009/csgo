@@ -41,6 +41,26 @@ inline bool record_time_valid(const LagRecord& record, const HistoryTickTiming& 
     // up to almost one extra second of history near a second boundary.
     return sample >= clock - maximum && sample <= clock + timing.interval;
 }
+// Годится ли запись для выстрела. Брик (помечен 0x200), запись без собранных
+// матриц и запись с неполным/битым скелетом — это гарантированный промах, а не
+// цель. Используется на этапе выбора цели: такой кандидат пропускается на тик,
+// и чит ждёт следующую запись вместо выстрела в мусор.
+inline bool record_shootable(const LagRecord& record) noexcept {
+    // Брик помечается флагом 0x200 ещё при записи истории.
+    if ((record.header.flags & 0x200u) != 0)
+        return false;
+    // Флаг 4 (матрицы собраны) намеренно не требуем: у только что появившейся
+    // цели запись может быть снята живьём без него, но с полными матрицами.
+    if (!std::isfinite(record.header.animation_yaw) || !std::isfinite(record.header.duck_amount))
+        return false;
+    if (!resolver_runtime::complete_hitbox_matrices(19, record.matrices))
+        return false;
+    if (record.header.flags & 0x80u)
+        for (const auto& alternative : record.alternatives)
+            if (!resolver_runtime::complete_hitbox_matrices(19, alternative.matrices))
+                return false;
+    return true;
+}
 inline bool record_precedes_discontinuity(const RecordRing& history, std::int32_t tick) noexcept {
     if (history.count > history.records.size())
         return true;
