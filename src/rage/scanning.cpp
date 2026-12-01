@@ -474,8 +474,38 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     // такая точка есть. Иначе кадр уходит без выстрела и точность успевает
     // восстановиться.
     if (policy.minimum_chance > 0.0f) {
-        const auto passes_hitchance = [&policy](const TargetPoint& point) noexcept {
-            return point.damage > 0 && !(policy.minimum_chance > point.chance);
+        // Честный шанс считал только refine, а он вызывается лишь для
+        // мультипоинт-точек (бит 2). Центральная точка — а выбирается обычно
+        // именно она — приходила с chance = 1.0, и порог её не проверял.
+        // Досчитываем шанс тем же оценивателем, что и refine: один раз на
+        // точку и только когда её шанс ещё не посчитан (force — для точек из
+        // общего списка, которые refine не проходили вовсе).
+        const auto evaluate_chance = [&](TargetPoint& point, bool force) -> float {
+            if (point.damage <= 0)
+                return 0.0f;
+            if (!force && (point.flags & 2U))
+                return point.chance;
+            const auto minimum = scan_detail::minimum_multiplier(
+                policy, candidate.health, point.damage, point.hitgroup, context.weapon_id);
+            const auto delta = rage_point_detail::subtract(point.position, context.origin);
+            const auto axis = rage_point_detail::normalize(
+                delta, std::sqrt((delta[0] * delta[0] + delta[1] * delta[1]) +
+                                 delta[2] * delta[2]));
+            const auto basis = scan_detail::spread_basis(axis);
+            point.chance =
+                (point.flags & 1U)
+                    ? evaluate_scan_safe_hitchance({context.origin, basis, bullet_template.range,
+                                                    point.hitgroup, minimum, geometry.views()},
+                                                   context.samples, context.box_clipper)
+                          .fraction
+                    : scan_detail::normal_chance(context, request.target_player, geometry, basis,
+                                                 bullet_template.range, point.hitgroup, minimum)
+                          .fraction;
+            return point.chance;
+        };
+        const auto passes_hitchance = [&](TargetPoint& point) {
+            return point.damage > 0 &&
+                   !(policy.minimum_chance > evaluate_chance(point, false));
         };
         if (!passes_hitchance(candidate.primary)) {
             bool resolved = false;
@@ -489,6 +519,8 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                 resolved = true;
             }
             if (!resolved && scan_detail::pistol_class(context.weapon_id)) {
+                // Пистолеты и револьвер: в спред/бекшут целься в safe-точку,
+                // а не в край хитбокса.
                 std::int32_t checks = 3;
                 for (const auto& point : accepted) {
                     if (checks <= 0)
@@ -497,19 +529,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                         continue;
                     --checks;
                     auto trial = point;
-                    const auto minimum = scan_detail::minimum_multiplier(
-                        policy, candidate.health, trial.damage, trial.hitgroup, context.weapon_id);
-                    const auto delta = rage_point_detail::subtract(trial.position, context.origin);
-                    const auto axis = rage_point_detail::normalize(
-                        delta, std::sqrt((delta[0] * delta[0] + delta[1] * delta[1]) +
-                                         delta[2] * delta[2]));
-                    const auto basis = scan_detail::spread_basis(axis);
-                    trial.chance =
-                        evaluate_scan_safe_hitchance({context.origin, basis, bullet_template.range,
-                                                      trial.hitgroup, minimum, geometry.views()},
-                                                     context.samples, context.box_clipper)
-                            .fraction;
-                    if (!(policy.minimum_chance > trial.chance)) {
+                    if (!(policy.minimum_chance > evaluate_chance(trial, true))) {
                         candidate.primary = trial;
                         candidate.flags &= ~(8U | 0x10U);
                         resolved = true;
@@ -518,6 +538,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                 }
             }
             if (!resolved) {
+                // Ни одна точка не дотягивает до порога — выстрела нет.
                 reset_scan_point(candidate.primary);
                 return;
             }
