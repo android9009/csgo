@@ -103,8 +103,8 @@ float safe_multiplier(const ScanContext& context, const ScanPolicy& policy, std:
         damage = (bullet.armor_ratio * 0.5f) * damage;
     const auto integer = _mm_cvttss_si32(_mm_set_ss(damage));
     const auto shots = rage_detail::shots_to_kill(health, integer);
-    const auto required =
-        maximum_number(float(policy.minimum_damage), float(health) / float(shots));
+    const auto required = maximum_number(float(effective_minimum_damage(policy.minimum_damage, health)),
+                                         float(health) / float(shots));
     return damage == 0.0f ? rage_detail::hitgroup_multipliers[std::uint32_t(point.hitgroup) & 15U]
                           : required / damage;
 }
@@ -184,7 +184,7 @@ float minimum_multiplier(const ScanPolicy& policy, std::int32_t health, std::int
     const auto multiplier = rage_detail::hitgroup_multipliers[std::uint32_t(hitgroup) & 15U];
     const auto base = float(damage) / multiplier;
     const auto required =
-        maximum_number(float(policy.minimum_damage),
+        maximum_number(float(effective_minimum_damage(policy.minimum_damage, health)),
                        float(health) / float(rage_detail::shots_to_kill(health, damage)));
     return base == 0.0f ? multiplier : required / base;
 }
@@ -218,7 +218,10 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     const auto points = descriptors(context, policy, evaluation.record, local, geometry,
                                     extra ? &additional : nullptr);
     const auto target = request.target_entity;
-    const RagePointRequirements requirements{candidate.health, policy.minimum_damage,
+    // Порог урона одной точкой: на летальной цели (HP ниже Minimum damage)
+    // достаточно её здоровья — тогда корпус/ноги остаются в скане.
+    const auto required_damage = effective_minimum_damage(policy.minimum_damage, candidate.health);
+    const RagePointRequirements requirements{candidate.health, required_damage,
                                              policy.minimum_chance, policy.prefer_body};
     RagePointAdmissionState admission{{{}, 0},
                                       (policy.body_disabler_reasons & 6U) ? 0xffefffffU
@@ -259,9 +262,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     // (головная) точка.
     constexpr std::int32_t kPenetratingTracesPerCandidate = 4;
     // Летальная цель: хватает любого урона не ниже её здоровья.
-    const auto effective_minimum_damage =
-        candidate.health > 0 && candidate.health < policy.minimum_damage ? candidate.health
-                                                                         : policy.minimum_damage;
+    // (порог уже посчитан выше как required_damage)
     std::int32_t penetrating_traces = 0;
     bool wall_case = false;
     for (std::size_t point_index = 0; point_index != points.size(); ++point_index) {
@@ -272,8 +273,8 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
         // Для летальной цели (health ниже минимума урона) порог смягчается до
         // её здоровья, иначе все точки корпуса отсекались и с Prefer body aim
         // чит всё равно стрелял в голову.
-        if (effective_minimum_damage > 0 && descriptor.hitgroup > 1 &&
-            damage_ceiling(descriptor.hitgroup) < effective_minimum_damage) {
+        if (required_damage > 0 && descriptor.hitgroup > 1 &&
+            damage_ceiling(descriptor.hitgroup) < required_damage) {
             point_damage[point_index] = 0;
             continue;
         }
@@ -297,7 +298,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                     !wall_case || penetrating_traces < kPenetratingTracesPerCandidate;
                 anti_aim::TargetTraceFilter native_filter(
                     context.trace_filter_vtable, context.trace_entities, 0x600400bU, 0x600400bU,
-                    float(policy.minimum_damage) /
+                    float(required_damage) /
                         rage_detail::hitgroup_multipliers[std::uint32_t(projected.hitgroup) & 15U]);
                 const auto filter = native_filter.binding();
                 DamageRayResult exact;
@@ -358,7 +359,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     // больше не получает приоритет "стреляй в тело" — иначе чит уводит
     // прицел с головы на корпус и выбивает меньше, чем требуется.
     bool torso_is_low = false;
-    if ((policy.body_disabler_reasons & 0x10U) && policy.minimum_damage > 0) {
+    if ((policy.body_disabler_reasons & 0x10U) && required_damage > 0) {
         std::int32_t best_torso = 0;
         for (std::size_t point_index = 0; point_index != points.size(); ++point_index) {
             const auto& descriptor = points[point_index];
@@ -381,7 +382,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                     anti_aim::TargetTraceFilter filter(
                         context.trace_filter_vtable, context.trace_entities, 0x600400bU,
                         0x600400bU,
-                        float(policy.minimum_damage) /
+                        float(required_damage) /
                             rage_detail::hitgroup_multipliers[std::uint32_t(projected.hitgroup) &
                                                               15U]);
                     trace_ballistic_bullet(context.ballistics, context.source, context.origin,
@@ -399,7 +400,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
         const auto health = candidate.health;
         const auto shots = best_torso > 0 && health > 0 ? (health + best_torso - 1) / best_torso : 0;
         torso_is_low = best_torso > 0 &&
-                       (best_torso < policy.minimum_damage || (shots > 0 && best_torso * shots < health));
+                       (best_torso < required_damage || (shots > 0 && best_torso * shots < health));
     }
     candidate.prefer_body = policy.prefer_body && !torso_is_low;
     candidate.prefer_safe = policy.prefer_safe;

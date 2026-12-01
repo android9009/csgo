@@ -11,6 +11,8 @@ void refine(const ScanContext& context, const ScanPolicy& policy, std::int32_t h
     const auto reference = point.reference_position;
     const auto damage = point.damage;
     const auto shots = rage_detail::shots_to_kill(health, damage);
+    // Летальность: по цели с низким HP порог опускается до её здоровья.
+    const auto required_damage = effective_minimum_damage(policy.minimum_damage, health);
     if (precise_damage(context)) {
         const auto bullet = prepare_target_bullet(context.weapon, context.weapon_item_offset,
                                                    context.allow_penetration);
@@ -27,7 +29,7 @@ void refine(const ScanContext& context, const ScanPolicy& policy, std::int32_t h
             const auto evaluated = damage_ray(context, target, geometry, projection.direction,
                                                bullet, (point.flags & 1U) != 0);
             const auto trial_damage = damage_lower_bound(evaluated.health_damage);
-            if (trial_damage <= 0 || trial_damage < policy.minimum_damage ||
+            if (trial_damage <= 0 || trial_damage < required_damage ||
                 rage_detail::shots_to_kill(health, trial_damage) > shots)
                 continue;
             point.position = trial;
@@ -73,7 +75,7 @@ void refine(const ScanContext& context, const ScanPolicy& policy, std::int32_t h
                         bullet.damage, bullet.armor_ratio,
                         std::bit_cast<std::int32_t>(bullet.reserved), bullet.weapon_id,
                         hit.hitgroup, info.armor, info.helmet);
-                    if (trial != 0 && trial >= policy.minimum_damage &&
+                    if (trial != 0 && trial >= required_damage &&
                         rage_detail::shots_to_kill(health, trial) <= shots) {
                         reference_damage = trial;
                         keep = true;

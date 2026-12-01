@@ -527,6 +527,10 @@ bool evaluate_target_hitchance_impl(FinalHitchanceContext& context,
                                     const lagcomp::LagRecord& record, std::int32_t minimum_damage,
                                     float minimum_chance, float& chance,
                                     final_target_detail::Producer* producer) {
+    // Летальный урон: по цели с HP ниже Minimum damage требуемый урон за
+    // попадание — её здоровье (убивает с одного выстрела), иначе финальный
+    // гейт отбрасывал бы корпус и оставлял только голову.
+    minimum_damage = effective_minimum_damage(minimum_damage, candidate.health);
     const bool precise_damage = context.damage_context && context.damage_context->enabled;
     const bool precise_samples = precise_damage || context.full_seed_hitchance;
     if (precise_samples &&

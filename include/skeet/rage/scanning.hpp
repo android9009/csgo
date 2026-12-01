@@ -10,6 +10,14 @@ class TargetTraceEntities;
 }
 
 namespace skeet::rage {
+// Летальный урон: требуемый минимум не может быть больше здоровья цели.
+// По цели с 72 HP и Minimum damage = 100 корпус/ноги убивают с одного
+// попадания, поэтому порог опускается до её здоровья — иначе скан оставляет
+// только голову, а Prefer body aim нечего выбирать.
+inline std::int32_t effective_minimum_damage(std::int32_t minimum_damage,
+                                             std::int32_t health) noexcept {
+    return health > 0 && health < minimum_damage ? health : minimum_damage;
+}
 struct ExperimentalDamageContext;
 
 // Per-record settings copied by433543BF into evaluation+BC..E3. Fields unused
