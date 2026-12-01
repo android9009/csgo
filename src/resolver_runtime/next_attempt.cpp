@@ -19,54 +19,6 @@ bool intersects_hypothesis(const RageRay& ray, const std::array<const void*, 19>
     return false;
 }
 
-namespace {
-// ЭТАП 4 (сейвовость резолвера): alternatives[0..2] — три варианта позы. Если
-// они разъехались, «следующая попытка» по счётчику — выстрел в случайную
-// сторону. Поэтому при разбросе выбираем вариант, ближайший к уже
-// подтверждённой позе записи, а при полном разбросе не двигаемся вообще:
-// выстрел откладывается на следующий тик вместо гарантированного промаха.
-constexpr float kHypothesesAgreeUnits = 2.0f;      // разброс, при котором всё равно
-constexpr float kHypothesesUncertainUnits = 40.0f; // выше — «мы не знаем, куда он смотрит»
-float hitbox_origin_distance_squared(const Matrix3x4& first, const Matrix3x4& second) noexcept {
-    float sum = 0.0f;
-    for (unsigned row = 0; row != 3; ++row) {
-        const float delta = first.rows[row][3] - second.rows[row][3];
-        sum += delta * delta;
-    }
-    return sum;
-}
-float hypothesis_spread(const lagcomp::LagRecord& record) noexcept {
-    float worst = 0.0f;
-    for (unsigned first = 0; first != 3; ++first)
-        for (unsigned second = first + 1; second != 3; ++second)
-            worst = (std::max)(worst, hitbox_origin_distance_squared(
-                                          record.alternatives[first].matrices[0],
-                                          record.alternatives[second].matrices[0]));
-    return std::sqrt(worst);
-}
-std::uint8_t resolver_safe_increment(const AttemptShot& shot, std::uint8_t previous,
-                                     std::uint8_t increment) noexcept {
-    const float spread = hypothesis_spread(shot.record);
-    if (!(spread > kHypothesesAgreeUnits))
-        return increment;                    // гипотезы совпали/данных нет — как было
-    if (spread > kHypothesesUncertainUnits)
-        return 0;                            // полный разброс — остаёмся на прежней
-    // order{1,2,0} в вызывающем коде: обратное отображение индекса в resolver_mode.
-    constexpr std::uint8_t inverse[3] = {2, 0, 1};
-    std::uint8_t best = 0;
-    float best_distance = 0.0f;
-    for (std::uint8_t candidate = 0; candidate != 3; ++candidate) {
-        const float distance = hitbox_origin_distance_squared(
-            shot.record.alternatives[candidate].matrices[0], shot.record.matrices[0]);
-        if (candidate == 0 || distance < best_distance) {
-            best_distance = distance;
-            best = candidate;
-        }
-    }
-    return static_cast<std::uint8_t>(inverse[best] - previous);
-}
-} // namespace
-
 std::uint8_t choose_next_attempt(const AttemptOwner& owner, const AttemptShot& shot,
                                  float current_time, bool geometry_enabled, const RageVector* start,
                                  const RageVector* direction, const AttemptEngine& engine) {
@@ -110,8 +62,6 @@ std::uint8_t choose_next_attempt(const AttemptOwner& owner, const AttemptShot& s
     } else if (mode == 3 && previous % 3 == 1 &&
                std::fabs(current_time - owner.previous_selection_time) > 10.0f)
         increment = 2;
-    if (mode < 3)
-        increment = resolver_safe_increment(shot, previous, increment);
     return static_cast<std::uint8_t>(previous + increment);
 }
 
@@ -182,8 +132,6 @@ std::uint8_t choose_next_attempt(const AttemptOwner& owner, const AttemptShot& s
     } else if (mode == 3 && previous % 3 == 1 &&
                std::fabs(*source.current_time - owner.previous_selection_time) > 10.0f)
         increment = 2;
-    if (mode < 3)
-        increment = resolver_safe_increment(shot, previous, increment);
     return static_cast<std::uint8_t>(previous + increment);
 }
 std::uint8_t choose_next_attempt(const AttemptOwner& owner, const AttemptShot& shot,
