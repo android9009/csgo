@@ -48,6 +48,9 @@ struct JitterLoggedShot {
     bool pending = false;
     bool resolved = false;
 };
+// Окно, в котором неподтверждённый промах в голову ещё считается свежим
+// (~1 секунда при 64 тиках).
+inline constexpr std::int32_t kJitterUnconfirmedMissTicks = 64;
 // Source-owned metadata; the recovered native player and record layouts stay
 // unchanged. A duplicate capture gets its own evidence until it enters the ring.
 struct JitterTracking {
@@ -56,8 +59,23 @@ struct JitterTracking {
     std::array<JitterRecordEvidence, 32> records{};
     std::array<JitterLoggedShot, 32> shots{};
     std::uint32_t next_record = 0, next_shot = 0;
+    // Тик последнего промаха, списанного на неподтверждённую позу. Пока он
+    // свежий, резольвер не имеет права снова ставить на эту позу мелкий
+    // хитбокс: в логах именно так терялись серии выстрелов по одному игроку.
+    std::int32_t last_unconfirmed_miss_tick = -1;
     void remember(const JitterRecordEvidence&) noexcept;
     const JitterRecordEvidence* find(const lagcomp::LagRecordHeader&) const noexcept;
+    void note_unconfirmed_miss(std::int32_t tick) noexcept {
+        if (tick >= 0)
+            last_unconfirmed_miss_tick = tick;
+    }
+    void note_hit() noexcept { last_unconfirmed_miss_tick = -1; }
+    bool pose_discredited(std::int32_t reference_tick) const noexcept {
+        if (last_unconfirmed_miss_tick < 0 || reference_tick < 0)
+            return false;
+        const auto delta = reference_tick - last_unconfirmed_miss_tick;
+        return delta <= kJitterUnconfirmedMissTicks && delta >= -kJitterUnconfirmedMissTicks;
+    }
 };
 void correct_jitter_history(lagcomp::RecordRing&, JitterTracking&) noexcept;
 } // namespace skeet::resolver_runtime

@@ -37,6 +37,11 @@ enum ShotQualityReason : std::uint32_t {
     shot_quality_unstable_pose = 1u << 2,
     shot_quality_inaccuracy = 1u << 3,
     shot_quality_moving = 1u << 4,
+    // Резольвер сам опроверг свою оценку позы: ошибка больше её же запаса.
+    shot_quality_unreliable_pose = 1u << 5,
+    // Резольвер явно не смог определить позу (нет ясной позы / коррекция
+    // выключена).
+    shot_quality_unknown_pose = 1u << 6,
 };
 // Сколько тиков подряд по одной цели разрешено придерживать выстрел.
 inline constexpr std::uint32_t kShotQualityMaximumHoldTicks = 6;
@@ -46,6 +51,9 @@ inline constexpr float kShotQualityHeadOnlyPenalty = 0.04f;
 inline constexpr float kShotQualityUnstablePenalty = 0.06f;
 inline constexpr float kShotQualityInaccuracyPenalty = 0.06f;
 inline constexpr float kShotQualityMovingPenalty = 0.03f;
+// Суммарный разброс (радианы, ~2.9°), выше которого выстрел не летит даже по
+// смертельной цели: пуля уйдёт мимо, а урон не нанесётся вовсе.
+inline constexpr float kShotQualityHeavyScatter = 0.05f;
 // Ниже этого суммарного разброса (радианы, ~0.7°) спред считается нормальным.
 inline constexpr float kShotQualityInaccuracyFree = 0.012f;
 
@@ -59,6 +67,10 @@ struct ShotQualityInput {
     float duck_amount = 0.0f;    // m_flDuckAmount цели из записи
     bool ducking = false;        // FL_DUCKING в записи
     bool unstable_pose = false;  // запись помечена флик-позой
+    // Резольвер не знает серверную позу: выстрел в мелкий хитбокс по такой
+    // записи промахивается независимо от посчитанного хитшанса.
+    bool pose_unreliable = false; // ошибка оценки позы больше её запаса
+    bool pose_unknown = false;    // поза не определена / коррекция выключена
     float spread = 0.0f;         // текущий спред, радианы
     float inaccuracy = 0.0f;     // текущая инакураси, радианы
     float speed = 0.0f;          // скорость локального игрока

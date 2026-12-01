@@ -6,6 +6,7 @@
 #include "skeet/lagcomp/record_validity.hpp"
 #include <cstring>
 #include "skeet/rage/shot_quality.hpp"
+#include "skeet/client/player_state.hpp"
 #include <bit>
 #include <cmath>
 
@@ -24,9 +25,40 @@ float local_horizontal_speed(const client::CommandFrame& frame) noexcept {
     const float y = frame.velocity_150[1];
     return std::sqrt(x * x + y * y);
 }
+// Насколько резольвер уверен в позе записи. В логах промахи в голову идут
+// даже при хите 100%: модель, по которой считался хитшанс, не совпала с
+// серверной позой. Поэтому явную неуверенность резольвера видно до выстрела.
+struct ResolverPoseConfidence {
+    bool reliable = false;    // ошибка оценки в пределах её запаса
+    bool unknown = false;     // резольвер явно не смог определить позу
+};
+ResolverPoseConfidence resolver_pose_confidence(client::PlayerStateCache& players,
+                                                std::uint32_t entity_index,
+                                                const lagcomp::LagRecordHeader& header) noexcept {
+    ResolverPoseConfidence result;
+    auto* player = players.get(entity_index);
+    if (!player)
+        return result;
+    const auto* evidence = player->jitter.find(header);
+    if (!evidence)
+        return result;
+    // Опровергнутой считается только оценка, которая сама себя не держит:
+    // ошибка больше запаса. Нулевой запас ставится там, где оценка не считалась
+    // (поза подтверждена попаданием), и это не повод держать выстрел.
+    result.reliable =
+        !(evidence->estimate.margin > 0.0f && evidence->estimate.error > evidence->estimate.margin);
+    result.unknown = evidence->decision == resolver_runtime::JitterDecision::ambiguous_pose ||
+                     evidence->decision == resolver_runtime::JitterDecision::correction_disabled;
+    // Свежий промах, списанный на неподтверждённую позу, дискредитирует оценку
+    // до попадания или до истечения окна: не ставим второй раз на ту же позу.
+    if (player->jitter.pose_discredited(header.simulation_tick))
+        result.reliable = false;
+    return result;
+}
 // Собирает вход адаптивного порога из уже готового решения по цели: сама
 // доля хитшанса остаётся той, что насчитал полнодоменный расчёт.
-ShotQualityInput shot_quality_input(const client::CommandFrame& frame,
+ShotQualityInput shot_quality_input(client::PlayerStateCache& players,
+                                    const client::CommandFrame& frame,
                                     const TargetCandidate& candidate,
                                     const AcquisitionEvaluation& evaluation,
                                     float chance) noexcept {
@@ -46,6 +78,9 @@ ShotQualityInput shot_quality_input(const client::CommandFrame& frame,
     input.spread = frame.spread_d0;
     input.inaccuracy = frame.inaccuracy_c4;
     input.speed = local_horizontal_speed(frame);
+    const auto confidence = resolver_pose_confidence(players, candidate.entity_index, record);
+    input.pose_unreliable = !confidence.reliable;
+    input.pose_unknown = confidence.unknown;
     input.hold_ticks = shot_quality_hold_streak(candidate.entity_index);
     return input;
 }
@@ -119,8 +154,8 @@ TargetShotChoice select_acquired_target_for_shot(TargetBatch& batch, Acquisition
             // раздутом спреде или на голой голове в движении шанс «на волосок
             // выше минимума» — это промах. Такой тик придерживаем и пробуем
             // следующий; серия удержаний затухает, поэтому чит не замирает.
-            const auto decision =
-                evaluate_shot_quality(shot_quality_input(frame, candidate, evaluation, chance));
+            const auto decision = evaluate_shot_quality(
+                shot_quality_input(bindings.scan.players, frame, candidate, evaluation, chance));
             if (!decision.accept) {
                 note_shot_quality(candidate.entity_index, false);
                 continue;

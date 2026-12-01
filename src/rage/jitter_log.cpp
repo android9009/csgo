@@ -38,13 +38,16 @@ void log_jitter_fire(client::PlayerState& player, misc::NormalLog& output,
 }
 namespace {
 resolver_runtime::JitterLoggedShot* find_shot(client::PlayerStateCache& players,
-                                              const ShotRecordView& shot) noexcept {
+                                              const ShotRecordView& shot,
+                                              client::PlayerState** owner = nullptr) noexcept {
     const auto event = shot.script_shot();
     if (event.target < 1 || event.target > 64)
         return nullptr;
     auto* player = players.find(std::uint32_t(event.target));
     if (!player)
         return nullptr;
+    if (owner)
+        *owner = player;
     for (auto& entry : player->jitter.shots)
         // words[3] is moved to the send command by choke reconciliation.
         // words[1] retains the original firing command used by FIRE.
@@ -62,10 +65,21 @@ bool jitter_shot_used(client::PlayerStateCache& players, const ShotRecordView& s
 void log_jitter_result(client::PlayerStateCache& players, misc::NormalLog& output,
                        const ShotRecordView& shot, bool hit, std::uint32_t reason,
                        std::int32_t target, std::int32_t group, std::int32_t damage) {
-    auto* tracked = find_shot(players, shot);
+    client::PlayerState* owner = nullptr;
+    auto* tracked = find_shot(players, shot, &owner);
     if (!tracked || !tracked->pending)
         return;
     tracked->pending = false;
+    // Обучение на исходе: попадание подтверждает позу и снимает дискредитацию,
+    // промах с неподтверждённой позой её ставит. Иначе резольвер стреляет по
+    // одной и той же неверной позе до конца раунда (в логах — 7 промахов по
+    // одному игроку).
+    if (owner) {
+        if (hit)
+            owner->jitter.note_hit();
+        else if (reason == 0)
+            owner->jitter.note_unconfirmed_miss(tracked->tick);
+    }
     const auto event = shot.script_shot();
     if (hit) {
         output.console_status(tracked->resolved && target == event.target && damage > 0,

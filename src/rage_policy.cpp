@@ -59,7 +59,14 @@ RageThresholds prepare_rage_thresholds(const RageThresholdSettings& settings,
                                        std::uint16_t weapon_id, std::uint32_t configuration_flags,
                                        std::int32_t forced_chance,
                                        bool override_hotkey_active) noexcept {
-    const auto chance = (configuration_flags & 0x20U) ? forced_chance : settings.minimum_chance;
+    auto chance = (configuration_flags & 0x20U) ? forced_chance : settings.minimum_chance;
+    // Флаг 0x20 подменяет порог значением Double tap hit chance (дескриптор
+    // 0x3F69C17C). Если слайдер стоит на нуле, порог схлопывается в 0.0% и
+    // проходит любой выстрел: в логе такой выстрел ушёл с hc=3.5%/min0.0%.
+    // Ниже Minimum hit chance выстрел не коммитится, поэтому пустое значение
+    // откатывается к обычному порогу.
+    if (chance <= 0 && settings.minimum_chance > 0)
+        chance = settings.minimum_chance;
     RageThresholds result{settings.minimum_damage, float(chance) * 0.01f,
                           settings.override_enabled && override_hotkey_active, settings.delay_shot};
     if (weapon_id == 0x1fU)
