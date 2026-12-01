@@ -210,7 +210,10 @@ bool FinalTargetContextBindings::precise_damage() const noexcept {
     return scan.damage_context && scan.damage_context->enabled;
 }
 bool FinalTargetContextBindings::full_seed_hitchance() const noexcept {
-    return preamble && bool(preamble->settings.experimental(ExperimentalRageOption::hitchance));
+    // Полнодоменный (256 сидов) хитшанс — единственный режим проверки порога.
+    // Обычный 32/64-сэмпловый расчёт из решения о выстреле убран, поэтому
+    // переключатель Experimental RAGE больше не нужен.
+    return preamble != nullptr;
 }
 
 bool evaluate_final_target(client::CommandFrame& frame, PreambleState& state,

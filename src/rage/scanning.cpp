@@ -337,30 +337,6 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                         context.target_mask[index >> 5] |= 1U << (index & 31U);
                     }
                     ++evaluation.ballistic_evaluations;
-                    // Порог Minimum hit chance проверяет финальный гейт
-                    // (evaluate_target_hitchance), поэтому per-point хитшанс
-                    // считается только в экспериментальном режиме (0x10) —
-                    // иначе 32 сэмпла x 3 гипотезы на каждую точку каждого
-                    // кандидата съедали кадры.
-                    if ((context.configuration_flags & 0x10U) &&
-                        point.damage >= policy.minimum_damage) {
-                        const auto minimum =
-                            scan_detail::minimum_multiplier(policy, candidate.health, point.damage,
-                                                            point.hitgroup, context.weapon_id);
-                        const auto basis = scan_detail::spread_basis(projected.direction);
-                        const auto chance =
-                            (flags & 1U)
-                                ? evaluate_scan_safe_hitchance({context.origin, basis, bullet.range,
-                                                                point.hitgroup, minimum,
-                                                                geometry.views()},
-                                                               context.samples, context.box_clipper)
-                                : scan_detail::normal_chance(context, request.target_player,
-                                                             geometry, basis, bullet.range,
-                                                             point.hitgroup, minimum);
-                        //433604A7 writes evaluation+38. The temporary point's
-                        //chance remains1 until selection/refinement copies it.
-                        candidate.primary.chance = chance.fraction;
-                    }
                     point.priority = rage_point_priority(
                         {point.damage, point.hitgroup, point.flags, point.chance, 0}, requirements);
                 }

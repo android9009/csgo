@@ -544,10 +544,11 @@ bool evaluate_target_hitchance_impl(FinalHitchanceContext& context,
                                         context.allow_penetration);
     BulletDamageModel model;
     BallisticEntityInfo legacy_target{};
-    if (precise_samples && (!context.complete_spread || !context.complete_spread->valid)) {
-        chance = 0;
-        return false;
-    }
+    // Полный домен сидов может не собраться (нет таблиц спреда/паттерна
+    // дробовика) — тогда ниже используется обычная выборка, но выстрел не
+    // блокируется целиком.
+    const bool full_seed =
+        context.full_seed_hitchance && context.complete_spread && context.complete_spread->valid;
     if (precise_damage) {
         model = capture_damage_model(context.ballistics, context.target, *context.damage_context, bullet);
         if (!model.valid) {
@@ -602,7 +603,7 @@ bool evaluate_target_hitchance_impl(FinalHitchanceContext& context,
         chance = 0;
         return false;
     }
-    const auto plan = context.full_seed_hitchance
+    const auto plan = full_seed
                           ? plan_experimental_hitchance(minimum_chance)
                           : plan_final_hitchance(
                                 safe && !precise_samples, minimum_chance, context.context_flags, candidate.entity_index,
