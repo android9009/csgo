@@ -16,7 +16,7 @@ struct FeedbackEntityBindings {
     const float& correction_floor; //43469254
     const float& correction_addend; //43476928
     const std::int32_t& maximum_unlag; //43468230, milliseconds
-    ExperimentalSwitch resolver_rework{};
+    bool resolver_rework = false;
 
     bool enabled(const ShotFeedbackState&) const noexcept;
     float now() const noexcept;

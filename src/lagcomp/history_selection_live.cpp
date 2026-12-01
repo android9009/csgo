@@ -87,8 +87,9 @@ bool select_target_history_record(
                                                          options, destination, output_flags);
     if (!choice.source)
         return false;
-    if (!record_geometry_valid(*choice.source) ||
-        record_precedes_discontinuity(owner.history, choice.source->header.simulation_tick))
+    if (extrapolation.validate_record &&
+        (!record_geometry_valid(*choice.source) ||
+         record_precedes_discontinuity(owner.history, choice.source->header.simulation_tick)))
         return false;
     const bool rebuild_pose = bool(extrapolation.rebuild_pose);
     const auto plan = rebuild_pose ? ExtrapolationPlan{}
@@ -171,9 +172,8 @@ bool select_target_history_record(
         if (predicted_ticks)
             *predicted_ticks = subtract(destination.header.simulation_tick, choice.source->header.simulation_tick);
     }
-    if (!record_geometry_valid(destination))
-        return false;
-    if (extrapolation.validate_record && !record_time_valid(destination, timing))
+    if (extrapolation.validate_record &&
+        (!record_time_valid(destination, timing) || !record_geometry_valid(destination)))
         return false;
     if (selected_source && destination.header.field_00)
         *selected_source = choice.source;

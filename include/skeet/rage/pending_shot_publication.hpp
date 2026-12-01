@@ -24,8 +24,8 @@ struct PendingShotPublicationBindings {
     const float* interval; // *4346A338
     const std::uint32_t* scheduler_flags; //434759C0
     resolver_runtime::AttemptEngineBinding attempts;
-    ExperimentalSwitch resolver_rework{};
-    ExperimentalSwitch jitter_fix{};
+    bool resolver_rework = false;
+    bool jitter_fix = false;
 };
 
 // Complete433CCA5C. The original null-system path copies4346F1B8; otherwise

@@ -166,7 +166,7 @@ native_fix_animations_bindings(RuntimeOwner& bones, client::ConfigurationRuntime
             storage.memory(),
             data.native_cell<AnimationLayerProxy>(0x43476974u),
             opacity,
-            settings.rage_settings().global.experimental(rage::ExperimentalRageOption::animation)};
+            false};
 }
 FixAnimationBackupBindings
 native_fix_animation_backup_bindings(RuntimeOwner& bones, const FixAnimationsBindings& bindings) {

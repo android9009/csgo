@@ -24,8 +24,8 @@ RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     // остаются доступными скриптам здесь, но на экране их нет.
     category_.add_script_stub(u"Delay shot", 3, true, identities);
     category_.movable = category_.resizable = false;
-    storage_.reserve(14 + experimental_links_.size());
-    bindings_.reserve(16 + experimental_links_.size());
+    storage_.reserve(14);
+    bindings_.reserve(16);
     auto checkbox = [&](std::uint32_t hash, std::u16string_view label) -> Checkbox& {
         return add<Checkbox>(category_, hash, label, value<BooleanConfig>(settings, hash),
                              identities);
@@ -60,9 +60,8 @@ RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     mitigations.add_option("Disable hitbox: feet", 0x10);
     mitigations.add_option("Lower hit chance precision", 0x40);
     mitigations.add_option("Limit targets per tick", 0x80);
-    // "Experimental RAGE" (Animation rebuild / Extrapolated pose rebuild) убран
-    // целиком: строки не создаются, а сами экспериментальные ветки выключены в
-    // ExperimentalSwitch, поэтому и сохранённый конфиг их не включит.
+    // "Experimental RAGE" убран целиком вместе со свитчем: строк нет, сохранённый
+    // конфиг ничего не включает, экспериментальные ветки не существуют.
 }
 RageOtherMenu::~RageOtherMenu() {
     std::erase(tab_.categories, &category_);

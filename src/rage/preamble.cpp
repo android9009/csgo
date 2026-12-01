@@ -109,9 +109,8 @@ PreambleScanTemplate prepare_template(const PreambleState& state, const client::
     result.damage = w.minimum_damage.value;
     result.chance =
         float(effective_hit_chance(b.weapon_settings, b.settings, b.input, state)) * 0.01f;
-    // The FOV slider is gone from the menu: RAGE always scans the full 180
-    // degrees, so the stored value can never narrow the target filter.
-    result.minimum_cosine = b.trigonometry.cosine(180.0f * 0.01745329238474369049f);
+    result.minimum_cosine =
+        b.trigonometry.cosine(float(w.maximum_fov.value) * 0.01745329238474369049f);
     result.options[0] = g.prefer_safe_point.value;
     result.options[1] = g.prefer_body_aim.value;
     // Delay shot only applies while its own key is held, like the other

@@ -21,7 +21,7 @@ struct HistorySelectionBindings {
     float current_time; // actual *43467EB8
     float interpolation; // actual43476928
     std::int32_t maximum_unlag_ms; // actual43468230
-    rage::ExperimentalSwitch jitter_fix{}, animation_rebuild{}, resolver_corrections{};
+    bool jitter_fix = false, animation_rebuild = false, resolver_corrections = false;
     bool use_captured_endpoint_pose() const noexcept {
         return extrapolation.validate_record || extrapolation.rebuild_pose || jitter_fix ||
                animation_rebuild || resolver_corrections;

@@ -33,11 +33,9 @@ bool select_target_history_record(client::CommandFrame& frame, void* player,
                                                          options, destination, output_flags);
     if (!choice.source)
         return false;
-    // Битые матрицы и разрывы истории — гарантированный промах в пустоту,
-    // поэтому валидность проверяется всегда, а не только в экспериментальном
-    // режиме (этот переключатель больше не включается).
-    if (!record_geometry_valid(*choice.source) ||
-        record_precedes_discontinuity(owner.history, choice.source->header.simulation_tick))
+    if (extrapolation.validate_record &&
+        (!record_geometry_valid(*choice.source) ||
+         record_precedes_discontinuity(owner.history, choice.source->header.simulation_tick)))
         return false;
     const auto plan =
         plan_history_extrapolation(owner.history, choice.ordinal, options, entity.interval,
@@ -105,9 +103,8 @@ bool select_target_history_record(client::CommandFrame& frame, void* player,
     preparation.current_timing = &timing;
     refresh_record_attachments(extrapolation.players, player, destination, preparation,
                                extrapolation.attachments);
-    if (!record_geometry_valid(destination))
-        return false;
-    if (extrapolation.validate_record && !record_time_valid(destination, timing))
+    if (extrapolation.validate_record &&
+        (!record_time_valid(destination, timing) || !record_geometry_valid(destination)))
         return false;
     if (selected_source && destination.header.field_00)
         *selected_source = choice.source;

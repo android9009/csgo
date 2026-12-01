@@ -4,7 +4,6 @@
 #include "skeet/client/command_frame.hpp"
 #include "skeet/client/player_state.hpp"
 #include "skeet/resolver_runtime/build.hpp"
-#include "skeet/rage/experimental_switch.hpp"
 #include <optional>
 
 namespace skeet {
@@ -26,8 +25,8 @@ struct ExtrapolatedRecordBindings {
     animation::BoneSourceReference<resolver_runtime::HypothesisBuildContext> bones;
     const MovementExtrapolationBindings& movement;
     std::optional<std::int32_t> prediction_limit; // decoded fixture result; absent in live entry
-    rage::ExperimentalSwitch validate_record{};
-    rage::ExperimentalSwitch rebuild_pose{};
+    bool validate_record = false;
+    bool rebuild_pose = false;
 };
 
 // Complete4339C8E2. Unlike the hypothesis builder's80300 mask, this entry
