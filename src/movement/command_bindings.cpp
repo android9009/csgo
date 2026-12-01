@@ -92,15 +92,38 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
                             const MovementCommandBindings& b) {
     auto& state = owner.duck_peek;
     auto& flags = b.scheduler_flags;
-    // Fake duck — самостоятельный чекбокс. Присед-цикл крутится, пока зажата
-    // атака; ни quick stop, ни бинд duck peek, ни флаг 0x100 тут не участвуют.
-    const bool fake_duck = b.fake_duck != 0 && (command.buttons & 1u) != 0;
-    const DuckPeekSettings settings{b.duck_peek_hotkey, (b.infinite_duck != 0) || fake_duck,
-                                    fake_duck};
+    // Fake duck — самостоятельный чекбокс (0x4C1B7E92). Ни quick stop, ни его
+    // бит 0x20, ни флаг 0x100, ни бинд duck peek в нём не участвуют.
+    const bool fake_duck = b.fake_duck != 0;
+    const DuckPeekSettings settings{b.duck_peek_hotkey, b.infinite_duck != 0, fake_duck};
     DuckPeekFrame frame{};
     // Outside a live round there is no local player; report "not on ground" so
     // the shared processor takes its reset branch instead of dereferencing it.
     frame.physics.player_flags = player ? movement_command_player_flags(player, b) : 0u;
+    // Fake duck работает всегда, пока включён чекбокс, а не только в момент
+    // выстрела. Схема как в рабочей реализации: IN_BULLRUSH (мгновенное
+    // приседание на полной скорости) плюс чередование стойка/присед по
+    // счётчику зачоканных команд. Стойка уходит в зачоканные команды, присед
+    // приходится на момент отправки пакета — серверная моделька сидит, а
+    // клиент стоит и стреляет как стоя.
+    if (fake_duck && (frame.physics.player_flags & on_ground) &&
+        !(command.buttons & jump_button)) {
+        command.buttons |= 0x400000u; // IN_BULLRUSH
+        // Собственный цикл крутится всегда (6 команд стойки, 2 приседа), а
+        // набранный чок добавляет присед поверх него. Так опция работает и с
+        // fake lag, и без него, и моделька никогда не замирает стоя.
+        state.delay = (state.delay + 1) & 7;
+        const bool crouch = state.delay >= 6 || state.choked >= 7;
+        if (crouch)
+            command.buttons |= duck_button;
+        else {
+            command.buttons &= ~duck_button;
+            // Стойку не отдаём серверу: пакет копится, пока не наберётся чок.
+            send = 0;
+        }
+        state.crouch_active = crouch ? 1 : 0;
+        return;
+    }
     if (!(frame.physics.player_flags & on_ground) || (command.buttons & jump_button) ||
         (!hotkey_active(settings.hotkey, b.input) && !settings.fake_duck)) {
         process_duck_peek(settings, b.input, state, frame, command, flags, send);
