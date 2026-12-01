@@ -135,11 +135,10 @@ void process_duck_peek(const DuckPeekSettings& settings, InputBitmap input, Duck
                        const DuckPeekFrame& frame, UserCommand& command, std::uint32_t& flags,
                        std::uint8_t& send_packet) {
     const bool original_duck = (state.original_buttons & duck_button) != 0;
-    const bool separate_duck =
-        !settings.fake_duck && original_duck && state.last_key != 27 &&
-        std::uint32_t(state.last_key) != (settings.hotkey.packed >> 2);
+    const bool separate_duck = original_duck && state.last_key != 27 &&
+                               std::uint32_t(state.last_key) != (settings.hotkey.packed >> 2);
     if (!(frame.physics.player_flags & on_ground) || (command.buttons & jump_button) ||
-        (!hotkey_active(settings.hotkey, input) && !settings.fake_duck)) {
+        (!hotkey_active(settings.hotkey, input) && !(flags & 0x100u))) {
         state.crouch_active = false;
         state.release_latch = false;
         state.target = 0.0f;
@@ -182,32 +181,15 @@ void process_duck_peek(const DuckPeekSettings& settings, InputBitmap input, Duck
         return;
     }
     state.release_latch = false;
-    // The native JA only excludes ordered rates below six. A zero here means
-    // the rate field was not readable for this command (spawn/first tick); the
-    // default duck rate is used so the cycle still runs instead of leaving the
-    // player standing with the bind active.
-    if (6.0f > frame.physics.duck_speed && frame.physics.duck_speed > 0.5f)
+    // The native JA only excludes ordered rates below six.
+    if (6.0f > frame.physics.duck_speed)
         return;
     const auto budget_limit = decrement(frame.command_budget);
-    const auto configured = state.configured_limit ? *state.configured_limit : budget_limit;
-    auto limit = budget_limit < configured ? budget_limit : configured;
-    // The configured value is the fake-lag choke limit, which the user may run
-    // at one or two. That used to abort the whole crouch cycle, so the bind
-    // stayed lit while the player simply stood. Fall back to the real command
-    // budget instead of giving up.
-    if (limit < 3)
-        limit = budget_limit;
+    const auto configured = *state.configured_limit;
+    const auto limit = budget_limit < configured ? budget_limit : configured;
     if (limit < 3) {
-        // Fake duck приходит сюда собственным чекбоксом (не через quick stop и
-        // не через флаг 0x100). Если лимит фейклага или бюджет команд не дают
-        // минимум для цикла, всё равно приседаем: иначе опция включена, а
-        // игрок стоит.
-        if (settings.fake_duck)
-            limit = 6;
-        else {
-            state.target = 0.0f;
-            return;
-        }
+        state.target = 0.0f;
+        return;
     }
     flags |= 0x40u;
     if (limit <= 9)

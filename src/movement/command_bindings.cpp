@@ -92,46 +92,11 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
                             const MovementCommandBindings& b) {
     auto& state = owner.duck_peek;
     auto& flags = b.scheduler_flags;
-    // Fake duck: чекбокс 0x4C1B7E92 — мастер-выключатель, а включает его только
-    // своя клавиша (0xD23ED2A7) — то же условие, что и у индикатора DUCK.
-    // Пустая привязка не считается клавишей: у неё бит клавиши равен нулю, а
-    // бит 0 в битмапе ввода — это ЛКМ, из-за чего fake duck раньше срабатывал
-    // от стрельбы. Ни quick stop, ни бит 0x20, ни флаг 0x100 тут не участвуют.
-    const bool fake_duck_key = (b.duck_peek_hotkey.packed >> 2) != 0;
-    const bool fake_duck =
-        b.fake_duck != 0 && fake_duck_key && hotkey_active(b.duck_peek_hotkey, b.input);
-    const DuckPeekSettings settings{b.duck_peek_hotkey, b.infinite_duck != 0, fake_duck};
+    const DuckPeekSettings settings{b.duck_peek_hotkey, b.infinite_duck != 0};
     DuckPeekFrame frame{};
-    // Outside a live round there is no local player; report "not on ground" so
-    // the shared processor takes its reset branch instead of dereferencing it.
-    frame.physics.player_flags = player ? movement_command_player_flags(player, b) : 0u;
-    // Fake duck включается только когда включён чекбокс И нажата его клавиша;
-    // стрельба и один чекбокс его не включают. Схема как в рабочей реализации:
-    // IN_BULLRUSH (мгновенное приседание на полной скорости) плюс чередование
-    // стойка/присед по счётчику зачоканных команд. Стойка уходит в зачоканные
-    // команды, присед приходится на момент отправки пакета — серверная моделька
-    // сидит, а клиент стоит и стреляет как стоя.
-    if (fake_duck && (frame.physics.player_flags & on_ground) &&
-        !(command.buttons & jump_button)) {
-        command.buttons |= 0x400000u; // IN_BULLRUSH
-        // Цикл свой, без опоры на чок: 6 команд стойки копятся в чоке, 2
-        // команды приседа отправляются. Присед приходится ровно на границу
-        // пакета, поэтому серверная моделька получает присевшее состояние, а
-        // клиент большую часть времени стоит. Раньше порог был choked >= 7, и
-        // если fake lag не набирал семь команд, fake duck не приседал вообще.
-        state.delay = (state.delay + 1) & 7;
-        const bool crouch = state.delay >= 6;
-        if (crouch)
-            command.buttons |= duck_button;
-        else {
-            command.buttons &= ~duck_button;
-            send = 0; // стойку держим в зачоканных командах
-        }
-        state.crouch_active = crouch ? 1 : 0;
-        return;
-    }
+    frame.physics.player_flags = movement_command_player_flags(player, b);
     if (!(frame.physics.player_flags & on_ground) || (command.buttons & jump_button) ||
-        (!hotkey_active(settings.hotkey, b.input) && !settings.fake_duck)) {
+        (!hotkey_active(settings.hotkey, b.input) && !(flags & 0x100u))) {
         process_duck_peek(settings, b.input, state, frame, command, flags, send);
         return;
     }
@@ -159,37 +124,25 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
             frame.physics.duck_amount =
                 field<float>(player, b.environment.fields.duck_amount_3309c0cf);
     } else {
-        // Поля позы и бюджета заполняются всегда. Раньше они оставались
-        // нулями, если не проходил гейт по duck rate или по бюджету команд, и
-        // цикл приседания молча вырождался в ноль — именно поэтому fake duck
-        // визуально ничего не делал. Сами
-        // отсечки живут в process_duck_peek, где у них есть осмысленный
-        // fallback.
         frame.duck_delay = movement_command_convar_float(b.duck_delay);
         frame.player_duck_time = field<float>(player, b.fields.duck_time_04b798c6);
         frame.current_time = b.current_time;
-        frame.physics.duck_speed = field<float>(player, b.environment.fields.duck_speed_fb7e3404);
-        frame.command_budget = client::query_command_budget(b.budget);
-        frame.physics.interval_per_tick = *b.environment.interval;
-        frame.physics.duck_amount = field<float>(player, b.environment.fields.duck_amount_3309c0cf);
+        if (!(frame.player_duck_time + frame.duck_delay > frame.current_time)) {
+            frame.physics.duck_speed =
+                field<float>(player, b.environment.fields.duck_speed_fb7e3404);
+            if (!(6.0f > frame.physics.duck_speed)) {
+                frame.command_budget = client::query_command_budget(b.budget);
+                const auto budget =
+                    std::bit_cast<std::int32_t>(std::uint32_t(frame.command_budget) - 1u);
+                if ((budget < *state.configured_limit ? budget : *state.configured_limit) >= 3) {
+                    frame.physics.interval_per_tick = *b.environment.interval;
+                    frame.physics.duck_amount =
+                        field<float>(player, b.environment.fields.duck_amount_3309c0cf);
+                }
+            }
+        }
     }
-    const auto before = command.buttons;
     process_duck_peek(settings, b.input, state, frame, command, flags, send);
-    // The recovered cycle can still decline (choke budget exhausted, duck rate
-    // below six, duck delay not elapsed). In crouch-cycle mode that used to
-    // leave the player standing while the bind and the HUD indicator showed it
-    // as active, so keep a minimal two-command crouch spam as the floor: one
-    // crouched, choked command followed by a released one.
-    if (settings.crouch_cycle && !(flags & 0x40u) && command.buttons == before) {
-        state.release_latch = state.release_latch ? 0 : 1;
-        if (state.release_latch) {
-            command.buttons |= duck_button;
-            send = 0;
-        } else
-            command.buttons &= ~duck_button;
-        flags |= 0x40u;
-        state.crouch_active = true;
-    }
 }
 
 MovementCommandHull capture_quick_peek_origin_hull(void* player) {

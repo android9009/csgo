@@ -42,10 +42,6 @@ struct MovementCommandBindings {
     const client::CommandBudgetBindings& budget;
     const HotkeyBinding& duck_peek_hotkey;
     const std::uint8_t& infinite_duck;
-    // "Fake duck" checkbox — the rage GlobalSettings 0x4C1B7E92 row (it is the
-    // old "Duck peek assist" enable). Owned by the movement phase, so the
-    // crouch cycle does not need any rage-side flag or quick stop bit to run.
-    const std::uint8_t& fake_duck;
     const HotkeyBinding& slow_motion_hotkey;
     const HotkeyBinding& command_mark_hotkey; //43467F44/48
     BunnyHopGuard bunny_hop_guard;

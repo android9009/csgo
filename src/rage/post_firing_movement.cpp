@@ -136,10 +136,15 @@ void finish_post_firing_movement(client::CommandFrame& frame, client::Command& c
             between_shots(frame, b);
         }
     }
-    // Quick stop больше не включает fake duck: опция удалена из мультиселекта,
-    // а сам fake duck — самостоятельный чекбокс, который крутит присед-цикл в
-    // движковой фазе (movement/command_bindings.cpp) и не зависит от политик
-    // quick stop, состояния 104 и флага 0x100.
+    if ((std::uint32_t(b.settings.quick_stop_options.value) & 0x20U) &&
+        lagcomp::history_weapon_is_firearm(std::uint16_t(frame.weapon_id_d8)) &&
+        frame.weapon_id_d8 != 31 && frame.state_104 == 2 && (frame.flags & 0x40000U) &&
+        !(frame.previous_command.movement.buttons & 6U) && b.remembered_handle != -1) {
+        auto* target = engine::invoke<void*>(b.targeting.entity_list, 4, b.remembered_handle);
+        if (target && !engine::invoke<bool>(static_cast<std::byte*>(target) + 8, 9) &&
+            post_firing_prediction_allowed(b.prediction))
+            b.scheduler_flags |= 0x100U;
+    }
     if ((frame.flags & 0x20000U) && !(b.scheduler_flags & 8U) && (b.scheduler_flags & 0x4000U)) {
         if ((b.target_mask[0] || b.target_mask[1]) && frame.state_104 == 2) {
             const auto policy = options(frame, b);

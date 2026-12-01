@@ -132,15 +132,10 @@ struct PerformanceSettings {
     BooleanConfig warning; // +028; shared MISC / Settings descriptor 0x740C32AE
 };
 
-// The "Duck peek assist" key is only ever consulted while the enable checkbox
-// above it is on; every owner that reads the binding goes through this helper
-// so the checkbox really is the master switch. With the checkbox off the row
-// reports a dead binding: toggle mode with the toggle bit clear is never active
-// (it does not even read the input bitmap), so no movement path can match it
-// and nothing is left to interpret a stale or half-written key.
+// 1:1 как в старом сурсе: клавиша duck peek берётся напрямую, без чекбокса-
+// гейта. Чекбокс 0x4C1B7E92 остаётся только как сохранённое значение конфига.
 inline const HotkeyBinding& duck_peek_binding(const GlobalSettings& settings) noexcept {
-    static constexpr HotkeyBinding disabled{0, HotkeyMode::toggle};
-    return settings.duck_peek_enabled.value ? settings.duck_peek_assist.value.binding : disabled;
+    return settings.duck_peek_assist.value.binding;
 }
 
 void initialize_global_settings(ConfigRegistries&, GlobalSettings&) noexcept;
