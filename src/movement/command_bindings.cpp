@@ -114,19 +114,18 @@ void process_live_duck_peek(MovementCommandOwner& owner, void* player, void* wea
     if (fake_duck && (frame.physics.player_flags & on_ground) &&
         !(command.buttons & jump_button)) {
         command.buttons |= 0x400000u; // IN_BULLRUSH
-        // Чередование по чоку, как в рабочей реализации: на зачоканных командах
-        // стойка (и пакет не отправляется), на набранном чоке — присед, так что
-        // на сервер уходит именно присевшее состояние. Если fake lag не копит
-        // чок, работает собственный счётчик — иначе моделька просто замирала.
-        const bool choke_cycle = state.choked > 0;
+        // Цикл свой, без опоры на чок: 6 команд стойки копятся в чоке, 2
+        // команды приседа отправляются. Присед приходится ровно на границу
+        // пакета, поэтому серверная моделька получает присевшее состояние, а
+        // клиент большую часть времени стоит. Раньше порог был choked >= 7, и
+        // если fake lag не набирал семь команд, fake duck не приседал вообще.
         state.delay = (state.delay + 1) & 7;
-        const bool crouch = choke_cycle ? (state.choked >= 7) : (state.delay >= 4);
+        const bool crouch = state.delay >= 6;
         if (crouch)
             command.buttons |= duck_button;
         else {
             command.buttons &= ~duck_button;
-            if (choke_cycle)
-                send = 0; // стойку держим в зачоканных командах
+            send = 0; // стойку держим в зачоканных командах
         }
         state.crouch_active = crouch ? 1 : 0;
         return;
