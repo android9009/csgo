@@ -16,10 +16,23 @@ std::vector<RageAimPoint> descriptors(const ScanContext& context, const ScanPoli
                                       const scan_detail::Model& local,
                                       const scan_detail::Geometry& geometry,
                                       const ScanHypothesisMatrices* additional) {
+    // ЭТАП 7 (AWP/SCOUT и любой нулевой спред): если все 32 сэмпла разброса
+    // совпадают, пуля летит ровно в точку прицела. Тогда сателлитные
+    // (multipoint) и safe-точки ничего не добавляют к попаданию, но каждая
+    // стоит project() + трассу — по снайперке это и давало просадку кадров.
+    // Все нули считаем «данных нет» и оставляем прежнее поведение.
+    const auto& first_sample = context.samples[0];
+    bool zero_spread = !(first_sample.first == 0.0f && first_sample.second == 0.0f);
+    if (zero_spread)
+        for (const auto& sample : context.samples)
+            if (sample.first != first_sample.first || sample.second != first_sample.second) {
+                zero_spread = false;
+                break;
+            }
     constexpr unsigned order[]{3, 4, 0, 6, 8, 7, 10, 9, 17, 15, 18, 16, 11, 12};
     const RagePointGeneration settings{context.origin,
                                        policy.hitboxes.regular,
-                                       policy.multipoint_mask,
+                                       zero_spread ? 0U : policy.multipoint_mask,
                                        policy.point_scale,
                                        context.spread,
                                        context.accuracy_percent,
@@ -36,7 +49,7 @@ std::vector<RageAimPoint> descriptors(const ScanContext& context, const ScanPoli
         const auto group = index == 11 || index == 12
                                ? 0x200U
                                : 1U << (std::uint32_t(local.hitboxes[index].hitgroup) & 31U);
-        if (!(policy.hitboxes.safe & group) || !(hitbox.capsule.radius > 0.0f))
+        if (zero_spread || !(policy.hitboxes.safe & group) || !(hitbox.capsule.radius > 0.0f))
             continue;
         const auto center = rage_point_detail::midpoint(hitbox.capsule);
         std::array<Matrix3x4, 9> matrices;
