@@ -177,6 +177,25 @@ ProjectedPoint project(const ScanContext& context, const Geometry& geometry,
         result.position[axis] = extended[axis] * intersection.fraction + context.origin[axis];
     return result;
 }
+// Пистолеты и револьвер: у них спред и урон настолько нестабильны, что
+// край хитбокса (multipoint) в бекшуте/спреде почти всегда даёт промах.
+bool pistol_class(std::int32_t weapon_id) noexcept {
+    switch (weapon_id) {
+    case 1:   // deagle
+    case 2:   // dual berettas
+    case 3:   // five-seven
+    case 4:   // glock
+    case 30:  // tec-9
+    case 32:  // p2000
+    case 36:  // p250
+    case 61:  // usp-s
+    case 63:  // cz75
+    case 64:  // revolver
+        return true;
+    default:
+        return false;
+    }
+}
 float minimum_multiplier(const ScanPolicy& policy, std::int32_t health, std::int32_t damage,
                          std::int32_t hitgroup, std::int32_t weapon_id) noexcept {
     if (weapon_id == 31)
@@ -446,6 +465,64 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     }
     if (!candidate.primary.damage)
         return;
+    // Порог Minimum hit chance. Раньше (после отключения per-point хитшанса ради
+    // FPS) решение о выстреле принималось с point.chance = 1.0, поэтому чит
+    // стрелял в спред, например с реальными 22% при пороге 50. Честный шанс
+    // основной точки уже посчитан в refine; здесь он сравнивается с порогом, а
+    // если не проходит — чит ищет точку, которая проходит: сначала резервные,
+    // затем (для пистолетов и револьвера) safe-точки, и стреляет только если
+    // такая точка есть. Иначе кадр уходит без выстрела и точность успевает
+    // восстановиться.
+    if (policy.minimum_chance > 0.0f) {
+        const auto passes_hitchance = [&policy](const TargetPoint& point) noexcept {
+            return point.damage > 0 && !(policy.minimum_chance > point.chance);
+        };
+        if (!passes_hitchance(candidate.primary)) {
+            bool resolved = false;
+            if ((candidate.flags & 8U) && passes_hitchance(candidate.alternate_first)) {
+                candidate.primary = candidate.alternate_first;
+                candidate.flags &= ~8U;
+                resolved = true;
+            } else if ((candidate.flags & 0x10U) && passes_hitchance(candidate.alternate_second)) {
+                candidate.primary = candidate.alternate_second;
+                candidate.flags &= ~0x10U;
+                resolved = true;
+            }
+            if (!resolved && scan_detail::pistol_class(context.weapon_id)) {
+                std::int32_t checks = 3;
+                for (const auto& point : accepted) {
+                    if (checks <= 0)
+                        break;
+                    if (!(point.flags & 1U) || point.damage <= 0)
+                        continue;
+                    --checks;
+                    auto trial = point;
+                    const auto minimum = scan_detail::minimum_multiplier(
+                        policy, candidate.health, trial.damage, trial.hitgroup, context.weapon_id);
+                    const auto delta = rage_point_detail::subtract(trial.position, context.origin);
+                    const auto axis = rage_point_detail::normalize(
+                        delta, std::sqrt((delta[0] * delta[0] + delta[1] * delta[1]) +
+                                         delta[2] * delta[2]));
+                    const auto basis = scan_detail::spread_basis(axis);
+                    trial.chance =
+                        evaluate_scan_safe_hitchance({context.origin, basis, bullet_template.range,
+                                                      trial.hitgroup, minimum, geometry.views()},
+                                                     context.samples, context.box_clipper)
+                            .fraction;
+                    if (!(policy.minimum_chance > trial.chance)) {
+                        candidate.primary = trial;
+                        candidate.flags &= ~(8U | 0x10U);
+                        resolved = true;
+                        break;
+                    }
+                }
+            }
+            if (!resolved) {
+                reset_scan_point(candidate.primary);
+                return;
+            }
+        }
+    }
     if (scan_detail::teammate_blocks(context, candidate.primary.position)) {
         reset_scan_point(candidate.primary);
         return;
