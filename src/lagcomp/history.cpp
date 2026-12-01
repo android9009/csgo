@@ -191,9 +191,32 @@ std::int32_t mean_history_timing_ticks(const TickTimingSamples& samples) noexcep
         sum = _mm_add_ss(sum, _mm_set_ss(samples.values[(samples.first + std::uint32_t(i)) & 15u]));
     return _mm_cvt_ss2si(_mm_div_ss(sum, _mm_cvtsi32_ss(_mm_setzero_ps(), samples.count)));
 }
+namespace {
+// Флик определяем по собственному yaw модели между соседними записями: если
+// меньше чем за 2 тика модель развернуло больше чем на 30°, это не плавный
+// анти-эйм, а перестановка стороны (fake flick / дефенсив).
+std::uint8_t detect_flick(const LagRecord& record, const LagRecord* previous) noexcept {
+    if (previous == nullptr)
+        return 0;
+    const auto gap = sub(record.header.simulation_tick, previous->header.simulation_tick);
+    if (gap <= 0 || gap > 2)
+        return 0;
+    const float first = record.header.animation_yaw;
+    const float second = previous->header.animation_yaw;
+    if (!std::isfinite(first) || !std::isfinite(second))
+        return 0;
+    float delta = std::fmod(first - second, 360.0f);
+    if (delta > 180.0f)
+        delta -= 360.0f;
+    else if (delta < -180.0f)
+        delta += 360.0f;
+    return std::fabs(delta) > 30.0f ? 1 : 0;
+}
+} // namespace
 void publish_record_flags(LagRecord& record, const LagRecord* previous, bool compare_layer,
                           std::uint32_t update_flags, bool flag_43468d7c) noexcept {
     auto& flags = record.header.flags;
+    record.header.flick = detect_flick(record, previous);
     if (previous && compare_layer && !(flags & 0x200u) && !(previous->header.flags & 0x200u) &&
         field(*previous, 0x118) == 0.0f && field(record, 0x118) > 0.0f)
         flags |= 0x400u;

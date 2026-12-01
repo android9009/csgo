@@ -62,6 +62,11 @@ std::uint8_t choose_next_attempt(const AttemptOwner& owner, const AttemptShot& s
     } else if (mode == 3 && previous % 3 == 1 &&
                std::fabs(current_time - owner.previous_selection_time) > 10.0f)
         increment = 2;
+    // Дефенсив-АА переставляет сторону ровно на тике нашего выстрела: если
+    // запись помечена фликом и выстрел не попал, идём не в центр, а сразу на
+    // противоположную сторону.
+    if (increment != 0 && shot.record.header.flick != 0)
+        increment = 2;
     return static_cast<std::uint8_t>(previous + increment);
 }
 
@@ -131,6 +136,8 @@ std::uint8_t choose_next_attempt(const AttemptOwner& owner, const AttemptShot& s
         }
     } else if (mode == 3 && previous % 3 == 1 &&
                std::fabs(*source.current_time - owner.previous_selection_time) > 10.0f)
+        increment = 2;
+    if (increment != 0 && shot.record.header.flick != 0)
         increment = 2;
     return static_cast<std::uint8_t>(previous + increment);
 }

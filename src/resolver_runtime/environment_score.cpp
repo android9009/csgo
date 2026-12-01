@@ -2,6 +2,7 @@
 #include "skeet/resolver_runtime/attempts.hpp"
 #include "skeet/resolver.hpp"
 #include <bit>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -75,9 +76,11 @@ EnvironmentSelection score(const lagcomp::LagRecord& record,
             if (box.matrix_index >= 19 || !(box.radius > 0.0f) || !std::isfinite(box.radius))
                 return invalid;
     }
-    std::array<float, 2> scores{};
+    std::array<float, 3> scores{};
     std::size_t score_index = 0;
-    for (const std::size_t variant_index : {0U, 2U}) {
+    // Центральная поза тоже участвует: без неё при открытой цели обе стороны
+    // проецируются почти одинаково и выбор превращался в «всегда левый».
+    for (const std::size_t variant_index : {0U, 1U, 2U}) {
         const auto& variant = record.alternatives[variant_index];
         Matrix3x4 correction{};
         if (rebase != nullptr)
@@ -116,8 +119,12 @@ EnvironmentSelection score(const lagcomp::LagRecord& record,
     }
     // Equal projections do not identify a side. Do not let enumeration order
     // become apparent geometric evidence.
-    if (strict && std::fabs(scores[0] - scores[1]) <=
-                      1e-5f * std::max(1.0f, std::max(std::fabs(scores[0]), std::fabs(scores[1]))))
+    std::array<float, 3> ordered = scores;
+    std::sort(ordered.begin(), ordered.end(), [](float a, float b) { return b > a; });
+    const float gap = ordered[0] - ordered[1];
+    const float tolerance = 1e-5f * std::max(1.0f, std::max(std::fabs(ordered[0]),
+                                                            std::fabs(ordered[1])));
+    if (gap <= tolerance)
         return invalid;
     selection.attempt = classify_winning_pose(selection.pose_yaw);
     return selection;

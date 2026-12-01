@@ -41,7 +41,10 @@ struct LagRecordHeader {
     std::uint8_t resolver_index;
     std::uint8_t resolver_mode;
     std::uint8_t resolver_state;
-    std::uint8_t padding_5b;
+    // Признак флика: yaw модели ушёл больше чем на 30° за 1-2 тика.
+    // Так работают fake flick и дефенсив-АА, которые меняют сторону
+    // непосредственно перед выстрелом.
+    std::uint8_t flick;
     std::uint32_t flags;
 };
 static_assert(sizeof(LagRecordHeader) == 0x60);

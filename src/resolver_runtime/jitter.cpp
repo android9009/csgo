@@ -41,11 +41,15 @@ JitterPoseEstimate estimate_record_pose(const lagcomp::LagRecord& record, float 
             return {};
     }
     const float range = std::max(yaw_distance(eye, attempts[1]), yaw_distance(eye, attempts[2]));
-    const float confidence = std::max(2.0f, range * 0.1f);
-    if (!(range > 0.0f && range <= 90.0f) || yaw_distance(eye, anchor) > range + confidence)
+    // Порог сужен до 1°/5%: на узком анти-эйме (5-15°) старый margin max(2, 10%)
+    // почти всегда давал invalid, и приор не работал.
+    const float confidence = std::max(1.0f, range * 0.05f);
+    // Диапазон до 120°: extended desync / lean выходят за 58°.
+    if (!(range > 0.0f && range <= 120.0f) || yaw_distance(eye, anchor) > range * 1.5f + confidence)
         return {};
     const auto estimate = closest_pose(std::remainder(anchor, 360.0f), attempts, confidence);
-    if (!estimate.valid() || yaw_distance(header.animation_yaw, anchor) - estimate.error < confidence)
+    if (!estimate.valid() ||
+        yaw_distance(header.animation_yaw, anchor) - estimate.error < confidence * 0.5f)
         return {};
     const auto& variant = record.alternatives[yaw_variant_index(estimate.attempt)];
     if (!std::isfinite(std::bit_cast<float>(variant.state[1])) ||
@@ -57,14 +61,14 @@ JitterPoseEstimate estimate_record_pose(const lagcomp::LagRecord& record, float 
 JitterPoseEstimate estimate_jitter_pose(float eye_yaw, float animation_yaw,
                                         float maximum_yaw) noexcept {
     if (!std::isfinite(eye_yaw) || !std::isfinite(animation_yaw) ||
-        !std::isfinite(maximum_yaw) || maximum_yaw <= 0 || maximum_yaw > 90.0f)
+        !std::isfinite(maximum_yaw) || maximum_yaw <= 0 || maximum_yaw > 120.0f)
         return {};
     // Use one reconstructed animation state. Compare with the same three
     // yaw attempts the resolver can publish and abstain near a tie.
-    const auto confidence_margin = std::max(2.0f, maximum_yaw * 0.1f);
+    const auto confidence_margin = std::max(1.0f, maximum_yaw * 0.05f);
     const auto anchor = std::remainder(animation_yaw, 360.0f);
     const auto eye = std::remainder(eye_yaw, 360.0f);
-    if (yaw_distance(eye, anchor) > maximum_yaw + confidence_margin)
+    if (yaw_distance(eye, anchor) > maximum_yaw * 1.5f + confidence_margin)
         return {anchor};
     return closest_pose(anchor, {eye, eye - maximum_yaw, eye + maximum_yaw}, confidence_margin);
 }

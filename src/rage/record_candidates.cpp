@@ -176,7 +176,11 @@ std::int32_t extrapolated_tick(const client::CommandFrame& frame, void* target,
         result = proposed;
     }
     result = std::min(result, upper);
-    if (newest.simulation_tick < result && arrival_gap > 2)
+    // Раньше при отставании прихода больше двух тиков цель просто
+    // отбрасывалась. Теперь отказ только если нужная экстраполяция выходит за
+    // бюджет, который задан слайдером Ticks (0 — как раньше).
+    if (newest.simulation_tick < result && arrival_gap > 2 &&
+        sub(result, newest.simulation_tick) > bindings.pose_ticks)
         return -1;
     return result;
 }
