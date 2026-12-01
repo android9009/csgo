@@ -2,10 +2,11 @@
 
 Лоадер-«одна кнопка»: двойной клик — дальше он всё делает сам.
 
-1. Берёт у GitHub sha последнего коммита ветки `arena/cccfb477-csgo` — это версия.
+1. Берёт у GitHub sha последнего коммита ветки `arena/6416c848-csgo` (если её нет —
+   `main`) — это версия.
 2. Сравнивает её с `%LOCALAPPDATA%\skeet-loader\version.txt`.
 3. Если версия другая (или `skeet.dll` в кэше нет/битая) — качает
-   `skeet/dist/skeet.dll` этой ревизии и перезаписывает кэш.
+   `dist/skeet.dll` этой ревизии и перезаписывает кэш.
    Источники: сначала `raw.githubusercontent.com`, если он недоступен —
    `api.github.com` (raw-эндпоинт с `Accept: application/vnd.github.raw`).
 4. Ищет запущенный процесс `csgo.exe`. Если его нет — молча выходит:

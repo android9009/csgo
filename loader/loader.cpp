@@ -1,10 +1,11 @@
 // skeet-loader — запуск CS:GO «одной кнопкой».
 //
 // Что делает при двойном клике (аргументы не нужны):
-//   1. Спрашивает у GitHub sha последнего коммита ветки (это и есть версия).
+//   1. Спрашивает у GitHub sha последнего коммита ветки (это и есть версия):
+//      сначала arena/6416c848-csgo, затем main.
 //   2. Сравнивает с version.txt из %LOCALAPPDATA%\skeet-loader.
 //   3. Если версия новая (или DLL нет / файл битый) — скачивает свежий
-//      skeet/dist/skeet.dll и перезаписывает кэш.
+//      dist/skeet.dll из этой ветки и перезаписывает кэш.
 //   4. Если игра не запущена — запускает её (Steam-библиотека или steam://).
 //   5. Ждёт окно игры и инжектит DLL (LoadLibraryW в удалённом потоке).
 //
@@ -26,9 +27,20 @@ constexpr wchar_t kApiHost[] = L"api.github.com";
 constexpr wchar_t kRawHost[] = L"raw.githubusercontent.com";
 constexpr wchar_t kOwner[] = L"android9009";
 constexpr wchar_t kRepo[] = L"csgo";
-constexpr wchar_t kBranch[] = L"arena/cccfb477-csgo";
 constexpr wchar_t kDllName[] = L"skeet.dll";          // в кэше и в репозитории
-constexpr wchar_t kDllRepoPath[] = L"/skeet/dist/";    // путь внутри репозитория
+// Ветка, из которой берётся DLL, и путь к ней внутри репозитория. Первая
+// рабочая запись выигрывает, поэтому при вливании ветки в main лоадер сам
+// переедет на /dist/ оттуда. Старая схема /skeet/dist/ на ветке
+// arena/cccfb477-csgo сюда намеренно не входит: она больше не обновляется,
+// и раньше лоадер качал именно оттуда — то есть всегда устаревшую DLL.
+struct RepoSource {
+    const wchar_t* branch;
+    const wchar_t* path;
+};
+constexpr RepoSource kSources[] = {
+    {L"arena/6416c848-csgo", L"/dist/"},
+    {L"main", L"/dist/"},
+};
 constexpr wchar_t kVersionName[] = L"version.txt";     // метка скачанной ревизии
 constexpr wchar_t kCacheFolder[] = L"skeet-loader";
 constexpr wchar_t kWindowClass[] = L"Valve001";
@@ -298,9 +310,10 @@ bool inject(DWORD pid, const std::wstring& dll) {
 }
 
 // Скачивание DLL: сначала CDN, потом API (на случай блокировки raw).
-bool download_dll(const std::wstring& ref, std::vector<char>& out) {
+bool download_dll(const std::wstring& ref, const std::wstring& path,
+                  std::vector<char>& out) {
     const std::wstring raw_url =
-        std::wstring(L"/") + kOwner + L"/" + kRepo + L"/" + ref + kDllRepoPath + kDllName;
+        std::wstring(L"/") + kOwner + L"/" + kRepo + L"/" + ref + path + kDllName;
     if (HINTERNET raw = open_connection(kRawHost)) {
         Response response;
         const bool fetched = http_get(raw, raw_url, response);
@@ -311,7 +324,7 @@ bool download_dll(const std::wstring& ref, std::vector<char>& out) {
         }
     }
     const std::wstring api_url = std::wstring(L"/repos/") + kOwner + L"/" + kRepo + L"/contents" +
-                                 kDllRepoPath + kDllName + L"?ref=" + ref;
+                                 path + kDllName + L"?ref=" + ref;
     if (HINTERNET api = open_connection(kApiHost)) {
         Response response;
         const bool fetched = http_get(api, api_url, response, L"application/vnd.github.raw");
@@ -334,13 +347,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // -------------------------------------------------- версия и загрузка -----
     // Молча: ни консоли, ни лог-файла, ни окон. Любая неудача — просто выход.
     std::string remote;
-    if (HINTERNET api = open_connection(kApiHost)) {
-        Response branch;
-        const std::wstring url =
-            std::wstring(L"/repos/") + kOwner + L"/" + kRepo + L"/branches/" + kBranch;
-        if (http_get(api, url, branch) && branch.status == 200)
-            remote = json_string(std::string(branch.body.begin(), branch.body.end()), "sha");
-        WinHttpCloseHandle(api);
+    std::wstring remote_path;
+    for (const auto& source : kSources) {
+        if (HINTERNET api = open_connection(kApiHost)) {
+            Response branch;
+            const std::wstring url =
+                std::wstring(L"/repos/") + kOwner + L"/" + kRepo + L"/branches/" + source.branch;
+            std::string sha;
+            if (http_get(api, url, branch) && branch.status == 200)
+                sha = json_string(std::string(branch.body.begin(), branch.body.end()), "sha");
+            WinHttpCloseHandle(api);
+            if (!sha.empty()) {
+                remote = std::move(sha);
+                remote_path = source.path;
+                break;
+            }
+        }
     }
 
     // Качаем рядом во временный файл и подменяем кэш атомарно. Старая DLL
@@ -359,7 +381,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             return stop(1);
     } else if (remote != local || !cached) {
         std::vector<char> dll;
-        const bool fetched = download_dll(widen(remote), dll) && write_file(temp_path, dll);
+        const bool fetched =
+            download_dll(widen(remote), remote_path, dll) && write_file(temp_path, dll);
         bool replaced = false;
         if (fetched)
             replaced = MoveFileExW(temp_path.c_str(), dll_path.c_str(),

@@ -1,6 +1,6 @@
 # skeet.dll (prebuilt)
 
-Готовая сборка из ветки `arena/cccfb477-csgo`.
+Готовая сборка из ветки `arena/6416c848-csgo` (путь в репозитории — `dist/`).
 
 ```
 skeet.dll          PE32, machine 0x14c (i386), 5 331 968 байт
