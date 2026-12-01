@@ -105,22 +105,26 @@ RageAimbotMenu::RageAimbotMenu(Tab& tab, ConfigRegistries& settings, WidgetIdent
     multipoint_scale_->value_labels.emplace(24, L"Auto");
     if (*multipoint_scale_->value == 24)
         multipoint_scale_->update_value_text();
-    // Порядок как в референсе: сначала все пороги урона, затем хитшанс.
-    // Каждый оверрайд идёт сразу после своего базового слайдера, вместе со
-    // своим ключом: базовое значение → чекбокс оверрайда → его ключ → его
-    // значение.
+    // Порядок строк сверху вниз: многоточечность (выше) → минимальный хитшанс →
+    // минимальный урон → оба оверрайда подряд, сначала урон, затем хитшанс.
+    // Меняется только порядок построения строк: хеши конфига, подписи, ключи и
+    // script_name остаются прежними, поэтому сохранённые конфиги, группы
+    // оружия и Lua-скрипты (ищут контролы по имени, а не по позиции) не
+    // затрагиваются.
+    auto& chance = slider(0x3F5E5553, u"Minimum hit chance", 0, 100, 0x25);
+    chance.value_labels.emplace(0, L"Off");
+    if (*chance.value == 0)
+        chance.update_value_text();
+
     add<RageDamageSlider>(category_, 0x18C0E6BE, u"Minimum damage",
                           value<IntegerConfig>(settings, 0x18C0E6BE), identities);
+
     auto& override = checkbox(0xB80303B4, u"Minimum damage override");
     key(0x7EB3A142);
     auto& override_damage = add<RageDamageSlider>(
         category_, 0x7DC413FE, u"", value<IntegerConfig>(settings, 0x7DC413FE), identities);
     tie(0, override, override_damage);
 
-    auto& chance = slider(0x3F5E5553, u"Minimum hit chance", 0, 100, 0x25);
-    chance.value_labels.emplace(0, L"Off");
-    if (*chance.value == 0)
-        chance.update_value_text();
     // The override chance keeps its own descriptor, so the base slider is never
     // rewritten; it only applies while the key below it is held.
     auto& chance_override = checkbox(0x4C7E1A93, u"Minimum hit chance override");
