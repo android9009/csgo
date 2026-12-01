@@ -258,6 +258,10 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     // пробития — упрутся в стену и отсеются, а по стене всё равно решает первая
     // (головная) точка.
     constexpr std::int32_t kPenetratingTracesPerCandidate = 4;
+    // Летальная цель: хватает любого урона не ниже её здоровья.
+    const auto effective_minimum_damage =
+        candidate.health > 0 && candidate.health < policy.minimum_damage ? candidate.health
+                                                                         : policy.minimum_damage;
     std::int32_t penetrating_traces = 0;
     bool wall_case = false;
     for (std::size_t point_index = 0; point_index != points.size(); ++point_index) {
@@ -265,8 +269,11 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
         TargetPoint point{};
         point.hitbox = point.hitgroup = -1;
         // Ранний выход по дамагу: голова (1) и generic (0) сканируются всегда.
-        if (policy.minimum_damage > 0 && descriptor.hitgroup > 1 &&
-            damage_ceiling(descriptor.hitgroup) < policy.minimum_damage) {
+        // Для летальной цели (health ниже минимума урона) порог смягчается до
+        // её здоровья, иначе все точки корпуса отсекались и с Prefer body aim
+        // чит всё равно стрелял в голову.
+        if (effective_minimum_damage > 0 && descriptor.hitgroup > 1 &&
+            damage_ceiling(descriptor.hitgroup) < effective_minimum_damage) {
             point_damage[point_index] = 0;
             continue;
         }

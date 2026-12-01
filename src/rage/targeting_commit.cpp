@@ -389,25 +389,6 @@ void evaluate_final_hitchance_sample(BallisticEngine& engine, const FinalHitchan
         votes.stopped.exchange(1, std::memory_order_relaxed);
 }
 
-namespace {
-// ЭТАП 6 (FPS): при нулевом разбросе (AWP/SCOUT в прицеле, любой сервер с
-// нулевым спредом) все сэмплы совпадают, и 32/64 одинаковые трассы дают ровно
-// тот же ответ, что одна. Сравнение дешёвое, трассы — нет.
-bool uniform_spread_samples(std::span<const RageSpreadSample, 128> samples,
-                            const FinalHitchancePlan& plan) noexcept {
-    if (plan.samples == 0 || plan.sample_stride == 0)
-        return false;
-    if (plan.samples * plan.sample_stride > samples.size())
-        return false;
-    const auto first = samples[0];
-    for (std::uint32_t index = 1; index != plan.samples; ++index) {
-        const auto& sample = samples[index * plan.sample_stride];
-        if (sample.first != first.first || sample.second != first.second)
-            return false;
-    }
-    return true;
-}
-} // namespace
 RageHitchance final_hitchance_fraction(const FinalHitchanceVotes& votes,
                                        std::int32_t failure_budget) noexcept {
     const auto packed = votes.packed.load(std::memory_order_relaxed);
@@ -430,12 +411,6 @@ RageHitchance evaluate_final_hitchance_inline(BallisticEngine& engine,
         return {};
     if (!input.complete_spread && plan.samples == CompleteSpread::seed_count)
         return {};
-    if (!input.complete_spread && uniform_spread_samples(samples, plan)) {
-        // Совпадающие сэмплы: одна трасса вместо plan.samples.
-        evaluate_final_hitchance_sample(engine, input, samples[0], plan.failure_budget, votes, 0);
-        const bool hit = (votes.packed.load(std::memory_order_relaxed) & 0xffffU) != 0;
-        return {hit ? plan.samples : 0U, hit ? 1.0f : 0.0f};
-    }
     if (plan.samples == CompleteSpread::seed_count && identical_seed_rays(input.complete_spread)) {
         // Exact reduction for identical outcomes (including no-spread servers).
         // It preserves the full probability without repeating identical traces.
@@ -483,8 +458,7 @@ RageHitchance evaluate_final_hitchance_parallel(BallisticEngine& engine,
                                                 std::span<const RageSpreadSample, 128> samples,
                                                 const FinalHitchancePlan& plan,
                                                 engine::JobDispatcher& jobs) {
-    if (identical_seed_rays(input.complete_spread) ||
-        (!input.complete_spread && uniform_spread_samples(samples, plan)))
+    if (identical_seed_rays(input.complete_spread))
         return evaluate_final_hitchance_inline(engine, input, samples, plan);
     FinalHitchanceVotes votes;
     if ((plan.samples != CompleteSpread::seed_count && plan.samples * plan.sample_stride > samples.size()) ||
@@ -799,7 +773,10 @@ TargetShotChoice select_target_for_shot(TargetBatch& batch,
     for (std::size_t i = 0; i != batch.count; ++i) {
         auto& candidate = *batch.candidates[i];
         float chance = 1.0f;
-        if (experimental || (context_flags & 0x10U)) {
+        // Порог Minimum hit chance проверяется всегда, когда он задан: без
+        // этого кадр уходил в спред с chance = 1.0 (и бот стрелял вместо
+        // задержки), если 0x10 не выставлен вызывающей стороной.
+        if (experimental || (context_flags & 0x10U) || chance_floor > 0.0f) {
             const auto& evaluation = evaluations[i];
             const auto evaluate = [&] {
                 return evaluate_target_hitchance(*evaluation.context, candidate, *evaluation.record,
