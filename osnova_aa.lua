@@ -2055,38 +2055,11 @@ local GRENADE_DEFS = {
 }
 
 local function active_weapon_def_safe()
-	-- Prefer a weapon exposed by the host so this does not require the skin script.
-	local lp, weapon, def
-	pcall(function() lp = entities.GetLocalPlayer() end)
-	if lp then
-		pcall(function() weapon = lp:GetPropEntity("m_hActiveWeapon") end)
-		if type(weapon) == "number" then weapon = nil end
-		if not weapon then pcall(function() weapon = lp:GetFieldEntity("m_hActiveWeapon") end) end
-		if type(weapon) == "number" then weapon = nil end
-		if not weapon then pcall(function() weapon = lp:GetWeapon() end) end
-		if type(weapon) == "number" then weapon = nil end
-		if weapon then
-			for _, method in ipairs({"GetWeaponID", "GetWeaponId", "GetItemDefinitionIndex"}) do
-				pcall(function() if not def then def = tonumber(weapon[method](weapon)) end end)
-				if def and def <= 0 then def = nil end
-			end
-			for _, method in ipairs({"GetFieldInt", "GetPropInt", "GetProp"}) do
-				pcall(function() if not def then def = tonumber(weapon[method](weapon, "m_iItemDefinitionIndex")) end end)
-				if def and def <= 0 then def = nil end
-			end
-			if not def then
-				local class
-				pcall(function() class = weapon:GetClass() end)
-				if type(class) == "string" and class:lower():find("weaponssg08", 1, true) then def = 40 end
-			end
-		end
-	end
-	if not def or def <= 0 then
-		pcall(function()
-			local api = rawget(_G, "AWCHANGER_API")
-			if api and api.activeDef then def = tonumber(api.activeDef()) end
-		end)
-	end
+	local def = nil
+	pcall(function()
+		local api = rawget(_G, "AWCHANGER_API")
+		if api and api.activeDef then def = api.activeDef() end
+	end)
 	return def
 end
 
@@ -2577,29 +2550,26 @@ local AS = {
 }
 
 local AS_FFI = rawget(_G, "ffi")
-if not AS_FFI then
-    local ok, lib = pcall(require, "ffi")
-    if ok then AS_FFI = lib end
-end
-local AS_USER32
-if AS_FFI then
-    pcall(AS_FFI.cdef, "void keybd_event(unsigned char, unsigned char, unsigned long, uintptr_t);")
-    pcall(AS_FFI.cdef, "short GetAsyncKeyState(int);")
-    local ok, lib = pcall(AS_FFI.load, "user32")
-    if ok then AS_USER32 = lib end
-end
+pcall(function()
+    if AS_FFI then
+        AS_FFI.cdef[[
+            void keybd_event(unsigned char bVk, unsigned char bScan, unsigned long dwFlags, unsigned long dwExtraInfo);
+            short GetAsyncKeyState(int vKey);
+        ]]
+    end
+end)
 
 local VK_SHIFT, VK_W, VK_A, VK_S, VK_D = 0x10, 0x57, 0x41, 0x53, 0x44
 local KEYUP = 0x0002
 
 local function as_key(vk, down)
-    if not AS_USER32 then return end
-    pcall(function() AS_USER32.keybd_event(vk, 0, down and 0 or KEYUP, 0) end)
+    if not AS_FFI then return end
+    pcall(function() AS_FFI.C.keybd_event(vk, 0, down and 0 or KEYUP, 0) end)
 end
 
 local function as_down(vk)
-    if not AS_USER32 then return false end
-    local ok, v = pcall(function() return AS_USER32.GetAsyncKeyState(vk) end)
+    if not AS_FFI then return false end
+    local ok, v = pcall(function() return AS_FFI.C.GetAsyncKeyState(vk) end)
     return ok and v and bit.band(v, 0x8000) ~= 0 or false
 end
 
@@ -2628,7 +2598,7 @@ end
 
 local function as_set_script_keys(w, s, a, d)
     if w or s or a or d then
-        if not AS.active then as_save_user_keys() end
+        as_save_user_keys()
         -- force override physical WASD before pressing counter keys
         as_key(VK_W, false); as_key(VK_A, false); as_key(VK_S, false); as_key(VK_D, false)
         AS.keys.w, AS.keys.a, AS.keys.s, AS.keys.d = false, false, false, false
@@ -2689,14 +2659,13 @@ end
 
 local function as_auto_off()
     local r = as_auto_ref(); if not r then return end
-    if AS.auto_saved == nil then pcall(function() AS.auto_saved = r:GetValue() end) end
-    if AS.auto_saved ~= nil then pcall(function() r:SetValue(false) end) end
+    if AS.auto_saved == nil then pcall(function() AS.auto_saved = r:GetValue() and true or false end) end
+    pcall(function() r:SetValue(false) end)
 end
 
 local function as_auto_restore()
-    if AS.auto_saved == nil then return end
-    local r = as_auto_ref(); if not r then return end
-    pcall(function() r:SetValue(AS.auto_saved) end)
+    local r = as_auto_ref(); if not r or AS.auto_saved == nil then return end
+    pcall(function() r:SetValue(AS.auto_saved and true or false) end)
     AS.auto_saved = nil
 end
 
@@ -2921,25 +2890,13 @@ local function as_air_stop(cmd, lp)
         as_auto_restore(); as_release(true); return
     end
 
-    if not AS_USER32 then
-        as_auto_restore(); as_release(true)
-        if not AS.input_warned then
-            print("[osnova air stop] user32 / LuaJIT FFI недоступны")
-            AS.input_warned = true
-        end
-        return
-    end
-
     -- Only Scout/SSG 08. Do not air-stop with grenades, knife, pistols, AWP, autos, rifles, etc.
     if not as_is_scout(lp) then
         as_auto_restore(); as_release(true); AS.last_o = nil; AS.last_t = nil; return
     end
 
-    local flags
-    pcall(function() flags = tonumber(lp:GetFieldInt("m_fFlags")) end)
-    if flags == nil then pcall(function() flags = tonumber(lp:GetPropInt("m_fFlags")) end) end
-    if flags == nil then pcall(function() flags = tonumber(lp:GetProp("m_fFlags")) end) end
-    local in_air = flags ~= nil and bit.band(flags, FL_ONGROUND) == 0
+    local flags = field_int(lp, "m_fFlags")
+    local in_air = bit.band(flags, FL_ONGROUND) == 0
     if not in_air then
         as_auto_restore(); as_release(true); AS.last_o = nil; AS.last_t = nil; return
     end
@@ -2959,7 +2916,7 @@ local function as_air_stop(cmd, lp)
     if not AS.keys.shift then as_key(VK_SHIFT, true); AS.keys.shift = true end
 
     local v = as_velocity(lp)
-    if not v or not v.x then as_auto_restore(); as_release(true); return end
+    if not v or not v.x then as_release(false); return end
 
     local yaw = math.rad(pre_va.y or 0)
     local fx, fy = math.cos(yaw), math.sin(yaw)
