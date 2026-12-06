@@ -14,7 +14,16 @@
 -- Метка по умолчанию — "gamesense": под неё попадают строки самого чита
 -- (например "[gamesense] [jitter] FIRE/HIT/MISS"), а всё остальное отсекается.
 -- Метка правится в MISC → Miscellaneous → Console filter text. Пустая метка =
--- прятать вообще всё (вариант «консоль пустая, логи чита не нужны»).
+-- прятать вообще всё.
+--
+-- ПРОИЗВОДИТЕЛЬНОСТЬ. Никакого опроса по кадрам: ни paint, ни таймеров, ноль
+-- работы в простое. Скрипт трогает движок ровно в трёх случаях:
+--   1) один раз при загрузке;
+--   2) когда сменился тумблер или метка (пользователь что-то поменял);
+--   3) на редких событиях, которые могут сбросить фильтр, — ввод команды в
+--      консоль (exec cfg), смена карты, загрузка уровня. И там сначала идёт
+--      сравнение: если фильтр уже на месте, в движок ничего не пишется.
+-- Объекты cvar кэшируются при первом обращении: по имени их больше не ищем.
 --
 -- Прежние значения con_filter_* запоминаются и возвращаются, когда галочку
 -- снимаешь или скрипт выгружается: чужой конфиг не ломается.
@@ -32,25 +41,31 @@ local NAMES = {
 }
 
 -- ---------------------------------------------------------------- cvar'ы -----
+-- Кэш объектов: cvar.con_filter_* резолвится один раз за запуск скрипта.
+local objects = {}
+
 local function object_of(name)
+    local cached = objects[name]
+    if cached ~= nil then
+        return cached
+    end
     if type(cvar) ~= 'table' then
         return nil
     end
     local ok, object = pcall(function()
         return cvar[name]
     end)
-    if not ok then
-        return nil
+    if not ok or object == nil then
+        return nil -- не кэшируем: движок может отдать объект позже
     end
+    objects[name] = object
     return object
 end
 
 local function read_int(name, fallback)
     local object = object_of(name)
     if object ~= nil then
-        local ok, value = pcall(function()
-            return object:get_int()
-        end)
+        local ok, value = pcall(object.get_int, object)
         if ok and type(value) == 'number' then
             return math.floor(value)
         end
@@ -68,9 +83,7 @@ end
 local function read_string(name, fallback)
     local object = object_of(name)
     if object ~= nil then
-        local ok, value = pcall(function()
-            return object:get_string()
-        end)
+        local ok, value = pcall(object.get_string, object)
         if ok and type(value) == 'string' then
             return value
         end
@@ -87,9 +100,7 @@ end
 local function write_int(name, value)
     local object = object_of(name)
     if object ~= nil then
-        local ok = pcall(function()
-            return object:set_int(value)
-        end)
+        local ok = pcall(object.set_int, object, value)
         if ok then
             return true
         end
@@ -103,9 +114,7 @@ end
 local function write_string(name, value)
     local object = object_of(name)
     if object ~= nil then
-        local ok = pcall(function()
-            return object:set_string(value)
-        end)
+        local ok = pcall(object.set_string, object, value)
         if ok then
             return true
         end
@@ -117,10 +126,8 @@ local function write_string(name, value)
 end
 
 -- --------------------------------------------------- сохранение и откат ------
--- Что стояло в con_filter_* до нас. Запоминаем один раз за запуск.
-local saved = nil
--- Что именно мы сейчас поставили в con_filter_text (для сторожа ниже).
-local current_token = nil
+local saved = nil        -- что стояло в con_filter_* до нас
+local current_marker = nil -- что мы сейчас держим в con_filter_text
 
 local function remember()
     if saved ~= nil then
@@ -141,21 +148,38 @@ local function restore()
     write_string(NAMES.text, saved.text)
     write_string(NAMES.out, saved.out)
     saved = nil
-    current_token = nil
+    current_marker = nil
 end
 
+-- Пустая метка = спрятать всё. Строка уникальная (чтобы случайно не совпасть
+-- ни с одной строкой игры) и генерируется один раз за запуск: иначе каждое
+-- событие ставило бы новую метку и снова писало в cvar'ы.
+local hidden_marker = nil
+
+local function marker_for(token)
+    if type(token) == 'string' and token ~= '' then
+        return token
+    end
+    if hidden_marker == nil then
+        hidden_marker = ('__console_filter_%d'):format(math.random(1, 1000000))
+    end
+    return hidden_marker
+end
+
+-- Ставит фильтр. Если он уже стоит — в движок не пишет ничего.
 local function apply(token)
+    local marker = marker_for(token)
     remember()
-    local marker = token
-    if type(marker) ~= 'string' or marker == '' then
-        -- Пустая метка = спрятать всё. Строка уникальная, чтобы случайно не
-        -- совпасть ни с одной строкой игры.
-        marker = ('__console_filter_%d'):format(math.random(1, 1000000))
+    if current_marker == marker
+        and read_int(NAMES.enable, 0) == 1
+        and read_string(NAMES.text, '') == marker
+        and read_string(NAMES.out, '') == '' then
+        return marker -- уже стоит: ни одной записи в cvar'ы
     end
     write_int(NAMES.enable, 1)
     write_string(NAMES.text, marker)
     write_string(NAMES.out, '')
-    current_token = marker
+    current_marker = marker
     return marker
 end
 
@@ -197,71 +221,71 @@ if type(token) ~= 'string' then
     token = DEFAULT_TOKEN
 end
 
+local function is_on()
+    if reference == nil then
+        return true
+    end
+    return ui.get(reference) == true
+end
+
+local function token_from_ui()
+    if textbox == nil then
+        return token
+    end
+    local value = ui.get(textbox)
+    if type(value) == 'string' then
+        return value
+    end
+    return token
+end
+
 local function refresh()
-    local on = true
-    if reference ~= nil then
-        on = ui.get(reference) == true
-    end
-    store_write('console_filter.enabled', on)
-    if textbox ~= nil then
-        ui.set_visible(textbox, on)
-    end
+    local on = is_on()
     if on then
-        local marker = token
-        if textbox ~= nil then
-            local value = ui.get(textbox)
-            if type(value) == 'string' then
-                marker = value
-            end
-            store_write('console_filter.token', marker)
-        end
-        apply(marker)
+        apply(token_from_ui())
     else
         restore()
     end
 end
 
 if has_ui then
-    local ok_textbox = pcall(ui.set, textbox, token)
-    if not ok_textbox then
-        -- Старые сборки у textbox без значения: молча идём дальше.
-    end
+    pcall(ui.set, textbox, token)
     pcall(ui.set, reference, enabled)
-    pcall(ui.set_callback, reference, refresh)
-    pcall(ui.set_callback, textbox, refresh)
     pcall(ui.set_visible, textbox, enabled)
+    pcall(ui.set_callback, reference, function()
+        store_write('console_filter.enabled', is_on())
+        pcall(ui.set_visible, textbox, is_on())
+        refresh()
+    end)
+    pcall(ui.set_callback, textbox, function()
+        store_write('console_filter.token', token_from_ui())
+        refresh()
+    end)
 end
 
 -- Первое применение: фильтр включён сразу после запуска скрипта.
 refresh()
 
--- --------------------------------------------------------------- сторож ------
--- Игра может сама сбросить фильтр (загрузка конфига, смена карты, exec cfg),
--- поэтому раз в секунду сверяем значения. Проверка дешёвая: два чтения cvar.
-local next_check = 0
+-- ------------------------------------------------------- редкие события ------
+-- Только то, что реально может сбросить con_filter_*: загрузка конфига
+-- (post_config_load), команда, набранная в консоли (console_input, туда же
+-- попадает exec), загрузка уровня (level_init). Сторожа по кадрам нет вообще.
+-- Имена событий — из списка, который сборка знает (src/events/
+-- event_name_storage.cpp); чужие имена она не принимает, поэтому всё в pcall.
+local reapply_events = { 'post_config_load', 'console_input', 'level_init' }
 
 if type(client) == 'table' and type(client.set_event_callback) == 'function' then
-    client.set_event_callback('paint', function()
-        local now = 0
-        if type(globals) == 'table' and type(globals.realtime) == 'number' then
-            now = globals.realtime
-        end
-        if now < next_check then
+    local function reapply()
+        if not is_on() then
             return
         end
-        next_check = now + 1
-
-        if reference ~= nil and ui.get(reference) ~= true then
-            return
-        end
-        if current_token == nil
-            or read_int(NAMES.enable, 1) ~= 1
-            or read_string(NAMES.text, '') ~= current_token then
-            refresh()
-        end
-    end)
-
-    -- Выгрузка скрипта: возвращаем то, что было до нас.
+        apply(token_from_ui())
+    end
+    for i = 1, #reapply_events do
+        pcall(client.set_event_callback, reapply_events[i], reapply)
+    end
+    -- Выгрузка скрипта: возвращаем то, что было до нас. В сборках, где события
+    -- shutdown нет, вызов тихо отбрасывается — фильтр просто останется включён.
     pcall(client.set_event_callback, 'shutdown', function()
         restore()
     end)
@@ -270,5 +294,5 @@ end
 -- Строка-подтверждение проходит через тот же фильтр: в ней есть метка.
 if type(client) == 'table' and type(client.color_log) == 'function' then
     pcall(client.color_log, 150, 200, 255, '[console filter] включён, метка: '
-        .. tostring(current_token))
+        .. tostring(current_marker))
 end
