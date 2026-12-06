@@ -99,49 +99,136 @@ MANUAL = {
 	other  = { { 124, -52 }, { 117, -67 }, { 108, -70 }, { 120, -62 } },
 }
 
--- Viewmodel: используем публичный API конваров вместо записи по адресам DLL.
--- Исходные значения сохраняются перед первым изменением и восстанавливаются.
-local VM = { base = nil, last = nil, tick = 0, warned = false }
-function VM.restore()
-	if not VM.base or not client or type(client.SetConVar) ~= "function" then return end
-	for i, axis in ipairs({ "x", "y", "z" }) do
-		pcall(client.SetConVar, "viewmodel_offset_" .. axis, VM.base[i], true)
-	end
-	VM.base, VM.last = nil, nil
-end
-function VM.set(x, y, z)
-	if x == 0 and y == 0 and z == 0 then VM.restore() return end
-	if not client or type(client.GetConVar) ~= "function" or type(client.SetConVar) ~= "function" then
-		if not VM.warned then print("[osnova camera] client GetConVar/SetConVar недоступны") VM.warned = true end
-		return
-	end
-	if not VM.base then
-		local base = {}
-		for i, axis in ipairs({ "x", "y", "z" }) do
-			local ok, value = pcall(client.GetConVar, "viewmodel_offset_" .. axis)
-			if not ok or tonumber(value) == nil then
-				if not VM.warned then print("[osnova camera] не удалось прочитать viewmodel_offset_" .. axis) VM.warned = true end
-				return
-			end
-			base[i] = tonumber(value)
+-- Viewmodel: чтение и запись ConVarRef из проверенного паттерна client.dll.
+-- SetConVar ограничивает стандартный диапазон; прямое значение позволяет больше.
+local VM = (function()
+	local H           = math.huge -- "ещё не писали": любое значение отличается -> первая запись пройдёт
+	local VM = { ok = false, why = nil, refs = nil, applied = false, last = { H, H, H }, tick = 0 }
+
+	local DLL         = "client.dll"
+	local GET_OFFSETS = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 49 8B E8 48 8B F2 48 8B F9 E8"
+		local VALUE_OFF   = 0x58 -- ConVar::m_fValue (как в ConVarRef::GetFloat)
+	local SCALE       = 0.1  -- слайдер -30..30 -> -3..3 (игровой диапазон примерно +-2.5)
+	local LIMIT       = 100.0  -- предохранитель от абсурдных значений
+
+	local function getFfi()
+		local f = rawget(_G, "ffi")
+		if not f then
+			local ok, lib = pcall(require, "ffi")
+			if ok then f = lib end
 		end
-		VM.base = base
+		return f
 	end
-	VM.tick = VM.tick + 1
-	local values = { x, y, z }
-	for i, axis in ipairs({ "x", "y", "z" }) do
-		local want = math.max(-8, math.min(8, VM.base[i] + values[i] * 0.1))
-		if not VM.last or VM.last[i] ~= want or VM.tick % 120 == 0 then
-			local ok, result = pcall(client.SetConVar, "viewmodel_offset_" .. axis, tostring(want), true)
-			if not ok or result == false then
-				if not VM.warned then print("[osnova camera] не удалось записать viewmodel_offset_" .. axis) VM.warned = true end
-				return
+
+	local function convarOf(ref)
+		local f = getFfi()
+		if not f or not ref or ref == 0 then return nil end
+		local cv = f.cast("uint64_t*", ref + 8)[0] -- ConVarRef: +8 = ConVar*
+		if not cv or cv < 0x10000 then return nil end
+		return cv
+	end
+
+	local function valueOf(cv)
+		local v = getFfi().cast("float*", cv + VALUE_OFF)[0]
+		if v ~= v or v > 1e4 or v < -1e4 then return nil end -- NaN / мусор
+		return v
+	end
+
+	-- адреса трёх ConVarRef (x, y, z)
+	function VM.resolve()
+		if VM.refs then return VM.refs end
+		local f = getFfi()
+		if not f then VM.why = "нет LuaJIT ffi" return nil end
+		local base = mem.GetModuleBase(DLL)
+		if not base or base == 0 then VM.why = "client.dll не загружен" return nil end
+
+		local refs, fn = {}, 0
+		pcall(function()
+			local a = mem.FindPattern(DLL, GET_OFFSETS)
+			if a and a ~= 0 then fn = a end
+		end)
+		if fn ~= 0 then
+			local p, off = f.cast("const uint8_t*", fn), 0
+			while off <= 0x100 and #refs < 3 do
+				if p[off] == 0x48 and p[off + 1] == 0x8D and p[off + 2] == 0x0D then
+					refs[#refs + 1] = fn + off + 7 + f.cast("int32_t*", fn + off + 3)[0]
+					off = off + 7
+				else
+					off = off + 1
+				end
 			end
 		end
+		-- три ConVarRef должны идти подряд с шагом 0x10, иначе отказываемся от записи
+		if not (#refs == 3 and (refs[2] - refs[1]) == 0x10 and (refs[3] - refs[2]) == 0x10) then
+			VM.why = "паттерн viewmodel не найден или изменился"
+			return nil
+		end
+		local axis = { "x", "y", "z" }
+		for i = 1, 3 do
+			local cv = convarOf(refs[i])
+			local v = cv and valueOf(cv)
+			if not v or v > 64 or v < -64 then
+				VM.why = "viewmodel_offset_" .. axis[i] .. ": конвар не читается"
+				return nil
+			end
+		end
+		VM.refs = refs
+		return refs
 	end
-	VM.last = { math.max(-8, math.min(8, VM.base[1] + x * 0.1)), math.max(-8, math.min(8, VM.base[2] + y * 0.1)), math.max(-8, math.min(8, VM.base[3] + z * 0.1)) }
-end
-function VM.uninstall() VM.restore() end
+
+	local function write(i, v)
+		local cv = VM.refs and convarOf(VM.refs[i])
+		if not cv then return false end
+		getFfi().cast("float*", cv + VALUE_OFF)[0] = v
+		VM.last[i] = v
+		return true
+	end
+
+	-- вернуть игровые значения (то, что стояло до нас)
+	function VM.restore()
+		if not (VM.refs and VM.base) then return end
+		for i = 1, 3 do write(i, VM.base[i]) end
+		VM.applied = false
+	end
+
+	-- on = false -> ничего не делаем; x/y/z = сглаженные слайдеры, idle = слайдеры в нуле
+	function VM.set(on, x, y, z, idle)
+		if not on then return end
+		if not VM.resolve() then return end
+		if not VM.base then
+			VM.base = { 0, 0, 0 }
+			for i = 1, 3 do
+				local cv = convarOf(VM.refs[i])
+				VM.base[i] = (cv and valueOf(cv)) or 0
+			end
+			VM.ok = true
+		end
+		-- всё по нулям: не лезем в настройки игрока вообще
+		if idle or (math.abs(x) < 1e-3 and math.abs(y) < 1e-3 and math.abs(z) < 1e-3) then
+			if VM.applied then VM.restore() end
+			return
+		end
+		local want = { VM.base[1] + x * SCALE, VM.base[2] + y * SCALE, VM.base[3] + z * SCALE }
+		-- раз в ~2 секунды переписываем даже неизменные значения: игра может
+		-- сбросить конвар сама (exec конфига, смена карты и т.п.)
+		VM.tick = VM.tick + 1
+		local force = (VM.tick % 120) == 0
+		for i = 1, 3 do
+			local w = want[i]
+			if w > LIMIT then w = LIMIT elseif w < -LIMIT then w = -LIMIT end
+			if force or math.abs(w - VM.last[i]) > 0.0005 then write(i, w) end
+		end
+		VM.applied = true
+	end
+
+	function VM.uninstall()
+		pcall(VM.restore)
+		VM.refs, VM.base, VM.applied, VM.ok = nil, nil, false, false
+		VM.last = { H, H, H }
+	end
+
+	return VM
+end)()
 
 -- ============================================================
 -- Matchmaking region changer (ported from femka, silent/no prints)
@@ -1081,13 +1168,13 @@ rg_auto_refresh = function(force)
 	end
 end
 
--- viewmodel offset (World > Camera). используем конвары viewmodel_offset_*
+-- viewmodel offset (World > Camera). прямые значения viewmodel_offset_*
 -- (см. блок VM выше): слайдер 10 = +1.0 к игровому значению конвара, т.е.
--- 0/0/0 = ровно твои настройки из меню игры, +-30 = максимальный сдвиг +-3.
+-- 0/0/0 = настройки игры, +-100 = сдвиг +-10 (без стандартного лимита конвара).
 -- всегда включено, без чекбокса / FOV.
-g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -30, 30, 0.1)
-g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -30, 30, 0.1)
-g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -30, 30, 0.1)
+g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -100, 100, 0.1)
+g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -100, 100, 0.1)
+g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -100, 100, 0.1)
 -- Чекбокс выключен = исходное значение игры; 1.33 примерно 4:3, 1.78 примерно 16:9.
 g.aspect_enable = gui.Checkbox(VMTAB, "aa_aspect_enable", "Aspect Ratio", false)
 g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio Value", 1.33, 0.5, 2.5, 0.01)
@@ -1120,7 +1207,13 @@ function ASPECT.sync(value)
 	ASPECT.tick = ASPECT.tick + 1
 	if ASPECT.last ~= value or ASPECT.tick % 120 == 0 then
 		local ok, result = pcall(client.SetConVar, "r_aspectratio", tostring(value), true)
-		if ok and result ~= false then ASPECT.last = value
+		if ok and result ~= false then
+			ASPECT.last = value
+			local read_ok, actual = pcall(client.GetConVar, "r_aspectratio")
+			if read_ok and tonumber(actual) and math.abs(tonumber(actual) - value) > 0.01 and not ASPECT.warned then
+				print("[osnova camera] Aspect Ratio не применён: запрошено " .. tostring(value) .. ", конвар вернул " .. tostring(actual))
+				ASPECT.warned = true
+			end
 		elseif not ASPECT.warned then print("[osnova camera] Aspect Ratio: запись r_aspectratio не удалась") ASPECT.warned = true end
 	end
 end
@@ -3969,10 +4062,12 @@ callbacks.Register("Draw", "aa_draw", on_draw)
 -- Отдельный callback: ошибки других частей on_draw не отключают камеру.
 callbacks.Register("Draw", "osnova_camera", function()
 	local ok, err = pcall(function()
-		VM.set(g.vm_x:GetValue(), g.vm_y:GetValue(), g.vm_z:GetValue())
+		local x, y, z = g.vm_x:GetValue(), g.vm_y:GetValue(), g.vm_z:GetValue()
+		VM.set(true, x, y, z, x == 0 and y == 0 and z == 0)
+		if VM.why and not VM.reported then print("[osnova camera] " .. VM.why) VM.reported = true end
 		ASPECT.sync(g.aspect_enable:GetValue() and g.aspect_ratio:GetValue() or 0)
 	end)
-	if not ok and not VM.warned then print("[osnova camera] " .. tostring(err)) VM.warned = true end
+	if not ok and not VM.reported then print("[osnova camera] " .. tostring(err)) VM.reported = true end
 end)
 print("[osnova camera] aspect + viewmodel loaded (camera-v2)")
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
