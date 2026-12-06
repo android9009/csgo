@@ -1221,7 +1221,7 @@ end
 g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -10, 10, 0.1)
 g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -10, 10, 0.1)
 g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -10, 10, 0.1)
--- 0 использует значение по умолчанию 1.30; положительное значение задаёт aspect напрямую.
+-- 0 = 1.30; диапазон 0.10–1.00 соответствует aspect 0.50–1.00.
 g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio (0 = 1.30)", 0, 0, 2.5, 0.01)
 
 -- Native OverrideView detour, without calling Lua on the rendering thread.
@@ -1349,7 +1349,16 @@ function ASPECT.sync(value)
 		return
 	end
 	-- Zero is an explicit reset to 1.30, not a disabled hook or last value.
-	local aspect = value <= 0 and 1.30 or math.max(0.01, math.min(2.5, value))
+	local aspect
+	if value <= 0 then
+		aspect = 1.30
+	elseif value < 1.0 then
+		-- 0.10 maps to 0.50; 1.00 remains 1.00. Values below 0.10
+		-- use the same minimum instead of the ineffective 0.01–0.49 range.
+		aspect = 0.50 + (math.max(0.10, value) - 0.10) * (0.50 / 0.90)
+	else
+		aspect = math.min(2.5, value)
+	end
 	ASPECT.ffi.cast("float*", ASPECT.data)[0] = aspect
 end
 
@@ -4207,7 +4216,7 @@ callbacks.Register("Draw", "osnova_camera", function()
 	end)
 	if not aspect_ok and not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(aspect_err)) ASPECT.warned = true end
 end)
-print("[osnova camera] aspect + viewmodel loaded (camera-v14)")
+print("[osnova camera] aspect + viewmodel loaded (camera-v15)")
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
 callbacks.Register("Unload", "aa_air_stop_unload", function()
