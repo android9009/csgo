@@ -288,3 +288,157 @@
 с настоящим образом `client.dll` (секции разложены по RVA, `ConVarRef`/`ConVar`
 подставлены): паттерн находится ровно один раз, ref-ы резолвятся в
 `0x252B9A0/B0/C0`, запись/восстановление/кламп работают, fallback-путь тоже.
+
+## Верификация базы против текущих DLL (18.11.2026, вторая волна)
+
+Прогнал все 296 записей `SIG.DB` не «на глаз», а машинно: для каждого модуля из
+`cs2 file/` разложил секции по RVA, нашёл паттерн в `.text` и сверил то, что отдаёт
+`SIG.resolve_*`, с адресом, который записан в базе:
+
+* `kind = raw` — первый матч паттерна должен совпасть с `rva`;
+* `kind = rel32` — `матч + 5 + rel32` должен совпасть с `rva`;
+* `kind = riprel` — цель RIP-relative инструкции (глобал) должна совпасть с `rva`.
+
+Итог:
+
+| состояние | сколько | что это значит |
+|---|---|---|
+| **ок** | **205** | паттерн в правильном месте, адрес/цель сходятся — можно использовать |
+| паттерн находится, но не там | 32 | 26 с флагом `ambiguous` (паттерн короткий и цепляет чужой код) + 6 `stale` |
+| паттерн мёртв | 59 | функции переписаны, в билде этих байт нет; все помечены `stale` |
+
+То есть **нет, обновлены не все**: 205 из 296 работают, 91 требуют ре-реверса.
+Все 59 мёртвых и 8 «сходится-но-не-туда» помечены `stale`, поэтому `resolve_*`
+возвращают `nil` + текст ошибки, а не мусорный адрес.
+
+### Что реально дёргают скрипты (и это главное)
+
+Проверил не базу вообще, а живые паттерны, которые скрипты вызывают в рантайме:
+
+| паттерн (где) | модуль | результат |
+|---|---|---|
+| `dwEntityList` (osnova_skin) | client.dll | ✔ 1 совпадение, глобал сходится с дампером |
+| `dwLocalPlayerController` (osnova_skin) | client.dll | ✔ 1 совпадение |
+| `dwNetworkGameClient` (osnova_skin) | engine2.dll | ✔ `0x1ceb70` |
+| `set_model` (osnova_skin) | client.dll | ✔ `0x964650` |
+| `update_subclass` (osnova_skin) | client.dll | ✔ `0x2089a0` |
+| `set_mesh_mask` (osnova_skin) | client.dll | ✔ `0xabdbf0` |
+| `regen_skins` (osnova_skin) | client.dll | ✔ `0x829e50` |
+| `SBG_SIG` — `SetBodyGroup` (osnova_skin) | client.dll | ✘ мёртв, фича bodygroup тихо выключена |
+| `GetViewModelOffsets` (osnova_aa, viewmodel) | client.dll | ✔ `0x8CEFF0` |
+| `GetPingToDataCenter` (osnova_aa, region changer) | steamnetworkingsockets.dll | ✔ `0x13D640` |
+| `GetDirectPingToPOP` (osnova_aa, region changer) | steamnetworkingsockets.dll | ✔ `0x13D1E0` |
+
+`osnova_wb.lua` своих адресов не имеет (только читает чужие оффсеты), `CreateMove`
+в `osnova_skin.lua` — это имя callback'а, а не паттерн, поэтому мёртвая запись
+`CreateMove` в базе ни на что не влияет.
+
+Вывод: **все паттерны, которые скрипты дергают сейчас, живые и попадают ровно туда,
+куда ожидает код**; из фич по сигнатурам выключена только bodygroup (`SBG_SIG`).
+
+### 32 записи «паттерн есть, адрес не тот»
+
+| запись | kind | совпадений | флаг | rva в базе |
+|---|---|---|---|---|
+| `SetItemItemIdFunction` | riprel | 1 | stale | 0xda62d0 |
+| `GetBombsiteBCenter` | riprel | 1 | stale | 0x84fdd0 |
+| `pCvar` | riprel | 1 | stale | 0x2558308 |
+| `GetAbsOrigin` | riprel | 1 | amb | 0x671d3 |
+| `pUiEngine` | riprel | 1 | stale | 0x24feaf0 |
+| `TransformTranslate3dVMT` | riprel | 1 | stale | 0x1b03918 |
+| `pViewToProjectionMatrix` | riprel | 1 | stale | 0x25643d0 |
+| `GetBombsiteACenter` | riprel | 1 | amb | 0x8cd0b0 |
+| `FrameStageNotify` | raw | 2 | amb | 0xad5720 |
+| `CInputPtrGlobal` | riprel | 2 | amb | 0x2079860 |
+| `ApplyEconCustomization` | raw | 2 | amb | 0x7aa6d0 |
+| `DispatchEffect` | raw | 2 | amb | 0x35aac0 |
+| `ParticleCollection` | raw | 2 | amb | 0x1f52e0 |
+| `TraceToExit` | raw | 2 | amb | 0x8074d0 |
+| `PostProcessQuery` | raw | 2 | amb | 0x16a9e0 |
+| `pMainMenuPanel` | riprel | 2 | amb | 0x23a3698 |
+| `PhysicsRunThink_Pawn` | raw | 2 | amb | 0xb12380 |
+| `SetTraceInit` | rel32 | 3 | amb | 0xafb750 |
+| `AutowallTracePos` | raw | 3 | amb | 0x80a330 |
+| `SetDynamicAttributeValue` | raw | 3 | amb | 0x1016900 |
+| `CEconItemCreateInstance` | raw | 3 | amb | 0x1008d90 |
+| `SetDynamicAttributeValue_raw` | raw | 3 | amb | 0x1016900 |
+| `pVPhys2World` | riprel | 3 | amb | 0x20459a0 |
+| `SetAttribute` | raw | 6 | amb | 0x174040 |
+| `LevelShutdown` | raw | 8 | amb | 0xac04e0 |
+| `Constructor` | raw | 8 | amb | 0xe24ef0 |
+| `AutowallInit` | raw | 8 | amb | 0x8e47f0 |
+| `ThinkReturn` | raw | 11 | amb | 0x31aa4f |
+| `GetRemovedAimpunch` | raw | 28 | amb | 0x112dd7 |
+| `NoClipOnChange` | raw | 30 | amb | 0x167150 |
+| `SOCreated` | raw | 89 | amb | 0x387780 |
+| `IsOverwatch` | raw | 110 | amb | 0xf07840 |
+
+Все они сейчас резолвятся в первое совпадение = не в ту функцию, поэтому в коде
+их лучше не использовать, пока не будет уточнён паттерн (или rva, если функция
+просто переехала).
+
+### 59 записей с мёртвым паттерном
+
+Их надо искать заново (по строкам/вызовам/косвенным признакам), см. таблицу
+`stale` выше. Скрипты их не используют, так что это «долг базы», а не сломанные
+фичи.
+
+| `AutowallTraceData` |
+| `BuildTemplateMaterialFromFile` |
+| `BulkRegenIterator` |
+| `C_EconEntity_BuildModernWeaponSkinMaterial` |
+| `CalcSpread` |
+| `CalcViewmodelTransform_v2` |
+| `ConvarGet` |
+| `CreateMove` |
+| `DamageFeedbackEmitter` |
+| `DrawLegs` |
+| `DrawSmokeArray` |
+| `FX_FireBullets` |
+| `FirstPersonLegs` |
+| `ForceButtonsDown` |
+| `GameEventManager_AddListener` |
+| `GameTraceLine` |
+| `GetClientSystem` |
+| `GetEconItemSystem` |
+| `GetInventoryManager` |
+| `GetPlayerModel` |
+| `GetTraceInfo_v2` |
+| `GetTransformsForHitboxList` |
+| `GetWeaponInAccuracyRecoveryTime` |
+| `GlobalLightUpdateState` |
+| `GloveApply_PerTick` |
+| `HandleEntityList` |
+| `OnBodyGroupChoiceChanged` |
+| `OnVoteResult` |
+| `OverrideView` |
+| `PerformBatchedInvalidatePhysicsRecursive` |
+| `ProcessForceSubtickMoves` |
+| `QueueForceSubtickMove` |
+| `QueuePostDataUpdates` |
+| `RegenerateWeaponSkin` |
+| `RegenerateWeaponSkin_v2` |
+| `RemoveLegs` |
+| `RenderDecals` |
+| `SetBodyGroup` |
+| `SetBodygroup` |
+| `SetMaterialGroup` |
+| `SetSceneObjectAttributeFloat4` |
+| `SetTraceData` |
+| `SetTypeKV3` |
+| `ShouldShowHudElements` |
+| `Shutdown` |
+| `StartDefuse` |
+| `TakeDamageOld` |
+| `ThirdPersonReset` |
+| `TraceGetInfo` |
+| `TracePlayerBBox` |
+| `TraceShape` |
+| `TraceShape_Client` |
+| `Update` |
+| `UpdatePostProcessing` |
+| `UpdateTurningInAccuracy` |
+| `ValidateDirectChallengeCode` |
+| `ViewModelHideZoomed` |
+| `pPlantedC4s` |
+| `pSensitivity` |

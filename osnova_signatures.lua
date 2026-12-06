@@ -59,8 +59,15 @@ SIG.BUILD = {
 	updated      = "2026-11-18",
 	dumper_build = "a2x/cs2-dumper 2026-11-25",
 	entries      = 296,   -- уникальных имён (в файле было 298 строк: SetMeshGroupMask трижды)
-	stale        = 67,
+	stale        = 67,    -- из них 59 - паттерн в текущем билде не находится вовсе,
+	                      -- 8 - находится, но rva/цель не сходятся (6 старых + GetAbsOrigin,
+	                      -- GetBombsiteACenter); resolve_* для всех 67 вернут nil
 	ambiguous    = 25,
+	-- Верификация базы против client.dll/engine2.dll/... из "cs2 file" (18.11.2026):
+	verified_ok  = 205,   -- паттерн в правильном месте и (для rel32/riprel) сходится цель
+	shifted      = 32,    -- паттерн находится, но по другому адресу (26 с флагом ambiguous,
+	                      -- 6 stale) - использовать как есть нельзя
+	dead         = 59,    -- паттерн отсутствует в билде (все помечены stale)
 }
 
 SIG.DB = {
@@ -175,10 +182,13 @@ SIG.DB = {
 	["GameEventManager_AddListener"] = { module = "client.dll", rva = 0x93C8D0, pattern = "48 89 5C 24 10 48 89 6C 24 18 56 57 41 56 48 83 EC 50 41 0F B6 E9 48 8D 99 E0 00 00 00 49 8B F0", kind = "raw", stale = true },
 	["GameEventManager_UnserializeEvent"] = { module = "client.dll", rva = 0xA1DC90, pattern = "48 8B C4 48 89 50 10 55 41 54 41 55 41 56 48 8D 68 D8 48 81 EC 08 01 00 00 48 89 58 D8 4C 8D B1", kind = "raw" },
 	["GameTraceLine"] = { module = "client.dll", rva = 0x708920, pattern = "4C 8B DC 49 89 5B 08 49 89 6B 10 49 89 73 18 57 41 56 41 57 48 81 EC B0 00 00 00 0F 57 C0 4C 8B F9 66 0F 7F 44 24 70", kind = "raw", stale = true },
-	["GetAbsOrigin"] = { module = "client.dll", rva = 0x671D3, pattern = "F8 ? 75 ? E8 ? ? ? ? F3", kind = "riprel" },
+	-- GetAbsOrigin/GetBombsiteACenter: короткие 9-байтные обрывки, rva не сходится ни как
+	-- код, ни как глобал (проверено 18.11.2026 по "cs2 file") - помечены stale, чтобы
+	-- resolve_* вернул nil, а не случайный адрес. Нужен ре-реверс.
+	["GetAbsOrigin"] = { module = "client.dll", rva = 0x671D3, pattern = "F8 ? 75 ? E8 ? ? ? ? F3", kind = "riprel", stale = true },
 	["GetAttributeDefByName"] = { module = "client.dll", rva = 0x1130910, pattern = "48 89 5C 24 10 48 89 6C 24 18 57 41 56 41 57 48 83 EC 60 48 8D 05", kind = "raw" },
 	["GetBaseEntity"] = { module = "client.dll", rva = 0x9F6210, pattern = "4C 8D 49 ? 81 FA", kind = "raw" },
-	["GetBombsiteACenter"] = { module = "client.dll", rva = 0x8CD0B0, pattern = "54 24 ? E8 ? ? ? ? EB 0A", kind = "riprel" },
+	["GetBombsiteACenter"] = { module = "client.dll", rva = 0x8CD0B0, pattern = "54 24 ? E8 ? ? ? ? EB 0A", kind = "riprel", stale = true },
 	["GetBombsiteBCenter"] = { module = "client.dll", rva = 0x84FDD0, pattern = "EB 0A 48 8D 54 24 ? E8 ? ? ? ? F2", kind = "riprel", stale = true },
 	["GetBonePositionByName"] = { module = "client.dll", rva = 0x952BE0, pattern = "40 53 48 83 EC ? 48 8B 89 ? ? ? ? 48 8B DA 48 8B 01 FF 50 ? 48 8B C8", kind = "raw" },
 	["GetChatObject"] = { module = "client.dll", rva = 0x11A9D70, pattern = "E8 ? ? ? ? 48 8B E8 48 85 C0 0F 84 ? ? ? ? 4C 8D 05", kind = "rel32" },
