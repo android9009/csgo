@@ -55,12 +55,14 @@ saved bitmask and all existing options.
 Inaccuracy overlay, Recoil overlay, Crosshair, and Penetration reticle remain
 separate checkboxes.
 
-The Weapon tab has Weapon, Grenades, C4 and Hostages categories, each with
-an independent UI-only Enable and hotkey. These new controls are not saved and
-do not gate rendering. The legacy Bomb and Hostages toggle/color rows are no
-longer displayed; their existing saved configuration and rendering are unchanged.
-Weapon behind-wall, C4 and Hostages colored models and new C4/Hostages ESP
-options remain menu-only previews.
+The Weapon tab has Weapon, Grenades, C4 and Hostages categories. C4 and
+Hostages Enable use the existing saved Bomb and Hostages switches respectively;
+they turn on the original composite effects, not the individual placeholder
+rows. Bomb Enable controls the legacy timer, warnings and bomb glow together;
+Hostages Enable controls the existing label and its box/distance behavior, which
+still depend on Enemy ESP settings. The four Enable hotkeys remain UI-only;
+Weapon and Grenades Enable also remain UI-only. Weapon behind-wall, C4 and
+Hostages colored models and the new C4/Hostages ESP rows remain menu-only.
 
 World and Weapon each use two columns. Weapon / Grenades is for dropped
 grenades and provides Icon, Text, Glow and Distance plus visible/behind-wall
@@ -69,10 +71,11 @@ existing grenade-projectile feature is unchanged. Scrollbars remain available
 when expanded controls do not fit or the window is resized too small.
 
 Weapon-tab ESP selectors are separate checkbox/color rows. The weapon
-checkboxes still write the original saved dropped-weapon bitmask. The first
-(Icon) color picker is the original saved global dropped-weapon color, which
-is still shared by the existing rendering; the other per-option colors and
-all newly introduced grenade/C4/hostage option rows are UI-only and unsaved.
+checkboxes retain the original saved dropped-weapon bitmask. Icon keeps the
+original color descriptor; Text, Glow, Ammo and Distance each use a separate
+saved color in their existing rendering paths. Older configs that only set the
+original shared color get default colors for the newly independent rows. All
+new grenade/C4/hostage option rows are UI-only and unsaved.
 
 Checkbox-associated color pickers are shown only while their checkbox is on.
 Backtrack and Enemy/Teammate Ragdolls expose saved material and color controls

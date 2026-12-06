@@ -231,8 +231,8 @@ struct WeaponEspCheckbox final : Checkbox {
         Checkbox::value_changed();
     }
 };
-// These new world-item controls are deliberately menu-only. Existing weapon
-// controls are preserved separately below.
+// New world-item rows default to menu-only; explicitly supplied settings
+// connect existing weapon and world-ESP functionality.
 struct WorldItemPreview {
     Category category;
     std::uint8_t enabled = 0;
@@ -270,7 +270,8 @@ struct WorldItemPreview {
         std::unique_ptr<Checkbox> checkbox;
         std::unique_ptr<ColorPicker> picker;
         EspOption(Category& owner, WidgetIdentities& ids, std::u16string_view label,
-                  std::int32_t* saved_bits, std::int32_t mask, ColorPicker* existing_color) {
+                  std::int32_t* saved_bits, std::int32_t mask, ColorPicker* existing_color,
+                  std::uint32_t* saved_color) {
             if (saved_bits)
                 checkbox = std::make_unique<WeaponEspCheckbox>(owner, ids, label, saved_bits, mask);
             else
@@ -281,16 +282,17 @@ struct WorldItemPreview {
                 existing_color->parent = &owner;
                 owner.elements.push_back(existing_color);
             } else {
-                picker = std::make_unique<ColorPicker>(&owner, &color, ids);
+                picker = std::make_unique<ColorPicker>(&owner, saved_color ? saved_color : &color, ids);
                 picker->script_skip = true;
                 owner.elements.push_back(picker.get());
             }
         }
     };
     std::vector<std::unique_ptr<EspOption>> esp_options;
-    WorldItemPreview(Tab& tab, WidgetIdentities& ids, std::u16string_view name)
+    WorldItemPreview(Tab& tab, WidgetIdentities& ids, std::u16string_view name,
+                     std::uint8_t* saved_enable = nullptr)
         : category(&tab, name, {12, 12, 0, 5}, 12, true, ids) {
-        enable_control = std::make_unique<Checkbox>(&category, u"Enable", &enabled, ids);
+        enable_control = std::make_unique<Checkbox>(&category, u"Enable", saved_enable ? saved_enable : &enabled, ids);
         binding_control = std::make_unique<HotkeyWidget>(&category, &binding, true, ids);
         enable_control->script_skip = binding_control->script_skip = true;
         category.elements.push_back(enable_control.get());
@@ -300,11 +302,13 @@ struct WorldItemPreview {
         models.push_back(std::make_unique<ModelPreview>(category, ids, label));
     }
     void add_esp(WidgetIdentities& ids, std::initializer_list<const char16_t*> options,
-                 std::int32_t* saved_bits = nullptr, ColorPicker* first_color = nullptr) {
+                 std::int32_t* saved_bits = nullptr, ColorPicker* first_color = nullptr,
+                 std::array<std::uint32_t*, 5> colors = {}) {
         std::int32_t mask = 1;
+        std::size_t index = 0;
         for (const auto* label : options) {
             esp_options.push_back(std::make_unique<EspOption>(category, ids, label, saved_bits,
-                                                              mask, first_color));
+                                                              mask, first_color, colors.at(index++)));
             first_color = nullptr;
             mask <<= 1;
         }
@@ -398,8 +402,8 @@ struct RootVisualsTab final : Tab {
           teammate_player(this, u"Player ESP", {12, 12, 0, 24}, 16, false, b.identities),
           removals_category(this, u"Removals", {0, 12, 8, 5}, 1, false, b.identities),
           weapon_items(*this, b.identities, u"Weapon"),
-          bomb_items(*this, b.identities, u"C4"),
-          other_items(*this, b.identities, u"Hostages"),
+          bomb_items(*this, b.identities, u"C4", menu_detail::value<BooleanConfig>(b.configuration, 0xF2937E07u)),
+          other_items(*this, b.identities, u"Hostages", menu_detail::value<BooleanConfig>(b.configuration, 0x559F78DCu)),
           grenade_items(*this, b.identities, u"Grenades") {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
@@ -504,8 +508,17 @@ struct RootVisualsTab final : Tab {
         if (!old_weapon_options || !old_weapon_color) throw std::logic_error("Weapon ESP controls missing");
         std::erase(other.category().elements, old_weapon_options);
         std::erase(other.category().elements, old_weapon_color);
+        // The adapter checkboxes contain temporary booleans. Keep the original
+        // hidden multiselect so its bitmask remains in tab config collection.
+        old_weapon_options->parent = &weapon_items.category;
+        old_weapon_options->set_visible(false);
+        weapon_items.category.elements.push_back(old_weapon_options);
         weapon_items.add_esp(b.identities, {u"Icon", u"Text", u"Glow", u"Ammo", u"Distance"},
-            menu_detail::value<IntegerConfig>(b.configuration, 0x6D3D6833), old_weapon_color);
+            menu_detail::value<IntegerConfig>(b.configuration, 0x6D3D6833), old_weapon_color,
+            {nullptr, menu_detail::value<ColorConfig>(b.configuration, 0x72F77501u),
+             menu_detail::value<ColorConfig>(b.configuration, 0x72F77502u),
+             menu_detail::value<ColorConfig>(b.configuration, 0x72F77503u),
+             menu_detail::value<ColorConfig>(b.configuration, 0x72F77504u)});
         auto* weapon_model = move_control(models, weapon_items.category, 0x92EBAD93);
         weapon_model->script_name = u"Weapons";
         weapon_model->name = u"Chams visible";

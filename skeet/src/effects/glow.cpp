@@ -134,7 +134,7 @@ void GlowRuntime::update() {
     }
     weapons_active = enable_weapons;
     if (engine.registry) {
-        const auto rgba = color(world.dropped_weapon_color.value);
+        const auto rgba = color(esp::dropped_weapon_color_for(world, 2));
         const auto limit = entities.entity_limit();
         for (std::int32_t index = entities.max_clients() + 1; index < limit; ++index) {
             if (std::uint32_t(index) & 0xFFFF0000u)

@@ -91,6 +91,7 @@ void EspOwnerRuntime::initialize_configuration() {
     boolean(w.spectators, 0x38623779u);
     integer(w.dropped_weapons, 0x6D3D6833u, 0);
     color(w.dropped_weapon_color, 0xA10DC407u, 0xC8FFFFFFu);
+    initialize_extra_weapon_colors(r, w);
     boolean(p.out_of_fov, 0x95A660ABu);
     integer(p.arrow_size, 0x4564BFC7u, 12);
     integer(p.arrow_distance, 0x09CBEDAEu, 100);

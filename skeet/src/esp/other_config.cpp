@@ -9,12 +9,20 @@ void colored(ConfigLink& registry, ColoredWorldItem& item, std::uint32_t enabled
 }
 }
 
+void initialize_extra_weapon_colors(ConfigLink& registry, WorldEspConfig& c) noexcept {
+    initialize_color_config(registry, c.dropped_weapon_text_color, 0x72F77501u, 0xC8FFFFFFu);
+    initialize_color_config(registry, c.dropped_weapon_glow_color, 0x72F77502u, 0xC8FFFFFFu);
+    initialize_color_config(registry, c.dropped_weapon_ammo_color, 0x72F77503u, 0xC8FFFFFFu);
+    initialize_color_config(registry, c.dropped_weapon_distance_color, 0x72F77504u, 0xC8FFFFFFu);
+}
+
 // Selected descriptors of the native 0x43482632 owner, in constructor order.
 void initialize_world_esp_config(ConfigLink& registry, WorldEspConfig& c) noexcept {
     initialize_boolean_config(registry, c.radar, 0xD7CD1B0Bu);
     initialize_boolean_config(registry, c.spectators, 0x38623779u);
     initialize_integer_config(registry, c.dropped_weapons, 0x6D3D6833u, 0);
     initialize_color_config(registry, c.dropped_weapon_color, 0xA10DC407u, 0xC8FFFFFFu);
+    initialize_extra_weapon_colors(registry, c);
     colored(registry, c.hostages, 0x559F78DCu, 0xA6B878A8u, 0xC8FC9F38u);
     colored(registry, c.bomb, 0xF2937E07u, 0x2ADA481Bu, 0xFF3CC896u);
 }

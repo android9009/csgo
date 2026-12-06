@@ -127,13 +127,13 @@ void draw_dropped(ui::RenderQueue& q, const WorldEntityScan& scan, DroppedEntity
         Point measured{};
         if (options() & 1) {
             measured.x = 40;
-            draw_weapon_icon(q, providers.icons, definition, {dropped.screen.x, baseline}, color(),
+            draw_weapon_icon(q, providers.icons, definition, {dropped.screen.x, baseline}, color(0),
                              &measured.x);
             baseline = add(baseline, 12);
         }
         if (options() & 2) {
             draw_weapon_text(q, providers.names, definition,
-                             {dropped.screen.x, add(baseline, font_height / 2)}, color(),
+                             {dropped.screen.x, add(baseline, font_height / 2)}, color(1),
                              &measured);
             baseline = add(baseline, font_height);
         }
@@ -149,8 +149,8 @@ void draw_dropped(ui::RenderQueue& q, const WorldEntityScan& scan, DroppedEntity
                         sse_min(sse_max(float(ammunition) / float(capacity), 0.0f), 1.0f);
                     const auto filled = truncate(float(measured.x) * fraction);
                     q.rectangle({sub(x, 1), add(baseline, 2), add(measured.x, 2), 4,
-                                 (((color() >> 24) * 160) / 255) << 24});
-                    q.rectangle({x, add(baseline, 3), filled, 2, color()});
+                                 (((color(3) >> 24) * 160) / 255) << 24});
+                    q.rectangle({x, add(baseline, 3), filled, 2, color(3)});
                     if (fraction < 0.25f)
                         q.text(add(x, filled), add(baseline, 5), 0xC8FFFFFFu, 0x14, 0,
                                decimal(ammunition));
@@ -159,7 +159,7 @@ void draw_dropped(ui::RenderQueue& q, const WorldEntityScan& scan, DroppedEntity
             baseline = add(baseline, 6);
         }
         if (options() & 16)
-            distance_label(q, {dropped.screen.x, add(baseline, font_height / 2)}, color(),
+            distance_label(q, {dropped.screen.x, add(baseline, font_height / 2)}, color(4),
                            dropped.distance_squared);
     }
 }
@@ -167,7 +167,7 @@ void draw_dropped(ui::RenderQueue& q, const WorldEntityScan& scan, DroppedEntity
 void draw_dropped_entities(ui::RenderQueue& q, const WorldEntityScan& scan, std::uint32_t options,
                            std::uint32_t color, DroppedEntityProviders providers) {
     draw_dropped(
-        q, scan, providers, [=] { return options; }, [=] { return color; },
+        q, scan, providers, [=] { return options; }, [=](int) { return color; },
         [](const WorldEntity& entity) { return entity.ammunition; },
         [=](const WorldEntity& entity) {
             if (!providers.ammunition_capacity)
@@ -181,7 +181,7 @@ void draw_dropped_entities(ui::RenderQueue& q, const WorldEntityScan& scan,
                            WorldEntityEngine& engine) {
     draw_dropped(
         q, scan, providers, [&] { return std::uint32_t(config.dropped_weapons.value); },
-        [&] { return config.dropped_weapon_color.value; },
+        [&](int option) { return dropped_weapon_color_for(config, unsigned(option)); },
         [&](const WorldEntity& entity) { return engine.ammunition(entity); },
         [&](const WorldEntity& entity) { return engine.ammunition_capacity(entity); });
 }

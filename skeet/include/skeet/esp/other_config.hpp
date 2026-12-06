@@ -11,8 +11,20 @@ struct WorldEspConfig {
     BooleanConfig radar, spectators;
     IntegerConfig dropped_weapons;
     ColorConfig dropped_weapon_color;
+    ColorConfig dropped_weapon_text_color, dropped_weapon_glow_color;
+    ColorConfig dropped_weapon_ammo_color, dropped_weapon_distance_color;
     ColoredWorldItem hostages, bomb;
 };
+// ESP rows use separate colors; index 2 is consumed by the glow runtime.
+inline std::uint32_t dropped_weapon_color_for(const WorldEspConfig& c, unsigned option) noexcept {
+    switch (option) {
+    case 1: return c.dropped_weapon_text_color.value;
+    case 2: return c.dropped_weapon_glow_color.value;
+    case 3: return c.dropped_weapon_ammo_color.value;
+    case 4: return c.dropped_weapon_distance_color.value;
+    default: return c.dropped_weapon_color.value;
+    }
+}
 struct ScreenOverlayConfig {
     BooleanConfig recoil, inaccuracy;
     ColorConfig inaccuracy_color;
@@ -43,6 +55,7 @@ struct OtherEspSettings {
                                      0};
 };
 
+void initialize_extra_weapon_colors(ConfigLink& registry, WorldEspConfig& config) noexcept;
 void initialize_world_esp_config(ConfigLink& registry, WorldEspConfig& config) noexcept;
 void initialize_screen_overlay_config(ConfigLink& registry, ScreenOverlayConfig& config) noexcept;
 void initialize_grenade_esp_config(ConfigLink& registry, GrenadeEspConfig& config) noexcept;
