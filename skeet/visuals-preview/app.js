@@ -29,9 +29,10 @@ function slider(label, value=100, min=1, max=100, suffix='%') {
   const percent=(current-min)*100/(max-min);
   return `<div class="field slider-field"><label>${esc(label)}</label><div class="slider-line" style="--value:${percent}%"><div class="slider-track"><div class="slider-fill"></div></div><input class="range" type="range" min="${min}" max="${max}" value="${current}" data-slider="${attr(id)}" aria-label="${attr(label)}"><span class="slider-value">${current}${esc(suffix)}</span></div></div>`;
 }
-function multi(label, options, key=label) {
+function multi(label, options, key=label, colorKey=null) {
   const id=shared('multi:'+key), chosen=state.multiselects[id] || [], summary=chosen.length ? chosen.join(', ') : '-';
-  return `<div class="field"><label>${esc(label)}</label><div class="multi"><button class="multi-button" type="button" data-multi-open="${attr(id)}" aria-haspopup="listbox" aria-expanded="false">${esc(summary)}</button>${options.map(o=>`<span hidden data-multi-value="${attr(o)}"></span>`).join('')}</div></div>`;
+  const color = colorKey ? `<span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared(colorKey)] || '#ffffff')}"></span><input type="color" data-color="${attr(colorKey)}" aria-label="Цвет ${attr(colorKey)}" value="${attr(state.colors[shared(colorKey)] || '#ffffff')}"></span>` : '';
+  return `<div class="field"><div class="field-heading"><label>${esc(label)}</label>${color}</div><div class="multi"><button class="multi-button" type="button" data-multi-open="${attr(id)}" aria-haspopup="listbox" aria-expanded="false">${esc(summary)}</button>${options.map(o=>`<span hidden data-multi-value="${attr(o)}"></span>`).join('')}</div></div>`;
 }
 let currentPopup = null;
 let popupAnchor = null;
@@ -74,8 +75,8 @@ function openPopup(anchor, type) {
   document.body.append(popup); popupAnchor=anchor; currentPopup=popup;
   anchor.setAttribute('aria-expanded','true');
 }
-function modelGroup(name, behind=false, duration=false) {
-  let out=checkbox(name,{color:true});
+function modelGroup(name, behind=false, duration=false, displayName=name) {
+  let out=checkbox(displayName,{key:name,color:true});
   if(behind) out+=checkbox(`${name} behind wall`,{color:true});
   if(active(name) || (behind && active(`${name} behind wall`))) {
     out+=select('',materials,`${name} material`);
@@ -108,7 +109,7 @@ function espFields() {
 function worldPanel(){
   let out=checkbox('Night mode',{color:active('Night mode')})+checkbox('Weather');
   if(active('Weather')) out+=select('', ['Rain','Snow'], 'Weather type');
-  return out+modelGroup('Weapons')+checkbox('Props',{color:true});
+  return out+checkbox('Props',{color:true});
 }
 function effectsPanel(){
   let out=select('Visual recoil adjustment',['Off','Remove shake','Remove all']);
@@ -120,9 +121,9 @@ function effectsPanel(){
   return out;
 }
 function otherPanel(){
-  let out=checkbox('Radar')+multi('Dropped weapons',['Icon','Text','Glow','Ammo','Distance'])+checkbox('Grenades',{color:true})+checkbox('Grenade trajectory',{color:true});
+  let out=checkbox('Radar')+checkbox('Grenades',{color:true})+checkbox('Grenade trajectory',{color:true});
   if(active('Grenade trajectory')) out+=checkbox('Grenade trajectory (hit)',{color:true});
-  out+=checkbox('Grenade proximity warning')+checkbox('Bomb',{color:true})+checkbox('Hostages',{color:true});
+  out+=checkbox('Grenade proximity warning');
   out+=checkbox('Inaccuracy overlay',{color:true})+checkbox('Recoil overlay')+checkbox('Crosshair')+checkbox('Penetration reticle');
   out+=checkbox('Indicators');
   if(active('Indicators')) {
@@ -131,12 +132,30 @@ function otherPanel(){
   }
   return out;
 }
+function itemChams(key, label) {
+  let out=checkbox(label,{key,color:true});
+  if(active(key)) out+=select('',materials,key+' material');
+  return out;
+}
+function weaponPanel() {
+  return multi('Dropped weapons',['Icon','Text','Glow','Ammo','Distance'],'Dropped weapons','Dropped weapons')+
+    modelGroup('Weapons',false,false,'Colored models (visible)')+
+    itemChams('Weapon behind wall','Colored models (behind wall)');
+}
+function bombPanel() {
+  return checkbox('Bomb',{color:true})+multi('C4 ESP',['Box','Text','Timer','Glow','Distance'])+
+    itemChams('C4 visible','Colored models (visible)')+itemChams('C4 behind wall','Colored models (behind wall)');
+}
+function worldOtherPanel() {
+  return checkbox('Hostages',{color:true})+multi('Hostages ESP',['Box','Text','Health','Glow','Distance'])+
+    itemChams('Hostages visible','Colored models (visible)')+itemChams('Hostages behind wall','Colored models (behind wall)');
+}
 function render() {
   closePopup();
   const scrolls=[...panels.querySelectorAll('.controls')].map(x=>x.scrollTop);
   tabs.innerHTML=['Enemy','Teammate','Local','World'].map(name=>`<button type="button" role="tab" data-tab="${name}" aria-selected="${state.tab===name}" class="${state.tab===name?'selected':''}">${name}</button>`).join('');
   if(state.tab==='World') {
-    panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Removals',multi('Removals',removals),'removals')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;
+    panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Removals',multi('Removals',removals),'removals')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'world-other')}${group('Weapon',weaponPanel(),'weapon')}${group('C4',bombPanel(),'c4')}${group('Other',worldOtherPanel(),'world-items')}</div>`;
   } else {
     const model=state.tab==='Enemy'?enemyModels():state.tab==='Teammate'?teamModels():localModels();
     panels.innerHTML=`<div class="panel-column">${group('Colored models',model)}</div><div class="panel-column">${group(state.tab==='Local'?'Player ESP (preview only)':'Player ESP',espFields())}</div>`;

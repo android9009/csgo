@@ -210,6 +210,51 @@ struct NightModeCheckbox final : Checkbox {
         Checkbox::config_loaded();
     }
 };
+// These new world-item controls are deliberately menu-only. Existing weapon,
+// bomb and hostage widgets are moved into the groups separately below.
+struct WorldItemPreview {
+    Category category;
+    struct ModelPreview {
+        std::uint8_t enabled = 0;
+        std::uint32_t color = 0xffffffffu;
+        std::int32_t material = 0;
+        std::unique_ptr<Checkbox> checkbox;
+        std::unique_ptr<ColorPicker> picker;
+        std::unique_ptr<ComboBox> choice;
+        ModelPreview(Category& category, WidgetIdentities& ids, std::u16string_view label) {
+            checkbox = std::make_unique<Checkbox>(&category, label, &enabled, ids);
+            picker = std::make_unique<ColorPicker>(&category, &color, ids);
+            choice = std::make_unique<ComboBox>(&category, u"", &material, false, ids);
+            choice->set_options({{u"Default", 0}, {u"Solid", 1}, {u"Shaded", 2},
+                                 {u"Metallic", 3}, {u"Glow", 4}, {u"Bubble", 5}, {u"Original", 6}});
+            checkbox->script_skip = picker->script_skip = choice->script_skip = true;
+            checkbox->callbacks.push_back({this, [](void* context, Widget&) {
+                auto& self = *static_cast<ModelPreview*>(context);
+                self.choice->set_visible(self.enabled != 0);
+            }});
+            choice->set_visible(false);
+            category.elements.push_back(checkbox.get());
+            category.elements.push_back(picker.get());
+            category.elements.push_back(choice.get());
+        }
+    };
+    std::vector<std::unique_ptr<ModelPreview>> models;
+    std::uint32_t esp_bits = 0;
+    std::unique_ptr<MultiSelect> esp;
+    WorldItemPreview(Tab& tab, WidgetIdentities& ids, std::u16string_view name)
+        : category(&tab, name, {12, 12, 0, 5}, 12, true, ids) {}
+    void add_model(WidgetIdentities& ids, std::u16string_view label) {
+        models.push_back(std::make_unique<ModelPreview>(category, ids, label));
+    }
+    void add_esp(WidgetIdentities& ids, std::u16string_view label,
+                 std::initializer_list<const char*> options) {
+        esp = std::make_unique<MultiSelect>(&category, label, &esp_bits, ids, false);
+        esp->script_skip = true;
+        std::uint32_t mask = 1;
+        for (auto* option : options) { esp->add_option(option, mask); mask <<= 1; }
+        category.elements.push_back(esp.get());
+    }
+};
 struct RootVisualsTab final : Tab {
     Category selector_category;
     VisualGroupSelector selector;
@@ -220,6 +265,9 @@ struct RootVisualsTab final : Tab {
     Category local_preview;
     Category teammate_player;
     Category removals_category;
+    WorldItemPreview weapon_items;
+    WorldItemPreview bomb_items;
+    WorldItemPreview other_items;
     std::unique_ptr<RemovalSelector> removals;
     std::unique_ptr<NightModeCheckbox> night_mode;
     std::vector<std::unique_ptr<Widget>> teammate_controls;
@@ -242,7 +290,10 @@ struct RootVisualsTab final : Tab {
           effects(*this, b.configuration, b.identities, b.camera),
           local_preview(this, u"Player ESP (preview only)", {12, 12, 0, 24}, 8, false, b.identities),
           teammate_player(this, u"Player ESP", {12, 12, 0, 24}, 16, false, b.identities),
-          removals_category(this, u"Removals", {0, 12, 8, 5}, 1, false, b.identities) {
+          removals_category(this, u"Removals", {0, 12, 8, 5}, 1, false, b.identities),
+          weapon_items(*this, b.identities, u"Weapon"),
+          bomb_items(*this, b.identities, u"C4"),
+          other_items(*this, b.identities, u"Other") {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
         selector_category.elements.push_back(&selector);
@@ -330,6 +381,37 @@ struct RootVisualsTab final : Tab {
             control->parent = &player.category();
             player.category().elements.push_back(control);
         }
+        // Preserve the real saved settings, bindings, callbacks and pickers when
+        // moving existing world controls into their new categories.
+        auto move_control = [](BoundMenuControls& source, Category& destination, std::uint32_t hash) {
+            auto* control = source.find(hash);
+            if (!control) throw std::logic_error("World item control is missing");
+            std::erase(static_cast<Category*>(control->parent)->elements, control);
+            control->parent = &destination;
+            destination.elements.push_back(control);
+            return control;
+        };
+        move_control(other, weapon_items.category, 0x6D3D6833); // existing Dropped weapons ESP
+        move_control(other, weapon_items.category, 0xA10DC407);
+        auto* weapon_model = move_control(models, weapon_items.category, 0x92EBAD93);
+        weapon_model->script_name = u"Weapons";
+        weapon_model->name = u"Colored models (visible)";
+        for (auto hash : {0x83BE3FA7u, 0x118A8443u, 0x6D66C717u})
+            move_control(models, weapon_items.category, hash);
+        weapon_items.add_model(b.identities, u"Colored models (behind wall)");
+        move_control(other, bomb_items.category, 0xF2937E07); // existing Bomb ESP toggle
+        move_control(other, bomb_items.category, 0x2ADA481B);
+        bomb_items.add_esp(b.identities, u"C4 ESP", {"Box", "Text", "Timer", "Glow", "Distance"});
+        bomb_items.add_model(b.identities, u"Colored models (visible)");
+        bomb_items.add_model(b.identities, u"Colored models (behind wall)");
+        move_control(other, other_items.category, 0x559F78DC); // existing Hostages toggle
+        move_control(other, other_items.category, 0xA6B878A8);
+        other_items.add_esp(b.identities, u"Hostages ESP", {"Box", "Text", "Health", "Glow", "Distance"});
+        other_items.add_model(b.identities, u"Colored models (visible)");
+        other_items.add_model(b.identities, u"Colored models (behind wall)");
+        categories.push_back(&weapon_items.category);
+        categories.push_back(&bomb_items.category);
+        categories.push_back(&other_items.category);
         categories.insert(categories.begin(), &selector_category);
         categories.push_back(&local_preview);
         categories.push_back(&teammate_player);
@@ -348,7 +430,10 @@ struct RootVisualsTab final : Tab {
             place(models.category(), 0, 0, 9);
             place(removals_category, 0, 9, 5);
             place(effects.category(), 0, 14, 10);
-            place(other.category(), 12, 0, 24);
+            place(other.category(), 12, 0, 7);
+            place(weapon_items.category, 12, 7, 6);
+            place(bomb_items.category, 12, 13, 6);
+            place(other_items.category, 12, 19, 5);
         } else {
             place(models.category(), 0, 0, 24); place(player.category(), 12, 0, 24);
         }
@@ -393,6 +478,9 @@ struct RootVisualsTab final : Tab {
         models.category().set_visible(true);
         other.category().name = u"Other ESP";
         other.category().set_visible(world);
+        weapon_items.category.set_visible(world);
+        bomb_items.category.set_visible(world);
+        other_items.category.set_visible(world);
         effects.category().name = u"Effects";
         effects.category().set_visible(world);
         removals_category.set_visible(world);

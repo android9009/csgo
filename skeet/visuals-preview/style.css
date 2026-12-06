@@ -75,3 +75,12 @@ body.touch-dpi .field .select-button { font-size:12px; }
 
 /* Reserve space for the arrow and truncate long selections on one line. */
 .field .multi-button { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding-right:24px; }
+
+/* World: four separate right-hand categories, each with its own scroll area. */
+.group.world-other { flex:7 1 0; }
+.group.weapon { flex:6 1 0; }
+.group.c4 { flex:6 1 0; }
+.group.world-items { flex:5 1 0; }
+
+.field-heading { display:flex; align-items:center; justify-content:space-between; }
+.field-heading .color-wrap { margin-bottom:5px; }

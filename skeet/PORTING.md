@@ -24,15 +24,15 @@ key (the enemy key retains its old descriptor). Their ESP overlays are gated
 independently. The Local Enable and key, like the other Local Player ESP
 controls, are menu previews only: they are not saved or rendered on the local
 player. Local colored-model settings remain the existing separate model
-settings. World uses separate World, Removals, Effects and Other ESP boxes,
-without additional selector buttons. This layout and runtime behavior have not been verified in game.
+settings. World uses separate World, Removals, Effects, Other ESP, Weapon,
+C4 and Other boxes, without additional selector buttons. This layout and runtime behavior have not been verified in game.
 
 On shot and Backtrack are displayed under Enemy; this only moves their existing
 controls and does not alter the underlying effect. Ragdolls and Disable model
 occlusion use independent Enemy and Teammate descriptors and apply by player
 relation. The original keys remain Enemy settings; teammate values default off.
-Occlusion requires the corresponding group's behind-wall models. In World, the renamed World box
-retains the existing weapon/props controls. Night mode uses the existing
+Occlusion requires the corresponding group's behind-wall models. In World, the existing weapon
+controls are in Weapon and props remain in the World box. Night mode uses the existing
 brightness setting and color; the removed Fullbright mode is reset to Off on
 loading. Removals is a multiselect backed by the original individual settings.
 Weather and its Rain/Snow selector remain UI-only and are not persisted. The rearrangement has not been checked in game.
@@ -54,3 +54,9 @@ saved bitmask and all existing options.
 
 Inaccuracy overlay, Recoil overlay, Crosshair, and Penetration reticle remain
 separate checkboxes.
+
+World's Weapon, C4 and Other categories reuse the existing dropped-weapon ESP,
+weapon colored-model, Bomb and Hostages controls. Weapon behind-wall, C4 and
+Hostages colored-model controls and the new C4/Hostages ESP selectors are
+menu-only previews: they are not saved and do not change rendering. The old
+Bomb/Hostages enable and color settings remain active and saved independently.
