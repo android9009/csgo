@@ -4,8 +4,9 @@
 
 namespace skeet::rage {
 void log_spread_miss(const ShotLogSettings& settings, misc::NormalLog& output) {
-    // Консольный лог промахов из-за спреда тоже убран.
-    (void)settings;
-    (void)output;
+    if (!settings.spread_misses.value)
+        return;
+    //4347F7CC..4347F856 recovers these25 bytes for the owner+5C string.
+    output.format("%s", "Missed shot due to spread");
 }
 }

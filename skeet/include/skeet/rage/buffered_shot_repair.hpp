@@ -6,7 +6,6 @@ namespace skeet::rage {
 class RuntimeOwner;
 struct BufferedShotRepairBindings {
     std::variant<CommandOwner*, RuntimeOwner*> source;
-    std::uint32_t body_disablers = 0; // «Prefer body aim disablers» (0x16C91A85)
     BufferedShotRepairBindings(CommandOwner* fixture) noexcept : source(fixture) {}
     BufferedShotRepairBindings(RuntimeOwner& live) noexcept : source(&live) {}
 };

@@ -101,14 +101,9 @@ void prepare_and_submit_target_records(PreambleState& state, PreambleResult& pre
         }
         slot.extrapolated = slot.extrapolation_ticks > 0;
         auto scan = slot.settings.scan_policy();
-        // Целевое здоровье берём у той же сущности, для которой считаем запись.
-        const auto target_health =
-            engine::invoke<std::int32_t>(player, 122);
         TargetRecordPolicy policy{{scan.hitboxes, slot.record.header.flags, 0, scan.prefer_body},
                                   initial_flags,
                                   scan.additional_hypotheses};
-        policy.body.minimum_damage = scan.minimum_damage;
-        policy.body.target_health = target_health;
         if (!prepare_target_record_policy(policy, output_flags, age,
                                           std::uint8_t(bindings.body_disablers)))
             break;
@@ -118,11 +113,6 @@ void prepare_and_submit_target_records(PreambleState& state, PreambleResult& pre
         scan.prefer_body = policy.body.context_ready;
         scan.additional_hypotheses = policy.delay_shot;
         slot.body_disabler_reasons = policy.body.disabler_reasons;
-        // "Low damage" решается уже в скане: там известен урон корпуса и головы.
-        // Здесь только передаём, что пользователь этот дизаблер включил, иначе
-        // проверка не взводится никогда (torso_damage до скана неизвестен).
-        if (std::uint8_t(bindings.body_disablers) & 0x10U)
-            slot.body_disabler_reasons |= 0x10U;
         slot.settings.words[1] = scan.hitboxes.regular;
         slot.settings.words[2] = scan.hitboxes.safe;
         if (output_flags & 0x40U)

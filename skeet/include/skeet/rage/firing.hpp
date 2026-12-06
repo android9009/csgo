@@ -67,10 +67,6 @@ struct FiringReadinessBindings {
     std::uint32_t scheduler_flags;
     std::int32_t committed_marker, command_marker;
     float revolver_gate;
-    // ЭТАП 1 (Double Tap на бэктрек-записи): на DT-кадре тик применения пули
-    // сдвинут на величину тикбейз-сдвига, поэтому окно near_tick() нужно
-    // расширить ровно на неё. 0 — обычный выстрел, прежнее поведение.
-    float double_tap_window = 0.0f;
 };
 enum class FiringReadiness {
     angles,

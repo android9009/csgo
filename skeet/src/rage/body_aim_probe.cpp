@@ -239,13 +239,6 @@ bool probe_body_aim(client::CommandFrame& frame, AcquisitionTargetSettings& sett
         health = std::bit_cast<std::int32_t>(std::uint32_t(health) - std::uint32_t(maximum_damage));
     const auto minimum_damage = std::bit_cast<std::int32_t>(settings.words[5]);
     const auto required = minimum_damage < health ? health : minimum_damage;
-    // Low damage (0x10): пробу в корпус не проводим, если корпус не даёт
-    // Minimum damage или не добивает цель. Иначе она возвращает приоритет
-    // тела уже после сканера, и чит стреляет в корпус вместо головы.
-    if ((context.body_disablers & 0x10U) &&
-        (maximum_damage < minimum_damage ||
-         (health > 0 && maximum_damage * ((health + maximum_damage - 1) / maximum_damage) < health)))
-        return false;
     if (maximum_damage < required)
         return false;
     if (!(context.context_flags & 0x400U) || frame.weapon_id_d8 == 31) {

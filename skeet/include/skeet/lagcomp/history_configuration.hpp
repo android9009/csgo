@@ -12,6 +12,11 @@ struct HistoryRecordingConfiguration {
     std::uint8_t prediction_available; // receiver+34, full owner+3C
     void* engine; // receiver+38, full owner+40
     bool jitter_fix = false;
+    // Reference's experimental branches default off; menu is intentionally unchanged.
+    bool animation_rework = false;
+    bool resolver_corrections = false;
+    bool reworked() const noexcept { return animation_rework; }
+    bool resolver_reworked() const noexcept { return resolver_corrections; }
     bool jitter_enabled() const noexcept {
         return jitter_fix && resolver_enabled && *resolver_enabled;
     }

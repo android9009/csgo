@@ -144,9 +144,10 @@ bool HistoryRecordingRuntime::hypotheses_enabled(void* player) const {
 void HistoryRecordingRuntime::build_live_hypotheses(void* player, client::PlayerState& owner,
                                                     float fraction, LagRecord& record) {
     const auto& b = bindings_;
-    auto input = capture_record_hypothesis_input(player, owner, record, b.entity, false);
+    auto input = capture_record_hypothesis_input(player, owner, record, b.entity,
+                                                  b.configuration.reworked());
     input.speed_fraction = fraction;
-    resolver_runtime::build_hypotheses(record, input, player, b.bones, false);
+    resolver_runtime::build_hypotheses(record, input, player, b.bones, b.configuration.reworked());
 }
 void HistoryRecordingRuntime::build_record(client::PlayerState& owner, void* player,
                                            const float& fraction, LagRecord& record,
@@ -158,7 +159,7 @@ void HistoryRecordingRuntime::build_record(client::PlayerState& owner, void* pla
         write(player, b.bones.fields.ik_mask_01d0bacc, UINT32_MAX);
     } else
         engine::invoke<const Vector*>(player, 11);
-    constexpr bool rebuild = false;
+    const bool rebuild = b.configuration.reworked();
     if (rebuild)
         record.header.flags &= ~(4u | 0x80u);
     std::int32_t count;
@@ -474,7 +475,7 @@ void HistoryRecordingRuntime::record_players(void* local, HistoryRecordingScratc
                                               b.velocity.landing_limit_convar});
                     const auto seed = prepare_history_animation(
                         owner, player, frame.animation_state, frame.ticks.count, flags, entity,
-                        p.fields.player_flags, false);
+                        p.fields.player_flags, b.configuration.reworked());
                     const auto& resolver_source = b.resolver;
                     const HistoryResolverUpdateBindings resolver{
                         entity,

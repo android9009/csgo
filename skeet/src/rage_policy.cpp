@@ -38,18 +38,6 @@ void apply_rage_body_disablers(RageBodyAimPolicy& policy, std::uint8_t options) 
         if (reasons & 8U)
             policy.hitboxes.safe |= 2U;
     }
-    // Low damage (0x10): попадание в корпус выбивает меньше Minimum damage
-    // или не добивает цель (выстрел в голову при этом проходит по урону,
-    // иначе его отсеял бы обычный фильтр). Значит "только тело" здесь вредит:
-    // снимаем понижение приоритета и разрешаем стрелять в корпус.
-    if ((options & 0x10U) && policy.torso_damage > 0) {
-        const auto health = policy.target_health;
-        const auto damage = policy.torso_damage;
-        const auto shots = health > 0 ? (health + damage - 1) / damage : 0;
-        // shots*damage < health — корпус не добивает за shots выстрелов.
-        if (damage < policy.minimum_damage || (shots > 0 && damage * shots < health))
-            reasons |= 0x10U;
-    }
     policy.disabler_reasons = reasons;
     if (!(policy.target_state_flags & 0x80U))
         policy.hitboxes.safe = 0;
