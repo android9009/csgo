@@ -76,18 +76,14 @@ body.touch-dpi .field .select-button { font-size:12px; }
 /* Reserve space for the arrow and truncate long selections on one line. */
 .field .multi-button { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding-right:24px; }
 
-/* World uses three columns: World/effects, full-height Other ESP, item groups. */
-.panels.world-layout { grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
-.world-layout .panel-column { gap:10px; }
-.world-layout .group { padding:10px 10px 8px; }
-.world-layout .group.world { flex:6 1 0; }
-.world-layout .group.removals { flex:4 1 0; }
-.world-layout .group.effects { flex:14 1 0; }
-.world-layout .group.world-other { flex:1 1 0; }
-.world-layout .group.weapon, .world-layout .group.c4, .world-layout .group.world-items { flex:1 1 0; }
-.world-layout .controls { padding-left:2px; }
-.world-layout .control { gap:8px; }
-.world-layout .control label { overflow:hidden; text-overflow:ellipsis; }
+/* Weapon gets its own two-column layout; World returns to a full-height Other ESP. */
+.tabs { grid-template-columns:repeat(5,1fr); }
+.world-layout .group.world { flex:9 1 0; }
+.world-layout .group.removals { flex:5 1 0; }
+.world-layout .group.effects { flex:10 1 0; }
+.weapon-layout .group.weapon { flex:14 1 0; }
+.weapon-layout .group.weapon-filters { flex:10 1 0; }
+.weapon-layout .group.c4, .weapon-layout .group.world-items { flex:1 1 0; }
 
 .field-heading { display:flex; align-items:center; justify-content:space-between; }
 .field-heading .color-wrap { margin-bottom:5px; }

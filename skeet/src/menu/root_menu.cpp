@@ -106,7 +106,7 @@ struct RootLegitTab final : Tab {
         menu.weapon_selector().icons = b.icons.weapon_provider();
     }
 };
-// Four non-config selector buttons; this is navigation, not an ESP setting.
+// Five non-config selector buttons; this is navigation, not an ESP setting.
 struct VisualGroupSelector final : Widget {
     unsigned selected = 0;
     bool held = false;
@@ -137,7 +137,7 @@ struct VisualGroupSelector final : Widget {
             if (hit_test(cursor) && changed) {
                 const auto x = cursor.x - geometry.bounds.x;
                 const auto width = std::max(1, geometry.bounds.width);
-                const unsigned count = 4;
+                const unsigned count = 5;
                 selected = std::min(count - 1, unsigned((std::int64_t(x) * count) / width));
                 changed(callback_context, selected);
             }
@@ -146,8 +146,8 @@ struct VisualGroupSelector final : Widget {
         return false;
     }
     void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
-        constexpr std::u16string_view names[]{u"Enemy", u"Teammate", u"Local", u"World"};
-        const int count = 4;
+        constexpr std::u16string_view names[]{u"Enemy", u"Teammate", u"Local", u"Weapon", u"World"};
+        const int count = 5;
         const auto& b = geometry.bounds;
         for (unsigned i = 0; i < unsigned(count); ++i) {
             const auto left = b.width * int(i) / count;
@@ -255,6 +255,27 @@ struct WorldItemPreview {
         category.elements.push_back(esp.get());
     }
 };
+// New filter controls are a UI-only mockup and do not filter live entities.
+struct WeaponFiltersPreview {
+    Category category;
+    std::uint32_t types = 0;
+    std::uint8_t visible_only = 0;
+    std::int32_t max_distance = 1000;
+    std::unique_ptr<MultiSelect> type_select;
+    std::unique_ptr<Checkbox> visible_toggle;
+    std::unique_ptr<Slider> distance_slider;
+    WeaponFiltersPreview(Tab& tab, WidgetIdentities& ids)
+        : category(&tab, u"Weapon filters", {0, 12, 12, 12}, 3, false, ids) {
+        type_select = std::make_unique<MultiSelect>(&category, u"Weapon types", &types, ids, false);
+        constexpr const char* names[]{"Pistols", "SMGs", "Rifles", "Snipers", "Shotguns", "Machine guns", "Grenades"};
+        for (std::size_t i = 0; i < std::size(names); ++i) type_select->add_option(names[i], 1u << i);
+        visible_toggle = std::make_unique<Checkbox>(&category, u"Visible only", &visible_only, ids);
+        distance_slider = std::make_unique<Slider>(&category, u"Maximum distance", 0, 5000,
+                                                   &max_distance, true, 0, 1.0f, ids);
+        type_select->script_skip = visible_toggle->script_skip = distance_slider->script_skip = true;
+        category.elements = {type_select.get(), visible_toggle.get(), distance_slider.get()};
+    }
+};
 struct RootVisualsTab final : Tab {
     Category selector_category;
     VisualGroupSelector selector;
@@ -268,6 +289,7 @@ struct RootVisualsTab final : Tab {
     WorldItemPreview weapon_items;
     WorldItemPreview bomb_items;
     WorldItemPreview other_items;
+    WeaponFiltersPreview weapon_filters;
     std::unique_ptr<RemovalSelector> removals;
     std::unique_ptr<NightModeCheckbox> night_mode;
     std::vector<std::unique_ptr<Widget>> teammate_controls;
@@ -293,7 +315,8 @@ struct RootVisualsTab final : Tab {
           removals_category(this, u"Removals", {0, 12, 8, 5}, 1, false, b.identities),
           weapon_items(*this, b.identities, u"Weapon"),
           bomb_items(*this, b.identities, u"C4"),
-          other_items(*this, b.identities, u"Other") {
+          other_items(*this, b.identities, u"Other"),
+          weapon_filters(*this, b.identities) {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
         selector_category.elements.push_back(&selector);
@@ -328,7 +351,7 @@ struct RootVisualsTab final : Tab {
         weather->script_skip = true;
         weather->callbacks.push_back({this, [](void* context, Widget&) {
             auto& self = *static_cast<RootVisualsTab*>(context);
-            self.weather_choice->set_visible(self.selector.selected == 3 && self.world_preview_values[2]);
+            self.weather_choice->set_visible(self.selector.selected == 4 && self.world_preview_values[2]);
         }});
         models.category().elements.insert(models.category().elements.begin() + 2, weather.get());
         world_preview_controls.push_back(std::move(weather));
@@ -412,6 +435,7 @@ struct RootVisualsTab final : Tab {
         categories.push_back(&weapon_items.category);
         categories.push_back(&bomb_items.category);
         categories.push_back(&other_items.category);
+        categories.push_back(&weapon_filters.category);
         categories.insert(categories.begin(), &selector_category);
         categories.push_back(&local_preview);
         categories.push_back(&teammate_player);
@@ -426,16 +450,16 @@ struct RootVisualsTab final : Tab {
         };
         selector_category.column = 0; selector_category.column_span = 24;
         selector_category.row = 0; selector_category.row_span = -1;
-        if (selector.selected == 3) {
-            // Three columns give Other ESP a full-height box while keeping
-            // the three item categories together to its right.
-            place(models.category(), 0, 0, 6, 8);
-            place(removals_category, 0, 6, 4, 8);
-            place(effects.category(), 0, 10, 14, 8);
-            place(other.category(), 8, 0, 24, 8);
-            place(weapon_items.category, 16, 0, 8, 8);
-            place(bomb_items.category, 16, 8, 8, 8);
-            place(other_items.category, 16, 16, 8, 8);
+        if (selector.selected == 4) {
+            place(models.category(), 0, 0, 9);
+            place(removals_category, 0, 9, 5);
+            place(effects.category(), 0, 14, 10);
+            place(other.category(), 12, 0, 24);
+        } else if (selector.selected == 3) {
+            place(weapon_items.category, 0, 0, 14);
+            place(weapon_filters.category, 0, 14, 10);
+            place(bomb_items.category, 12, 0, 12);
+            place(other_items.category, 12, 12, 12);
         } else {
             place(models.category(), 0, 0, 24); place(player.category(), 12, 0, 24);
         }
@@ -445,12 +469,13 @@ struct RootVisualsTab final : Tab {
     }
     void select_group(unsigned group) {
         focus_widget(nullptr);
-        selector.selected = group < 4 ? group : 0;
-        const bool world = selector.selected == 3;
+        selector.selected = group < 5 ? group : 0;
+        const bool world = selector.selected == 4;
+        const bool weapon = selector.selected == 3;
         const bool local = selector.selected == 2;
         selector_category.default_fixed_height = 55;
         selector_category.fixed_height = round_layout_coordinate(55 * selector.current_scale);
-        models.select_visual_group(selector.selected);
+        models.select_visual_group(selector.selected >= 3 ? 3 : selector.selected);
         for (auto* control : other.category().elements) control->set_visible(true);
         other.category().config_loaded();
         constexpr std::uint32_t hidden[] = {0x461D3721, 0x623BD4F2, 0x3359E29C, 0xFBD4768D,
@@ -477,12 +502,13 @@ struct RootVisualsTab final : Tab {
         player.category().set_visible(selector.selected == 0);
         teammate_player.set_visible(selector.selected == 1);
         local_preview.set_visible(local);
-        models.category().set_visible(true);
+        models.category().set_visible(!weapon);
         other.category().name = u"Other ESP";
         other.category().set_visible(world);
-        weapon_items.category.set_visible(world);
-        bomb_items.category.set_visible(world);
-        other_items.category.set_visible(world);
+        weapon_items.category.set_visible(weapon);
+        bomb_items.category.set_visible(weapon);
+        other_items.category.set_visible(weapon);
+        weapon_filters.category.set_visible(weapon);
         effects.category().name = u"Effects";
         effects.category().set_visible(world);
         removals_category.set_visible(world);

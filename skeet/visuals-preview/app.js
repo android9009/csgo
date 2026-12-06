@@ -2,7 +2,7 @@
    No values are sent to or read from the game. */
 const state = {
   tab: 'Enemy',
-  data: {Enemy: {Enable: true}, Teammate: {Enable: true}, Local: {}, World: {}},
+  data: {Enemy: {Enable: true}, Teammate: {Enable: true}, Local: {}, Weapon: {}, World: {}},
   colors: {}, selects: {}, multiselects: {}, keys: {}, modes: {},
 };
 const panels = document.querySelector('#panels');
@@ -150,13 +150,20 @@ function worldOtherPanel() {
   return checkbox('Hostages',{color:true})+multi('Hostages ESP',['Box','Text','Health','Glow','Distance'])+
     itemChams('Hostages visible','Chams visible')+itemChams('Hostages behind wall','Chams behind wall');
 }
+function weaponFiltersPanel() {
+  return multi('Weapon types',['Pistols','SMGs','Rifles','Snipers','Shotguns','Machine guns','Grenades'])+
+    checkbox('Visible only')+slider('Maximum distance',1000,0,5000,'');
+}
 function render() {
   closePopup();
   const scrolls=[...panels.querySelectorAll('.controls')].map(x=>x.scrollTop);
-  tabs.innerHTML=['Enemy','Teammate','Local','World'].map(name=>`<button type="button" role="tab" data-tab="${name}" aria-selected="${state.tab===name}" class="${state.tab===name?'selected':''}">${name}</button>`).join('');
+  tabs.innerHTML=['Enemy','Teammate','Local','Weapon','World'].map(name=>`<button type="button" role="tab" data-tab="${name}" aria-selected="${state.tab===name}" class="${state.tab===name?'selected':''}">${name}</button>`).join('');
   panels.classList.toggle('world-layout', state.tab==='World');
+  panels.classList.toggle('weapon-layout', state.tab==='Weapon');
   if(state.tab==='World') {
-    panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Removals',multi('Removals',removals),'removals')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'world-other')}</div><div class="panel-column">${group('Weapon',weaponPanel(),'weapon')}${group('C4',bombPanel(),'c4')}${group('Other',worldOtherPanel(),'world-items')}</div>`;
+    panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Removals',multi('Removals',removals),'removals')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;
+  } else if(state.tab==='Weapon') {
+    panels.innerHTML=`<div class="panel-column">${group('Weapon',weaponPanel(),'weapon')}${group('Weapon filters',weaponFiltersPanel(),'weapon-filters')}</div><div class="panel-column">${group('C4',bombPanel(),'c4')}${group('Other',worldOtherPanel(),'world-items')}</div>`;
   } else {
     const model=state.tab==='Enemy'?enemyModels():state.tab==='Teammate'?teamModels():localModels();
     panels.innerHTML=`<div class="panel-column">${group('Colored models',model)}</div><div class="panel-column">${group(state.tab==='Local'?'Player ESP (preview only)':'Player ESP',espFields())}</div>`;
