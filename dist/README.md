@@ -10,6 +10,33 @@ cs2_collect.exe    PE32+, machine 0x8664 (x64),  274 944 байт
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
 
+## cs2_collect.bat — то же самое без exe
+
+Обычный батник: двойной клик, ничего компилировать и разрешать не надо.
+Берёт файлы из `game\bin\win64` — это папка CS2, легаси CS:GO (`csgo.exe`,
+`bin\`, `csgo\bin\`) туда не попадает по определению, поэтому 32-битные файлы
+не подмешиваются.
+
+```bat
+cs2_collect.bat
+cs2_collect.bat "D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive"
+cs2_collect.bat "<папка игры>" "D:\cs2 files"
+```
+
+Можно перетащить папку игры на файл. Если путь по умолчанию не найден — сам
+перебирает диски (`SteamLibrary`, `Program Files (x86)\Steam`, `Steam`).
+
+Что делает: копирует `*.dll` и `*.exe` из `game\bin\win64` в
+`C:\Users\pc\Desktop\cs2 file`, пропускает редистрибутивы (`d3dcompiler_47`,
+`vcruntime140*`, `msvcp140*`, `concrt140`, `ucrtbase`, `steam_api64`, `d3dx9_43`,
+`xinput1_3`), докладывает индексы `game\csgo\pak01_dir.vpk` и
+`game\core\pak01_dir.vpk`, проверяет наличие 25 файлов ядра и пишет
+`report.txt`. В конце — окно не закрывается, ждёт нажатия клавиши.
+
+Отличие от `.exe`: батник различает клиенты **по папке**, а не по PE-заголовку.
+Проверять `Machine 0x8664` умеет только `cs2_collect.exe`; если нужна
+гарантия, что файл действительно 64-битный PE32+, запускай exe с `--core`.
+
 ## cs2_collect.exe — файлы CS2 для реверса
 
 В папке установки `Counter-Strike Global Offensive` лежат сразу два клиента:
