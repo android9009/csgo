@@ -116,3 +116,15 @@ panels.addEventListener('contextmenu',e=>{
 });
 document.addEventListener('click',e=>{if(!e.target.closest('.multi'))document.querySelectorAll('.multi-list').forEach(x=>x.hidden=true);if(!e.target.closest('.hotkey-menu')&&!e.target.closest('[data-bind]'))document.querySelector('.hotkey-menu')?.remove()});
 render();
+
+function fitMenu() {
+  const viewport = window.visualViewport;
+  const width = viewport ? viewport.width : window.innerWidth;
+  const height = viewport ? viewport.height : window.innerHeight;
+  const scale = Math.min(1, Math.max(0.1, (width - 8) / 824), Math.max(0.1, (height - 8) / 890));
+  document.documentElement.style.setProperty('--menu-scale', scale.toFixed(4));
+  document.body.classList.toggle('touch-dpi', scale < 0.70);
+}
+window.addEventListener('resize', fitMenu);
+window.visualViewport?.addEventListener('resize', fitMenu);
+fitMenu();
