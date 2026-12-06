@@ -1088,8 +1088,9 @@ end
 g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -30, 30, 0.1)
 g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -30, 30, 0.1)
 g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -30, 30, 0.1)
--- 0 = исходное значение игры; 1.33 примерно 4:3, 1.78 примерно 16:9.
-g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio (0 = default)", 0, 0, 2.5, 0.01)
+-- Чекбокс выключен = исходное значение игры; 1.33 примерно 4:3, 1.78 примерно 16:9.
+g.aspect_enable = gui.Checkbox(VMTAB, "aa_aspect_enable", "Aspect Ratio", false)
+g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio Value", 1.33, 0.5, 2.5, 0.01)
 
 -- Не трогаем конвар при значении 0; сохраняем исходное значение только перед
 -- первым изменением и возвращаем его при сбросе или выгрузке скрипта.
@@ -3969,7 +3970,7 @@ callbacks.Register("Draw", "aa_draw", on_draw)
 callbacks.Register("Draw", "osnova_camera", function()
 	local ok, err = pcall(function()
 		VM.set(g.vm_x:GetValue(), g.vm_y:GetValue(), g.vm_z:GetValue())
-		ASPECT.sync(g.aspect_ratio:GetValue())
+		ASPECT.sync(g.aspect_enable:GetValue() and g.aspect_ratio:GetValue() or 0)
 	end)
 	if not ok and not VM.warned then print("[osnova camera] " .. tostring(err)) VM.warned = true end
 end)
