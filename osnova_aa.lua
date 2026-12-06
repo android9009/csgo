@@ -139,9 +139,6 @@ local VM = (function()
 		if VM.refs then return VM.refs end
 		local f = getFfi()
 		if not f then VM.why = "нет LuaJIT ffi" return nil end
-		local base = mem.GetModuleBase(DLL)
-		if not base or base == 0 then VM.why = "client.dll не загружен" return nil end
-
 		local refs, fn = {}, 0
 		pcall(function()
 			local a = mem.FindPattern(DLL, GET_OFFSETS)
@@ -216,7 +213,10 @@ local VM = (function()
 		for i = 1, 3 do
 			local w = want[i]
 			if w > LIMIT then w = LIMIT elseif w < -LIMIT then w = -LIMIT end
-			if force or math.abs(w - VM.last[i]) > 0.0005 then write(i, w) end
+			-- Движок или другие скрипты могут перезаписывать конвар в каждом кадре.
+			local cv = convarOf(VM.refs[i])
+			local actual = cv and valueOf(cv)
+			if force or not actual or math.abs(w - actual) > 0.0005 then write(i, w) end
 		end
 		VM.applied = true
 	end
@@ -1179,43 +1179,49 @@ g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -100, 100, 0.1)
 g.aspect_enable = gui.Checkbox(VMTAB, "aa_aspect_enable", "Aspect Ratio", false)
 g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio Value", 1.33, 0.5, 2.5, 0.01)
 
--- Не трогаем конвар при значении 0; сохраняем исходное значение только перед
--- первым изменением и возвращаем его при сбросе или выгрузке скрипта.
-local ASPECT = { original = nil, last = nil, tick = 0, warned = false }
+-- engine2.dll: функция читает r_aspectratio через ConVarRef, затем при 0
+-- использует размер экрана. Без fallback-RVA: несовпавший паттерн не пишем.
+local ASPECT = { original = nil, ref = nil, warned = false }
+function ASPECT.resolve()
+	if ASPECT.ref then return ASPECT.ref end
+	local f = rawget(_G, "ffi")
+	if not f then local ok, lib = pcall(require, "ffi"); if ok then f = lib end end
+	if not f then return nil, "нет LuaJIT ffi" end
+	local pattern = "48 83 EC 28 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 0F 57 C9 0F 2F C1 76 ?? 48 8D 0D ?? ?? ?? ?? 48 83 C4 28 E9"
+	local ok, fn = pcall(mem.FindPattern, "engine2.dll", pattern)
+	if not ok or not fn or fn == 0 then return nil, "паттерн r_aspectratio не найден" end
+	fn = tonumber(fn)
+	local ref = fn + 11 + f.cast("int32_t*", fn + 7)[0]
+	-- Обе инструкции должны ссылаться на один и тот же ConVarRef.
+	local ref2 = fn + 31 + f.cast("int32_t*", fn + 27)[0]
+	if ref ~= ref2 then return nil, "паттерн r_aspectratio изменился" end
+	local cv = f.cast("uint64_t*", ref + 8)[0]
+	if not cv or cv < 0x10000 then return nil, "r_aspectratio ещё не инициализирован" end
+	local value = f.cast("float*", cv + 0x58)[0]
+	if value ~= value or value < 0 or value > 10 then return nil, "некорректное значение r_aspectratio" end
+	ASPECT.ref, ASPECT.ffi = ref, f
+	return ref
+end
 function ASPECT.restore()
-	if ASPECT.original == nil then return end
-	local ok = pcall(client.SetConVar, "r_aspectratio", ASPECT.original, true)
-	if ok then ASPECT.original, ASPECT.last = nil, nil end
+	if ASPECT.original == nil or not ASPECT.ref then return end
+	local cv = ASPECT.ffi.cast("uint64_t*", ASPECT.ref + 8)[0]
+	if cv and cv >= 0x10000 then ASPECT.ffi.cast("float*", cv + 0x58)[0] = ASPECT.original end
+	ASPECT.original = nil
 end
 function ASPECT.sync(value)
 	value = tonumber(value) or 0
 	if value <= 0 then ASPECT.restore() return end
-	if not client or type(client.GetConVar) ~= "function" or type(client.SetConVar) ~= "function" then
-		if not ASPECT.warned then print("[osnova camera] Aspect Ratio: API конваров недоступен") ASPECT.warned = true end
+	local ref, err = ASPECT.resolve()
+	if not ref then
+		if not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(err)) ASPECT.warned = true end
 		return
 	end
-	if ASPECT.original == nil then
-		local ok, current = pcall(client.GetConVar, "r_aspectratio")
-		if not ok or tonumber(current) == nil then
-			if not ASPECT.warned then print("[osnova camera] Aspect Ratio: r_aspectratio не читается") ASPECT.warned = true end
-			return
-		end
-		ASPECT.original = tostring(current)
-	end
-	-- Предохраняем от почти нулевого соотношения сторон.
+	local cv = ASPECT.ffi.cast("uint64_t*", ref + 8)[0]
+	if not cv or cv < 0x10000 then return end
+	local ptr = ASPECT.ffi.cast("float*", cv + 0x58)
+	if ASPECT.original == nil then ASPECT.original = tonumber(ptr[0]) end
 	value = math.max(0.5, math.min(2.5, value))
-	ASPECT.tick = ASPECT.tick + 1
-	if ASPECT.last ~= value or ASPECT.tick % 120 == 0 then
-		local ok, result = pcall(client.SetConVar, "r_aspectratio", tostring(value), true)
-		if ok and result ~= false then
-			ASPECT.last = value
-			local read_ok, actual = pcall(client.GetConVar, "r_aspectratio")
-			if read_ok and tonumber(actual) and math.abs(tonumber(actual) - value) > 0.01 and not ASPECT.warned then
-				print("[osnova camera] Aspect Ratio не применён: запрошено " .. tostring(value) .. ", конвар вернул " .. tostring(actual))
-				ASPECT.warned = true
-			end
-		elseif not ASPECT.warned then print("[osnova camera] Aspect Ratio: запись r_aspectratio не удалась") ASPECT.warned = true end
-	end
+	if math.abs(ptr[0] - value) > 0.0001 then ptr[0] = value end
 end
 
 -- custom scope overlay. Works independently of AA master. UI is in World > Extra.
@@ -4065,11 +4071,14 @@ callbacks.Register("Draw", "osnova_camera", function()
 		local x, y, z = g.vm_x:GetValue(), g.vm_y:GetValue(), g.vm_z:GetValue()
 		VM.set(true, x, y, z, x == 0 and y == 0 and z == 0)
 		if VM.why and not VM.reported then print("[osnova camera] " .. VM.why) VM.reported = true end
+	end)
+	if not ok and not VM.reported then print("[osnova camera] Viewmodel: " .. tostring(err)) VM.reported = true end
+	local aspect_ok, aspect_err = pcall(function()
 		ASPECT.sync(g.aspect_enable:GetValue() and g.aspect_ratio:GetValue() or 0)
 	end)
-	if not ok and not VM.reported then print("[osnova camera] " .. tostring(err)) VM.reported = true end
+	if not aspect_ok and not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(aspect_err)) ASPECT.warned = true end
 end)
-print("[osnova camera] aspect + viewmodel loaded (camera-v2)")
+print("[osnova camera] aspect + viewmodel loaded (camera-v3)")
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
 callbacks.Register("Unload", "aa_air_stop_unload", function()
