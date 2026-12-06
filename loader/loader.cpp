@@ -16,6 +16,8 @@
 #include <windows.h>
 #include <winhttp.h>
 #include <tlhelp32.h>
+#include <cstdarg>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -227,6 +229,142 @@ bool looks_like_dll(const std::vector<char>& data) {
     return machine == 0x014C && (characteristics & 0x2000) != 0;
 }
 
+// ------------------------------------------------------------ диагностика ---
+// Лоадер остаётся тихим: ни окна, ни консоли. Но пишет status.txt рядом с
+// кэшем — без него «заинжектил и ничего не происходит» не разобрать.
+std::string& log_text() {
+    static std::string text;
+    return text;
+}
+
+void log_flush(const std::wstring& folder) {
+    const std::string& text = log_text();
+    write_file(folder + L"\\status.txt", std::vector<char>(text.begin(), text.end()));
+}
+
+void log_line(const std::wstring& folder, const char* format, ...) {
+    char line[1024];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(line, sizeof line, format, args);
+    va_end(args);
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    char stamp[32];
+    std::snprintf(stamp, sizeof stamp, "%02u:%02u:%02u ", now.wHour, now.wMinute, now.wSecond);
+    log_text() += stamp;
+    log_text() += line;
+    log_text() += "\n";
+    log_flush(folder);
+}
+
+// RVA экспорта по имени из уже прочитанного файла DLL: PE32, таблица экспортов.
+DWORD export_rva(const std::vector<char>& data, const char* name) {
+    if (!looks_like_dll(data))
+        return 0;
+    const auto* b = reinterpret_cast<const unsigned char*>(data.data());
+    DWORD pe = 0;
+    std::memcpy(&pe, b + 0x3C, sizeof pe);
+    WORD sections = 0, optional_size = 0;
+    std::memcpy(&sections, b + pe + 6, sizeof sections);
+    std::memcpy(&optional_size, b + pe + 0x14, sizeof optional_size);
+    const unsigned char* optional = b + pe + 0x18;
+    DWORD directory = 0;
+    std::memcpy(&directory, optional + 0x60, sizeof directory); // DataDirectory[0]
+    if (!directory)
+        return 0;
+    const auto to_offset = [&](DWORD rva) -> DWORD {
+        const unsigned char* table = optional + optional_size;
+        for (WORD i = 0; i < sections; ++i) {
+            const unsigned char* section = table + i * 40;
+            DWORD virtual_size = 0, virtual_address = 0, raw_size = 0, raw_pointer = 0;
+            std::memcpy(&virtual_size, section + 8, 4);
+            std::memcpy(&virtual_address, section + 12, 4);
+            std::memcpy(&raw_size, section + 16, 4);
+            std::memcpy(&raw_pointer, section + 20, 4);
+            const DWORD span = virtual_size ? virtual_size : raw_size;
+            if (rva >= virtual_address && rva < virtual_address + span)
+                return rva - virtual_address + raw_pointer;
+        }
+        return 0;
+    };
+    const DWORD base = to_offset(directory);
+    if (!base)
+        return 0;
+    // IMAGE_EXPORT_DIRECTORY: +0x18 NumberOfNames, +0x1C AddressOfFunctions,
+    // +0x20 AddressOfNames, +0x24 AddressOfNameOrdinals.
+    DWORD count = 0, address_functions = 0, address_names = 0, address_ordinals = 0;
+    std::memcpy(&count, b + base + 0x18, 4);
+    std::memcpy(&address_functions, b + base + 0x1C, 4);
+    std::memcpy(&address_names, b + base + 0x20, 4);
+    std::memcpy(&address_ordinals, b + base + 0x24, 4);
+    const DWORD names_offset = to_offset(address_names);
+    const DWORD ordinals_offset = to_offset(address_ordinals);
+    const DWORD functions_offset = to_offset(address_functions);
+    if (!names_offset || !ordinals_offset || !functions_offset)
+        return 0;
+    for (DWORD i = 0; i < count; ++i) {
+        DWORD name_rva = 0;
+        std::memcpy(&name_rva, b + names_offset + i * 4, 4);
+        const DWORD name_offset = to_offset(name_rva);
+        if (!name_offset)
+            continue;
+        if (std::strcmp(reinterpret_cast<const char*>(b + name_offset), name) != 0)
+            continue;
+        WORD ordinal = 0;
+        std::memcpy(&ordinal, b + ordinals_offset + i * 2, 2);
+        DWORD rva = 0;
+        std::memcpy(&rva, b + functions_offset + ordinal * 4, 4);
+        return rva;
+    }
+    return 0;
+}
+
+// Запуск куска кода в чужом процессе: CreateRemoteThread передаёт только один
+// аргумент, поэтому двухаргументные функции оборачиваем в маленький толкающий
+// стек байт-код.
+bool run_remote_code(HANDLE process, const std::vector<unsigned char>& code, DWORD* result) {
+    void* memory = VirtualAllocEx(process, nullptr, code.size(), MEM_COMMIT | MEM_RESERVE,
+                                  PAGE_EXECUTE_READWRITE);
+    if (!memory)
+        return false;
+    bool ok = WriteProcessMemory(process, memory, code.data(), code.size(), nullptr) != FALSE;
+    if (ok) {
+        HANDLE thread = CreateRemoteThread(process, nullptr, 0,
+                                           reinterpret_cast<LPTHREAD_START_ROUTINE>(memory),
+                                           nullptr, 0, nullptr);
+        if (thread) {
+            WaitForSingleObject(thread, 5000);
+            if (result)
+                GetExitCodeThread(thread, result);
+            CloseHandle(thread);
+        } else {
+            ok = false;
+        }
+    }
+    VirtualFreeEx(process, memory, 0, MEM_RELEASE);
+    return ok;
+}
+
+void append_u32(std::vector<unsigned char>& code, DWORD value) {
+    code.push_back(static_cast<unsigned char>(value & 0xFF));
+    code.push_back(static_cast<unsigned char>((value >> 8) & 0xFF));
+    code.push_back(static_cast<unsigned char>((value >> 16) & 0xFF));
+    code.push_back(static_cast<unsigned char>((value >> 24) & 0xFF));
+}
+
+const char* status_name(DWORD status) {
+    switch (status) {
+    case 1: return "initializing";
+    case 2: return "ready";
+    case 3: return "initialization_failed";
+    case 4: return "cleanup_failed";
+    case 5: return "stopping";
+    case 6: return "stopped";
+    default: return "unknown";
+    }
+}
+
 // --------------------------------------------------------------- инъекция ----
 // Инжект в уже запущенную игру: ни автозапуска, ни ожиданий. Если csgo.exe не
 // найден — лоадер молча выходит.
@@ -270,7 +408,93 @@ bool module_present(DWORD pid, const wchar_t* name) {
     return found;
 }
 
-bool inject(DWORD pid, const std::wstring& dll) {
+// Читаем статус уже загруженной в игру DLL через её же экспорты: так видно,
+// стартовала ли она, а если нет — почему (текст ошибки из SkeetCopyStartupError).
+void report_startup_status(HANDLE process, const std::wstring& folder,
+                           const std::vector<char>& local_dll) {
+    const DWORD status_rva = export_rva(local_dll, "SkeetGetStatus");
+    const DWORD error_offset = export_rva(local_dll, "SkeetCopyStartupError");
+    if (!status_rva) {
+        log_line(folder, "в кэше DLL без экспорта SkeetGetStatus — статус не прочитать");
+        return;
+    }
+    DWORD module_base = 0;
+    {
+        // База модуля = результат LoadLibraryW, который уже известен вызывающему
+        // только как exit code потока; перечитываем список модулей процесса.
+        HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32,
+                                                   GetProcessId(process));
+        if (snapshot == INVALID_HANDLE_VALUE)
+            return;
+        MODULEENTRY32W entry{};
+        entry.dwSize = sizeof entry;
+        if (Module32FirstW(snapshot, &entry)) {
+            do {
+                if (_wcsicmp(entry.szModule, kDllName) == 0) {
+                    module_base = static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(entry.modBaseAddr));
+                    break;
+                }
+            } while (Module32NextW(snapshot, &entry));
+        }
+        CloseHandle(snapshot);
+    }
+    if (!module_base) {
+        log_line(folder, "в процессе игры нет модуля %ls — DLL не отобразилась", kDllName);
+        return;
+    }
+    const DWORD status_function = module_base + status_rva;
+    DWORD status = 0;
+    for (int attempt = 0; attempt != 40; ++attempt) {
+        std::vector<unsigned char> code;
+        code.push_back(0xB8); // mov eax, imm32
+        append_u32(code, status_function);
+        code.push_back(0xFF);
+        code.push_back(0xD0); // call eax
+        code.push_back(0xC2); // ret 4
+        code.push_back(0x04);
+        code.push_back(0x00);
+        if (!run_remote_code(process, code, &status))
+            break;
+        if (status != 1) // 1 = initializing
+            break;
+        Sleep(500);
+    }
+    log_line(folder, "статус DLL: %lu (%s)", static_cast<unsigned long>(status),
+             status_name(status));
+    if ((status == 3 || status == 4) && error_offset) {
+        void* buffer = VirtualAllocEx(process, nullptr, 4096, MEM_COMMIT | MEM_RESERVE,
+                                      PAGE_READWRITE);
+        if (buffer) {
+            std::vector<unsigned char> code;
+            code.push_back(0x68); // push 4096
+            append_u32(code, 4096);
+            code.push_back(0x68); // push buffer
+            append_u32(code, static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(buffer)));
+            code.push_back(0xB8); // mov eax, fn
+            append_u32(code, module_base + error_offset);
+            code.push_back(0xFF);
+            code.push_back(0xD0); // call eax
+            code.push_back(0x83); // add esp, 8
+            code.push_back(0xC4);
+            code.push_back(0x08);
+            code.push_back(0x31); // xor eax, eax
+            code.push_back(0xC0);
+            code.push_back(0xC2); // ret 4
+            code.push_back(0x04);
+            code.push_back(0x00);
+            DWORD unused = 0;
+            if (run_remote_code(process, code, &unused)) {
+                char text[4096]{};
+                if (ReadProcessMemory(process, buffer, text, sizeof text - 1, nullptr))
+                    log_line(folder, "ошибка инициализации: %s", text);
+            }
+            VirtualFreeEx(process, buffer, 0, MEM_RELEASE);
+        }
+    }
+}
+
+bool inject(DWORD pid, const std::wstring& dll, const std::wstring& folder,
+            const std::vector<char>& local_dll) {
     if (!pid)
         return false;
     HANDLE process = nullptr;
@@ -278,11 +502,18 @@ bool inject(DWORD pid, const std::wstring& dll) {
         process = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
                                   PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ,
                               FALSE, pid);
-        if (!process)
+        if (!process) {
+            const DWORD error = GetLastError();
+            if (attempt == 0)
+                log_line(folder, "OpenProcess(pid %lu) отказ, Win32 %lu (нужны права администратора)",
+                         static_cast<unsigned long>(pid), static_cast<unsigned long>(error));
             Sleep(250);
+        }
     }
-    if (!process)
+    if (!process) {
+        log_line(folder, "не смог открыть процесс игры — инжект не выполнен");
         return false;
+    }
     const SIZE_T bytes = (dll.size() + 1) * sizeof(wchar_t);
     void* remote =
         VirtualAllocEx(process, nullptr, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -299,12 +530,19 @@ bool inject(DWORD pid, const std::wstring& dll) {
             GetExitCodeThread(thread, &exit_code);
             ok = exit_code != 0;
             CloseHandle(thread);
+            log_line(folder, "LoadLibraryW в игре вернул %08lX (%s)",
+                     static_cast<unsigned long>(exit_code),
+                     ok ? "модуль отображён" : "загрузка не удалась");
         } else {
             ok = false;
+            log_line(folder, "CreateRemoteThread не создался, Win32 %lu",
+                     static_cast<unsigned long>(GetLastError()));
         }
     }
     if (remote)
         VirtualFreeEx(process, remote, 0, MEM_RELEASE);
+    if (ok)
+        report_startup_status(process, folder, local_dll);
     CloseHandle(process);
     return ok;
 }
@@ -343,6 +581,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const std::wstring folder = cache_directory();
     const std::wstring dll_path = folder + L"\\" + kDllName;
     const std::wstring version_path = folder + L"\\" + kVersionName;
+
+    log_text().clear();
+    log_line(folder, "skeet-loader старт, кэш: %ls", folder.c_str());
 
     // -------------------------------------------------- версия и загрузка -----
     // Молча: ни консоли, ни лог-файла, ни окон. Любая неудача — просто выход.
@@ -402,7 +643,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // Только инжект: игру запускаешь сам, лоадер её не трогает и ничего не
     // ждёт. Нет запущенного csgo.exe — молча выходим.
     const DWORD pid = process_id_of(L"csgo.exe");
-    if (!pid)
+    if (!pid) {
+        const DWORD cs2 = process_id_of(L"cs2.exe");
+        log_line(folder, "csgo.exe не запущен%s — инжект не выполнялся",
+                 cs2 ? " (найден cs2.exe: это Counter-Strike 2, наш DLL только для CS:GO)"
+                     : " (запусти игру и дождись главного меню)");
         return stop(1);
-    return inject(pid, dll_path) ? 0 : stop(1);
+    }
+    log_line(folder, "нашёл csgo.exe, pid %lu", static_cast<unsigned long>(pid));
+    const std::vector<char> local_dll = read_bytes(dll_path);
+    const bool injected = inject(pid, dll_path, folder, local_dll);
+    log_line(folder, injected ? "инжект выполнен" : "инжект не удался");
+    return injected ? 0 : stop(1);
 }
