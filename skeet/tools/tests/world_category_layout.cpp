@@ -19,12 +19,12 @@ int main() {
     assert(fits_baseline(other,20+9*18+5));
     assert(other.element.bounds.x >= world.element.bounds.x+world.element.bounds.width);
     CategoryGeometry weapon{}, grenades{}, c4{}, hostages{};
-    place(weapon,0,0,14); place(grenades,0,14,10); place(c4,12,0,12); place(hostages,12,12,12);
+    place(weapon,0,0,13); place(grenades,0,13,11); place(c4,12,0,12); place(hostages,12,12,12);
     std::array<CategoryGeometry*,5> weapon_nodes{&selector,&weapon,&grenades,&c4,&hostages};
     layout_category_grid(menu,{75,10,weapon_nodes});
     // ESP options now use individual checkboxes (height 13, spacing 5).
-    assert(fits_baseline(weapon,20+7*18+5));
-    assert(fits_baseline(grenades,20+6*18+5));
+    assert(fits_baseline(weapon,20+8*18+5));
+    assert(fits_baseline(grenades,20+7*18+5));
     assert(fits_baseline(c4,20+8*18+5));
     assert(fits_baseline(hostages,20+8*18+5));
     assert(grenades.element.bounds.y >= weapon.element.bounds.y+weapon.element.bounds.height);

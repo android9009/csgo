@@ -25,7 +25,7 @@ independently. The Local Enable and key, like the other Local Player ESP
 controls, are menu previews only: they are not saved or rendered on the local
 player. Local colored-model settings remain the existing separate model
 settings. World uses World, Removals, Effects and Other ESP boxes; Weapon has
-Weapon, Grenades, C4 and Other boxes. This layout and runtime behavior have not been verified in game.
+Weapon, Grenades, C4 and Hostages boxes. This layout and runtime behavior have not been verified in game.
 
 On shot and Backtrack are displayed under Enemy; this only moves their existing
 controls and does not alter the underlying effect. Ragdolls and Disable model
@@ -55,11 +55,12 @@ saved bitmask and all existing options.
 Inaccuracy overlay, Recoil overlay, Crosshair, and Penetration reticle remain
 separate checkboxes.
 
-The Weapon tab's Weapon, C4 and Other categories reuse the existing dropped-weapon ESP,
-weapon colored-model, Bomb and Hostages controls. Weapon behind-wall, C4 and
-Hostages colored-model controls and the new C4/Hostages ESP selectors are
-menu-only previews: they are not saved and do not change rendering. The old
-Bomb/Hostages enable and color settings remain active and saved independently.
+The Weapon tab has Weapon, Grenades, C4 and Hostages categories, each with
+an independent UI-only Enable and hotkey. These new controls are not saved and
+do not gate rendering. The legacy Bomb and Hostages toggle/color rows are no
+longer displayed; their existing saved configuration and rendering are unchanged.
+Weapon behind-wall, C4 and Hostages colored models and new C4/Hostages ESP
+options remain menu-only previews.
 
 World and Weapon each use two columns. Weapon / Grenades is for dropped
 grenades and provides Icon, Text, Glow and Distance plus visible/behind-wall

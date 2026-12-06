@@ -141,20 +141,20 @@ function espOptions(group, labels) {
   return labels.map(label=>checkbox(label,{key:group+' ESP: '+label,color:true})).join('');
 }
 function weaponPanel() {
-  return espOptions('Weapon',['Icon','Text','Glow','Ammo','Distance'])+
+  return checkbox('Enable',{key:'Weapon enable',bind:true})+espOptions('Weapon',['Icon','Text','Glow','Ammo','Distance'])+
     modelGroup('Weapons',false,false,'Chams visible')+
     itemChams('Weapon behind wall','Chams behind wall');
 }
 function bombPanel() {
-  return checkbox('Bomb',{color:true})+espOptions('C4',['Box','Text','Timer','Glow','Distance'])+
+  return checkbox('Enable',{key:'C4 enable',bind:true})+espOptions('C4',['Box','Text','Timer','Glow','Distance'])+
     itemChams('C4 visible','Chams visible')+itemChams('C4 behind wall','Chams behind wall');
 }
 function worldOtherPanel() {
-  return checkbox('Hostages',{color:true})+espOptions('Hostages',['Box','Text','Health','Glow','Distance'])+
+  return checkbox('Enable',{key:'Hostages enable',bind:true})+espOptions('Hostages',['Box','Text','Health','Glow','Distance'])+
     itemChams('Hostages visible','Chams visible')+itemChams('Hostages behind wall','Chams behind wall');
 }
 function grenadePanel() {
-  return espOptions('Grenades',['Icon','Text','Glow','Distance'])+
+  return checkbox('Enable',{key:'Grenades enable',bind:true})+espOptions('Grenades',['Icon','Text','Glow','Distance'])+
     itemChams('Grenades visible','Chams visible')+itemChams('Grenades behind wall','Chams behind wall');
 }
 function render() {
@@ -166,7 +166,7 @@ function render() {
   if(state.tab==='World') {
     panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Removals',multi('Removals',removals),'removals')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;
   } else if(state.tab==='Weapon') {
-    panels.innerHTML=`<div class="panel-column">${group('Weapon',weaponPanel(),'weapon')}${group('Grenades',grenadePanel(),'dropped-grenades')}</div><div class="panel-column">${group('C4',bombPanel(),'c4')}${group('Other',worldOtherPanel(),'world-items')}</div>`;
+    panels.innerHTML=`<div class="panel-column">${group('Weapon',weaponPanel(),'weapon')}${group('Grenades',grenadePanel(),'dropped-grenades')}</div><div class="panel-column">${group('C4',bombPanel(),'c4')}${group('Hostages',worldOtherPanel(),'world-items')}</div>`;
   } else {
     const model=state.tab==='Enemy'?enemyModels():state.tab==='Teammate'?teamModels():localModels();
     panels.innerHTML=`<div class="panel-column">${group('Colored models',model)}</div><div class="panel-column">${group(state.tab==='Local'?'Player ESP (preview only)':'Player ESP',espFields())}</div>`;

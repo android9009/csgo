@@ -231,10 +231,14 @@ struct WeaponEspCheckbox final : Checkbox {
         Checkbox::value_changed();
     }
 };
-// These new world-item controls are deliberately menu-only. Existing weapon,
-// bomb and hostage widgets are moved into the groups separately below.
+// These new world-item controls are deliberately menu-only. Existing weapon
+// controls are preserved separately below.
 struct WorldItemPreview {
     Category category;
+    std::uint8_t enabled = 0;
+    RegisteredHotkey binding{};
+    std::unique_ptr<Checkbox> enable_control;
+    std::unique_ptr<HotkeyWidget> binding_control;
     struct ModelPreview {
         std::uint8_t enabled = 0;
         std::uint32_t color = 0xffffffffu;
@@ -285,7 +289,13 @@ struct WorldItemPreview {
     };
     std::vector<std::unique_ptr<EspOption>> esp_options;
     WorldItemPreview(Tab& tab, WidgetIdentities& ids, std::u16string_view name)
-        : category(&tab, name, {12, 12, 0, 5}, 12, true, ids) {}
+        : category(&tab, name, {12, 12, 0, 5}, 12, true, ids) {
+        enable_control = std::make_unique<Checkbox>(&category, u"Enable", &enabled, ids);
+        binding_control = std::make_unique<HotkeyWidget>(&category, &binding, true, ids);
+        enable_control->script_skip = binding_control->script_skip = true;
+        category.elements.push_back(enable_control.get());
+        category.elements.push_back(binding_control.get());
+    }
     void add_model(WidgetIdentities& ids, std::u16string_view label) {
         models.push_back(std::make_unique<ModelPreview>(category, ids, label));
     }
@@ -340,7 +350,7 @@ struct RootVisualsTab final : Tab {
           removals_category(this, u"Removals", {0, 12, 8, 5}, 1, false, b.identities),
           weapon_items(*this, b.identities, u"Weapon"),
           bomb_items(*this, b.identities, u"C4"),
-          other_items(*this, b.identities, u"Other"),
+          other_items(*this, b.identities, u"Hostages"),
           grenade_items(*this, b.identities, u"Grenades") {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
@@ -453,13 +463,9 @@ struct RootVisualsTab final : Tab {
         for (auto hash : {0x83BE3FA7u, 0x118A8443u, 0x6D66C717u})
             move_control(models, weapon_items.category, hash);
         weapon_items.add_model(b.identities, u"Chams behind wall");
-        move_control(other, bomb_items.category, 0xF2937E07); // existing Bomb ESP toggle
-        move_control(other, bomb_items.category, 0x2ADA481B);
         bomb_items.add_esp(b.identities, {u"Box", u"Text", u"Timer", u"Glow", u"Distance"});
         bomb_items.add_model(b.identities, u"Chams visible");
         bomb_items.add_model(b.identities, u"Chams behind wall");
-        move_control(other, other_items.category, 0x559F78DC); // existing Hostages toggle
-        move_control(other, other_items.category, 0xA6B878A8);
         other_items.add_esp(b.identities, {u"Box", u"Text", u"Health", u"Glow", u"Distance"});
         other_items.add_model(b.identities, u"Chams visible");
         other_items.add_model(b.identities, u"Chams behind wall");
@@ -490,8 +496,8 @@ struct RootVisualsTab final : Tab {
             place(effects.category(), 0, 14, 10);
             place(other.category(), 12, 0, 24);
         } else if (selector.selected == 3) {
-            place(weapon_items.category, 0, 0, 14);
-            place(grenade_items.category, 0, 14, 10);
+            place(weapon_items.category, 0, 0, 13);
+            place(grenade_items.category, 0, 13, 11);
             place(bomb_items.category, 12, 0, 12);
             place(other_items.category, 12, 12, 12);
         } else {
@@ -512,6 +518,12 @@ struct RootVisualsTab final : Tab {
         models.select_visual_group(selector.selected >= 3 ? 3 : selector.selected);
         for (auto* control : other.category().elements) control->set_visible(true);
         other.category().config_loaded();
+        // Keep legacy settings in config collection, but never show their rows.
+        for (auto hash : {0xF2937E07u, 0x2ADA481Bu, 0x559F78DCu, 0xA6B878A8u}) {
+            auto* control = other.find(hash);
+            if (!control) throw std::logic_error("Legacy world item control is missing");
+            control->set_visible(false);
+        }
         constexpr std::uint32_t hidden[] = {0x461D3721, 0x623BD4F2, 0x3359E29C, 0xFBD4768D,
             0x171EED00, 0xA8321370, 0x4CBB0E86, 0xB589F662, 0x2E5DD918, 0x2A0B0DF3};
         for (const auto& binding : effects.controls()) {
