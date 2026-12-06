@@ -66,8 +66,7 @@ function openPopup(anchor, type) {
       if(id.includes(' material')) render();
     } else {
       const old=state.multiselects[id] || [];
-      const exclusive = id.endsWith(':multi:Scope type');
-      state.multiselects[id]=old.includes(value) ? old.filter(v=>v!==value) : (exclusive ? [value] : [...old,value]);
+      state.multiselects[id]=old.includes(value) ? old.filter(v=>v!==value) : [...old,value];
       anchor.textContent=state.multiselects[id].join(', ') || '-';
       popup.querySelectorAll('[data-option]').forEach(item => item.setAttribute('aria-selected', String(state.multiselects[id].includes(item.dataset.option))));
     }
@@ -124,8 +123,6 @@ function otherPanel(){
   let out=checkbox('Radar')+multi('Dropped weapons',['Icon','Text','Glow','Ammo','Distance'])+checkbox('Grenades',{color:true})+checkbox('Grenade trajectory',{color:true});
   if(active('Grenade trajectory')) out+=checkbox('Grenade trajectory (hit)',{color:true});
   out+=checkbox('Grenade proximity warning')+checkbox('Bomb',{color:true})+checkbox('Hostages',{color:true});
-  out+=checkbox('Custom scope',{color:true});
-  if(active('Custom scope')) out+=slider('Scope distance',10,0,100,'')+slider('Scope length',50,1,200,'')+multi('Scope type',['X','T']);
   out+=checkbox('Inaccuracy overlay',{color:true})+checkbox('Recoil overlay')+checkbox('Crosshair')+checkbox('Penetration reticle');
   out+=checkbox('Indicators');
   if(active('Indicators')) {

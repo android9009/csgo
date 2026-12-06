@@ -52,7 +52,5 @@ control does not disable existing rendering. Windows / Spectators maps to the
 existing saved Spectators setting, while Feature indicators keeps its original
 saved bitmask and all existing options.
 
-Custom scope in World / Other ESP is currently UI-only: the color, distance,
-length and X/T choices are not saved and do not change the in-game scope.
-Custom scope's X/T selector allows neither or exactly one. Inaccuracy overlay,
-Recoil overlay, Crosshair, and Penetration reticle remain separate checkboxes.
+Inaccuracy overlay, Recoil overlay, Crosshair, and Penetration reticle remain
+separate checkboxes.
