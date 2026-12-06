@@ -311,6 +311,46 @@ struct WorldItemPreview {
     }
 
 };
+// UI-only material selectors for legacy effects that have no material setting.
+struct PreviewMaterial {
+    Checkbox* owner;
+    std::int32_t material = 0;
+    std::uint32_t color = 0xffffffffu;
+    std::unique_ptr<ColorPicker> picker;
+    std::unique_ptr<ComboBox> choice;
+    PreviewMaterial(Category& category, Checkbox& box, WidgetIdentities& ids, bool add_color)
+        : owner(&box) {
+        auto at = std::find(category.elements.begin(), category.elements.end(), &box);
+        if (at == category.elements.end()) throw std::logic_error("Material owner missing");
+        auto index = std::size_t(at - category.elements.begin()) + 1;
+        if (add_color) {
+            picker = std::make_unique<ColorPicker>(&category, &color, ids);
+            picker->script_skip = true;
+            category.elements.insert(category.elements.begin() + index++, picker.get());
+        } else if (index < category.elements.size() && category.elements[index]->kind == 12) {
+            ++index;
+        }
+        choice = std::make_unique<ComboBox>(&category, u"", &material, false, ids);
+        choice->set_options({{u"Default", 0}, {u"Solid", 1}, {u"Shaded", 2},
+                             {u"Metallic", 3}, {u"Glow", 4}, {u"Bubble", 5}, {u"Original", 6}});
+        choice->script_skip = true;
+        category.elements.insert(category.elements.begin() + index, choice.get());
+        box.callbacks.push_back({this, [](void* context, Widget&) {
+            static_cast<PreviewMaterial*>(context)->sync();
+        }});
+        sync();
+    }
+    void sync() {
+        const bool visible = owner->visible && owner->value && *owner->value;
+        choice->set_visible(visible);
+        if (picker) picker->set_visible(visible);
+    }
+};
+struct CheckboxColorPair {
+    Checkbox* box;
+    ColorPicker* picker;
+    void sync() { picker->set_visible(box->visible && box->value && *box->value); }
+};
 struct RootVisualsTab final : Tab {
     Category selector_category;
     VisualGroupSelector selector;
@@ -338,6 +378,8 @@ struct RootVisualsTab final : Tab {
     std::int32_t weather_type = 0;
     std::vector<std::unique_ptr<Widget>> world_preview_controls;
     ComboBox* weather_choice = nullptr;
+    std::vector<std::unique_ptr<PreviewMaterial>> preview_materials;
+    std::vector<std::unique_ptr<CheckboxColorPair>> color_pairs;
     RootVisualsTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"VISUALS", next, b.identities),
           selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
@@ -476,6 +518,31 @@ struct RootVisualsTab final : Tab {
         grenade_items.add_model(b.identities, u"Chams visible");
         grenade_items.add_model(b.identities, u"Chams behind wall");
         categories.push_back(&grenade_items.category);
+        for (auto [hash, color] : {std::pair{0x67F8885Cu, false},
+                                   std::pair{0x8CCAF8DCu, true},
+                                   std::pair{0x72F77101u, true}}) {
+            auto* box = static_cast<Checkbox*>(models.find(hash));
+            if (!box) throw std::logic_error("Preview material owner missing");
+            preview_materials.push_back(std::make_unique<PreviewMaterial>(models.category(), *box, b.identities, color));
+        }
+        // A picker immediately following a checkbox belongs to that checkbox.
+        // Material secondary colors and label-owned pickers retain their own rules.
+        for (auto* category : {&player.category(), &models.category(), &other.category(),
+                               &effects.category(), &teammate_player, &weapon_items.category,
+                               &bomb_items.category, &other_items.category, &grenade_items.category}) {
+            for (std::size_t i = 1; i < category->elements.size(); ++i) {
+                auto* previous = category->elements[i - 1];
+                auto* current = category->elements[i];
+                if (previous->kind != 3 || current->kind != 12) continue;
+                auto pair = std::make_unique<CheckboxColorPair>();
+                pair->box = static_cast<Checkbox*>(previous);
+                pair->picker = static_cast<ColorPicker*>(current);
+                pair->box->callbacks.push_back({pair.get(), [](void* context, Widget&) {
+                    static_cast<CheckboxColorPair*>(context)->sync();
+                }});
+                color_pairs.push_back(std::move(pair));
+            }
+        }
         categories.insert(categories.begin(), &selector_category);
         categories.push_back(&local_preview);
         categories.push_back(&teammate_player);
@@ -545,6 +612,8 @@ struct RootVisualsTab final : Tab {
         for (auto& control : world_preview_controls)
             control->set_visible(world && (control.get() != weather_choice || world_preview_values[2]));
         removals->sync();
+        for (auto& material : preview_materials) material->sync();
+        for (auto& pair : color_pairs) pair->sync();
         player.category().set_visible(selector.selected == 0);
         teammate_player.set_visible(selector.selected == 1);
         local_preview.set_visible(local);

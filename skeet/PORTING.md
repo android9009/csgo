@@ -73,3 +73,8 @@ checkboxes still write the original saved dropped-weapon bitmask. The first
 (Icon) color picker is the original saved global dropped-weapon color, which
 is still shared by the existing rendering; the other per-option colors and
 all newly introduced grenade/C4/hostage option rows are UI-only and unsaved.
+
+Checkbox-associated color pickers are shown only while their checkbox is on.
+Backtrack and Enemy/Teammate Ragdolls now expose UI-only material selectors;
+Ragdolls color controls are also UI-only. These additions are not saved and do
+not change the existing effects.

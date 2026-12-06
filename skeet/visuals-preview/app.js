@@ -16,7 +16,7 @@ const shared = key => key === 'Night mode' ? 'night' : `${state.tab}:${key}`;
 const colorDefaults = {'Player':'#96c83c','Player behind wall':'#3c78b4','Teammate':'#323232','Teammate behind wall':'#ffffff','Bounding box':'#ffffff','Health bar':'#78e150','Name':'#ffffff','Weapon icon':'#ffffff','Ammo':'#508cc8','Glow':'#b43c78','Skeleton':'#ffffaa','Visualize sounds':'#fa3f3f','Line of sight':'#ff0000','Visualize aimbot':'#0052e5','Visualize aimbot (safe point)':'#ff0000','Night mode':'#2b292e','Backtrack':'#323232','Props':'#ffffff'};
 function checkbox(label, options={}) {
   const key=options.key || label;
-  const color=options.color ? `<span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared(key)] || colorDefaults[label] || '#ffffff')}"></span><input type="color" data-color="${attr(key)}" aria-label="Цвет ${attr(label)}" value="${attr(state.colors[shared(key)] || colorDefaults[label] || '#ffffff')}"></span>` : '';
+  const color=options.color && active(key) ? `<span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared(key)] || colorDefaults[label] || '#ffffff')}"></span><input type="color" data-color="${attr(key)}" aria-label="Цвет ${attr(label)}" value="${attr(state.colors[shared(key)] || colorDefaults[label] || '#ffffff')}"></span>` : '';
   const binding=options.bind ? `<button class="bind" data-bind="${attr(key)}" title="ЛКМ — назначить клавишу, ПКМ — выбрать режим">[${esc(state.keys[shared(key)] || '-')} ]</button>` : '';
   return `<div class="control"><input class="check" id="${attr(state.tab+'-'+key)}" type="checkbox" data-check="${attr(key)}" ${active(key)?'checked':''}><label for="${attr(state.tab+'-'+key)}">${esc(label)}</label>${binding}${color}</div>`;
 }
@@ -88,8 +88,8 @@ function modelGroup(name, behind=false, duration=false, displayName=name) {
   return out;
 }
 function group(title, content, classes='full') {return `<fieldset class="group ${classes}"><legend>${esc(title)}</legend><div class="controls">${content}</div></fieldset>`}
-function enemyModels(){return modelGroup('Player',true)+modelGroup('On shot',false,true)+checkbox('Backtrack',{color:true})+checkbox('Ragdolls')+checkbox('Disable model occlusion')}
-function teamModels(){return modelGroup('Teammate',true)+checkbox('Ragdolls')+checkbox('Disable model occlusion')}
+function enemyModels(){return modelGroup('Player',true)+modelGroup('On shot',false,true)+modelGroup('Backtrack')+modelGroup('Ragdolls')+checkbox('Disable model occlusion')}
+function teamModels(){return modelGroup('Teammate',true)+modelGroup('Ragdolls')+checkbox('Disable model occlusion')}
 function localModels(){return modelGroup('Local player')+multi('Local player transparency',['Grenade','Scoped'])+modelGroup('Local player fake')+modelGroup('Hands')+modelGroup('Weapon viewmodel')}
 function espFields() {
   let result=checkbox('Enable',{bind:true});
