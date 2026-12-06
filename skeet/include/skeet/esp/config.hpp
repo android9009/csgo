@@ -26,6 +26,7 @@ struct PlayerEspConfig : OverlayConfig {
     BooleanConfig weapon_text, weapon_icon, glow, visualize_sounds;
     BooleanConfig line_of_sight, skeleton, teammates, dormant;
     ColorConfig weapon_icon_color, glow_color, sound_color, sight_color, skeleton_color;
+    BooleanConfig enabled{{{nullptr, nullptr, 0}, 1, ConfigType::boolean, 0}, 1};
 };
 struct HitMarkerConfig {
     BooleanConfig enabled, sound;

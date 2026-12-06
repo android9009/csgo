@@ -55,7 +55,7 @@ void EspOwnerRuntime::initialize_configuration() {
     auto& p = bindings_.player;
     auto& w = bindings_.world;
     if (bindings_.frame.teammate_config)
-        initialize_team_esp_config(r, *bindings_.frame.teammate_config);
+        initialize_team_esp_config(registries, *bindings_.frame.teammate_config);
     auto boolean = [&](BooleanConfig& value, std::uint32_t hash) {
         initialize_boolean_config(r, value, hash);
     };
@@ -71,6 +71,7 @@ void EspOwnerRuntime::initialize_configuration() {
     tracers_.beams = bindings_.beams; //434826E5..434826EA, before activation registration
     tracers_.first = 0;
     tracers_.count = 0;
+    initialize_boolean_config(r, p.enabled, enemy_enable);
     initialize_hotkey_config(registries, p.activation, 0x4700A298u, 0x10, HotkeyMode::always);
     boolean(p.bounding_box, 0xCFF9EBADu);
     color(p.box_color, 0x4D243E0Du, 0x82FFFFFFu);

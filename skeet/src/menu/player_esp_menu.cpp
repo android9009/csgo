@@ -1,4 +1,5 @@
 #include "skeet/client_menu.hpp"
+#include "skeet/esp/team_esp_config.hpp"
 #include "config_binding.hpp"
 #include <algorithm>
 
@@ -6,7 +7,7 @@ namespace skeet::ui {
 using namespace menu_detail;
 namespace {
 constexpr Requirement player_esp_settings[] = {
-    {0x4700A298, ConfigType::hotkey},  {0x45D9D2AC, ConfigType::boolean},
+    {skeet::esp::enemy_enable, ConfigType::boolean}, {0x4700A298, ConfigType::hotkey},  {0x45D9D2AC, ConfigType::boolean},
     {0xC410C5D3, ConfigType::boolean}, {0xCFF9EBAD, ConfigType::boolean},
     {0x4D243E0D, ConfigType::color},   {0x49733D3C, ConfigType::boolean},
     {0xD2E84B64, ConfigType::color},   {0xA1C152A1, ConfigType::boolean},
@@ -39,7 +40,7 @@ PlayerEspMenu::PlayerEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     auto color = [&](std::uint32_t hash) {
         add<ColorPicker>(category_, hash, value<ColorConfig>(settings, hash), identities);
     };
-    add<Label>(category_, 0, u"Activation type", identities);
+    checkbox(skeet::esp::enemy_enable, u"Enable");
     add<HotkeyWidget>(category_, 0x4700A298, value<HotkeyConfig>(settings, 0x4700A298), true,
                       identities);
     checkbox(0x45D9D2AC, u"Teammates");
@@ -85,7 +86,7 @@ PlayerEspMenu::PlayerEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
     arrow.callbacks.push_back({this, arrow_visibility_changed}); // 0x4335BD4D
     // General identity and health, then weapons, visual extras, and feedback.
     const std::uint32_t order[] = {
-        0, 0x4700A298, 0x45D9D2AC, 0xC410C5D3,
+        skeet::esp::enemy_enable, 0x4700A298, 0x45D9D2AC, 0xC410C5D3,
         0xCFF9EBAD, 0x4D243E0D, 0x49733D3C, 0xD2E84B64, 0xA1C152A1, 0x25FEB6C1,
         0x084A8B33, 0x53970838, 0x0F6D81D5, 0x523E4B35, 0x0E995F95,
         0xBB3FDF6A, 0x6A874B2C, 0x00F64778, 0x43F02F68, 0x8BEC37F4,

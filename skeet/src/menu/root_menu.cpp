@@ -109,6 +109,7 @@ struct RootLegitTab final : Tab {
 // Four non-config selector buttons; this is navigation, not an ESP setting.
 struct VisualGroupSelector final : Widget {
     unsigned selected = 0;
+    bool world_subtabs = false;
     bool held = false;
     float current_scale = 1.0f;
     void* callback_context = nullptr;
@@ -137,7 +138,8 @@ struct VisualGroupSelector final : Widget {
             if (hit_test(cursor) && changed) {
                 const auto x = cursor.x - geometry.bounds.x;
                 const auto width = std::max(1, geometry.bounds.width);
-                selected = std::min(3u, unsigned((std::int64_t(x) * 4) / width));
+                const unsigned count = world_subtabs ? 6u : 4u;
+                selected = std::min(count - 1, unsigned((std::int64_t(x) * count) / width));
                 changed(callback_context, selected);
             }
             return true;
@@ -145,11 +147,14 @@ struct VisualGroupSelector final : Widget {
         return false;
     }
     void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
-        constexpr std::u16string_view names[]{u"Enemy", u"Teammate", u"Local", u"World"};
+        constexpr std::u16string_view main_names[]{u"Enemy", u"Teammate", u"Local", u"World"};
+        constexpr std::u16string_view world_names[]{u"World", u"ESP", u"Danger", u"Camera", u"Removals", u"Effects"};
+        const auto* names = world_subtabs ? world_names : main_names;
+        const int count = world_subtabs ? 6 : 4;
         const auto& b = geometry.bounds;
-        for (unsigned i = 0; i < 4; ++i) {
-            const auto left = b.width * int(i) / 4;
-            const auto right = b.width * int(i + 1) / 4;
+        for (unsigned i = 0; i < unsigned(count); ++i) {
+            const auto left = b.width * int(i) / count;
+            const auto right = b.width * int(i + 1) / count;
             const int x = origin.x + b.x + left;
             const int y = origin.y + b.y;
             q.rectangle({x, y, right - left - 2, b.height, i == selected ? 0xff303030u : 0xff202020u});
@@ -162,6 +167,7 @@ struct VisualGroupSelector final : Widget {
 struct RootVisualsTab final : Tab {
     Category selector_category;
     VisualGroupSelector selector;
+    VisualGroupSelector world_selector;
     PlayerEspMenu player;
     ColoredModelsMenu models;
     OtherEspMenu other;
@@ -171,6 +177,10 @@ struct RootVisualsTab final : Tab {
     std::vector<std::unique_ptr<Widget>> teammate_controls;
     std::array<std::uint8_t, 8> preview_values{};
     std::vector<std::unique_ptr<Checkbox>> preview_controls;
+    std::uint8_t local_enable = 0;
+    RegisteredHotkey local_binding;
+    std::unique_ptr<Checkbox> local_enable_control;
+    std::unique_ptr<HotkeyWidget> local_binding_control;
     std::array<std::uint8_t, 3> world_preview_values{};
     std::int32_t weather_type = 0;
     std::vector<std::unique_ptr<Widget>> world_preview_controls;
@@ -178,7 +188,7 @@ struct RootVisualsTab final : Tab {
     RootVisualsTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"VISUALS", next, b.identities),
           selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
-          selector(selector_category, b.identities),
+          selector(selector_category, b.identities), world_selector(selector_category, b.identities),
           player(*this, b.configuration, b.identities),
           models(*this, b.configuration, b.identities), other(*this, b.configuration, b.identities),
           effects(*this, b.configuration, b.identities, b.camera),
@@ -187,10 +197,21 @@ struct RootVisualsTab final : Tab {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
         selector_category.elements.push_back(&selector);
+        world_selector.world_subtabs = true;
+        selector_category.elements.push_back(&world_selector);
+        world_selector.callback_context = this;
+        world_selector.changed = [](void* owner, unsigned) {
+            static_cast<RootVisualsTab*>(owner)->select_group(3);
+        };
         selector.callback_context = this;
         selector.changed = [](void* owner, unsigned group) {
             static_cast<RootVisualsTab*>(owner)->select_group(group);
         };
+        local_enable_control = std::make_unique<Checkbox>(&local_preview, u"Enable", &local_enable, b.identities);
+        local_binding_control = std::make_unique<HotkeyWidget>(&local_preview, &local_binding, true, b.identities);
+        local_enable_control->script_skip = local_binding_control->script_skip = true;
+        local_preview.elements.push_back(local_enable_control.get());
+        local_preview.elements.push_back(local_binding_control.get());
         constexpr std::u16string_view labels[]{u"Bounding box", u"Health bar", u"Name", u"Flags",
                                                 u"Weapon text", u"Weapon icon", u"Ammo", u"Skeleton"};
         for (std::size_t i = 0; i < std::size(labels); ++i) {
@@ -239,6 +260,12 @@ struct RootVisualsTab final : Tab {
             teammate_player.elements.push_back(control.get());
             teammate_controls.push_back(std::move(control));
         };
+        team_box_control(team_enable, u"Enable");
+        auto team_key = std::make_unique<HotkeyWidget>(&teammate_player,
+            menu_detail::value<HotkeyConfig>(b.configuration, team_activation), true, b.identities);
+        team_key->script_skip = true;
+        teammate_player.elements.push_back(team_key.get());
+        teammate_controls.push_back(std::move(team_key));
         team_box_control(team_box, u"Bounding box"); team_color_control(team_box_color);
         team_box_control(team_health, u"Health bar"); team_color_control(team_health_color);
         team_box_control(team_name, u"Name"); team_color_control(team_name_color);
@@ -263,8 +290,9 @@ struct RootVisualsTab final : Tab {
         selector_category.column = 0; selector_category.column_span = 24;
         selector_category.row = 0; selector_category.row_span = -1;
         if (selector.selected == 3) {
-            place(models.category(), 0, 0, 9); place(effects.category(), 0, 9, 15);
-            place(other.category(), 12, 0, 24);
+            place(models.category(), 0, 0, 24);
+            place(effects.category(), 12, 0, 24);
+            place(other.category(), 0, 0, 24);
         } else {
             place(models.category(), 0, 0, 24); place(player.category(), 12, 0, 24);
         }
@@ -277,14 +305,55 @@ struct RootVisualsTab final : Tab {
         selector.selected = group < 4 ? group : 0;
         const bool world = selector.selected == 3;
         const bool local = selector.selected == 2;
+        world_selector.set_visible(world);
+        selector_category.default_fixed_height = world ? 90 : 55;
+        selector_category.fixed_height = round_layout_coordinate(
+            selector_category.default_fixed_height * selector.current_scale);
         models.select_visual_group(selector.selected);
+        // Other ESP and Danger Zone share a category; restore native dependencies,
+        // then restrict it to the selected section without exposing hidden controls.
+        for (auto* control : other.category().elements) control->set_visible(true);
+        other.category().config_loaded();
+        auto danger = std::find(other.category().elements.begin(), other.category().elements.end(),
+                                other.find(0x553D3C3F)); // tablet belongs with Danger Zone
+        for (auto it = other.category().elements.begin(); it != other.category().elements.end(); ++it) {
+            const bool in_danger = danger != other.category().elements.end() && it >= danger;
+            if ((world_selector.selected == 2) != in_danger) (*it)->set_visible(false);
+        }
+        // Split the former catch-all Effects category into meaningful sections.
+        constexpr std::uint32_t environment[] = {0x3359E29C, 0xFBD4768D, 0x9B4090D9, 0x8BED781E,
+            0x2E5DD918, 0x2A0B0DF3, 0xA8321370, 0xC82CBD3B, 0xF9200DEF, 0x921CAA0A};
+        constexpr std::uint32_t camera[] = {0x70BA27E0, 0x171EED00, 0xEAFCEAD9,
+            0xD35F8540, 0x3685FCE3, 0x264E3E21};
+        constexpr std::uint32_t removals[] = {0x461D3721, 0x623BD4F2, 0x4CBB0E86, 0xB589F662};
+        constexpr std::uint32_t feedback[] = {0x3A5285A6, 0x635F47DE, 0xD54A1CBD, 0x4C044F71};
+        const std::span<const std::uint32_t> effect_sections[] = {environment, {}, {}, camera, removals, feedback};
+        const auto chosen = effect_sections[world_selector.selected];
+        auto enabled = [&](std::uint32_t hash) {
+            const auto* box = static_cast<Checkbox*>(effects.find(hash));
+            return box && box->value && *box->value;
+        };
+        for (const auto& binding : effects.controls()) {
+            bool visible = std::find(chosen.begin(), chosen.end(), binding.config_hash) != chosen.end();
+            if (binding.config_hash == 0x2A0B0DF3) {
+                const auto* brightness = static_cast<ComboBox*>(effects.find(0x2E5DD918));
+                visible = visible && brightness && brightness->value && *brightness->value == 2;
+            } else if (binding.config_hash == 0x4C044F71) visible = visible && enabled(0xD54A1CBD);
+            else if (binding.config_hash == 0x921CAA0A) visible = visible && enabled(0xC82CBD3B);
+            binding.widget->set_visible(visible);
+        }
         for (auto& control : world_preview_controls)
-            control->set_visible(world && (control.get() != weather_choice || world_preview_values[2]));
+            control->set_visible(world && world_selector.selected == 0 &&
+                                 (control.get() != weather_choice || world_preview_values[2]));
         player.category().set_visible(selector.selected == 0);
         teammate_player.set_visible(selector.selected == 1);
         local_preview.set_visible(local);
-        other.category().set_visible(world);
-        effects.category().set_visible(world);
+        models.category().set_visible(!world || world_selector.selected == 0);
+        other.category().name = world_selector.selected == 2 ? u"Danger Zone" : u"Other ESP";
+        other.category().set_visible(world && (world_selector.selected == 1 || world_selector.selected == 2));
+        constexpr std::u16string_view section_names[]{u"Environment", u"", u"", u"Camera", u"Removals", u"Effects"};
+        effects.category().name = section_names[world_selector.selected];
+        effects.category().set_visible(world && (world_selector.selected == 0 || world_selector.selected >= 3));
         layout_categories();
         reflow_categories();
         if (menu_input) resize(menu_input->slider_metrics);

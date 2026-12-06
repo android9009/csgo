@@ -19,11 +19,13 @@ its original descriptor keys; the supported teammate overlay controls use their
 own persisted descriptors. Teammate currently covers box, health, name, flags,
 weapon text/icon, ammo, distance and skeleton. Enemy-only controls such as
 sound, glow, line of sight and dormant are not exposed as teammate controls;
-the existing ESP activation key is shared. Local Player ESP controls are menu
-previews only and are neither saved nor rendered on the local player. Local
-colored-model settings remain the existing separate model settings. Other ESP
-and Effects remain under World. This layout and its runtime behavior have not
-been verified inside the game.
+Enemy and Teammate each have an independent persisted Enable and activation
+key (the enemy key retains its old descriptor). Their ESP overlays are gated
+independently. The Local Enable and key, like the other Local Player ESP
+controls, are menu previews only: they are not saved or rendered on the local
+player. Local colored-model settings remain the existing separate model
+settings. World contains World, ESP, Danger, Camera, Removals and Effects
+sections. This layout and runtime behavior have not been verified in game.
 
 On shot and Backtrack are displayed under Enemy; this only moves their existing
 controls and does not alter the underlying effect. Ragdolls and Disable model

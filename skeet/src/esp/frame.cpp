@@ -11,6 +11,10 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
                     const EspFrameContext& c) {
     begin_player_frame(owner.frame, c.player_config.activation.value.binding, c.keys,
                        c.players.absolute_frame_time());
+    owner.frame.activation = owner.frame.activation && c.player_config.enabled.value;
+    const bool team_activation = c.teammate_config
+        ? c.teammate_config->enabled.value && hotkey_active(c.teammate_config->activation.value.binding, c.keys)
+        : bool(owner.frame.activation);
     if (c.world_config.bomb.enabled.value && owner.frame.timer > 0.0f &&
         owner.notice_entity != -1) {
         const auto site = c.entities.bomb_site(owner.notice_entity);
@@ -62,7 +66,6 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
     const auto maximum_players = c.players.maximum_players();
     for (std::int32_t slot = 1; slot < maximum_players; ++slot) {
         const bool blocked =
-            owner.frame.activation &&
             c.player_adjustments.records[std::uint32_t(slot)].adjustments.disable_visuals != 0;
         auto* target = c.players.by_index(slot);
         const bool teammate = target && target != initial_view && c.players.is_player(*target) &&
@@ -71,7 +74,7 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
         const auto& config = teammate && c.teammate_config ? *c.teammate_config : c.player_config;
         const auto prepared =
             prepare_live_player(queue, owner.players, config, c.world_config, c.players,
-                                initial_view, slot, owner.frame.activation, blocked);
+                                initial_view, slot, teammate ? team_activation : bool(owner.frame.activation), blocked);
         if (prepared.stage == PreparedPlayerStage::observer_panel) {
             draw_live_observer(queue, owner.frame, c.players, initial_view, prepared);
         } else if (prepared.stage == PreparedPlayerStage::overlay) {

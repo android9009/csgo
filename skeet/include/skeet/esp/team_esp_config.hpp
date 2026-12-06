@@ -12,7 +12,12 @@ inline constexpr std::uint32_t team_ammo = 0x72F7700B, team_ammo_color = 0x72F77
 inline constexpr std::uint32_t team_distance = 0x72F7700D, team_skeleton = 0x72F7700E;
 inline constexpr std::uint32_t team_skeleton_color = 0x72F7700F, team_dormant = 0x72F77010;
 
-inline void initialize_team_esp_config(ConfigLink& registry, PlayerEspConfig& c) noexcept {
+inline constexpr std::uint32_t enemy_enable = 0x72F77201, team_enable = 0x72F77202,
+                               team_activation = 0x72F77203;
+inline void initialize_team_esp_config(ConfigRegistries& registries, PlayerEspConfig& c) noexcept {
+    auto& registry = registries.descriptors;
+    initialize_boolean_config(registry, c.enabled, team_enable);
+    initialize_hotkey_config(registries, c.activation, team_activation, 0x10, HotkeyMode::always);
     initialize_boolean_config(registry, c.bounding_box, team_box);
     initialize_color_config(registry, c.box_color, team_box_color, 0x82FFFFFFu);
     initialize_boolean_config(registry, c.health_bar, team_health);
