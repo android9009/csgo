@@ -181,6 +181,48 @@ local VM = (function()
 		return true
 	end
 
+	-- Проверенная последовательность трёх clamp-ов позиции в локальном client.dll.
+	-- Это общая функция проверки viewmodel (также вызывается другим путём).
+	-- FOV (четвёртый clamp) намеренно не меняем.
+	local CLAMP_PATTERN = "4C 8D 44 24 40 C7 44 24 40 00 00 20 40 48 8D 54 24 48 C7 44 24 48 00 00 00 C0 48 8B CB E8 ?? ?? ?? ?? 4C 8D 44 24 40 F3 0F 11 03 48 8D 54 24 48 C7 44 24 40 00 00 00 40 48 8B CE C7 44 24 48 00 00 00 C0 E8 ?? ?? ?? ?? 4C 8D 44 24 40 F3 0F 11 06 48 8D 54 24 48 C7 44 24 40 00 00 00 40 49 8B CE C7 44 24 48 00 00 00 C0 E8"
+	local CLAMP_OFFSETS = { 9, 22, 52, 63, 90, 101 }
+	local CLAMP_ORIGINAL = { 0x40200000, 0xC0000000, 0x40000000, 0xC0000000, 0x40000000, 0xC0000000 }
+	local CLAMP_WIDE = { 0x42C80000, 0xC2C80000, 0x42C80000, 0xC2C80000, 0x42C80000, 0xC2C80000 } -- +/-100
+	function VM.patch_clamp(enable)
+		if enable == (VM.clamp_addr ~= nil) then return true end
+		local f = getFfi()
+		if not f then return false end
+		local addr = VM.clamp_addr
+		if enable then
+			local ok, found = pcall(mem.FindPattern, DLL, CLAMP_PATTERN)
+			if not ok or not found or found == 0 then VM.why = "ограничитель viewmodel не найден; патч не применён" return false end
+			addr = tonumber(found)
+		end
+		local expected, replacement = enable and CLAMP_ORIGINAL or CLAMP_WIDE, enable and CLAMP_WIDE or CLAMP_ORIGINAL
+		for i, off in ipairs(CLAMP_OFFSETS) do
+			if tonumber(f.cast("uint32_t*", addr + off)[0]) ~= expected[i] then
+				VM.why = "байты ограничителя viewmodel изменились; патч отменён"
+				return false
+			end
+		end
+		pcall(function() f.cdef[[
+			int VirtualProtect(void*, size_t, uint32_t, uint32_t*);
+			void* GetCurrentProcess(void);
+			int FlushInstructionCache(void*, const void*, size_t);
+		]] end)
+		local old = f.new("uint32_t[1]")
+		if f.C.VirtualProtect(f.cast("void*", addr), 105, 0x40, old) == 0 then
+			VM.why = "не удалось изменить защиту ограничителя viewmodel"
+			return false
+		end
+		for i, off in ipairs(CLAMP_OFFSETS) do f.cast("uint32_t*", addr + off)[0] = replacement[i] end
+		local ignored = f.new("uint32_t[1]")
+		f.C.VirtualProtect(f.cast("void*", addr), 105, old[0], ignored)
+		pcall(function() f.C.FlushInstructionCache(f.C.GetCurrentProcess(), f.cast("void*", addr), 104) end)
+		VM.clamp_addr = enable and addr or nil
+		return true
+	end
+
 	-- вернуть игровые значения (то, что стояло до нас)
 	function VM.restore()
 		if not (VM.refs and VM.base) then return end
@@ -203,8 +245,10 @@ local VM = (function()
 		-- всё по нулям: не лезем в настройки игрока вообще
 		if idle or (math.abs(x) < 1e-3 and math.abs(y) < 1e-3 and math.abs(z) < 1e-3) then
 			if VM.applied then VM.restore() end
+			if VM.clamp_addr then VM.patch_clamp(false) end
 			return
 		end
+		if not VM.patch_clamp(true) then return end
 		local want = { VM.base[1] + x * SCALE, VM.base[2] + y * SCALE, VM.base[3] + z * SCALE }
 		-- раз в ~2 секунды переписываем даже неизменные значения: игра может
 		-- сбросить конвар сама (exec конфига, смена карты и т.п.)
@@ -223,6 +267,7 @@ local VM = (function()
 
 	function VM.uninstall()
 		pcall(VM.restore)
+		pcall(VM.patch_clamp, false)
 		VM.refs, VM.base, VM.applied, VM.ok = nil, nil, false, false
 		VM.last = { H, H, H }
 	end
@@ -1069,6 +1114,7 @@ end
 local buybot_round_inc, buybot_on_death, buybot_exec
 local rg_auto_refresh, logs_on_event, draw_screen_logs
 local log_player_name, log_is_local_userid
+local ASPECT -- нужен и внутри блока меню, и в callbacks в конце файла
 
 do
 -- ============================================================
@@ -1181,7 +1227,7 @@ g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio Value", 1.33
 
 -- engine2.dll: функция читает r_aspectratio через ConVarRef, затем при 0
 -- использует размер экрана. Без fallback-RVA: несовпавший паттерн не пишем.
-local ASPECT = { original = nil, ref = nil, warned = false }
+ASPECT = { original = nil, ref = nil, warned = false }
 function ASPECT.resolve()
 	if ASPECT.ref then return ASPECT.ref end
 	local f = rawget(_G, "ffi")
@@ -4078,7 +4124,7 @@ callbacks.Register("Draw", "osnova_camera", function()
 	end)
 	if not aspect_ok and not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(aspect_err)) ASPECT.warned = true end
 end)
-print("[osnova camera] aspect + viewmodel loaded (camera-v3)")
+print("[osnova camera] aspect + viewmodel loaded (camera-v4)")
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
 callbacks.Register("Unload", "aa_air_stop_unload", function()
