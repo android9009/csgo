@@ -38,17 +38,18 @@ matchmaking.dll            particles.dll            soundsystem.dll
 содержимое совпало с уже лежащими байт-в-байт (sha256 сверен).
 `Архив WinRAR.rar` пока оставлен как исходник (внутри ровно те два DLL).
 
-### Чего в папке нет
+### Про «недостающие» файлы
 
-Три файла ядра, которых не было ни в репозитории, ни в архиве —
-их нужно докинуть из установленной игры (`...\Counter-Strike Global Offensive\game\bin\win64\`):
+Список собран, ничего докидывать не нужно.
 
-* `cs2.exe` (лежит на уровень выше, в корне игры)
-* `shaderapidx11.dll`
-* `libsteam_api64.dll`
+* `shaderapidx11.dll` в CS2 нет — рендер DX11 сидит внутри `rendersystemdx11.dll`.
+* `libsteam_api64.dll` — это линуксовое имя; в Windows-версии библиотека называется
+  `steam_api64.dll` и лежит в `game\bin\win64`, но это стандартный стим-редист,
+  для луа/меню он не нужен.
+* `cs2.exe` намеренно не включён: это сам клиент игры, смысла копировать его в набор нет.
 
-Редисты (`vcruntime140*.dll`, `msvcp140*.dll`, `ucrtbase.dll`, `d3dcompiler_47.dll`,
-`steam_api64.dll`, `xinput1_3.dll` и т.п.) намеренно не копировались — они системные.
+Прочие редисты (`vcruntime140*.dll`, `msvcp140*.dll`, `ucrtbase.dll`, `d3dcompiler_47.dll`,
+`steam_api64.dll`, `xinput1_3.dll` и т.п.) не копировались — они системные.
 
 ## `icon/`
 
