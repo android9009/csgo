@@ -1222,8 +1222,10 @@ g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -10, 10, 0.1)
 g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -10, 10, 0.1)
 g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -10, 10, 0.1)
 -- 0 = выключено, 1.33 примерно 4:3, 1.78 примерно 16:9.
+-- Текущая FOV-компенсация в обоих режимах ещё не подтверждена в игре.
 g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio (0 = off)", 0, 0, 2.5, 0.01)
 g.aspect_mode = gui.Combobox(VMTAB, "aa_aspect_mode", "Aspect Ratio Direction", "Horizontal", "Vertical")
+g.aspect_diag = gui.Checkbox(VMTAB, "aa_aspect_diag", "Aspect Ratio Diagnostics (console)", false)
 
 -- Native OverrideView detour, without calling Lua on the rendering thread.
 -- Verified against the client.dll in "cs2 file": CViewSetup fov +0x498,
@@ -1250,7 +1252,7 @@ function ASPECT.install()
 	local memptr = f.C.VirtualAlloc(nil, 4096, 0x3000, 0x40)
 	if memptr == nil or memptr == f.NULL then return false, "VirtualAlloc не удался" end
 	local block = tonumber(f.cast("uintptr_t", memptr))
-	local data, trampoline = block + 512, block + 256
+	local data, trampoline = block + 2048, block + 1024
 	local saved = f.string(f.cast("const char*", addr), 15)
 	-- Trampoline: 10 original position-independent bytes, relocated CALL, jump back.
 	f.copy(f.cast("void*", trampoline), saved, 10)
@@ -1270,12 +1272,24 @@ function ASPECT.install()
 		0xf3,0x0f,0x10,0x47,0x14,0xf3,0x0f,0x11,0x86,0xd4,0x04,0x00,0x00,
 		0x8a,0x86,0x51,0x05,0x00,0x00,0x24,0xfd,0x0a,0x47,0x18,0x88,0x86,0x51,0x05,0x00,0x00,
 		0x48,0xc7,0x47,0x08,0x00,0x00,0x00,0x00,0x48,0xb8,0,0,0,0,0,0,0,0,
-		0xff,0xd0,0x48,0x85,0xf6,0x74,0x6e,0xf3,0x0f,0x10,0x07,0x0f,0x57,0xdb,0x0f,0x2f,0xc3,0x76,0x62,
+		0xff,0xd0,
+		-- Optional post-original snapshot. A nonblocking writer lock and sequence
+		-- counter let Draw reject incomplete samples; no Lua runs on this thread.
+		0x50,0x52,0x83,0x7f,0x1c,0x00,0x74,0x42,0x48,0x85,0xf6,0x74,
+		0x3d,0x31,0xc0,0xba,0x01,0x00,0x00,0x00,0xf0,0x0f,0xb1,0x57,
+		0x20,0x75,0x2f,0xf0,0xff,0x47,0x24,0x8b,0x86,0x98,0x04,0x00,
+		0x00,0x89,0x47,0x28,0x8b,0x86,0xd4,0x04,0x00,0x00,0x89,0x47,
+		0x2c,0x0f,0xb6,0x86,0x51,0x05,0x00,0x00,0x89,0x47,0x30,0x48,
+		0x89,0x77,0x38,0xf0,0xff,0x47,0x24,0xc7,0x47,0x20,0x00,0x00,
+		0x00,0x00,0x5a,0x58,
+		0x48,0x85,0xf6,0x74,0x6e,0xf3,0x0f,0x10,0x07,0x0f,0x57,0xdb,0x0f,0x2f,0xc3,0x76,0x62,
 		0xf3,0x0f,0x10,0x8e,0xd4,0x04,0x00,0x00,0x0f,0x2f,0xcb,0x76,0x55,
 		0xf3,0x0f,0x10,0x96,0x98,0x04,0x00,0x00,0x0f,0x2f,0xd3,0x76,0x48,
 		0x48,0x89,0x77,0x08,0xf3,0x0f,0x11,0x57,0x10,0xf3,0x0f,0x11,0x4f,0x14,
 		0x8a,0x86,0x51,0x05,0x00,0x00,0x24,0x02,0x88,0x47,0x18,
 		0xf3,0x0f,0x11,0x86,0xd4,0x04,0x00,0x00,0x80,0x8e,0x51,0x05,0x00,0x00,0x02,
+		-- Horizontal / Vertical use opposite aspect-to-FOV compensation ratios.
+		-- The same custom-aspect projection flag is used in either mode.
 		0x83,0x7f,0x04,0x00,0x75,0x0a,0xf3,0x0f,0x5e,0xc1,0xf3,0x0f,0x59,0xd0,0xeb,0x08,
 		0xf3,0x0f,0x5e,0xc8,0xf3,0x0f,0x59,0xd1,0xf3,0x0f,0x11,0x96,0x98,0x04,0x00,0x00,0x48,0x83,0xc4,0x20,0x5f,0x5e,0x5b,0xc3
 	}
@@ -1285,7 +1299,7 @@ function ASPECT.install()
 	f.cast("uint64_t*", block + 12)[0] = data
 	f.cast("float*", data)[0] = 0
 	f.cast("uint32_t*", data + 4)[0] = 0
-	pcall(function() f.C.FlushInstructionCache(f.C.GetCurrentProcess(), f.cast("void*", block), 512) end)
+	pcall(function() f.C.FlushInstructionCache(f.C.GetCurrentProcess(), f.cast("void*", block), 2048) end)
 	local old = f.new("uint32_t[1]")
 	if f.C.VirtualProtect(f.cast("void*", addr), 15, 0x40, old) == 0 then return false, "VirtualProtect не удался" end
 	bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5] = 0xff, 0x25, 0, 0, 0, 0
@@ -1337,10 +1351,13 @@ function ASPECT.restore()
 	-- Do not free: another thread could still be executing the detour.
 	ASPECT.installed = false
 end
-function ASPECT.sync(value, mode)
+function ASPECT.sync(value, mode, diagnostic)
 	value = tonumber(value) or 0
-	if value <= 0 then
-		if ASPECT.installed then ASPECT.ffi.cast("float*", ASPECT.data)[0] = 0 end
+	if value <= 0 and not diagnostic then
+		if ASPECT.installed then
+			ASPECT.ffi.cast("float*", ASPECT.data)[0] = 0
+			ASPECT.ffi.cast("uint32_t*", ASPECT.data + 28)[0] = 0
+		end
 		return
 	end
 	local ok, err = ASPECT.install()
@@ -1349,7 +1366,29 @@ function ASPECT.sync(value, mode)
 		return
 	end
 	ASPECT.ffi.cast("uint32_t*", ASPECT.data + 4)[0] = (tonumber(mode) == 1) and 1 or 0
-	ASPECT.ffi.cast("float*", ASPECT.data)[0] = math.max(0.5, math.min(2.5, value))
+	ASPECT.ffi.cast("uint32_t*", ASPECT.data + 28)[0] = diagnostic and 1 or 0
+	ASPECT.ffi.cast("float*", ASPECT.data)[0] = value > 0 and math.max(0.5, math.min(2.5, value)) or 0
+end
+
+function ASPECT.report(diagnostic)
+	if not ASPECT.installed then ASPECT.report_seq = nil; return end
+	if not diagnostic then
+		ASPECT.report_seq = tonumber(ASPECT.ffi.cast("volatile uint32_t*", ASPECT.data + 36)[0])
+		return
+	end
+	local now = common.Time()
+	if ASPECT.report_time and now >= ASPECT.report_time and now - ASPECT.report_time < 3 then return end
+	local f, data = ASPECT.ffi, ASPECT.data
+	local seq = f.cast("volatile uint32_t*", data + 36)
+	local before = tonumber(seq[0])
+	if before == 0 or bit.band(before, 1) ~= 0 or before == ASPECT.report_seq then return end
+	local fov = tonumber(f.cast("volatile float*", data + 40)[0])
+	local aspect = tonumber(f.cast("volatile float*", data + 44)[0])
+	local flags = tonumber(f.cast("volatile uint32_t*", data + 48)[0])
+	local view = tonumber(f.cast("volatile uint64_t*", data + 56)[0])
+	if tonumber(seq[0]) ~= before then return end
+	ASPECT.report_seq, ASPECT.report_time = before, now
+	print(string.format("[osnova aspect diag] view=%.0f fov=%.4f aspect=%.5f flags=0x%02x custom=%d (post-original)", view, fov, aspect, flags, bit.band(flags, 2) ~= 0 and 1 or 0))
 end
 
 -- custom scope overlay. Works independently of AA master. UI is in World > Extra.
@@ -4202,7 +4241,9 @@ callbacks.Register("Draw", "osnova_camera", function()
 	end)
 	if not ok and not VM.reported then print("[osnova camera] Viewmodel: " .. tostring(err)) VM.reported = true end
 	local aspect_ok, aspect_err = pcall(function()
-		ASPECT.sync(g.aspect_ratio:GetValue(), g.aspect_mode:GetValue())
+		local diagnostic = g.aspect_diag:GetValue()
+		ASPECT.sync(g.aspect_ratio:GetValue(), g.aspect_mode:GetValue(), diagnostic)
+		ASPECT.report(diagnostic)
 	end)
 	if not aspect_ok and not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(aspect_err)) ASPECT.warned = true end
 end)
