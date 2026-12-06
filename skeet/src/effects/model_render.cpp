@@ -104,11 +104,17 @@ ModelRenderRuntime::ModelRenderRuntime(ModelMaterialInterfaces& i,
     const esp::ModelColorGroup* groups[] = {&s.player,           &s.teammate, &s.local_player,
                                             &s.local_fake,       &s.on_shot,  &s.hands,
                                             &s.weapon_viewmodel, &s.weapons};
-    for (std::size_t n = 0; n != materials.size(); ++n) {
+    for (std::size_t n = 0; n != std::size(groups); ++n) {
         materials[n].kind = &groups[n]->material;
         materials[n].secondary = &groups[n]->secondary_color;
     }
     materials[4].on_shot = true;
+    materials[8].kind = &s.shadow_material;
+    materials[8].secondary = &s.shadow_secondary;
+    materials[9].kind = &s.ragdoll_material;
+    materials[9].secondary = &s.ragdoll_secondary;
+    materials[10].kind = &s.teammate_ragdoll_material;
+    materials[10].secondary = &s.teammate_ragdoll_secondary;
 }
 void ModelRenderRuntime::initialize_resources() {
     void** textures[] = {&base_texture, &metallic_environment, &glow_environment,
@@ -376,17 +382,22 @@ PlayerModelColors player_model_colors(const esp::ColoredModelsSettings& settings
         p.visible_color = group.primary_color.value;
         p.occluded_color = group.behind_wall_color.value;
     }
-    if (ragdoll)
+    if (ragdoll) {
         p.flags = std::uint8_t((p.flags & ~24u) | 1u);
+        if (!local) {
+            p.flags |= 4;
+            p.visible_color = teammate ? settings.teammate_ragdoll_color.value
+                                       : settings.ragdoll_color.value;
+        }
+    }
     return p;
 }
 ModelPassSettings ModelRenderRuntime::player_pass(bool local, bool teammate, bool history,
                                                   bool ragdoll) noexcept {
     const auto colors = player_model_colors(settings, local, teammate, history, ragdoll);
     return {colors.flags, colors.visible_color, colors.occluded_color,
-            &materials[local      ? 2
-                       : teammate ? 1
-                                  : 0]};
+            &materials[ragdoll && !local ? (teammate ? 10 : 9)
+                       : local ? 2 : teammate ? 1 : 0]};
 }
 void ModelRenderRuntime::apply_single_pass(void* studio, std::size_t group) {
     const esp::ModelColorGroup* groups[] = {
@@ -567,9 +578,10 @@ void ModelRenderRuntime::draw_shadow_matrices(void* studio, const ModelDrawArgum
     const auto alpha = read<float>(studio, 0x24C);
     modulate(studio, settings.shadow_color.value);
     limit_alpha(studio, settings.shadow_color.value);
-    if (solid_material) {
-        invoke<void>(solid_material, 29, std::int32_t(0x8000), settings.player.behind_wall.value);
-        override_material(studio, solid_material);
+    auto* material = prepare_material(&materials[8]);
+    if (material) {
+        invoke<void>(material, 29, std::int32_t(0x8000), settings.player.behind_wall.value);
+        override_material(studio, material);
     }
     auto draw_args = args;
     draw_args.bones = matrices.data();
@@ -577,6 +589,7 @@ void ModelRenderRuntime::draw_shadow_matrices(void* studio, const ModelDrawArgum
     draw_args.flags |= 0x824;
     original_draw(studio, draw_args);
     override_material(studio, nullptr);
+    if (material) invoke<void>(material, 29, std::int32_t(0x8000), false);
     invoke<void>(studio, 28, alpha);
 }
 void ModelRenderRuntime::apply_player_passes(void* studio, const ModelDrawState& saved,

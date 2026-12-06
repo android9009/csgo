@@ -24,6 +24,17 @@ void occluded_group(ConfigLink& registry, OccludedModelColorGroup& c, std::uint3
 }
 }
 
+void initialize_extra_model_materials(ConfigLink& r, ColoredModelsSettings& s) noexcept {
+    initialize_integer_config(r, s.shadow_material, 0x72F77401u, 1);
+    initialize_color_config(r, s.shadow_secondary, 0x72F77402u, 0xFFFFFFFFu);
+    initialize_integer_config(r, s.ragdoll_material, 0x72F77403u, 0);
+    initialize_color_config(r, s.ragdoll_color, 0x72F77404u, 0xFF3CC896u);
+    initialize_color_config(r, s.ragdoll_secondary, 0x72F77405u, 0xFF00B2FFu);
+    initialize_integer_config(r, s.teammate_ragdoll_material, 0x72F77406u, 4);
+    initialize_color_config(r, s.teammate_ragdoll_color, 0x72F77407u, 0xFF323232u);
+    initialize_color_config(r, s.teammate_ragdoll_secondary, 0x72F77408u, 0xFF3B2D09u);
+}
+
 void initialize_colored_models_settings(ConfigRegistries& registries,
                                         ColoredModelsSettings& s) noexcept {
     auto& r = registries.descriptors;
@@ -47,6 +58,7 @@ void initialize_colored_models_settings(ConfigRegistries& registries,
           0xFFA49E54u);
     group(r, s.weapons, 0x92EBAD93u, 0x83BE3FA7u, 0xFF6E1032u, 0x118A8443u, 3, 0x6D66C717u,
           0xFFA49E54u);
+    initialize_extra_model_materials(r, s);
     initialize_boolean_config(r, s.teammate_ragdolls, 0x72F77101u);
     initialize_boolean_config(r, s.teammate_disable_model_occlusion, 0x72F77102u);
     initialize_boolean_config(r, s.shadow, 0x67F8885Cu);

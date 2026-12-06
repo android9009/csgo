@@ -176,15 +176,7 @@ bool EntityNetworkableRuntime::visible_ragdoll_pass(void* entity) {
             teammate = !rage::target_is_enemy(relation, entity);
         }
     }
-    if (!(teammate ? models.teammate_ragdolls.value : models.ragdolls.value))
-        return false;
-    const auto& group = teammate ? models.teammate : models.player;
-    std::uint32_t flags = ((group.enabled.value & 1u) << 2) | ((group.behind_wall.value & 1u) << 3);
-    if (!teammate && models.shadow.value &&
-        integer(reinterpret_cast<void*>(
-            std::uintptr_t(bindings.encoded_shadow_history_convar ^ 0x3AE06513u))) != 0)
-        flags |= 16;
-    return (flags & 4) != 0;
+    return teammate ? models.teammate_ragdolls.value != 0 : models.ragdolls.value != 0;
 }
 
 void EntityNetworkableRuntime::post_data_update(void* receiver, std::int32_t stage) {

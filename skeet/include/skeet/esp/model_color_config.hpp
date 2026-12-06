@@ -28,7 +28,11 @@ struct ColoredModelsSettings {
     // Per-teammate settings use new keys; the original keys remain Enemy settings.
     BooleanConfig teammate_ragdolls;
     BooleanConfig teammate_disable_model_occlusion;
+    IntegerConfig shadow_material, ragdoll_material, teammate_ragdoll_material;
+    ColorConfig shadow_secondary, ragdoll_color, ragdoll_secondary;
+    ColorConfig teammate_ragdoll_color, teammate_ragdoll_secondary;
 };
+void initialize_extra_model_materials(ConfigLink&, ColoredModelsSettings&) noexcept;
 // 42 native owner descriptors at 0x4348E79F..0x4348EC45, plus two static
 // descriptors. Only fields referenced by the Colored models menu are included.
 void initialize_colored_models_settings(ConfigRegistries& registry,

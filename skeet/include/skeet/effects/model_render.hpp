@@ -296,7 +296,7 @@ public:
                        const esp::ColoredModelsSettings& settings);
     ModelMaterialInterfaces& interfaces;
     const esp::ColoredModelsSettings& settings;
-    std::array<ModelMaterial, 8> materials;
+    std::array<ModelMaterial, 11> materials;
     void* solid_material = nullptr; // owner +0x678; located by hash 0xF4A7A78A
     void* shadow_material = nullptr; // +0x680; hash 0x27DB215F
     void* base_texture = nullptr; // +0x694

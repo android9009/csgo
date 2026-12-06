@@ -20,8 +20,8 @@ function checkbox(label, options={}) {
   const binding=options.bind ? `<button class="bind" data-bind="${attr(key)}" title="ЛКМ — назначить клавишу, ПКМ — выбрать режим">[${esc(state.keys[shared(key)] || '-')} ]</button>` : '';
   return `<div class="control"><input class="check" id="${attr(state.tab+'-'+key)}" type="checkbox" data-check="${attr(key)}" ${active(key)?'checked':''}><label for="${attr(state.tab+'-'+key)}">${esc(label)}</label>${binding}${color}</div>`;
 }
-function select(label, options, key=label) {
-  const id=shared('select:'+key), current=state.selects[id] ?? options[0];
+function select(label, options, key=label, fallback=options[0]) {
+  const id=shared('select:'+key), current=state.selects[id] ?? fallback;
   return `<div class="field">${label?`<label>${esc(label)}</label>`:''}<div class="menu-select"><button type="button" class="select-button" data-open-combo="${attr(id)}" aria-label="${attr(label || key)}" aria-haspopup="listbox" aria-expanded="false">${esc(current)}</button>${options.map(o=>`<span hidden data-combo-value="${attr(o)}"></span>`).join('')}</div></div>`;
 }
 function slider(label, value=100, min=1, max=100, suffix='%') {
@@ -79,8 +79,9 @@ function modelGroup(name, behind=false, duration=false, displayName=name) {
   let out=checkbox(displayName,{key:name,color:true});
   if(behind) out+=checkbox(`${name} behind wall`,{color:true});
   if(active(name) || (behind && active(`${name} behind wall`))) {
-    out+=select('',materials,`${name} material`);
-    const material = state.selects[shared('select:'+name+' material')] || 'Default';
+    const fallback=name==='Backtrack' ? 'Solid' : name==='Ragdolls' && state.tab==='Teammate' ? 'Glow' : 'Default';
+    out+=select('',materials,`${name} material`,fallback);
+    const material = state.selects[shared('select:'+name+' material')] || fallback;
     if (['Shaded','Metallic','Glow','Bubble'].includes(material))
       out+=`<div class="control" style="justify-content:flex-end;margin-top:-31px;margin-right:1px;margin-bottom:10px;pointer-events:none"><span class="color-wrap" style="pointer-events:auto"><span class="color-fill" style="background:${attr(state.colors[shared(name+' secondary')] || '#ffffff')}"></span><input type="color" data-color="${attr(name+' secondary')}" aria-label="Secondary color" value="${attr(state.colors[shared(name+' secondary')] || '#ffffff')}"></span></div>`;
     if (duration) out+=slider('On shot duration',20,2,100,'');

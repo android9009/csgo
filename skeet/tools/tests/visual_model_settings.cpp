@@ -10,6 +10,10 @@ static void verify(skeet::ConfigRegistries& registry, skeet::esp::ColoredModelsS
     assert(skeet::find_config(root, 0x8E0781AEu) == &s.disable_model_occlusion);
     assert(skeet::find_config(root, 0x72F77101u) == &s.teammate_ragdolls);
     assert(skeet::find_config(root, 0x72F77102u) == &s.teammate_disable_model_occlusion);
+    assert(skeet::find_config(root, 0x72F77401u) == &s.shadow_material);
+    assert(skeet::find_config(root, 0x72F77404u) == &s.ragdoll_color);
+    assert(skeet::find_config(root, 0x72F77406u) == &s.teammate_ragdoll_material);
+    assert(s.shadow_material.value == 1 && s.ragdoll_material.value == 0);
     s.ragdolls.value = 1;
     s.teammate_disable_model_occlusion.value = 1;
     assert(!s.teammate_ragdolls.value && !s.disable_model_occlusion.value);

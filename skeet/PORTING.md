@@ -75,6 +75,7 @@ is still shared by the existing rendering; the other per-option colors and
 all newly introduced grenade/C4/hostage option rows are UI-only and unsaved.
 
 Checkbox-associated color pickers are shown only while their checkbox is on.
-Backtrack and Enemy/Teammate Ragdolls now expose UI-only material selectors;
-Ragdolls color controls are also UI-only. These additions are not saved and do
-not change the existing effects.
+Backtrack and Enemy/Teammate Ragdolls expose saved material and color controls
+connected to their model rendering. Backtrack uses the existing shadow/history
+pose and its existing color; Ragdolls use their own visible material and color.
+These rendering changes have not been verified in game.

@@ -311,32 +311,38 @@ struct WorldItemPreview {
     }
 
 };
-// UI-only material selectors for legacy effects that have no material setting.
-struct PreviewMaterial {
+// Material controls reuse the existing effect toggles and saved descriptors.
+struct EffectMaterialControls {
     Checkbox* owner;
-    std::int32_t material = 0;
-    std::uint32_t color = 0xffffffffu;
+    std::int32_t* material;
     std::unique_ptr<ColorPicker> picker;
     std::unique_ptr<ComboBox> choice;
-    PreviewMaterial(Category& category, Checkbox& box, WidgetIdentities& ids, bool add_color)
-        : owner(&box) {
+    std::unique_ptr<ColorPicker> secondary_picker;
+    EffectMaterialControls(Category& category, Checkbox& box, WidgetIdentities& ids,
+                           std::int32_t* kind, std::uint32_t* primary, std::uint32_t* secondary)
+        : owner(&box), material(kind) {
         auto at = std::find(category.elements.begin(), category.elements.end(), &box);
         if (at == category.elements.end()) throw std::logic_error("Material owner missing");
         auto index = std::size_t(at - category.elements.begin()) + 1;
-        if (add_color) {
-            picker = std::make_unique<ColorPicker>(&category, &color, ids);
+        if (primary) {
+            picker = std::make_unique<ColorPicker>(&category, primary, ids);
             picker->script_skip = true;
             category.elements.insert(category.elements.begin() + index++, picker.get());
         } else if (index < category.elements.size() && category.elements[index]->kind == 12) {
             ++index;
         }
-        choice = std::make_unique<ComboBox>(&category, u"", &material, false, ids);
+        choice = std::make_unique<ComboBox>(&category, u"", material, false, ids);
         choice->set_options({{u"Default", 0}, {u"Solid", 1}, {u"Shaded", 2},
                              {u"Metallic", 3}, {u"Glow", 4}, {u"Bubble", 5}, {u"Original", 6}});
-        choice->script_skip = true;
-        category.elements.insert(category.elements.begin() + index, choice.get());
+        secondary_picker = std::make_unique<ColorPicker>(&category, secondary, ids);
+        choice->script_skip = secondary_picker->script_skip = true;
+        category.elements.insert(category.elements.begin() + index++, choice.get());
+        category.elements.insert(category.elements.begin() + index, secondary_picker.get());
         box.callbacks.push_back({this, [](void* context, Widget&) {
-            static_cast<PreviewMaterial*>(context)->sync();
+            static_cast<EffectMaterialControls*>(context)->sync();
+        }});
+        choice->callbacks.push_back({this, [](void* context, Widget&) {
+            static_cast<EffectMaterialControls*>(context)->sync();
         }});
         sync();
     }
@@ -344,6 +350,7 @@ struct PreviewMaterial {
         const bool visible = owner->visible && owner->value && *owner->value;
         choice->set_visible(visible);
         if (picker) picker->set_visible(visible);
+        secondary_picker->set_visible(visible && *material >= 2 && *material <= 5);
     }
 };
 struct CheckboxColorPair {
@@ -378,7 +385,7 @@ struct RootVisualsTab final : Tab {
     std::int32_t weather_type = 0;
     std::vector<std::unique_ptr<Widget>> world_preview_controls;
     ComboBox* weather_choice = nullptr;
-    std::vector<std::unique_ptr<PreviewMaterial>> preview_materials;
+    std::vector<std::unique_ptr<EffectMaterialControls>> effect_materials;
     std::vector<std::unique_ptr<CheckboxColorPair>> color_pairs;
     RootVisualsTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"VISUALS", next, b.identities),
@@ -518,12 +525,19 @@ struct RootVisualsTab final : Tab {
         grenade_items.add_model(b.identities, u"Chams visible");
         grenade_items.add_model(b.identities, u"Chams behind wall");
         categories.push_back(&grenade_items.category);
-        for (auto [hash, color] : {std::pair{0x67F8885Cu, false},
-                                   std::pair{0x8CCAF8DCu, true},
-                                   std::pair{0x72F77101u, true}}) {
-            auto* box = static_cast<Checkbox*>(models.find(hash));
-            if (!box) throw std::logic_error("Preview material owner missing");
-            preview_materials.push_back(std::make_unique<PreviewMaterial>(models.category(), *box, b.identities, color));
+        struct EffectMaterialBinding { std::uint32_t box, kind, primary, secondary; };
+        constexpr EffectMaterialBinding material_bindings[] = {
+            {0x67F8885Cu, 0x72F77401u, 0, 0x72F77402u},
+            {0x8CCAF8DCu, 0x72F77403u, 0x72F77404u, 0x72F77405u},
+            {0x72F77101u, 0x72F77406u, 0x72F77407u, 0x72F77408u},
+        };
+        for (const auto& binding : material_bindings) {
+            auto* box = static_cast<Checkbox*>(models.find(binding.box));
+            if (!box) throw std::logic_error("Material owner missing");
+            auto* kind = menu_detail::value<IntegerConfig>(b.configuration, binding.kind);
+            auto* primary = binding.primary ? menu_detail::value<ColorConfig>(b.configuration, binding.primary) : nullptr;
+            auto* secondary = menu_detail::value<ColorConfig>(b.configuration, binding.secondary);
+            effect_materials.push_back(std::make_unique<EffectMaterialControls>(models.category(), *box, b.identities, kind, primary, secondary));
         }
         // A picker immediately following a checkbox belongs to that checkbox.
         // Material secondary colors and label-owned pickers retain their own rules.
@@ -612,7 +626,7 @@ struct RootVisualsTab final : Tab {
         for (auto& control : world_preview_controls)
             control->set_visible(world && (control.get() != weather_choice || world_preview_values[2]));
         removals->sync();
-        for (auto& material : preview_materials) material->sync();
+        for (auto& material : effect_materials) material->sync();
         for (auto& pair : color_pairs) pair->sync();
         player.category().set_visible(selector.selected == 0);
         teammate_player.set_visible(selector.selected == 1);
