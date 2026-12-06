@@ -160,9 +160,20 @@ do
 		]] end)
 
 		local IDX_COUNT, IDX_LIST = 10, 11
+		-- Индексы методов ISteamNetworkingUtils (порядок как в Steamworks SDK):
+		--   8 = GetPingToDataCenter, 9 = GetDirectPingToPOP, 10 = GetPOPCount, 11 = GetPOPList.
+		-- Основной путь - адрес из vtable интерфейса: он не зависит от того, куда
+		-- компилятор положил функции в новом билде. rva - запасной путь, если vtable недоступна.
+		-- rva/steal/call пересняты с текущего steamnetworkingsockets.dll (18.11.2026):
+		--   GetPingToDataCenter 0x13D640: 48 89 5C 24 18 57 48 83 EC 20 33 C9 49 8B D8 8B FA   (17 байт, E8 нет)
+		--   GetDirectPingToPOP   0x13D1E0: 40 53 48 83 EC 20 33 C9 8B DA E8 xx xx xx xx         (15 байт, E8 на +10)
+		-- check - байты пролога: если в новом билде код другой, хук НЕ ставится
+		-- (выключенный регион-ченджер лучше, чем патч середины инструкции).
 		local TARGETS = {
-			{ rva = 0x13F050, steal = 17 },             -- GetPingToDataCenter
-			{ rva = 0x13EBB0, steal = 15, call = 10 },  -- GetDirectPingToPOP
+			{ vindex = 8, rva = 0x13D640, steal = 17,
+			  check = "48 89 5C 24 18 57 48 83 EC 20 33 C9 49 8B D8 8B FA" },
+			{ vindex = 9, rva = 0x13D1E0, steal = 15, call = 10,
+			  check = "40 53 48 83 EC 20 33 C9 8B DA E8" },
 		}
 		local DLL  = "steamnetworkingsockets.dll"
 		local ACCS = { "SteamNetworkingUtils_LibV4", "SteamNetworkingUtils_LibV3", "SteamNetworkingUtils_LibV2" }
@@ -215,9 +226,36 @@ do
 
 		local hooks, keeps = {}, {}
 
-		local function hookFunc(rva, steal, callOff)
-			if not base then return nil end
-			local T = base + rva
+		local function asHex(str)
+			local t = {}
+			for b in str:gmatch("%x%x") do t[#t + 1] = tonumber(b, 16) end
+			return t
+		end
+
+		-- Пролог совпадает с тем, под который сняты steal/call?
+		local function prologueOk(T, check)
+			if not check then return true end
+			local want = asHex(check)
+			local p = f.cast("uint8_t*", T)
+			for i = 1, #want do
+				if p[i - 1] ~= want[i] then return false end
+			end
+			return true
+		end
+
+		-- Абсолютный адрес цели: сначала vtable интерфейса, потом rva модуля.
+		local function resolveTarget(t)
+			if vtbl ~= nil and t.vindex ~= nil then
+				local a
+				pcall(function() a = tonumber(f.cast("uintptr_t", vtbl[t.vindex])) end)
+				if a and a ~= 0 then return a end
+			end
+			if base then return base + t.rva end
+			return nil
+		end
+
+		local function hookFunc(T, steal, callOff)
+			if not T then return nil end
 			local b0 = f.cast("uint8_t*", T)
 			local p2 = alloc_near(T); if p2 == nil then return nil end
 			local TR = tonumber(f.cast("uintptr_t", p2))
@@ -262,14 +300,16 @@ do
 		end
 
 		local function install()
-			if not base then return false end
 			local any = false
 			for _, t in ipairs(TARGETS) do
-				local o = nil
-				pcall(function() o = hookFunc(t.rva, t.steal, t.call) end)
-				if o then
-					any = true
-					if not RG.ping then RG.ping = o end
+				local T = resolveTarget(t)
+				if T and prologueOk(T, t.check) then
+					local o = nil
+					pcall(function() o = hookFunc(T, t.steal, t.call) end)
+					if o then
+						any = true
+						if not RG.ping then RG.ping = o end
+					end
 				end
 			end
 			RG.installed = any

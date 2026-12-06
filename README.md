@@ -75,7 +75,13 @@ SIG.dumper_offset("m_iHealth", "C_BaseEntity")  -- netvar из client_dll.json
 ```
 
 `resolve_*` для записей со `stale = true` теперь возвращают `nil` и текст ошибки
-вместо мусорного адреса. Полный разбор — в [SIGNATURES.md](SIGNATURES.md).
+вместо мусорного адреса.
+
+Правки в самих скриптах: в `osnova_aa.lua` пересняты RVA двух функций пинга в
+`steamnetworkingsockets.dll` (и теперь адрес берётся из vtable интерфейса + проверка
+пролога перед патчем), в `osnova_skin.lua` поправлены fallback-оффсеты
+`m_szWorldModel` (48 → 40) и `m_modelState` (336 → 320). Подробности —
+в [SIGNATURES.md](SIGNATURES.md).
 
 ## `icon/`
 

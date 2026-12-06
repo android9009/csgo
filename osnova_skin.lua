@@ -48,6 +48,8 @@ local FIELDS = {
     m_nFallbackStatTrak    = { "m_nFallbackStatTrak", "C_EconEntity" },
     m_EconGloves           = { "m_EconGloves", "C_CSPlayerPawn" },
     m_bNeedToReApplyGloves = { "m_bNeedToReApplyGloves", "C_CSPlayerPawn" },
+    -- путь к world-модели оружия; в client_dll.json это поле класса CBasePlayerWeaponVData
+    m_szWorldModel         = { "m_szWorldModel", "CBasePlayerWeaponVData" },
 
 }
 local function pull_offset(j, name, after)
@@ -67,9 +69,10 @@ pcall(function()
         if v then off[key] = v end
     end
 end)
-off.m_szWorldModel = 48
-off.m_modelState = off.m_modelState or 336
-off.m_hModel     = off.m_hModel     or 160
+-- fallback-значения на случай, если дампер недоступен; сверены с a2x/cs2-dumper (18.11.2026)
+off.m_szWorldModel = off.m_szWorldModel or 40   -- CBasePlayerWeaponVData::m_szWorldModel (было 48)
+off.m_modelState   = off.m_modelState   or 320  -- CSkeletonInstance::m_modelState (было 336)
+off.m_hModel       = off.m_hModel       or 160  -- CModelState::m_hModel
 
 local function r_u8 (a) return ffi.cast("uint8_t*",  a)[0] end
 local function r_u16(a) return ffi.cast("uint16_t*", a)[0] end
@@ -155,8 +158,12 @@ local sig = {
     set_mesh_mask  = "48 89 5C 24 ? 48 89 74 24 ? 57 48 83 EC ? 48 8D 99 ? ? ? ? 48 8B 71", -- CSkeletonInstance mesh mask
     regen_skins    = "48 83 EC ? E8 ? ? ? ? 48 85 C0 0F 84 ? ? ? ? 48 8B 10",            -- regenerate custom skins
 }
--- build 14165: raw CBodyComponent::SetBodyGroup / SetBodygroup entry.
--- Old code resolved an E8 call-site; the current dump exposes the function start directly.
+-- CBodyComponent::SetBodyGroup (raw entry).
+-- ВНИМАНИЕ: под текущий билд (проверено 18.11.2026 по client.dll из "cs2 file") этот
+-- паттерн НЕ находится: тело функции переписано (прежней раскладки параметров
+-- "45 8B F0 8B DA 48 8B F1" в client.dll больше нет ни в одном месте). Поэтому
+-- mem.FindPattern вернёт 0, fn.set_body_group останется nil, и фича bodygroup просто
+-- не включится - краша не будет. Нужен новый паттерн (или старый client.dll для диффа).
 local SBG_SIG = "85 D2 0F 88 ? ? ? ? 55 53 56 41 56 48 8B EC 48 83 EC 78"
 local fn, fnptr = {}, {}
 local function resolve()
