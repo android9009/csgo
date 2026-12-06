@@ -50,11 +50,14 @@
 
 | состояние | сколько |
 |---|---|
-| rva пересчитан, паттерн жив | 204 |
+| rva пересчитан, паттерн жив | 206 |
 | пересобран паттерн под новый билд | 11 |
 | паттерн мёртв, оффсет взят из cs2-dumper | 2 (`pPlantedC4s`, `pSensitivity`) |
 | неуникальный паттерн (флаг `ambiguous`) | 25 |
-| устарел (флаг `stale`) | 67 |
+| устарел (флаг `stale`) | 65 |
+
+(18.11.2026, вторая волна: из `stale` вышли `GetViewModelOffsets` и `CalcViewmodel` —
+паттерн пересобран по разобранному `client.dll`, см. раздел про viewmodel ниже.)
 
 ### Пересобранные паттерны (функция опознана по коду)
 
@@ -114,7 +117,6 @@
 | `BulkRegenIterator` |
 | `C_EconEntity_BuildModernWeaponSkinMaterial` |
 | `CalcSpread` |
-| `CalcViewmodel` |
 | `CalcViewmodelTransform_v2` |
 | `ConvarGet` |
 | `CreateMove` |
@@ -132,7 +134,6 @@
 | `GetPlayerModel` |
 | `GetTraceInfo_v2` |
 | `GetTransformsForHitboxList` |
-| `GetViewModelOffsets` |
 | `GetWeaponInAccuracyRecoveryTime` |
 | `GlobalLightUpdateState` |
 | `GloveApply_PerTick` |
@@ -250,3 +251,40 @@
 (`45 8B F0 8B DA 48 8B F1`) в `client.dll` больше нет нигде, поэтому паттерн не
 восстановить без старого `client.dll`. В коде теперь об этом прямо написано:
 `fn.set_body_group` останется `nil`, фича выключится, краша не будет.
+
+### `osnova_aa.lua` — кастомный viewmodel (починен 18.11.2026)
+
+Раньше фича была заглушкой (`function VM.set() end`) — «no-op, пока не найдётся
+верифицированный call-site». Теперь она работает, и хуки ей вообще не нужны.
+
+Что выяснилось по `client.dll` из `cs2 file`:
+
+* три конвара `viewmodel_offset_x/y/z` регистрируются в самом `client.dll`
+  (строки `viewmodel_offset_*`, статические конструкторы вокруг `0x0B3060`), объекты
+  `ConVarRef` лежат в `.data` подряд с шагом `0x10`: **`0x252B9A0` / `0x252B9B0` / `0x252B9C0`**;
+* `ConVarRef::GetFloat` = `mov rax,[rcx+8]; movss xmm0,[rax+0x58]; ret`
+  (две копии в бинаре: `0x160870` и `0x8CEFE0`) ⇒ `[ref+8]` — это `ConVar*`,
+  а `ConVar + 0x58` — `m_fValue`;
+* функция **`GetViewModelOffsets` = `0x8CEFF0`** каждый кадр читает эти три конвара
+  через `GetFloat` и складывает их в `vec3` + `fov` (`out[0..2]`, `out_fov`), который
+  затем смещает вьюмодель. Внутри неё три подряд `48 8D 0D` (`lea rcx,[rip+ref]`) —
+  ровно наши три `ConVarRef`;
+* старый паттерн `40 55 53 56 41 56 41 57 48 8B EC ...` в текущем билде отсутствует
+  (пролог переписан) — пересобран новый, уникальный:
+  `48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 49 8B E8 48 8B F2 48 8B F9 E8`.
+
+Как это сделано в скрипте (блок `VM` в начале `osnova_aa.lua`):
+
+1. `mem.FindPattern("client.dll", <новый паттерн>)` → адрес `GetViewModelOffsets`;
+2. из её тела берутся три `lea rcx,[rip+ref]` → адреса `ConVarRef` (с проверкой,
+   что они идут с шагом `0x10`; если нет — fallback на константы `.data`);
+3. `ConVar* = *(ref + 8)`, значение пишется прямо в `*(float*)(ConVar + 0x58)`
+   как `игровое значение + slider * 0.1` (слайдеры ±30 ⇒ ±3, игровой диапазон ~±2.5);
+4. пишем мимо `SetValue`, поэтому `FCVAR_ARCHIVE` не сохраняет наши значения в конфиг,
+   а `0/0/0` в слайдерах = «вернуть игровые значения и не трогать конвар вообще»;
+5. `VM.uninstall()` возвращает базовые значения (вызывается из `Unload`).
+
+Проверено эмуляцией: блок `VM` вырезан из `osnova_aa.lua` и прогнан под LuaJIT
+с настоящим образом `client.dll` (секции разложены по RVA, `ConVarRef`/`ConVar`
+подставлены): паттерн находится ровно один раз, ref-ы резолвятся в
+`0x252B9A0/B0/C0`, запись/восстановление/кламп работают, fallback-путь тоже.

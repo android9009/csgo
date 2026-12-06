@@ -100,18 +100,145 @@ MANUAL = {
 }
 
 -- ============================================================
--- viewmodel offset hook
+-- viewmodel offsets (кастомные X/Y/Z поверх игровых настроек)
 -- ============================================================
--- DISABLED for build 14165 update.
--- The old code patched a specific E8 call-site. The attached ANDROMEDA dump
--- provides raw CalcViewmodel / CalcViewmodelView signatures, but not that exact
--- call-site. Patching a guessed call would be unsafe, so this feature is no-op
--- until a verified E8 call-site signature is provided.
-local VM = {}
-do
-    function VM.set(on, x, y, z) end
-    function VM.uninstall() end
-end
+-- Как это устроено в CS2 (проверено по client.dll из "cs2 file"):
+--   * функция GetViewModelOffsets (client.dll, rva 0x8CEFF0 в текущем билде)
+--     каждый кадр читает три конвара viewmodel_offset_x/y/z через
+--     ConVarRef::GetFloat (`mov rax,[rcx+8]; movss xmm0,[rax+0x58]`) и кладёт
+--     их в vec3, который затем смещает вьюмодель. То есть float по ConVar+0x58
+--     и есть та самая позиция вьюмодели;
+--   * поэтому свой оффсет достаточно записать прямо в эти три float-а: никаких
+--     хуков / E8-патчей / трамплинов не нужно, движок применит значение в этом
+--     же кадре. Пишем мимо SetValue, поэтому FCVAR_ARCHIVE не сохраняет наши
+--     значения в конфиг игры - настройки игрока не портятся;
+--   * ConVarRef-объекты x/y/z лежат в .data client.dll подряд с шагом 0x10
+--     (в текущем билде 0x252B9A0/B0/C0). Хардкода нет: находим
+--     GetViewModelOffsets паттерном и берём три `48 8D 0D` (lea rcx,[rip+ref])
+--     из его тела; константы в FALLBACK - только запасной путь.
+local VM = (function()
+	local H           = math.huge -- "ещё не писали": любое значение отличается -> первая запись пройдёт
+	local VM = { ok = false, why = nil, refs = nil, applied = false, last = { H, H, H }, tick = 0 }
+
+	local DLL         = "client.dll"
+	local GET_OFFSETS = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 49 8B E8 48 8B F2 48 8B F9 E8"
+	local FALLBACK    = { 0x252B9A0, 0x252B9B0, 0x252B9C0 } -- .data, шаг 0x10
+	local VALUE_OFF   = 0x58 -- ConVar::m_fValue (как в ConVarRef::GetFloat)
+	local SCALE       = 0.1  -- слайдер -30..30 -> -3..3 (игровой диапазон примерно +-2.5)
+	local LIMIT       = 8.0  -- предохранитель от абсурдных значений
+
+	local function getFfi()
+		return rawget(_G, "ffi")
+	end
+
+	local function convarOf(ref)
+		local f = getFfi()
+		if not f or not ref or ref == 0 then return nil end
+		local cv = f.cast("uint64_t*", ref + 8)[0] -- ConVarRef: +8 = ConVar*
+		if not cv or cv < 0x10000 then return nil end
+		return cv
+	end
+
+	local function valueOf(cv)
+		local v = getFfi().cast("float*", cv + VALUE_OFF)[0]
+		if v ~= v or v > 1e4 or v < -1e4 then return nil end -- NaN / мусор
+		return v
+	end
+
+	-- адреса трёх ConVarRef (x, y, z)
+	function VM.resolve()
+		if VM.refs then return VM.refs end
+		local f = getFfi()
+		if not f then VM.why = "нет LuaJIT ffi" return nil end
+		local base = mem.GetModuleBase(DLL)
+		if not base or base == 0 then VM.why = "client.dll не загружен" return nil end
+
+		local refs, fn = {}, 0
+		pcall(function()
+			local a = mem.FindPattern(DLL, GET_OFFSETS)
+			if a and a ~= 0 then fn = a end
+		end)
+		if fn ~= 0 then
+			local p, off = f.cast("const uint8_t*", fn), 0
+			while off <= 0x100 and #refs < 3 do
+				if p[off] == 0x48 and p[off + 1] == 0x8D and p[off + 2] == 0x0D then
+					refs[#refs + 1] = fn + off + 7 + f.cast("int32_t*", fn + off + 3)[0]
+					off = off + 7
+				else
+					off = off + 1
+				end
+			end
+		end
+		-- три ConVarRef должны идти подряд с шагом 0x10, иначе не доверяем
+		if not (#refs == 3 and (refs[2] - refs[1]) == 0x10 and (refs[3] - refs[2]) == 0x10) then
+			refs = { base + FALLBACK[1], base + FALLBACK[2], base + FALLBACK[3] }
+		end
+		local axis = { "x", "y", "z" }
+		for i = 1, 3 do
+			local cv = convarOf(refs[i])
+			local v = cv and valueOf(cv)
+			if not v or v > 64 or v < -64 then
+				VM.why = "viewmodel_offset_" .. axis[i] .. ": конвар не читается"
+				return nil
+			end
+		end
+		VM.refs = refs
+		return refs
+	end
+
+	local function write(i, v)
+		local cv = VM.refs and convarOf(VM.refs[i])
+		if not cv then return false end
+		getFfi().cast("float*", cv + VALUE_OFF)[0] = v
+		VM.last[i] = v
+		return true
+	end
+
+	-- вернуть игровые значения (то, что стояло до нас)
+	function VM.restore()
+		if not (VM.refs and VM.base) then return end
+		for i = 1, 3 do write(i, VM.base[i]) end
+		VM.applied = false
+	end
+
+	-- on = false -> ничего не делаем; x/y/z = сглаженные слайдеры, idle = слайдеры в нуле
+	function VM.set(on, x, y, z, idle)
+		if not on then return end
+		if not VM.resolve() then return end
+		if not VM.base then
+			VM.base = { 0, 0, 0 }
+			for i = 1, 3 do
+				local cv = convarOf(VM.refs[i])
+				VM.base[i] = (cv and valueOf(cv)) or 0
+			end
+			VM.ok = true
+		end
+		-- всё по нулям: не лезем в настройки игрока вообще
+		if idle or (math.abs(x) < 1e-3 and math.abs(y) < 1e-3 and math.abs(z) < 1e-3) then
+			if VM.applied then VM.restore() end
+			return
+		end
+		local want = { VM.base[1] + x * SCALE, VM.base[2] + y * SCALE, VM.base[3] + z * SCALE }
+		-- раз в ~2 секунды переписываем даже неизменные значения: игра может
+		-- сбросить конвар сама (exec конфига, смена карты и т.п.)
+		VM.tick = VM.tick + 1
+		local force = (VM.tick % 120) == 0
+		for i = 1, 3 do
+			local w = want[i]
+			if w > LIMIT then w = LIMIT elseif w < -LIMIT then w = -LIMIT end
+			if force or math.abs(w - VM.last[i]) > 0.0005 then write(i, w) end
+		end
+		VM.applied = true
+	end
+
+	function VM.uninstall()
+		pcall(VM.restore)
+		VM.refs, VM.base, VM.applied, VM.ok = nil, nil, false, false
+		VM.last = { H, H, H }
+	end
+
+	return VM
+end)()
 
 -- ============================================================
 -- Matchmaking region changer (ported from femka, silent/no prints)
@@ -1051,9 +1178,10 @@ rg_auto_refresh = function(force)
 	end
 end
 
--- viewmodel offset (Visuals > World > Camera). femka-style: an FFI trampoline
--- on client.dll adds these X/Y/Z offsets to the viewmodel position. always on
--- (0/0/0 = default), no checkbox / FOV.
+-- viewmodel offset (World > Camera). пишем прямо в конвары viewmodel_offset_*
+-- (см. блок VM выше): слайдер 10 = +1.0 к игровому значению конвара, т.е.
+-- 0/0/0 = ровно твои настройки из меню игры, +-30 = максимальный сдвиг +-3.
+-- всегда включено, без чекбокса / FOV.
 g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -30, 30, 0.1)
 g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -30, 30, 0.1)
 g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -30, 30, 0.1)
@@ -3742,7 +3870,9 @@ function on_draw()
 	vm_cur_x = vm_cur_x + (tx - vm_cur_x) * s
 	vm_cur_y = vm_cur_y + (ty - vm_cur_y) * s
 	vm_cur_z = vm_cur_z + (tz - vm_cur_z) * s
-	VM.set(true, vm_cur_x, vm_cur_y, vm_cur_z)
+	-- 0/0/0 -> возвращаем игровые значения конваров и ничего не пишем
+	local vm_idle = (tx == 0 and ty == 0 and tz == 0)
+	pcall(VM.set, true, vm_cur_x, vm_cur_y, vm_cur_z, vm_idle)
 
 	draw_custom_scope()
 	draw_screen_logs()

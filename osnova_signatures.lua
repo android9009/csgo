@@ -82,7 +82,11 @@ SIG.DB = {
 	["CalcSpread"] = { module = "client.dll", rva = 0xC826B0, pattern = "48 8B C4 48 89 58 ? 48 89 68 ? 48 89 70 ? 57 41 54 41 55 41 56 41 57 48 81 EC ? ? ? ? 4C 63 EA", kind = "raw", stale = true },
 	["CalculateInterpolation"] = { module = "client.dll", rva = 0x15E0F40, pattern = "E8 ? ? ? ? 8B 45 ? 3B 45 60 75 04 32 D2 EB 09 BA 01 00 00 00 41 0F 4C D5 C0 EA 07 84 D2 0F 85 87", kind = "rel32" },
 	["CalculateWorldSpaceBones"] = { module = "client.dll", rva = 0xA9ABC0, pattern = "48 89 4C 24 ? 55 53 56 57 41 54 41 55 41 56 41 57 B8 ? ? ? ? E8 ? ? ? ? 48 2B E0 48 8D 6C 24 ? 48 8B 81", kind = "raw" },
-	["CalcViewmodel"] = { module = "client.dll", rva = 0x851940, pattern = "40 55 53 56 41 56 41 57 48 8B EC", kind = "raw", stale = true },
+	-- viewmodel: CalcViewmodel и GetViewModelOffsets в прежней базе указывали на один и тот же
+	-- rva (0x851940), т.е. это одна и та же функция. В текущем билде старый пролог
+	-- ("40 55 53 56 ...") в бинаре отсутствует - функция найдена по новому паттерну
+	-- (0x8CEFF0 в client.dll из "cs2 file"), см. SIGNATURES.md -> "viewmodel offsets".
+	["CalcViewmodel"] = { module = "client.dll", rva = 0x8CEFF0, pattern = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 49 8B E8 48 8B F2 48 8B F9 E8", kind = "raw" },
 	["CalcViewmodelTransform_v2"] = { module = "client.dll", rva = 0x7A4130, pattern = "48 89 5C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 80 48 81 EC 80 01 00 00 48 8B FA", kind = "raw", stale = true },
 	["CalcViewmodelView"] = { module = "client.dll", rva = 0xD0C890, pattern = "40 53 48 83 EC 60 48 8B 41 08 49 8B D8 8B 48 30 48 C1 E9 0C F6 C1 01 0F 85 48 01 00 00 41 B8 07", kind = "raw" },
 	["ThinkReturn"] = { module = "client.dll", rva = 0x31AA4F, pattern = "BA 04 00 00 00 FF 15 ? ? ? ? 84 C0 0F 84", kind = "raw", ambiguous = true },
@@ -201,7 +205,7 @@ SIG.DB = {
 	["GetTickBase"] = { module = "client.dll", rva = 0x944510, pattern = "E8 ? ? ? ? EB ? 48 8B 05 ? ? ? ? 8B 40", kind = "rel32" },
 	["GetUserCmdManager"] = { module = "client.dll", rva = 0x944840, pattern = "41 56 41 57 48 83 EC ? 48 8D 54 24", kind = "raw" },
 	["GetViewAngles"] = { module = "client.dll", rva = 0xB6BA40, pattern = "4C 8B C1 85 D2 74 08 48 8D 05 ? ? ? ? C3", kind = "raw" },
-	["GetViewModelOffsets"] = { module = "client.dll", rva = 0x851940, pattern = "40 55 53 56 41 56 41 57 48 8B EC 48 83 EC 20 4D 8B F8 4C 8B F2 48 8B F1 E8", kind = "raw", stale = true },
+	["GetViewModelOffsets"] = { module = "client.dll", rva = 0x8CEFF0, pattern = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 49 8B E8 48 8B F2 48 8B F9 E8", kind = "raw" },
 	["GetWeaponInAccuracyRecoveryTime"] = { module = "client.dll", rva = 0x7981D0, pattern = "E8 ? ? ? ? F3 0F 10 B7 ? ? ? ? F3 0F 5E F8", kind = "rel32", stale = true },
 	["GetWorldFovResolver"] = { module = "client.dll", rva = 0x88A8D0, pattern = "40 53 48 83 EC 50 48 8B D9 E8 ? ? ? ? 48 85 C0 74 ? 48 8B C8 48 83 C4 50 5B E9", kind = "raw" },
 	["GlobalLightUpdateState"] = { module = "client.dll", rva = 0xA8E380, pattern = "40 57 48 81 EC C0 00 00 00 48 8B F9 BA FF FF FF FF 48 8D 0D ? ? ? ? E8", kind = "raw", stale = true },
@@ -555,6 +559,20 @@ end
 -- cs2-dumper'ом (он работает только с schema/netvar системой игры).
 -- ============================================================
 SIG.STRUCT = {
+	-- ConVarRef-объекты viewmodel_offset_x/y/z в .data client.dll (идут подряд, шаг 0x10).
+	--   * +0x08 = ConVar*
+	--   * ConVar + 0x58 = float m_fValue  (из ConVarRef::GetFloat:
+	--     `mov rax,[rcx+8]; movss xmm0,[rax+0x58]; ret`)
+	-- Адреса НЕ для mem.FindPattern (это .data, а он сканит только .text): их либо берут
+	-- из тела GetViewModelOffsets (три `48 8D 0D` = lea rcx,[rip+ref]), либо хардкодят
+	-- как fallback. Так делает osnova_aa.lua (блок VM).
+	viewmodel_convar_refs = {
+		x         = 0x252B9A0,
+		y         = 0x252B9B0,
+		z         = 0x252B9C0,
+		value_off = 0x58,
+		step      = 0x10,
+	},
 	-- c_view_setup - структура, которую OverrideView(thisptr, viewSetup)
 	-- принимает вторым параметом (см. presented c_view_setup.hpp)
 	c_view_setup = {
