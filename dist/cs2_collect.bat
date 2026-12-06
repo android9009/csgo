@@ -4,17 +4,31 @@ setlocal EnableExtensions EnableDelayedExpansion
 title cs2_collect - файлы CS2 для реверса
 
 rem =====================================================================
-rem  Копирует файлы CS2 (x64) в папку для реверса.
-rem  Легаси CS:GO (32-битный: csgo.exe, bin\, csgo\bin\) не трогается:
-rem  CS2 всегда лежит в game\bin\win64, оттуда и берём.
+rem  Копирует ТОЛЬКО файлы, нужные для чита (25 штук), в папку для реверса.
+rem  Всё лишнее из game\bin\win64 (редистрибутивы и прочее) не копируется.
+rem  Нужно всё подряд - запусти с ключом --all.
+rem  Легаси CS:GO (csgo.exe, bin\, csgo\bin\) не трогается вообще: CS2 живёт
+rem  в game\bin\win64, оттуда и берём.
 rem  Можно перетащить папку игры на этот файл - путь подхватится.
 rem =====================================================================
 
 set "ROOT=E:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive"
 set "DEST=C:\Users\pc\Desktop\cs2 file"
 
-if not "%~1"=="" set "ROOT=%~1"
-if not "%~2"=="" set "DEST=%~2"
+set "ALL=0"
+set "ARG1=%~1"
+set "ARG2=%~2"
+if /i "!ARG1!"=="--all" (
+    set "ALL=1"
+    set "ARG1=!ARG2!"
+    set "ARG2="
+)
+if /i "!ARG2!"=="--all" (
+    set "ALL=1"
+    set "ARG2="
+)
+if not "!ARG1!"=="" set "ROOT=!ARG1!"
+if not "!ARG2!"=="" set "DEST=!ARG2!"
 if "!ROOT:~-1!"=="\" set "ROOT=!ROOT:~0,-1!"
 if "!DEST:~-1!"=="\" set "DEST=!DEST:~0,-1!"
 
@@ -39,19 +53,30 @@ if not exist "!DEST!" (
 
 echo игра:  !ROOT!
 echo куда:  !DEST!
-echo.
-echo беру из game\bin\win64 - это папка CS2
+if !ALL!==1 (
+    echo режим: --all, копирую всё из game\bin\win64, кроме редистрибутивов
+) else (
+    echo режим: только файлы, нужные для чита ^(25 штук^); всё подряд - с ключом --all
+)
 echo.
 
 set /a COPIED=0
 set /a SKIPPED=0
+
+set "CORE=client.dll engine2.dll schemasystem.dll tier0.dll animationsystem.dll networksystem.dll vphysics2.dll materialsystem2.dll shaderapidx11.dll scenesystem.dll rendersystemdx11.dll panorama.dll panoramauiclient.dll resourcesystem.dll filesystem_stdio.dll soundsystem.dll particles.dll meshsystem.dll pulse_system.dll matchmaking.dll server.dll host.dll steamnetworkingsockets.dll libsteam_api64.dll cs2.exe"
+
 set "REDIST=d3dcompiler_47.dll vcruntime140.dll vcruntime140_1.dll msvcp140.dll msvcp140_1.dll msvcp140_2.dll msvcp140_atomic_wait.dll msvcp140_codecvt_ids.dll concrt140.dll ucrtbase.dll steam_api64.dll d3dx9_43.dll xinput1_3.dll"
 
 for %%F in ("!SRC!\*.dll" "!SRC!\*.exe") do (
     if exist "%%~fF" (
         set "NAME=%%~nxF"
-        set "SKIPIT="
-        for %%S in (!REDIST!) do if /i "!NAME!"=="%%S" set "SKIPIT=1"
+        set "SKIPIT=1"
+        if !ALL!==1 (
+            set "SKIPIT="
+            for %%S in (!REDIST!) do if /i "!NAME!"=="%%S" set "SKIPIT=1"
+        ) else (
+            for %%C in (!CORE!) do if /i "!NAME!"=="%%C" set "SKIPIT="
+        )
         if defined SKIPIT (
             set /a SKIPPED+=1
         ) else (
@@ -76,7 +101,6 @@ for %%P in ("!ROOT!\game\csgo\pak01_dir.vpk" "!ROOT!\game\core\pak01_dir.vpk") d
     )
 )
 
-set "CORE=client.dll engine2.dll schemasystem.dll tier0.dll animationsystem.dll networksystem.dll vphysics2.dll materialsystem2.dll shaderapidx11.dll scenesystem.dll rendersystemdx11.dll panorama.dll panoramauiclient.dll resourcesystem.dll filesystem_stdio.dll soundsystem.dll particles.dll meshsystem.dll pulse_system.dll matchmaking.dll server.dll host.dll steamnetworkingsockets.dll libsteam_api64.dll cs2.exe"
 set "MISSING="
 for %%C in (!CORE!) do if not exist "!DEST!\%%C" set "MISSING=!MISSING! %%C"
 
@@ -84,9 +108,13 @@ for %%C in (!CORE!) do if not exist "!DEST!\%%C" set "MISSING=!MISSING! %%C"
     echo Файлы CS2 для реверса
     echo Источник: !SRC!
     echo Куда:     !DEST!
+    if !ALL!==1 (
+        echo Режим: --all, всё из game\bin\win64, кроме редистрибутивов
+    ) else (
+        echo Режим: только файлы, нужные для чита
+    )
     echo Взято из game\bin\win64 — это папка CS2.
     echo Легаси CS:GO ^(bin\, csgo\bin\^) не копировался: он 32-битный.
-    echo Редистрибутивы ^(d3dcompiler, vcruntime, msvcp, steam_api64^) пропущены.
     echo.
     dir /b /o:n "!DEST!\*"
     if defined MISSING echo.
@@ -95,8 +123,8 @@ for %%C in (!CORE!) do if not exist "!DEST!\%%C" set "MISSING=!MISSING! %%C"
 
 echo.
 echo --- итог ---
-echo скопировано файлов:        !COPIED!
-echo редистрибутивов пропущено: !SKIPPED!
+echo скопировано файлов:     !COPIED!
+echo пропущено (не нужны):   !SKIPPED!
 if defined MISSING (
     echo не нашлось из ядра:!MISSING!
 ) else (
