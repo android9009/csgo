@@ -51,3 +51,6 @@ the Hotkeys/Watermark window selections are UI-only and not saved; hiding a
 control does not disable existing rendering. Windows / Spectators maps to the
 existing saved Spectators setting, while Feature indicators keeps its original
 saved bitmask and all existing options.
+
+Custom scope in World / Other ESP is currently UI-only: the color, distance,
+length and X/T choices are not saved and do not change the in-game scope.

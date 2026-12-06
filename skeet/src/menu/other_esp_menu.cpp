@@ -22,6 +22,25 @@ constexpr Requirement other_esp_settings[] = {
 
 // New grouping controls are UI-only. Existing feature and spectator settings
 // retain their original descriptors and behavior.
+// Custom scope is a menu preview; it does not alter scope rendering yet.
+struct CustomScopeToggle final : Checkbox {
+    std::uint8_t enabled_state = 0;
+    std::uint32_t scope_color = 0xffffffffu, type = 0;
+    std::int32_t distance = 10, length = 50;
+    Slider* distance_control = nullptr;
+    Slider* length_control = nullptr;
+    MultiSelect* type_control = nullptr;
+    CustomScopeToggle(Widget* owner, WidgetIdentities& ids)
+        : Checkbox(owner, u"Custom scope", &enabled_state, ids) { script_skip = true; }
+    void update_visibility() {
+        if (!distance_control || !length_control || !type_control) return;
+        distance_control->set_visible(enabled_state != 0);
+        length_control->set_visible(enabled_state != 0);
+        type_control->set_visible(enabled_state != 0);
+    }
+    void config_loaded() override { Checkbox::config_loaded(); update_visibility(); }
+    void value_changed() override { Checkbox::value_changed(); update_visibility(); }
+};
 struct IndicatorToggle final : Checkbox {
     std::uint8_t enabled_state = 0;
     std::uint32_t windows = 0;
@@ -102,6 +121,20 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     color(0x2ADA481B);
     checkbox(0x559F78DC, u"Hostages");
     color(0xA6B878A8);
+    auto& custom_scope = add<CustomScopeToggle>(category_, 0, identities);
+    auto& scope_color = add<ColorPicker>(category_, 0, &custom_scope.scope_color, identities);
+    auto& scope_distance = add<Slider>(category_, 0, u"Scope distance", 0, 100,
+                                      &custom_scope.distance, true, 0, 1.0f, identities);
+    auto& scope_length = add<Slider>(category_, 0, u"Scope length", 1, 200,
+                                    &custom_scope.length, true, 0, 1.0f, identities);
+    auto& scope_type = add<MultiSelect>(category_, 0, u"Scope type", &custom_scope.type, identities, false);
+    scope_type.add_option("X", 1);
+    scope_type.add_option("T", 2);
+    scope_color.script_skip = scope_distance.script_skip = scope_length.script_skip = scope_type.script_skip = true;
+    custom_scope.distance_control = &scope_distance;
+    custom_scope.length_control = &scope_length;
+    custom_scope.type_control = &scope_type;
+    custom_scope.update_visibility();
     checkbox(0xEDF6C582, u"Inaccuracy overlay");
     color(0x2B61D25A);
     checkbox(0x78A1B150, u"Recoil overlay");

@@ -122,7 +122,10 @@ function effectsPanel(){
 function otherPanel(){
   let out=checkbox('Radar')+multi('Dropped weapons',['Icon','Text','Glow','Ammo','Distance'])+checkbox('Grenades',{color:true})+checkbox('Grenade trajectory',{color:true});
   if(active('Grenade trajectory')) out+=checkbox('Grenade trajectory (hit)',{color:true});
-  out+=checkbox('Grenade proximity warning')+checkbox('Bomb',{color:true})+checkbox('Hostages',{color:true})+checkbox('Inaccuracy overlay',{color:true})+checkbox('Recoil overlay')+checkbox('Crosshair')+checkbox('Penetration reticle');
+  out+=checkbox('Grenade proximity warning')+checkbox('Bomb',{color:true})+checkbox('Hostages',{color:true});
+  out+=checkbox('Custom scope',{color:true});
+  if(active('Custom scope')) out+=slider('Scope distance',10,0,100,'')+slider('Scope length',50,1,200,'')+multi('Scope type',['X','T']);
+  out+=checkbox('Inaccuracy overlay',{color:true})+checkbox('Recoil overlay')+checkbox('Crosshair')+checkbox('Penetration reticle');
   out+=checkbox('Indicators');
   if(active('Indicators')) {
     out+=multi('Windows',['Spectators','Hotkeys','Watermark']);
