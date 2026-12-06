@@ -36,7 +36,7 @@ namespace
 
     void print_banner()
     {
-        SetConsoleTitleA("skeet injector - updater v3");
+        SetConsoleTitleA("skeet injector - updater v4");
         puts("fixed by bob and spiny <3");
         puts("            best loader                 ");
         puts(">.<");
@@ -134,43 +134,34 @@ namespace
         return same;
     }
 
-    bool download_latest_dll()
+    // Each source is an explicit HTTPS host and fixed repository path. Do not
+    // follow arbitrary redirects or use an old local DLL if both sources fail.
+    bool fetch_dll_bytes(HINTERNET session, const wchar_t* host, const wchar_t* resource,
+                         const wchar_t* accept, std::vector<std::uint8_t>& bytes)
     {
-        std::wstring directory, path;
-        if (!dll_path(directory, path)) {
-            print_status("[-]", "Cannot resolve DLL path."); return false;
-        }
-        char utf8_path[MAX_PATH * 4]{};
-        if (WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, utf8_path,
-                                sizeof(utf8_path), nullptr, nullptr))
-            printf("[*] DLL path (UTF-8): %s\n", utf8_path);
-        print_status("[*]", "Downloading latest skeet.dll from the current GitHub branch...");
-        HttpHandle session(WinHttpOpen(L"Skeet-Loader/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
-        if (!session.value) { error_status("WinHTTP initialization failed.", GetLastError()); return false; }
-        if (!WinHttpSetTimeouts(session.value, 15000, 15000, 30000, 30000)) {
-            error_status("Failed to set HTTP timeouts.", GetLastError()); return false;
-        }
-        HttpHandle connection(WinHttpConnect(session.value, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0));
-        if (!connection.value) { error_status("Cannot connect to GitHub.", GetLastError()); return false; }
-        HttpHandle request(WinHttpOpenRequest(connection.value, L"GET",
-            L"/repos/android9009/csgo/contents/skeet/binaries/skeet.dll?ref=arena%2F6416c848-csgo",
-            nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-            WINHTTP_FLAG_SECURE | WINHTTP_FLAG_REFRESH));
-        if (!request.value) { error_status("Cannot create GitHub request.", GetLastError()); return false; }
+        bytes.clear();
+        HttpHandle connection(WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0));
+        if (!connection.value) { error_status("Cannot connect to download host.", GetLastError()); return false; }
+        HttpHandle request(WinHttpOpenRequest(connection.value, L"GET", resource, nullptr,
+            WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE | WINHTTP_FLAG_REFRESH));
+        if (!request.value) { error_status("Cannot create download request.", GetLastError()); return false; }
         DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
         if (!WinHttpSetOption(request.value, WINHTTP_OPTION_REDIRECT_POLICY, &redirects, sizeof(redirects))) {
             error_status("Cannot configure HTTPS redirect policy.", GetLastError()); return false;
         }
-        constexpr wchar_t headers[] = L"Accept: application/vnd.github.raw+json\r\nCache-Control: no-cache, no-store\r\nPragma: no-cache\r\n";
-        if (!WinHttpSendRequest(request.value, headers, DWORD(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+        const std::wstring headers = std::wstring(L"Accept: ") + accept +
+            L"\r\nCache-Control: no-cache, no-store\r\nPragma: no-cache\r\n";
+        if (!WinHttpSendRequest(request.value, headers.c_str(), DWORD(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
             !WinHttpReceiveResponse(request.value, nullptr)) {
-            error_status("GitHub download failed. Check internet access.", GetLastError()); return false;
+            error_status("Download request failed. Check internet access.", GetLastError()); return false;
         }
         DWORD status = 0, size = sizeof(status);
         if (!WinHttpQueryHeaders(request.value, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                                 WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX) || status != 200) {
-            printf("[-] GitHub returned HTTP %lu; DLL not updated.\n", status); return false;
+                                 WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX)) {
+            error_status("Cannot read download HTTP status.", GetLastError()); return false;
+        }
+        if (status != 200) {
+            printf("[-] Download host returned HTTP %lu.\n", status); return false;
         }
         constexpr std::size_t max_bytes = 32u * 1024u * 1024u;
         DWORD content_length = 0, header_size = sizeof(content_length);
@@ -178,9 +169,8 @@ namespace
             WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
             &content_length, &header_size, WINHTTP_NO_HEADER_INDEX) != FALSE;
         if (has_length && (!content_length || content_length > max_bytes)) {
-            print_status("[-]", "Invalid Content-Length from GitHub."); return false;
+            print_status("[-]", "Invalid Content-Length from download host."); return false;
         }
-        std::vector<std::uint8_t> bytes;
         std::uint8_t buffer[16384];
         for (;;) {
             DWORD received = 0;
@@ -194,10 +184,40 @@ namespace
             bytes.insert(bytes.end(), buffer, buffer + received);
         }
         if (has_length && bytes.size() != content_length) {
-            print_status("[-]", "Download length did not match GitHub response."); return false;
+            print_status("[-]", "Download length did not match HTTP response."); return false;
         }
         if (!loader::valid_x86_dll(bytes)) {
-            print_status("[-]", "GitHub response is not a complete Windows x86 DLL."); return false;
+            print_status("[-]", "Download is not a complete Windows x86 DLL."); return false;
+        }
+        return true;
+    }
+
+    bool download_latest_dll()
+    {
+        std::wstring directory, path;
+        if (!dll_path(directory, path)) {
+            print_status("[-]", "Cannot resolve DLL path."); return false;
+        }
+        char utf8_path[MAX_PATH * 4]{};
+        if (WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, utf8_path,
+                                sizeof(utf8_path), nullptr, nullptr))
+            printf("[*] DLL path (UTF-8): %s\n", utf8_path);
+        HttpHandle session(WinHttpOpen(L"Skeet-Loader/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+        if (!session.value) { error_status("WinHTTP initialization failed.", GetLastError()); return false; }
+        if (!WinHttpSetTimeouts(session.value, 15000, 15000, 30000, 30000)) {
+            error_status("Failed to set HTTP timeouts.", GetLastError()); return false;
+        }
+        std::vector<std::uint8_t> bytes;
+        print_status("[*]", "Downloading DLL from GitHub raw content...");
+        if (!fetch_dll_bytes(session.value, L"raw.githubusercontent.com",
+                L"/android9009/csgo/refs/heads/arena/6416c848-csgo/skeet/binaries/skeet.dll",
+                L"application/octet-stream", bytes)) {
+            print_status("[*]", "Raw download failed; trying GitHub API...");
+            if (!fetch_dll_bytes(session.value, L"api.github.com",
+                    L"/repos/android9009/csgo/contents/skeet/binaries/skeet.dll?ref=arena%2F6416c848-csgo",
+                    L"application/vnd.github.raw+json", bytes))
+                return false;
         }
         if (file_matches_download(path, bytes)) {
             print_status("[+]", "Local skeet.dll matches the latest DLL from GitHub.");
@@ -838,7 +858,7 @@ namespace
 int main()
 {
     SessionLog log;
-    puts("Skeet loader - updater v3");
+    puts("Skeet loader - updater v4");
     puts("[*] Checking DLL before launching or finding the game.");
     if (!download_latest_dll()) {
         puts("[-] DLL update failed; injection cancelled. See skeet-loader.log.");
