@@ -1349,7 +1349,7 @@ function ASPECT.sync(value)
 		return
 	end
 	-- Zero is an explicit reset to 1.30, not a disabled hook or last value.
-	local aspect = value <= 0 and 1.30 or math.max(0.5, math.min(2.5, value))
+	local aspect = value <= 0 and 1.30 or math.max(0.01, math.min(2.5, value))
 	ASPECT.ffi.cast("float*", ASPECT.data)[0] = aspect
 end
 
@@ -4207,7 +4207,7 @@ callbacks.Register("Draw", "osnova_camera", function()
 	end)
 	if not aspect_ok and not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(aspect_err)) ASPECT.warned = true end
 end)
-print("[osnova camera] aspect + viewmodel loaded (camera-v13)")
+print("[osnova camera] aspect + viewmodel loaded (camera-v14)")
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
 callbacks.Register("Unload", "aa_air_stop_unload", function()
