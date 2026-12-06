@@ -1243,6 +1243,12 @@ function ASPECT.install()
 	local bytes = f.cast("uint8_t*", addr)
 	local prefix = {0x40, 0x53, 0x57, 0x48, 0x83, 0xec, 0x58, 0x48, 0x8b, 0xfa, 0xe8}
 	for i = 1, #prefix do if bytes[i - 1] ~= prefix[i] then return false, "пролог OverrideView изменился" end end
+	-- Local client.dll ScaleFOV helper: 2*atan(tan(fov*pi/360)*ratio)*180/pi.
+	-- Fail closed if this exact helper cannot be located in the running build.
+	local scale_pattern = "48 83 EC 38 F3 0F 59 05 ?? ?? ?? ?? 0F 29 74 24 20 0F 28 F1 FF 15 ?? ?? ?? ?? F3 0F 59 C6 FF 15 ?? ?? ?? ?? F3 0F 59 05 ?? ?? ?? ?? 0F 28 74 24 20 F3 0F 58 C0 48 83 C4 38 C3"
+	local scale_ok, scale_found = pcall(mem.FindPattern, "client.dll", scale_pattern)
+	local scale_addr = scale_ok and scale_found and tonumber(scale_found) or nil
+	if not scale_addr or scale_addr == 0 then return false, "ScaleFOV не найден для текущего client.dll" end
 	for _, decl in ipairs({
 		"void* VirtualAlloc(void*, size_t, uint32_t, uint32_t);",
 		"int VirtualProtect(void*, size_t, uint32_t, uint32_t*);",
@@ -1288,7 +1294,8 @@ function ASPECT.install()
 		0x48,0x89,0x77,0x08,0xf3,0x0f,0x11,0x57,0x10,0xf3,0x0f,0x11,0x4f,0x14,
 		0x8a,0x86,0x51,0x05,0x00,0x00,0x24,0x02,0x88,0x47,0x18,
 		0xf3,0x0f,0x11,0x86,0xd4,0x04,0x00,0x00,0x80,0x8e,0x51,0x05,0x00,0x00,0x02,
-		-- Horizontal retains the existing compensation; Vertical leaves FOV intact.
+		-- Horizontal's eight-byte slot is replaced by a jump to ScaleFOV below.
+		-- Vertical leaves the post-original FOV intact.
 		0x83,0x7f,0x04,0x00,0x75,0x0a,0xf3,0x0f,0x5e,0xc1,0xf3,0x0f,0x59,0xd0,0xeb,0x08,
 		0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0xf3,0x0f,0x11,0x96,0x98,0x04,0x00,0x00,
 		-- Optional post-write snapshot, including the mode and requested ratio.
@@ -1305,6 +1312,31 @@ function ASPECT.install()
 	for i = 1, #stub do out[i - 1] = stub[i] end
 	f.cast("uint64_t*", block + 84)[0] = trampoline
 	f.cast("uint64_t*", block + 12)[0] = data
+	-- The example uses target aspect / (4/3), independently of the original
+	-- setup's aspect field. Call the engine helper from native code rather than
+	-- entering Lua on the render thread. RSI/RDI and the shadow space are already
+	-- preserved by the detour; the helper returns the scaled FOV in XMM0.
+	local marker = {0x83,0x7f,0x04,0x00,0x75,0x0a,0xf3,0x0f,0x5e,0xc1,0xf3,0x0f,0x59,0xd0,0xeb,0x08}
+	local slot, matches = nil, 0
+	for i = 1, #stub - #marker + 1 do
+		local same = true
+		for j = 1, #marker do if stub[i + j - 1] ~= marker[j] then same = false; break end end
+		if same then slot, matches = i - 1 + 6, matches + 1 end
+	end
+	if matches ~= 1 or #stub > 512 then return false, "неверная разметка native detour" end
+	local extension = block + 512
+	local scale_stub = {
+		0x0f,0x28,0xc2,0xf3,0x0f,0x10,0x0f,0xf3,0x0f,0x59,0x4f,0x68,
+		0x48,0x8b,0x47,0x60,0xff,0xd0,0x0f,0x28,0xd0,0xe9,0,0,0,0
+	}
+	for i = 1, #scale_stub do out[512 + i - 1] = scale_stub[i] end
+	-- Return to the existing short jump, which skips the vertical branch.
+	f.cast("int32_t*", extension + 22)[0] = (block + slot + 8) - (extension + 26)
+	out[slot] = 0xe9
+	f.cast("int32_t*", block + slot + 1)[0] = extension - (block + slot + 5)
+	out[slot + 5], out[slot + 6], out[slot + 7] = 0x90, 0x90, 0x90
+	f.cast("uint64_t*", data + 96)[0] = scale_addr
+	f.cast("float*", data + 104)[0] = 0.75
 	f.cast("float*", data)[0] = 0
 	f.cast("uint32_t*", data + 4)[0] = 0
 	pcall(function() f.C.FlushInstructionCache(f.C.GetCurrentProcess(), f.cast("void*", block), 2048) end)
@@ -4265,7 +4297,7 @@ callbacks.Register("Draw", "osnova_camera", function()
 	end)
 	if not aspect_ok and not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(aspect_err)) ASPECT.warned = true end
 end)
-print("[osnova camera] aspect + viewmodel loaded (camera-v9)")
+print("[osnova camera] aspect + viewmodel loaded (camera-v10)")
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
 callbacks.Register("Unload", "aa_air_stop_unload", function()
