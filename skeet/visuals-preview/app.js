@@ -27,7 +27,7 @@ function select(label, options, key=label) {
 }
 function slider(label, value=100, min=1, max=100, suffix='%') {
   const id=shared('slider:'+label), current=state.selects[id] ?? value;
-  return `<div class="field"><label>${esc(label)}</label><input class="range" type="range" min="${min}" max="${max}" value="${current}" style="--value:${(current-min)*100/(max-min)}%" data-slider="${attr(id)}" aria-label="${attr(label)}"><span class="slider-value">${current}${esc(suffix)}</span></div>`;
+  return `<div class="field slider-field"><label>${esc(label)}</label><div class="slider-line"><input class="range" type="range" min="${min}" max="${max}" value="${current}" style="--value:${(current-min)*100/(max-min)}%" data-slider="${attr(id)}" aria-label="${attr(label)}"><span class="slider-value">${current}${esc(suffix)}</span></div></div>`;
 }
 function multi(label, options, key=label) {
   const id=shared('multi:'+key), chosen=state.multiselects[id] || [], summary=chosen.length ? chosen.join(', ') : '-';

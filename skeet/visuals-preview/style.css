@@ -39,3 +39,10 @@ body.touch-dpi .field label, body.touch-dpi .field select, body.touch-dpi .field
   background:linear-gradient(to right,#a7cd25 0 var(--value,100%),#292929 var(--value,100%) 100%); }
 .range::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:1px; height:7px; background:transparent; }
 .range::-moz-range-thumb { width:1px; height:7px; border:0; background:transparent; }
+
+/* Keep the value inside its own slider row; floats can overlap the next item. */
+.slider-field { margin-bottom:7px; }
+.slider-line { position:relative; height:18px; width:100%; }
+.slider-line .range { display:block; position:absolute; left:0; top:1px; width:100%; margin:0; }
+.slider-line .slider-value { position:absolute; right:0; top:7px; float:none; margin:0;
+  white-space:nowrap; line-height:10px; pointer-events:none; text-shadow:0 1px #111; }
