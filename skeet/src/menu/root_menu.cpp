@@ -320,6 +320,16 @@ struct RootVisualsTab final : Tab {
         team_box_control(team_weapon_icon, u"Weapon icon"); team_color_control(team_weapon_color);
         team_box_control(team_ammo, u"Ammo"); team_color_control(team_ammo_color);
         if (auto* old_teammates = player.find(0x45D9D2AC)) old_teammates->set_visible(false);
+        // Reparent the existing shared-ESP controls, keeping their saved settings,
+        // hotkey and visibility dependencies intact and only in Enemy.
+        constexpr std::uint32_t shared_controls[]{0x0E533025, 0x7174D684, 0x6834D5DA, 0xCBE162F8};
+        for (auto hash : shared_controls) {
+            auto* control = other.find(hash);
+            if (!control) throw std::logic_error("Shared ESP control is missing");
+            std::erase(other.category().elements, control);
+            control->parent = &player.category();
+            player.category().elements.push_back(control);
+        }
         categories.insert(categories.begin(), &selector_category);
         categories.push_back(&local_preview);
         categories.push_back(&teammate_player);

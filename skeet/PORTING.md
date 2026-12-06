@@ -44,8 +44,9 @@ field recipes: its key stream is shared with unrelated engine offsets, so the
 manifest order is intentionally preserved even though the removed features no
 longer read those fields. Old config records for the removed options are ignored.
 
-World / Other ESP groups indicator controls under an Indicators checkbox and an
-optional Windows / Features indicators multiselect. These grouping controls and
+World / Other ESP shows Windows and Feature indicators multiselects directly
+under the Indicators checkbox. Shared ESP and its dependent controls are in
+Enemy / Player ESP. These grouping controls and
 the Hotkeys/Watermark window selections are UI-only and not saved; hiding a
 control does not disable existing rendering. Windows / Spectators maps to the
 existing saved Spectators setting, while Feature indicators keeps its original

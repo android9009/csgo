@@ -69,11 +69,6 @@ function openPopup(anchor, type) {
       state.multiselects[id]=old.includes(value) ? old.filter(v=>v!==value) : [...old,value];
       anchor.textContent=state.multiselects[id].join(', ') || '-';
       option.setAttribute('aria-selected', String(state.multiselects[id].includes(value)));
-      if (id.endsWith(':multi:Indicator groups')) {
-        render();
-        const replacement = [...panels.querySelectorAll('[data-multi-open]')].find(el => el.dataset.multiOpen === id);
-        if (replacement) openPopup(replacement,'multi');
-      }
     }
   });
   document.body.append(popup); popupAnchor=anchor; currentPopup=popup;
@@ -105,6 +100,8 @@ function espFields() {
     result+=checkbox('Glow',{color:true})+checkbox('Line of sight',{color:true})+checkbox('Visualize sounds',{color:true})+checkbox('Out of FOV arrow',{color:true});
     if(active('Out of FOV arrow')) result+=slider('Arrow size',12,1,30,'')+slider('Arrow distance',100,1,100,'%');
     result+=checkbox('Hit marker')+checkbox('Hit marker sound')+checkbox('Visualize aimbot',{color:true})+checkbox('Visualize aimbot (safe point)',{color:true});
+    result+=checkbox('Shared ESP',{bind:true});
+    if(active('Shared ESP')) result+=checkbox('Shared ESP with other team')+checkbox('Restrict shared ESP updates');
   }
   return result;
 }
@@ -128,13 +125,9 @@ function otherPanel(){
   out+=checkbox('Grenade proximity warning')+checkbox('Bomb',{color:true})+checkbox('Hostages',{color:true})+checkbox('Inaccuracy overlay',{color:true})+checkbox('Recoil overlay')+checkbox('Crosshair')+checkbox('Penetration reticle');
   out+=checkbox('Indicators');
   if(active('Indicators')) {
-    out+=multi('Indicator groups',['Windows','Features indicators']);
-    const groups=state.multiselects[shared('multi:Indicator groups')] || [];
-    if(groups.includes('Windows')) out+=multi('Windows',['Spectators','Hotkeys','Watermark']);
-    if(groups.includes('Features indicators')) out+=multi('Feature indicators',['Force safe point','Force body aim','Ping spike','Double tap','Duck peek assist','Freestanding','On shot anti-aim','Minimum damage override','Hitchance override']);
+    out+=multi('Windows',['Spectators','Hotkeys','Watermark']);
+    out+=multi('Feature indicators',['Force safe point','Force body aim','Ping spike','Double tap','Duck peek assist','Freestanding','On shot anti-aim','Minimum damage override','Hitchance override']);
   }
-  out+=checkbox('Shared ESP',{bind:true});
-  if(active('Shared ESP')) out+=checkbox('Shared ESP with other team')+checkbox('Restrict shared ESP updates');
   return out;
 }
 function render() {
