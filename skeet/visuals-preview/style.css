@@ -17,18 +17,25 @@ body { background:#222; }
 .controls { padding:0 3px 0 5px; touch-action:pan-y; }
 .control { gap:15px; font-size:11px; }
 .field { padding-left:25px; }
-/* More readable effective DPI on narrow touch screens, without enlarging the window. */
-body.touch-dpi .selector legend, body.touch-dpi .group legend { font-size:16px; }
-body.touch-dpi .tabs button { font-size:16px; }
-body.touch-dpi .control { font-size:17px; min-height:29px; gap:14px; }
-body.touch-dpi .check { flex-basis:15px; width:15px; height:15px; }
-body.touch-dpi .color-wrap { width:29px; height:19px; flex-basis:29px; }
-body.touch-dpi .bind { font-size:15px; min-width:54px; }
-body.touch-dpi .field label, body.touch-dpi .field select, body.touch-dpi .field .multi-button { font-size:16px; }
-body.touch-dpi .field select, body.touch-dpi .field .multi-button { height:33px; }
-body.touch-dpi .multi-list { top:33px; max-height:230px; }
-body.touch-dpi .multi-list label { font-size:16px; padding:7px 8px; }
-body.touch-dpi .selector { flex-basis:78px; }
-body.touch-dpi .tabs { height:36px; }
-body.touch-dpi .range { height:11px; }
-body.touch-dpi .slider-value { font-size:15px; }
+/* Match the original dimensions: don't enlarge controls independently on mobile. */
+body.touch-dpi .selector legend, body.touch-dpi .group legend { font-size:12px; }
+body.touch-dpi .tabs button { font-size:12px; }
+body.touch-dpi .control { font-size:12px; min-height:21px; gap:15px; }
+body.touch-dpi .field label, body.touch-dpi .field select, body.touch-dpi .field .multi-button { font-size:12px; }
+.control label, .field label { white-space:nowrap; }
+.menu { background:#111 url('menu-background.png') repeat; image-rendering:pixelated; }
+.tab-icon { display:block; width:48px; height:48px; flex:none; opacity:.4;
+  background-image:url('menu-tab-atlas.png'); background-repeat:no-repeat; }
+.sidebar button.active .tab-icon { opacity:.9; }
+.icon-rage { background-position:0 0; }
+.icon-antiaim { background-position:-288px 0; }
+.icon-legit { background-position:-48px 0; }
+.icon-visuals { background-position:-96px 0; }
+.icon-misc { background-position:-144px 0; }
+.icon-skins { background-position:-192px 0; }
+.icon-players { background-position:-240px 0; }
+.icon-config { background-position:-336px 0; }
+.range { -webkit-appearance:none; appearance:none; height:7px; border:1px solid #090909;
+  background:linear-gradient(to right,#a7cd25 0 var(--value,100%),#292929 var(--value,100%) 100%); }
+.range::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:1px; height:7px; background:transparent; }
+.range::-moz-range-thumb { width:1px; height:7px; border:0; background:transparent; }

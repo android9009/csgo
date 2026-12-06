@@ -27,7 +27,7 @@ function select(label, options, key=label) {
 }
 function slider(label, value=100, min=1, max=100, suffix='%') {
   const id=shared('slider:'+label), current=state.selects[id] ?? value;
-  return `<div class="field"><label>${esc(label)}</label><input class="range" type="range" min="${min}" max="${max}" value="${current}" data-slider="${attr(id)}" aria-label="${attr(label)}"><span class="slider-value">${current}${esc(suffix)}</span></div>`;
+  return `<div class="field"><label>${esc(label)}</label><input class="range" type="range" min="${min}" max="${max}" value="${current}" style="--value:${(current-min)*100/(max-min)}%" data-slider="${attr(id)}" aria-label="${attr(label)}"><span class="slider-value">${current}${esc(suffix)}</span></div>`;
 }
 function multi(label, options, key=label) {
   const id=shared('multi:'+key), chosen=state.multiselects[id] || [], summary=chosen.length ? chosen.join(', ') : '-';
@@ -106,7 +106,7 @@ panels.addEventListener('change',e=>{
   else if(el.dataset.select) {state.selects[el.dataset.select]=el.value;if(el.dataset.select.includes(' material')) render()}
   else if(el.dataset.multi){const list=state.multiselects[el.dataset.multi] ||= [];if(el.checked&&!list.includes(el.value))list.push(el.value);if(!el.checked)state.multiselects[el.dataset.multi]=list.filter(x=>x!==el.value);el.closest('.multi').querySelector('.multi-button').childNodes[0].nodeValue=(state.multiselects[el.dataset.multi].join(', ') || '-');}
 });
-panels.addEventListener('input',e=>{if(e.target.dataset.slider){state.selects[e.target.dataset.slider]=e.target.value; const text=e.target.nextElementSibling;const suffix=text.textContent.replace(/^[0-9]+/,'');text.textContent=e.target.value+suffix}});
+panels.addEventListener('input',e=>{if(e.target.dataset.slider){state.selects[e.target.dataset.slider]=e.target.value; e.target.style.setProperty('--value',`${(e.target.value-e.target.min)*100/(e.target.max-e.target.min)}%`); const text=e.target.nextElementSibling;const suffix=text.textContent.replace(/^[0-9]+/,'');text.textContent=e.target.value+suffix}});
 panels.addEventListener('click',e=>{
   const mb=e.target.closest('[data-multi-open]'); if(mb){const list=mb.nextElementSibling, open=list.hidden; document.querySelectorAll('.multi-list').forEach(x=>x.hidden=true);list.hidden=!open;mb.setAttribute('aria-expanded',String(open));return}
   const bind=e.target.closest('[data-bind]');if(bind){bind.textContent='[ ... ]';bind.classList.add('capturing');const id=shared(bind.dataset.bind);const capture=event=>{event.preventDefault();state.keys[id]=event.key==='Escape'?'-':event.key.toUpperCase().replace('CONTROL','CTRL').replace(' ','SPACE').slice(0,6);window.removeEventListener('keydown',capture,true);render()};window.addEventListener('keydown',capture,true)}

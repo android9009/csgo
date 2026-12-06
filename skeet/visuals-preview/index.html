@@ -4,21 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Skeet — Visuals preview</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
   <div class="page">
     <main class="menu" aria-label="Skeet visuals menu">
       <div class="rainbow"></div>
       <nav class="sidebar" aria-label="Разделы меню">
-        <button title="Rage" disabled aria-label="Rage"><svg viewBox="0 0 48 48"><path d="M12 17c1-7 6-11 13-10 4 1 7 4 8 7l6 2-4 3-2 8-5 1-2 8-8 1-5-6-1-8-4-2z" fill="currentColor"/><circle cx="23" cy="16" r="3" fill="#0c0c0c"/><path d="M36 9l1-5m1 6 4-3m-5 5 5 1" stroke="currentColor"/></svg></button>
-        <button title="Anti-aim" disabled aria-label="Anti-aim"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 16l22 16M29 13l6 4-5 5-4 11-5-3-3-7-4-3 4-4 4 3z" fill="currentColor"/></svg></button>
-        <button title="Legit" disabled aria-label="Legit"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="none" stroke="currentColor"/><path d="M24 4v9m0 22v9M4 24h9m22 0h9M21 24h6m-3-3v6" stroke="currentColor"/></svg></button>
-        <button title="Visuals" class="active" aria-label="Visuals"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M24 12a12 12 0 000 24z" fill="currentColor"/><path d="M24 2v7m0 30v7M2 24h7m30 0h7M8 8l5 5m22 22 5 5M40 8l-5 5M13 35l-5 5" stroke="currentColor" stroke-width="2"/></svg></button>
-        <button title="Misc" disabled aria-label="Misc"><svg viewBox="0 0 48 48"><path d="M19 6h6l1 4 4 2 4-2 4 5-3 3 1 4 4 2-1 6-5 0-2 4 1 4-5 3-3-3-4 0-3 3-5-3 1-4-2-4-5 0-1-6 4-2 1-4-3-3 4-5 4 2 4-2z" fill="currentColor"/><circle cx="22" cy="23" r="6" fill="#0c0c0c"/></svg></button>
-        <button title="Skins" disabled aria-label="Skins"><svg viewBox="0 0 48 48"><path d="M9 6c2 16 7 24 24 27l6 4-3 4C20 39 8 29 9 6z" fill="currentColor"/><circle cx="31" cy="34" r="2" fill="#0c0c0c"/></svg></button>
-        <button title="Players" disabled aria-label="Players"><svg viewBox="0 0 48 48"><circle cx="24" cy="15" r="8" fill="currentColor"/><path d="M10 39c0-9 6-15 14-15s14 6 14 15c0 3-28 3-28 0" fill="currentColor"/></svg></button>
-        <button title="Config" disabled aria-label="Config"><svg viewBox="0 0 48 48"><path d="M9 6h26l4 4v29H9zM15 7v11h16V7M15 36h19V25H15z" fill="currentColor"/><path d="M27 8h3v8h-3z" fill="#0c0c0c"/></svg></button>
+        <button title="Rage" disabled aria-label="Rage"><span class="tab-icon icon-rage"></span></button>
+        <button title="Anti-aim" disabled aria-label="Anti-aim"><span class="tab-icon icon-antiaim"></span></button>
+        <button title="Legit" disabled aria-label="Legit"><span class="tab-icon icon-legit"></span></button>
+        <button title="Visuals" class="active" aria-label="Visuals"><span class="tab-icon icon-visuals"></span></button>
+        <button title="Misc" disabled aria-label="Misc"><span class="tab-icon icon-misc"></span></button>
+        <button title="Skins" disabled aria-label="Skins"><span class="tab-icon icon-skins"></span></button>
+        <button title="Players" disabled aria-label="Players"><span class="tab-icon icon-players"></span></button>
+        <button title="Config" disabled aria-label="Config"><span class="tab-icon icon-config"></span></button>
         <button title="Lua" disabled class="lua" aria-label="Lua">Lua</button>
       </nav>
       <div class="content">
@@ -27,6 +27,6 @@
       </div>
     </main>
   </div>
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

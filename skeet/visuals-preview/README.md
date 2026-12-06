@@ -6,5 +6,7 @@ directory. Controls are local to the page and reset on refresh; this does not
 connect to the game or modify any configuration. Local ESP is a menu preview.
 Left-click a bind to assign a key, right-click to change its mode.
 
-The layout is reproduced from the source menu; native fonts, scaling and
-rendering can differ from the game, so it is not pixel-perfect.
+The preview uses the tab icon atlas and 4x4 background texture from the native
+menu. It scales the whole window to the phone screen instead of independently
+enlarging individual controls. This is still a browser reproduction: font
+rasterization and behavior can differ from the game.
