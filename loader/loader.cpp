@@ -320,6 +320,102 @@ DWORD export_rva(const std::vector<char>& data, const char* name) {
     return 0;
 }
 
+// --------------------------------------------------- чтение чужой памяти ----
+bool read_remote(HANDLE process, DWORD address, void* out, SIZE_T size) {
+    SIZE_T read = 0;
+    if (!ReadProcessMemory(process, reinterpret_cast<LPCVOID>(static_cast<std::uintptr_t>(address)),
+                           out, size, &read))
+        return false;
+    return read == size;
+}
+
+DWORD remote_u32(HANDLE process, DWORD address) {
+    DWORD value = 0;
+    return read_remote(process, address, &value, sizeof value) ? value : 0;
+}
+
+// SizeOfImage PE-образа по адресу в чужом процессе; 0 — по адресу не образ.
+DWORD remote_image_size(HANDLE process, DWORD base) {
+    unsigned char header[0x400]{};
+    if (!base || !read_remote(process, base, header, sizeof header))
+        return 0;
+    if (header[0] != 'M' || header[1] != 'Z')
+        return 0;
+    DWORD nt = 0;
+    std::memcpy(&nt, header + 0x3C, sizeof nt);
+    if (nt + 0x58 > sizeof header || std::memcmp(header + nt, "PE\0\0", 4) != 0)
+        return 0;
+    DWORD size_of_image = 0;
+    std::memcpy(&size_of_image, header + nt + 0x50, sizeof size_of_image);
+    return size_of_image;
+}
+
+// SizeOfImage того же образа в кэшированном файле: нужно, чтобы отличить наш
+// образ в памяти от чужого модуля, случайно оказавшегося по этому адресу.
+DWORD local_image_size(const std::vector<char>& image) {
+    if (image.size() < 0x200 || image[0] != 'M' || image[1] != 'Z')
+        return 0;
+    DWORD nt = 0;
+    std::memcpy(&nt, image.data() + 0x3C, sizeof nt);
+    if (nt + 0x58 > image.size() || std::memcmp(image.data() + nt, "PE\0\0", 4) != 0)
+        return 0;
+    DWORD size_of_image = 0;
+    std::memcpy(&size_of_image, image.data() + nt + 0x50, sizeof size_of_image);
+    return size_of_image;
+}
+
+// Обход списка загруженных модулей прямо по PEB: Toolhelp иногда не отдаёт
+// только что загруженный модуль, а PEB показывает состояние ядра загрузчика.
+std::vector<MODULEENTRY32W> peb_modules(HANDLE process, DWORD* peb_out) {
+    std::vector<MODULEENTRY32W> modules;
+    struct BasicInformation { // 32-битный PROCESS_BASIC_INFORMATION
+        LONG exit_status;
+        DWORD peb;
+        DWORD affinity;
+        LONG base_priority;
+        DWORD unique_process;
+        DWORD inherited_from;
+    };
+    using QueryFn = LONG(__stdcall*)(HANDLE, ULONG, void*, ULONG, ULONG*);
+    const auto ntdll = GetModuleHandleW(L"ntdll.dll");
+    const auto query = ntdll
+                           ? reinterpret_cast<QueryFn>(reinterpret_cast<void*>(
+                                 GetProcAddress(ntdll, "NtQueryInformationProcess")))
+                           : nullptr;
+    if (!query)
+        return modules;
+    BasicInformation info{};
+    if (query(process, 0 /*ProcessBasicInformation*/, &info, sizeof info, nullptr) < 0 ||
+        !info.peb)
+        return modules;
+    if (peb_out)
+        *peb_out = info.peb;
+    const DWORD ldr = remote_u32(process, info.peb + 0x0C); // PEB->Ldr
+    if (!ldr)
+        return modules;
+    const DWORD head = ldr + 0x0C; // PEB_LDR_DATA->InLoadOrderModuleList
+    DWORD node = remote_u32(process, head);
+    for (int guard = 0; node && node != head && guard != 1024; ++guard) {
+        MODULEENTRY32W entry{};
+        entry.dwSize = sizeof entry;
+        entry.modBaseAddr = reinterpret_cast<BYTE*>(
+            static_cast<std::uintptr_t>(remote_u32(process, node + 0x18))); // DllBase
+        entry.modBaseSize = remote_u32(process, node + 0x20);               // SizeOfImage
+        const DWORD name_length = remote_u32(process, node + 0x2C) & 0xFFFF; // BaseDllName
+        const DWORD name_buffer = remote_u32(process, node + 0x30);
+        if (name_length && name_buffer && name_length <= 260 * sizeof(wchar_t))
+            read_remote(process, name_buffer, entry.szModule, name_length);
+        entry.szModule[name_length / sizeof(wchar_t)] = L'\0';
+        const DWORD full_length = remote_u32(process, node + 0x24) & 0xFFFF; // FullDllName
+        const DWORD full_buffer = remote_u32(process, node + 0x28);
+        if (full_length && full_buffer && full_length < 260 * sizeof(wchar_t))
+            read_remote(process, full_buffer, entry.szExePath, full_length);
+        modules.push_back(entry);
+        node = remote_u32(process, node); // InLoadOrderLinks.Flink
+    }
+    return modules;
+}
+
 // Запуск куска кода в чужом процессе: CreateRemoteThread передаёт только один
 // аргумент, поэтому двухаргументные функции оборачиваем в маленький толкающий
 // стек байт-код.
@@ -410,41 +506,98 @@ bool module_present(DWORD pid, const wchar_t* name) {
 
 // Читаем статус уже загруженной в игру DLL через её же экспорты: так видно,
 // стартовала ли она, а если нет — почему (текст ошибки из SkeetCopyStartupError).
+// База загруженной DLL. Главный источник — результат LoadLibraryW (exit code
+// удалённого потока): он не зависит от того, попал ли модуль в списки к моменту
+// опроса. Списки (PEB и Toolhelp) нужны как перепроверка и как подсказка, если
+// по этой базе PE-образа нет.
+DWORD resolve_module_base(HANDLE process, const std::wstring& folder, DWORD thread_base,
+                          const std::vector<char>& local_dll) {
+    const DWORD local_size = local_image_size(local_dll);
+    DWORD module_base = 0;
+    const DWORD image = remote_image_size(process, thread_base);
+    if (image) {
+        module_base = thread_base;
+        if (!local_size)
+            log_line(folder, "модуль в памяти по базе %08lX, SizeOfImage %08lX",
+                     thread_base, image);
+        else
+            log_line(folder, "модуль в памяти по базе %08lX, SizeOfImage %08lX (%s)", thread_base,
+                     image, image == local_size ? "совпадает с кэшем" : "НЕ совпадает с кэшем");
+    } else {
+        log_line(folder, "по базе %08lX из LoadLibraryW нет PE-образа", thread_base);
+    }
+
+    DWORD peb = 0;
+    const auto modules = peb_modules(process, &peb);
+    if (modules.empty()) {
+        log_line(folder, "PEB игры не читается — список модулей проверить не смог");
+    } else {
+        log_line(folder, "в PEB игры %zu модулей", modules.size());
+        for (const auto& entry : modules) {
+            const auto base = static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(entry.modBaseAddr));
+            if (_wcsicmp(entry.szModule, kDllName) == 0 || base == thread_base) {
+                log_line(folder, "PEB: %ls по базе %08lX, размер %08lX, путь %ls",
+                         entry.szModule[0] ? entry.szModule : L"(без имени)", base,
+                         entry.modBaseSize, entry.szExePath[0] ? entry.szExePath : L"(нет)");
+                if (!module_base && base &&
+                    (!local_size || remote_image_size(process, base) == local_size))
+                    module_base = base;
+            }
+        }
+    }
+
+    {
+        HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32,
+                                                   GetProcessId(process));
+        if (snapshot == INVALID_HANDLE_VALUE) {
+            log_line(folder, "Toolhelp не открыл список модулей, Win32 %lu",
+                     static_cast<unsigned long>(GetLastError()));
+        } else {
+            MODULEENTRY32W entry{};
+            entry.dwSize = sizeof entry;
+            size_t count = 0;
+            bool named = false;
+            bool based = false;
+            if (Module32FirstW(snapshot, &entry)) {
+                do {
+                    ++count;
+                    const auto base =
+                        static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(entry.modBaseAddr));
+                    if (_wcsicmp(entry.szModule, kDllName) == 0)
+                        named = true;
+                    if (base == thread_base)
+                        based = true;
+                } while (Module32NextW(snapshot, &entry));
+            }
+            const DWORD error = GetLastError();
+            CloseHandle(snapshot);
+            log_line(folder, "Toolhelp: %zu модулей, по имени %ls, по базе %ls", count,
+                     named ? L"есть" : L"нет", based ? L"есть" : L"нет");
+            if (!count)
+                log_line(folder, "перечисление модулей через Toolhelp не удалось, Win32 %lu",
+                         static_cast<unsigned long>(error));
+        }
+    }
+    return module_base;
+}
+
 void report_startup_status(HANDLE process, const std::wstring& folder,
-                           const std::vector<char>& local_dll) {
+                           const std::vector<char>& local_dll, DWORD thread_base) {
     const DWORD status_rva = export_rva(local_dll, "SkeetGetStatus");
     const DWORD error_offset = export_rva(local_dll, "SkeetCopyStartupError");
     if (!status_rva) {
         log_line(folder, "в кэше DLL без экспорта SkeetGetStatus — статус не прочитать");
         return;
     }
-    DWORD module_base = 0;
-    {
-        // База модуля = результат LoadLibraryW, который уже известен вызывающему
-        // только как exit code потока; перечитываем список модулей процесса.
-        HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32,
-                                                   GetProcessId(process));
-        if (snapshot == INVALID_HANDLE_VALUE)
-            return;
-        MODULEENTRY32W entry{};
-        entry.dwSize = sizeof entry;
-        if (Module32FirstW(snapshot, &entry)) {
-            do {
-                if (_wcsicmp(entry.szModule, kDllName) == 0) {
-                    module_base = static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(entry.modBaseAddr));
-                    break;
-                }
-            } while (Module32NextW(snapshot, &entry));
-        }
-        CloseHandle(snapshot);
-    }
+    const DWORD module_base = resolve_module_base(process, folder, thread_base, local_dll);
     if (!module_base) {
-        log_line(folder, "в процессе игры нет модуля %ls — DLL не отобразилась", kDllName);
+        log_line(folder, "DLL не отображена в памяти игры — модуль выгрузился или не загрузился");
         return;
     }
     const DWORD status_function = module_base + status_rva;
     DWORD status = 0;
-    for (int attempt = 0; attempt != 40; ++attempt) {
+    bool reachable = true;
+    for (int attempt = 0; attempt != 60; ++attempt) { // 60 * 500 мс = до 30 с
         std::vector<unsigned char> code;
         code.push_back(0xB8); // mov eax, imm32
         append_u32(code, status_function);
@@ -453,14 +606,25 @@ void report_startup_status(HANDLE process, const std::wstring& folder,
         code.push_back(0xC2); // ret 4
         code.push_back(0x04);
         code.push_back(0x00);
-        if (!run_remote_code(process, code, &status))
+        if (!run_remote_code(process, code, &status)) {
+            reachable = false;
             break;
+        }
         if (status != 1) // 1 = initializing
             break;
         Sleep(500);
     }
+    if (!reachable) {
+        log_line(folder, "SkeetGetStatus (%08lX) не вызвался в игре — DLL не отвечает",
+                 static_cast<unsigned long>(status_function));
+        return;
+    }
     log_line(folder, "статус DLL: %lu (%s)", static_cast<unsigned long>(status),
              status_name(status));
+    if (status == 1)
+        log_line(folder, "DLL застряла в инициализации (дольше 30 с) — она всё ещё стартует");
+    if (status == 2)
+        log_line(folder, "чит готов: меню открывается удержанием клавиши Delete");
     if ((status == 3 || status == 4) && error_offset) {
         void* buffer = VirtualAllocEx(process, nullptr, 4096, MEM_COMMIT | MEM_RESERVE,
                                       PAGE_READWRITE);
@@ -491,6 +655,16 @@ void report_startup_status(HANDLE process, const std::wstring& folder,
             VirtualFreeEx(process, buffer, 0, MEM_RELEASE);
         }
     }
+    // Контроль через пару секунд: модуль должен остаться в памяти. Если его нет,
+    // DLL выгрузилась сама (так бывает при откате инициализации) — это ответ,
+    // почему «заинжектил, а ничего не происходит».
+    Sleep(2000);
+    if (remote_image_size(process, module_base))
+        log_line(folder, "контроль: модуль на месте по базе %08lX",
+                 static_cast<unsigned long>(module_base));
+    else
+        log_line(folder, "контроль: модуль по базе %08lX из памяти исчез — DLL выгрузилась",
+                 static_cast<unsigned long>(module_base));
 }
 
 bool inject(DWORD pid, const std::wstring& dll, const std::wstring& folder,
@@ -518,6 +692,7 @@ bool inject(DWORD pid, const std::wstring& dll, const std::wstring& folder,
     void* remote =
         VirtualAllocEx(process, nullptr, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     bool ok = remote != nullptr && WriteProcessMemory(process, remote, dll.c_str(), bytes, nullptr);
+    DWORD module_base = 0; // Handle из LoadLibraryW — самая надёжная база модуля
     if (ok) {
         const auto load_library = reinterpret_cast<LPTHREAD_START_ROUTINE>(
             GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "LoadLibraryW"));
@@ -525,11 +700,17 @@ bool inject(DWORD pid, const std::wstring& dll, const std::wstring& folder,
                             ? CreateRemoteThread(process, nullptr, 0, load_library, remote, 0, nullptr)
                             : nullptr;
         if (thread) {
-            WaitForSingleObject(thread, kInjectTimeoutMs);
+            const DWORD waited = WaitForSingleObject(thread, kInjectTimeoutMs);
             DWORD exit_code = 0;
             GetExitCodeThread(thread, &exit_code);
             ok = exit_code != 0;
+            module_base = ok ? exit_code : 0;
             CloseHandle(thread);
+            if (waited == WAIT_TIMEOUT)
+                log_line(folder,
+                         "LoadLibraryW не вернулся за %lu мс: DllMain зависла (например, "
+                         "на MessageBox с ошибкой инициализации)",
+                         static_cast<unsigned long>(kInjectTimeoutMs));
             log_line(folder, "LoadLibraryW в игре вернул %08lX (%s)",
                      static_cast<unsigned long>(exit_code),
                      ok ? "модуль отображён" : "загрузка не удалась");
@@ -542,7 +723,7 @@ bool inject(DWORD pid, const std::wstring& dll, const std::wstring& folder,
     if (remote)
         VirtualFreeEx(process, remote, 0, MEM_RELEASE);
     if (ok)
-        report_startup_status(process, folder, local_dll);
+        report_startup_status(process, folder, local_dll, module_base);
     CloseHandle(process);
     return ok;
 }
@@ -614,12 +795,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     DeleteFileW(temp_path.c_str()); // остаток от прошлого запуска
 
     const std::string local = read_text(version_path);
-    const bool cached = looks_like_dll(read_bytes(dll_path));
+    const std::vector<char> cached_bytes = read_bytes(dll_path);
+    const bool cached = looks_like_dll(cached_bytes);
+    log_line(folder, "кэш: %ls (%zu байт), метка версии %s", kDllName, cached_bytes.size(),
+             local.empty() ? "нет" : local.c_str());
+    if (remote.empty())
+        log_line(folder, "GitHub недоступен — работаю тем, что в кэше");
+    else
+        log_line(folder, "GitHub: коммит %s%s", remote.c_str(),
+                 remote == local ? " (совпадает с кэшем)" : " (в кэше другая версия)");
 
     if (remote.empty()) {
         // GitHub недоступен: работаем тем, что уже лежит в кэше.
-        if (!cached)
+        if (!cached) {
+            log_line(folder, "кэш пуст или битый, а GitHub недоступен — инжектить нечего");
             return stop(1);
+        }
     } else if (remote != local || !cached) {
         std::vector<char> dll;
         const bool fetched =
@@ -629,8 +820,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             replaced = MoveFileExW(temp_path.c_str(), dll_path.c_str(),
                                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
         if (replaced) {
+            log_line(folder, "скачал новую DLL (%zu байт)", dll.size());
             write_file(version_path, std::vector<char>(remote.begin(), remote.end()));
         } else {
+            log_line(folder, "скачать DLL не удалось%s — работаю из кэша", fetched ? "" : " (сеть)");
             // Не удалось (нет прав, диск занят, файл держит запущенная игра) —
             // старую копию не трогаем, новую подхватим в следующий запуск.
             DeleteFileW(temp_path.c_str());
@@ -652,6 +845,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     log_line(folder, "нашёл csgo.exe, pid %lu", static_cast<unsigned long>(pid));
     const std::vector<char> local_dll = read_bytes(dll_path);
+    log_line(folder, "инжекчу %ls (%zu байт)", dll_path.c_str(), local_dll.size());
     const bool injected = inject(pid, dll_path, folder, local_dll);
     log_line(folder, injected ? "инжект выполнен" : "инжект не удался");
     return injected ? 0 : stop(1);
