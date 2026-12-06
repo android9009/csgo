@@ -22,10 +22,11 @@ int main() {
     place(weapon,0,0,14); place(grenades,0,14,10); place(c4,12,0,12); place(hostages,12,12,12);
     std::array<CategoryGeometry*,5> weapon_nodes{&selector,&weapon,&grenades,&c4,&hostages};
     layout_category_grid(menu,{75,10,weapon_nodes});
-    assert(fits_baseline(weapon,20+40+2*18+5));
-    assert(fits_baseline(grenades,20+40+2*18+5));
-    assert(fits_baseline(c4,20+40+3*18+5));
-    assert(fits_baseline(hostages,20+40+3*18+5));
+    // ESP options now use individual checkboxes (height 13, spacing 5).
+    assert(fits_baseline(weapon,20+7*18+5));
+    assert(fits_baseline(grenades,20+6*18+5));
+    assert(fits_baseline(c4,20+8*18+5));
+    assert(fits_baseline(hostages,20+8*18+5));
     assert(grenades.element.bounds.y >= weapon.element.bounds.y+weapon.element.bounds.height);
     assert(hostages.element.bounds.y >= c4.element.bounds.y+c4.element.bounds.height);
 }

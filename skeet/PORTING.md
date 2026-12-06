@@ -66,3 +66,9 @@ grenades and provides Icon, Text, Glow and Distance plus visible/behind-wall
 colored-model controls. It is UI-only and not saved; World / Other ESP's
 existing grenade-projectile feature is unchanged. Scrollbars remain available
 when expanded controls do not fit or the window is resized too small.
+
+Weapon-tab ESP selectors are separate checkbox/color rows. The weapon
+checkboxes still write the original saved dropped-weapon bitmask. The first
+(Icon) color picker is the original saved global dropped-weapon color, which
+is still shared by the existing rendering; the other per-option colors and
+all newly introduced grenade/C4/hostage option rows are UI-only and unsaved.

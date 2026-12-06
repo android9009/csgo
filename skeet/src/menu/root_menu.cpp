@@ -1,4 +1,5 @@
 #include "skeet/menu/root_menu.hpp"
+#include "skeet/menu/weapon_esp_flags.hpp"
 #include "skeet/esp/team_esp_config.hpp"
 #include "config_binding.hpp"
 #include "skeet/config_storage/load_state.hpp"
@@ -210,6 +211,26 @@ struct NightModeCheckbox final : Checkbox {
         Checkbox::config_loaded();
     }
 };
+// Adapt individual weapon checkboxes to the existing saved dropped-weapons bitmask.
+struct WeaponEspCheckbox final : Checkbox {
+    std::uint8_t state = 0;
+    std::int32_t* bits;
+    std::int32_t flag;
+    WeaponEspCheckbox(Category& owner, WidgetIdentities& ids, std::u16string_view label,
+                      std::int32_t* saved_bits, std::int32_t mask)
+        : Checkbox(&owner, label, &state, ids), bits(saved_bits), flag(mask) {
+        script_skip = true;
+        config_loaded();
+    }
+    void config_loaded() override {
+        state = (*bits & flag) != 0;
+        Checkbox::config_loaded();
+    }
+    void value_changed() override {
+        *bits = set_weapon_esp_flag(*bits, flag, state != 0);
+        Checkbox::value_changed();
+    }
+};
 // These new world-item controls are deliberately menu-only. Existing weapon,
 // bomb and hostage widgets are moved into the groups separately below.
 struct WorldItemPreview {
@@ -239,27 +260,46 @@ struct WorldItemPreview {
         }
     };
     std::vector<std::unique_ptr<ModelPreview>> models;
-    std::uint32_t esp_bits = 0, esp_color = 0xffffffffu;
-    std::unique_ptr<MultiSelect> esp;
-    std::unique_ptr<ColorPicker> esp_picker;
+    struct EspOption {
+        std::uint8_t state = 0;
+        std::uint32_t color = 0xffffffffu;
+        std::unique_ptr<Checkbox> checkbox;
+        std::unique_ptr<ColorPicker> picker;
+        EspOption(Category& owner, WidgetIdentities& ids, std::u16string_view label,
+                  std::int32_t* saved_bits, std::int32_t mask, ColorPicker* existing_color) {
+            if (saved_bits)
+                checkbox = std::make_unique<WeaponEspCheckbox>(owner, ids, label, saved_bits, mask);
+            else
+                checkbox = std::make_unique<Checkbox>(&owner, label, &state, ids);
+            checkbox->script_skip = true;
+            owner.elements.push_back(checkbox.get());
+            if (existing_color) {
+                existing_color->parent = &owner;
+                owner.elements.push_back(existing_color);
+            } else {
+                picker = std::make_unique<ColorPicker>(&owner, &color, ids);
+                picker->script_skip = true;
+                owner.elements.push_back(picker.get());
+            }
+        }
+    };
+    std::vector<std::unique_ptr<EspOption>> esp_options;
     WorldItemPreview(Tab& tab, WidgetIdentities& ids, std::u16string_view name)
         : category(&tab, name, {12, 12, 0, 5}, 12, true, ids) {}
     void add_model(WidgetIdentities& ids, std::u16string_view label) {
         models.push_back(std::make_unique<ModelPreview>(category, ids, label));
     }
-    void add_esp(WidgetIdentities& ids, std::u16string_view label,
-                 std::initializer_list<const char*> options) {
-        esp = std::make_unique<MultiSelect>(&category, label, &esp_bits, ids, false);
-        esp->script_skip = true;
-        std::uint32_t mask = 1;
-        for (auto* option : options) { esp->add_option(option, mask); mask <<= 1; }
-        category.elements.push_back(esp.get());
+    void add_esp(WidgetIdentities& ids, std::initializer_list<const char16_t*> options,
+                 std::int32_t* saved_bits = nullptr, ColorPicker* first_color = nullptr) {
+        std::int32_t mask = 1;
+        for (const auto* label : options) {
+            esp_options.push_back(std::make_unique<EspOption>(category, ids, label, saved_bits,
+                                                              mask, first_color));
+            first_color = nullptr;
+            mask <<= 1;
+        }
     }
-    void add_esp_color(WidgetIdentities& ids) {
-        esp_picker = std::make_unique<ColorPicker>(&category, &esp_color, ids);
-        esp_picker->script_skip = true;
-        category.elements.push_back(esp_picker.get());
-    }
+
 };
 struct RootVisualsTab final : Tab {
     Category selector_category;
@@ -399,8 +439,14 @@ struct RootVisualsTab final : Tab {
             destination.elements.push_back(control);
             return control;
         };
-        move_control(other, weapon_items.category, 0x6D3D6833); // existing Dropped weapons ESP
-        move_control(other, weapon_items.category, 0xA10DC407);
+        // Keep the original saved bitmask and its shared renderer color.
+        auto* old_weapon_options = other.find(0x6D3D6833);
+        auto* old_weapon_color = static_cast<ColorPicker*>(other.find(0xA10DC407));
+        if (!old_weapon_options || !old_weapon_color) throw std::logic_error("Weapon ESP controls missing");
+        std::erase(other.category().elements, old_weapon_options);
+        std::erase(other.category().elements, old_weapon_color);
+        weapon_items.add_esp(b.identities, {u"Icon", u"Text", u"Glow", u"Ammo", u"Distance"},
+            menu_detail::value<IntegerConfig>(b.configuration, 0x6D3D6833), old_weapon_color);
         auto* weapon_model = move_control(models, weapon_items.category, 0x92EBAD93);
         weapon_model->script_name = u"Weapons";
         weapon_model->name = u"Chams visible";
@@ -409,19 +455,18 @@ struct RootVisualsTab final : Tab {
         weapon_items.add_model(b.identities, u"Chams behind wall");
         move_control(other, bomb_items.category, 0xF2937E07); // existing Bomb ESP toggle
         move_control(other, bomb_items.category, 0x2ADA481B);
-        bomb_items.add_esp(b.identities, u"C4 ESP", {"Box", "Text", "Timer", "Glow", "Distance"});
+        bomb_items.add_esp(b.identities, {u"Box", u"Text", u"Timer", u"Glow", u"Distance"});
         bomb_items.add_model(b.identities, u"Chams visible");
         bomb_items.add_model(b.identities, u"Chams behind wall");
         move_control(other, other_items.category, 0x559F78DC); // existing Hostages toggle
         move_control(other, other_items.category, 0xA6B878A8);
-        other_items.add_esp(b.identities, u"Hostages ESP", {"Box", "Text", "Health", "Glow", "Distance"});
+        other_items.add_esp(b.identities, {u"Box", u"Text", u"Health", u"Glow", u"Distance"});
         other_items.add_model(b.identities, u"Chams visible");
         other_items.add_model(b.identities, u"Chams behind wall");
         categories.push_back(&weapon_items.category);
         categories.push_back(&bomb_items.category);
         categories.push_back(&other_items.category);
-        grenade_items.add_esp(b.identities, u"Dropped grenades", {"Icon", "Text", "Glow", "Distance"});
-        grenade_items.add_esp_color(b.identities);
+        grenade_items.add_esp(b.identities, {u"Icon", u"Text", u"Glow", u"Distance"});
         grenade_items.add_model(b.identities, u"Chams visible");
         grenade_items.add_model(b.identities, u"Chams behind wall");
         categories.push_back(&grenade_items.category);

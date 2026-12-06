@@ -137,21 +137,24 @@ function itemChams(key, label) {
   if(active(key)) out+=select('',materials,key+' material');
   return out;
 }
+function espOptions(group, labels) {
+  return labels.map(label=>checkbox(label,{key:group+' ESP: '+label,color:true})).join('');
+}
 function weaponPanel() {
-  return multi('Dropped weapons',['Icon','Text','Glow','Ammo','Distance'],'Dropped weapons','Dropped weapons')+
+  return espOptions('Weapon',['Icon','Text','Glow','Ammo','Distance'])+
     modelGroup('Weapons',false,false,'Chams visible')+
     itemChams('Weapon behind wall','Chams behind wall');
 }
 function bombPanel() {
-  return checkbox('Bomb',{color:true})+multi('C4 ESP',['Box','Text','Timer','Glow','Distance'])+
+  return checkbox('Bomb',{color:true})+espOptions('C4',['Box','Text','Timer','Glow','Distance'])+
     itemChams('C4 visible','Chams visible')+itemChams('C4 behind wall','Chams behind wall');
 }
 function worldOtherPanel() {
-  return checkbox('Hostages',{color:true})+multi('Hostages ESP',['Box','Text','Health','Glow','Distance'])+
+  return checkbox('Hostages',{color:true})+espOptions('Hostages',['Box','Text','Health','Glow','Distance'])+
     itemChams('Hostages visible','Chams visible')+itemChams('Hostages behind wall','Chams behind wall');
 }
 function grenadePanel() {
-  return multi('Dropped grenades',['Icon','Text','Glow','Distance'],'Dropped grenades','Dropped grenades')+
+  return espOptions('Grenades',['Icon','Text','Glow','Distance'])+
     itemChams('Grenades visible','Chams visible')+itemChams('Grenades behind wall','Chams behind wall');
 }
 function render() {
