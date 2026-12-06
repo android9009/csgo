@@ -70,6 +70,15 @@ const wchar_t* const kCoreWhy[] = {
     L"Steam API (Linux/клиент)",
     L"сам процесс игры"};
 
+// Редистрибутивы, которые лежат в game\bin\win64 рядом с CS2: к реверсу игры
+// отношения не имеют, места занимают много, поэтому не копируются никогда.
+const wchar_t* const kRedist[] = {
+    L"d3dcompiler_47.dll",  L"vcruntime140.dll",  L"vcruntime140_1.dll",
+    L"msvcp140.dll",        L"msvcp140_1.dll",    L"msvcp140_2.dll",
+    L"msvcp140_atomic_wait.dll", L"msvcp140_codecvt_ids.dll",
+    L"concrt140.dll",       L"ucrtbase.dll",      L"steam_api64.dll",
+    L"d3dx9_43.dll",        L"xinput1_3.dll"};
+
 // ------------------------------------------------------------------ утилиты --
 std::wstring lower(std::wstring text) {
     for (auto& ch : text)
@@ -369,8 +378,25 @@ int wmain(int argc, wchar_t** argv) {
 
     line("=== cs2_collect: собираю файлы CS2 (x64), легаси CS:GO (x86) пропускаю ===");
 
-    std::wstring root = clean_path(argc > 1 ? argv[1] : kDefaultRoot);
-    std::wstring dest = clean_path(argc > 2 ? argv[2] : kDefaultDest);
+    // Разбор аргументов: --core (только файлы ядра), остальное — пути.
+    bool core_only = false;
+    std::vector<std::wstring> positional;
+    for (int i = 1; i < argc; ++i) {
+        std::wstring argument = clean_path(argv[i]);
+        if (_wcsicmp(argument.c_str(), L"--core") == 0) {
+            core_only = true;
+            continue;
+        }
+        if (_wcsicmp(argument.c_str(), L"--all") == 0) {
+            core_only = false;
+            continue;
+        }
+        if (!argument.empty())
+            positional.push_back(argument);
+    }
+
+    std::wstring root = positional.size() > 0 ? positional[0] : kDefaultRoot;
+    std::wstring dest = positional.size() > 1 ? positional[1] : kDefaultDest;
 
     if (!is_directory(root) && file_exists(root)) {
         // Перетащили файл вместо папки — берём его каталог.
@@ -385,13 +411,14 @@ int wmain(int argc, wchar_t** argv) {
         if (guessed.empty()) {
             line("и не смог найти установку автоматически.");
             line("запусти так: cs2_collect.exe \"<путь к Counter-Strike Global Offensive>\"");
+            line("или: cs2_collect.exe --core  — скопировать только файлы ядра");
             return 1;
         }
         root = guessed;
         line("нашёл сам: " + utf8(root));
     }
 
-    if (!file_exists(L"C:\\Users\\pc\\Desktop") && argc <= 2) {
+    if (!file_exists(L"C:\\Users\\pc\\Desktop") && positional.size() <= 1) {
         wchar_t profile[MAX_PATH]{};
         if (GetEnvironmentVariableW(L"USERPROFILE", profile, MAX_PATH)) {
             dest = std::wstring(profile) + L"\\Desktop\\cs2 file";
@@ -413,13 +440,33 @@ int wmain(int argc, wchar_t** argv) {
     std::vector<Found> copy;
     copy.reserve(found.size());
     std::size_t foreign = 0;
+    std::size_t redist = 0;
     for (const auto& item : found) {
+        bool is_redist = false;
+        for (const wchar_t* name : kRedist) {
+            if (_wcsicmp(item.name.c_str(), name) == 0) {
+                is_redist = true;
+                break;
+            }
+        }
+        if (is_redist) {
+            ++redist;
+            continue;
+        }
+        if (core_only && !item.core && !item.vpk_index) {
+            ++foreign;
+            continue;
+        }
         if (item.vpk_index || item.in_game_tree) {
             copy.push_back(item);
         } else {
             ++foreign;
         }
     }
+    if (core_only)
+        line("режим --core: копирую только файлы ядра (нужные для чита)");
+    else
+        line("режим по умолчанию: копирую все x64-файлы CS2, кроме редистрибутивов");
 
     if (copy.empty() && !found.empty()) {
         // В путях нет \game\ (папку игры перенесли/переименовали) — копируем всё
@@ -499,6 +546,7 @@ int wmain(int argc, wchar_t** argv) {
     line("CS2 (x64) скопировано:     " + std::to_string(written.size()) + ", " +
          std::to_string(copied_bytes) + " байт");
     line("CS:GO (x86) пропущено:     " + std::to_string(stats.x86));
+    line("редистрибутивов отброшено: " + std::to_string(redist));
     line("прочее пропущено:         " + std::to_string(stats.skipped_other + foreign));
     if (!stats.x86_examples.empty()) {
         line("примеры пропущенного CS:GO:");

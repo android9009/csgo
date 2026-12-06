@@ -5,7 +5,7 @@
 ```
 skeet.dll          PE32, machine 0x14c (i386), 5 331 968 байт
 skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
-cs2_collect.exe    PE32+, machine 0x8664 (x64),  272 384 байт
+cs2_collect.exe    PE32+, machine 0x8664 (x64),  274 944 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
@@ -22,6 +22,9 @@ cs2_collect.exe    PE32+, machine 0x8664 (x64),  272 384 байт
 # по умолчанию: E:\SteamLibrary\...\Counter-Strike Global Offensive -> C:\Users\pc\Desktop\cs2 file
 cs2_collect.exe
 
+# только файлы, нужные для чита (25 штук), без лишних библиотек
+cs2_collect.exe --core
+
 # свои пути
 cs2_collect.exe "D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive" "D:\cs2 files"
 ```
@@ -34,6 +37,10 @@ cs2_collect.exe "D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensiv
 - обходит дерево игры, читает PE-заголовки каждого `*.dll`/`*.exe`;
 - **копирует только x64** (CS2) — с сохранением проверки: `Machine 0x8664` и
   `Magic 0x20B`, то есть настоящий PE32+, а не переименованный файл;
+- без флагов копирует все x64-файлы CS2, **кроме редистрибутивов**
+  (`d3dcompiler_47`, `vcruntime140*`, `msvcp140*`, `concrt140`, `ucrtbase`,
+  `steam_api64`, `d3dx9_43`, `xinput1_3` — они к реверсу игры отношения не
+  имеют); с флагом `--core` — только 25 файлов из списка ядра ниже;
 - x86-файлы легаси CS:GO считает и показывает примерами, но не копирует;
 - дополнительно копирует индексы VPK `game\csgo\pak01_dir.vpk` и
   `game\core\pak01_dir.vpk` — по ним потом достаются схемы (классы и поля);
