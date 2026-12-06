@@ -108,7 +108,7 @@ local VM = (function()
 	local DLL         = "client.dll"
 	local GET_OFFSETS = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 49 8B E8 48 8B F2 48 8B F9 E8"
 		local VALUE_OFF   = 0x58 -- ConVar::m_fValue (как в ConVarRef::GetFloat)
-	local SCALE       = 0.1  -- слайдер -30..30 -> -3..3 (игровой диапазон примерно +-2.5)
+	local SCALE       = 1.0  -- слайдер -10..10: тот же диапазон, что раньше -100..100
 	local LIMIT       = 100.0  -- предохранитель от абсурдных значений
 
 	local function getFfi()
@@ -1215,12 +1215,12 @@ rg_auto_refresh = function(force)
 end
 
 -- viewmodel offset (World > Camera). прямые значения viewmodel_offset_*
--- (см. блок VM выше): слайдер 10 = +1.0 к игровому значению конвара, т.е.
--- 0/0/0 = настройки игры, +-100 = сдвиг +-10 (без стандартного лимита конвара).
+-- (см. блок VM выше): слайдер 10 = +10 к игровому значению конвара, т.е.
+-- 0/0/0 = настройки игры, +-10 = сдвиг +-10 (без стандартного лимита конвара).
 -- всегда включено, без чекбокса / FOV.
-g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -100, 100, 0.1)
-g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -100, 100, 0.1)
-g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -100, 100, 0.1)
+g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -10, 10, 0.1)
+g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -10, 10, 0.1)
+g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -10, 10, 0.1)
 -- Чекбокс выключен = исходное значение игры; 1.33 примерно 4:3, 1.78 примерно 16:9.
 g.aspect_enable = gui.Checkbox(VMTAB, "aa_aspect_enable", "Aspect Ratio", false)
 g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio Value", 1.33, 0.5, 2.5, 0.01)
