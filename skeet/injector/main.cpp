@@ -9,7 +9,7 @@ namespace
 {
     constexpr const char* kDllName = "skeet.dll";
     constexpr DWORD kProcessAccess = PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
-        PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ;
+        PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ | SYNCHRONIZE;
 
     void print_banner()
     {
@@ -93,7 +93,7 @@ namespace
     {
         DWORD pid = 0;
         GetWindowThreadProcessId(window, &pid);
-        if (pid != static_cast<DWORD>(data) || !IsWindowVisible(window)) return TRUE;
+        if (pid != static_cast<DWORD>(data) || !IsWindowVisible(window) || IsIconic(window)) return TRUE;
         wchar_t name[64]{};
         RECT area{};
         if (!GetClassNameW(window, name, 64) || _wcsicmp(name, L"Valve001") ||
@@ -152,52 +152,97 @@ namespace
         return EngineCheck::verified;
     }
 
-    bool wait_for_menu(DWORD pid)
+    EngineCheck client_main_menu(HANDLE process, DWORD pid, menu_gate::Sample& sample)
     {
-        HANDLE process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | SYNCHRONIZE, FALSE, pid);
-        if (!process) { print_status("[-]", "Cannot inspect game process; injection cancelled."); return false; }
-        puts("[*] Waiting for a stable disconnected game UI (up to 3 minutes)...");
-        menu_gate::Gate gate;
-        const ULONGLONG started = GetTickCount64();
-        bool ready = false;
-        while (GetTickCount64() - started < 180000) {
-            if (WaitForSingleObject(process, 0) != WAIT_TIMEOUT) break;
-            menu_gate::Sample sample{};
-            sample.process_alive = true;
-            sample.process_age_ms = process_age_ms(process);
-            sample.visible_window = visible_game_window(pid);
-            sample.required_modules = GetModBase(pid, L"client.dll") && GetModBase(pid, L"panorama.dll") &&
-                                      GetModBase(pid, L"panoramauiclient.dll");
-            const auto check = engine_signon(process, pid, sample.signon);
-            if (check == EngineCheck::unsupported) {
-                print_status("[-]", "Unsupported engine build or fingerprint; injection cancelled.");
-                break;
-            }
-            sample.image_verified = check == EngineCheck::verified;
-            sample.signon_read = sample.image_verified;
-            if (gate.update(sample, GetTickCount64())) {
-                // Disconnected + a visible window does not prove the Panorama
-                // main menu is open. Fail closed until a real UI predicate is verified.
-                print_status("[-]", "Disconnected UI detected, but main menu is not verified.");
-                break;
-            }
-            Sleep(250);
+        const auto base = reinterpret_cast<uintptr_t>(GetModBase(pid, L"client.dll"));
+        if (!base) return EngineCheck::loading;
+        IMAGE_DOS_HEADER dos{}; IMAGE_NT_HEADERS32 nt{};
+        if (!read_remote(process, base, dos)) return EngineCheck::loading;
+        if (dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew != 0x150) return EngineCheck::unsupported;
+        if (!read_remote(process, base + dos.e_lfanew, nt)) return EngineCheck::loading;
+        if (nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.Machine != IMAGE_FILE_MACHINE_I386 ||
+            nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC ||
+            nt.FileHeader.TimeDateStamp != 0x65272025 || nt.OptionalHeader.SizeOfImage != 0x5509000 ||
+            nt.OptionalHeader.CheckSum != 0xFA635F) return EngineCheck::unsupported;
+        // This build's state-to-string function indexes MAINMENU at value 3.
+        // Verify the relocated operand before reading the associated global.
+        unsigned char code[8]{}; SIZE_T got = 0;
+        if (!ReadProcessMemory(process, reinterpret_cast<const void*>(base + 0x5ABFA0), code,
+                               sizeof(code), &got) || got != sizeof(code)) return EngineCheck::loading;
+        std::uint32_t operand = 0;
+        memcpy(&operand, code + 4, sizeof(operand));
+        if (code[0] != 0x55 || code[1] != 0x8B || code[2] != 0xEC || code[3] != 0xA1 ||
+            operand != base + 0x5264784) return EngineCheck::unsupported;
+        std::int32_t ui_state = -1;
+        std::uint32_t panel = 0, vtable = 0, panorama_panel = 0;
+        std::uint8_t initialized = 0;
+        if (!read_remote(process, base + 0x5264784, ui_state) ||
+            !read_remote(process, base + 0x53454C8, panel)) return EngineCheck::loading;
+        if (ui_state != 3 || !panel || (panel & 3) || panel > UINT32_MAX - 0x38)
+            return EngineCheck::verified;
+        if (!read_remote(process, panel, vtable) || !read_remote(process, panel + 4, panorama_panel) ||
+            !read_remote(process, panel + 0x38, initialized)) return EngineCheck::loading;
+        if (vtable == base + 0xC4B888 && panorama_panel && initialized == 1) {
+            sample.main_menu_state = true;
+            sample.panel = panel;
         }
-        CloseHandle(process);
-        if (!ready) print_status("[-]", "No verified disconnected UI; injection cancelled.");
-        return ready;
+        return EngineCheck::verified;
     }
 
-    bool do_inject(DWORD process_id)
+    EngineCheck sample_menu(HANDLE process, DWORD pid, menu_gate::Sample& sample)
+    {
+        sample = {};
+        sample.process_alive = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
+        if (!sample.process_alive) return EngineCheck::loading;
+        sample.process_age_ms = process_age_ms(process);
+        sample.visible_window = visible_game_window(pid);
+        sample.required_modules = GetModBase(pid, L"panorama.dll") && GetModBase(pid, L"panoramauiclient.dll");
+        const auto engine = engine_signon(process, pid, sample.signon);
+        const auto client = client_main_menu(process, pid, sample);
+        if (engine == EngineCheck::unsupported || client == EngineCheck::unsupported) return EngineCheck::unsupported;
+        if (engine != EngineCheck::verified || client != EngineCheck::verified) return EngineCheck::loading;
+        sample.image_verified = sample.signon_read = true;
+        return EngineCheck::verified;
+    }
+
+    bool wait_for_menu(HANDLE process, DWORD pid, std::uint32_t& stable_panel)
+    {
+        puts("[*] Waiting for CS:GO main menu (up to 3 minutes)...");
+        menu_gate::Gate gate;
+        const ULONGLONG started = GetTickCount64();
+        while (GetTickCount64() - started < 180000) {
+            menu_gate::Sample sample{};
+            const auto check = sample_menu(process, pid, sample);
+            if (check == EngineCheck::unsupported) {
+                print_status("[-]", "Unsupported client or engine build; injection cancelled.");
+                return false;
+            }
+            if (!sample.process_alive) break;
+            if (gate.update(sample, GetTickCount64())) { stable_panel = sample.panel; return true; }
+            Sleep(250);
+        }
+        print_status("[-]", "Main menu not detected or process exited; injection cancelled.");
+        return false;
+    }
+
+    bool do_inject(HANDLE process, DWORD process_id, std::uint32_t stable_panel)
     {
         char full_dll_path[MAX_PATH]{};
-        GetModuleFileNameA(nullptr, full_dll_path, MAX_PATH);
+        const DWORD path_size = GetModuleFileNameA(nullptr, full_dll_path, MAX_PATH);
+        if (!path_size || path_size >= MAX_PATH) {
+            print_status("[-]", "Cannot resolve loader path or path is too long.");
+            return false;
+        }
         char* s = strrchr(full_dll_path, '\\');
         if (!s) s = strrchr(full_dll_path, '/');
         if (s) {
             *s = 0;
             char temp[MAX_PATH];
-            snprintf(temp, sizeof(temp), "%s\\%s", full_dll_path, kDllName);
+            const int size = snprintf(temp, sizeof(temp), "%s\\%s", full_dll_path, kDllName);
+            if (size < 0 || size >= MAX_PATH) {
+                print_status("[-]", "DLL path is too long.");
+                return false;
+            }
             lstrcpynA(full_dll_path, temp, MAX_PATH);
         } else {
             lstrcpynA(full_dll_path, kDllName, MAX_PATH);
@@ -205,10 +250,12 @@ namespace
 
         printf("[+] DLL path: %s\n", full_dll_path);
 
-        HANDLE process = OpenProcess(kProcessAccess, FALSE, process_id);
-        if (!process || process == INVALID_HANDLE_VALUE)
-        {
-            print_status("[-]", "Failed to open process. Run as administrator.");
+        if (GetFileAttributesA(full_dll_path) == INVALID_FILE_ATTRIBUTES) {
+            print_status("[-]", "skeet.dll not found beside the loader.");
+            return false;
+        }
+        if (GetModBase(process_id, L"skeet.dll")) {
+            print_status("[-]", "skeet.dll is already loaded; refusing duplicate injection.");
             return false;
         }
 
@@ -223,7 +270,6 @@ namespace
         if (!remote_path)
         {
             print_status("[-]", "VirtualAllocEx failed.");
-            CloseHandle(process);
             return false;
         }
 
@@ -233,7 +279,6 @@ namespace
         {
             print_status("[-]", "WriteProcessMemory failed.");
             VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
-            CloseHandle(process);
             return false;
         }
 
@@ -242,12 +287,18 @@ namespace
         {
             print_status("[-]", "Failed to locate LoadLibraryA.");
             VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
-            CloseHandle(process);
             return false;
         }
 
         printf("[+] LoadLibraryA at 0x%p\n", (void*)(load_library));
 
+        menu_gate::Sample final_sample{};
+        if (sample_menu(process, process_id, final_sample) != EngineCheck::verified ||
+            !menu_gate::eligible(final_sample) || final_sample.panel != stable_panel) {
+            print_status("[-]", "Main menu changed before injection; cancelled.");
+            VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
+            return false;
+        }
         HANDLE remote_thread = CreateRemoteThread(
             process,
             nullptr,
@@ -262,15 +313,24 @@ namespace
         {
             print_status("[-]", "CreateRemoteThread failed.");
             VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
-            CloseHandle(process);
             return false;
         }
 
         print_status("[*]", "Waiting for remote thread...");
-        WaitForSingleObject(remote_thread, INFINITE);
+        if (WaitForSingleObject(remote_thread, INFINITE) != WAIT_OBJECT_0) {
+            print_status("[-]", "Cannot confirm remote thread completion.");
+            CloseHandle(remote_thread);
+            // The target thread may still be using remote_path; do not free it.
+            return false;
+        }
 
         DWORD exit_code = 0;
-        GetExitCodeThread(remote_thread, &exit_code);
+        if (!GetExitCodeThread(remote_thread, &exit_code)) {
+            print_status("[-]", "Cannot read the remote thread result.");
+            VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
+            CloseHandle(remote_thread);
+            return false;
+        }
         printf("[+] LoadLibrary returned 0x%lX\n", exit_code);
 
         if (exit_code == 0)
@@ -280,9 +340,18 @@ namespace
 
         VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
         CloseHandle(remote_thread);
-        CloseHandle(process);
 
         return exit_code != 0;
+    }
+
+    bool wait_and_inject(DWORD pid)
+    {
+        HANDLE process = OpenProcess(kProcessAccess, FALSE, pid);
+        if (!process) { print_status("[-]", "Cannot open game process. Try administrator rights."); return false; }
+        std::uint32_t stable_panel = 0;
+        const bool result = wait_for_menu(process, pid, stable_panel) && do_inject(process, pid, stable_panel);
+        CloseHandle(process);
+        return result;
     }
 
     const char* CLIENT_VERSION = "2000258";
@@ -635,7 +704,7 @@ int main()
             return 1;
         }
 
-        const bool injected = wait_for_menu(pi.dwProcessId) && do_inject(pi.dwProcessId);
+        const bool injected = wait_and_inject(pi.dwProcessId);
 
         WaitForSingleObject(pi.hProcess, 40000);
         if (dir[0]) delete_steam_appid(dir);
@@ -709,8 +778,8 @@ int main()
                 Sleep(500);
             }
         }
-        printf("[+] Found csgo.exe running (PID: %lu). Injecting skeet.dll...\n", pid);
-        if (wait_for_menu(pid) && do_inject(pid)) {
+        printf("[+] Found csgo.exe running (PID: %lu). Waiting for main menu...\n", pid);
+        if (wait_and_inject(pid)) {
             puts("[+] Successfully injected skeet.dll.");
             Sleep(2000);
             return 0;
@@ -730,7 +799,7 @@ int main()
             Sleep(2000);
             return 1;
         }
-        puts("[*] Pinning client version in steam.inf...");
+        puts("[*] Client version pinning is disabled unless explicitly enabled.");
         char pin[8]{};
         if (GetEnvironmentVariableA("SKEET_ALLOW_VERSION_PIN", pin, sizeof(pin)) && strcmp(pin, "1") == 0) pin_client_version(legacy_dir);
 
@@ -789,8 +858,8 @@ int main()
         return 1;
     }
 
-    puts("[+] Spawned process. Injecting skeet.dll...");
-    const bool injected = wait_for_menu(pi.dwProcessId) && do_inject(pi.dwProcessId);
+    puts("[+] Spawned process. Waiting for main menu...");
+    const bool injected = wait_and_inject(pi.dwProcessId);
     delete_steam_appid(game_dir);
 
     CloseHandle(pi.hThread);
