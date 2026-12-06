@@ -44,6 +44,7 @@ void initialize_aimbot_visualization_config(ConfigLink& registry,
 // explicit owner registration order; it does not claim to reproduce startup.
 struct PlayerEspSettings {
     PlayerEspConfig player;
+    PlayerEspConfig teammate;
     HitMarkerConfig hit_marker;
     AimbotVisualizationConfig aimbot_visualization;
     BooleanConfig money{{{nullptr, nullptr, 0x53970838u}, 1, ConfigType::boolean, 0}, 0};

@@ -11,3 +11,16 @@
 Полная Windows x86-сборка в Linux через Zig 0.14.1 и отдельный тест выбора точек выполняются без игры; это не подтверждает работу в CS:GO. Копия результата находится в `binaries/skeet.dll`; она не проверена в игре. Каталог `build/` не отслеживается. Старые DLL и загрузчик удалены; новая DLL в игре не проверена.
 
 Исходный инжектор пользователя сохранён в `injector/`. Адаптация и собранный `binaries/skeet-loader.exe` скачивают DLL из текущей ветки и ожидают состояние главного меню, найденное по присланным DLL; в Windows и игре не проверялись. Старый лоадер удалён. Подробнее: `injector/README.md`.
+
+## VISUALS groups
+
+The VISUALS selector separates Enemy, Teammate, Local and World. Enemy retains
+its original descriptor keys; the supported teammate overlay controls use their
+own persisted descriptors. Teammate currently covers box, health, name, flags,
+weapon text/icon, ammo, distance and skeleton. Enemy-only controls such as
+sound, glow, line of sight and dormant are not exposed as teammate controls;
+the existing ESP activation key is shared. Local Player ESP controls are menu
+previews only and are neither saved nor rendered on the local player. Local
+colored-model settings remain the existing separate model settings. Other ESP
+and Effects remain under World. This layout and its runtime behavior have not
+been verified inside the game.

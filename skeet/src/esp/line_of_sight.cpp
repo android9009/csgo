@@ -40,7 +40,7 @@ void draw_line_of_sight(const LineOfSightContext& c) {
             players.suppressed(*player) || players.eligibility(*player) ||
             c.adjustments.records[std::uint32_t(index)].adjustments.disable_visuals)
             continue;
-        if (!c.config.teammates.value && !live_enemy(local, player, players))
+        if (!live_enemy(local, player, players))
             continue;
         auto start = players.origin(*player);
         start.z = grenade_player_view_height(field<float>(player->engine_entity, b.duck_amount)) +

@@ -1,4 +1,6 @@
 #include "skeet/menu/root_menu.hpp"
+#include "skeet/esp/team_esp_config.hpp"
+#include "config_binding.hpp"
 #include "skeet/config_storage/load_state.hpp"
 #include "skeet/menu/category_config.hpp"
 #include "skeet/menu/anti_aim_menu.hpp"
@@ -104,16 +106,167 @@ struct RootLegitTab final : Tab {
         menu.weapon_selector().icons = b.icons.weapon_provider();
     }
 };
+// Four non-config selector buttons; this is navigation, not an ESP setting.
+struct VisualGroupSelector final : Widget {
+    unsigned selected = 0;
+    bool held = false;
+    float current_scale = 1.0f;
+    void* callback_context = nullptr;
+    void (*changed)(void*, unsigned) = nullptr;
+    VisualGroupSelector(Category& owner, WidgetIdentities& ids)
+        : Widget(&owner, u"", 14, true, ids) {
+        geometry.horizontal_offset = 0;
+        geometry.bounds = {0, 0, 100, 25};
+        geometry.default_size = {100, 25};
+        script_skip = true;
+    }
+    void resize(const SliderMetrics&) override {
+        geometry.bounds.width = std::max(4, parent->geometry.bounds.width -
+                                              round_layout_coordinate(40.0f * current_scale));
+    }
+    void dpi_changed(float factor, const SliderMetrics& metrics) override {
+        current_scale = factor;
+        geometry.bounds.height = round_layout_coordinate(25.0f * factor);
+        resize(metrics);
+    }
+    void reset_input() override { held = false; Widget::reset_input(); }
+    bool mouse(const InputMessage& message, Point cursor) override {
+        if (message.message == 0x201 && hit_test(cursor)) { held = true; return true; }
+        if (message.message == 0x202 && held) {
+            held = false;
+            if (hit_test(cursor) && changed) {
+                const auto x = cursor.x - geometry.bounds.x;
+                const auto width = std::max(1, geometry.bounds.width);
+                selected = std::min(3u, unsigned((std::int64_t(x) * 4) / width));
+                changed(callback_context, selected);
+            }
+            return true;
+        }
+        return false;
+    }
+    void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
+        constexpr std::u16string_view names[]{u"Enemy", u"Teammate", u"Local", u"World"};
+        const auto& b = geometry.bounds;
+        for (unsigned i = 0; i < 4; ++i) {
+            const auto left = b.width * int(i) / 4;
+            const auto right = b.width * int(i + 1) / 4;
+            const int x = origin.x + b.x + left;
+            const int y = origin.y + b.y;
+            q.rectangle({x, y, right - left - 2, b.height, i == selected ? 0xff303030u : 0xff202020u});
+            q.rectangle_outline({x, y, right - left - 2, b.height, 0xff0c0c0cu}, 1);
+            if (i == selected) q.rectangle({x + 1, y + b.height - 2, right - left - 4, 1, accent});
+            q.text(x + (right - left) / 2, y + b.height / 2, 0xc8ffffffu, 0x12, 0, names[i]);
+        }
+    }
+};
 struct RootVisualsTab final : Tab {
+    Category selector_category;
+    VisualGroupSelector selector;
     PlayerEspMenu player;
     ColoredModelsMenu models;
     OtherEspMenu other;
     EffectsMenu effects;
+    Category local_preview;
+    Category teammate_player;
+    std::vector<std::unique_ptr<Widget>> teammate_controls;
+    std::array<std::uint8_t, 8> preview_values{};
+    std::vector<std::unique_ptr<Checkbox>> preview_controls;
     RootVisualsTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"VISUALS", next, b.identities),
+          selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
+          selector(selector_category, b.identities),
           player(*this, b.configuration, b.identities),
           models(*this, b.configuration, b.identities), other(*this, b.configuration, b.identities),
-          effects(*this, b.configuration, b.identities, b.camera) {}
+          effects(*this, b.configuration, b.identities, b.camera),
+          local_preview(this, u"Player ESP (preview only)", {12, 12, 0, 24}, 8, false, b.identities),
+          teammate_player(this, u"Player ESP", {12, 12, 0, 24}, 16, false, b.identities) {
+        selector_category.default_fixed_height = selector_category.fixed_height = 55;
+        selector_category.movable = selector_category.resizable = false;
+        selector_category.elements.push_back(&selector);
+        selector.callback_context = this;
+        selector.changed = [](void* owner, unsigned group) {
+            static_cast<RootVisualsTab*>(owner)->select_group(group);
+        };
+        constexpr std::u16string_view labels[]{u"Bounding box", u"Health bar", u"Name", u"Flags",
+                                                u"Weapon text", u"Weapon icon", u"Ammo", u"Skeleton"};
+        for (std::size_t i = 0; i < std::size(labels); ++i) {
+            auto item = std::make_unique<Checkbox>(&local_preview, labels[i], &preview_values[i], b.identities);
+            item->script_skip = true; // UI-only; never exposed as a working setting.
+            local_preview.elements.push_back(item.get());
+            preview_controls.push_back(std::move(item));
+        }
+        using namespace skeet::esp;
+        auto team_box_control = [&](std::uint32_t hash, std::u16string_view name) {
+            auto control = std::make_unique<Checkbox>(&teammate_player, name,
+                menu_detail::value<BooleanConfig>(b.configuration, hash), b.identities);
+            control->script_skip = true;
+            teammate_player.elements.push_back(control.get());
+            teammate_controls.push_back(std::move(control));
+        };
+        auto team_color_control = [&](std::uint32_t hash) {
+            auto control = std::make_unique<ColorPicker>(&teammate_player,
+                menu_detail::value<ColorConfig>(b.configuration, hash), b.identities);
+            control->script_skip = true;
+            teammate_player.elements.push_back(control.get());
+            teammate_controls.push_back(std::move(control));
+        };
+        team_box_control(team_box, u"Bounding box"); team_color_control(team_box_color);
+        team_box_control(team_health, u"Health bar"); team_color_control(team_health_color);
+        team_box_control(team_name, u"Name"); team_color_control(team_name_color);
+        team_box_control(team_flags, u"Flags");
+        team_box_control(team_weapon_text, u"Weapon text");
+        team_box_control(team_weapon_icon, u"Weapon icon"); team_color_control(team_weapon_color);
+        team_box_control(team_ammo, u"Ammo"); team_color_control(team_ammo_color);
+        team_box_control(team_distance, u"Distance");
+        team_box_control(team_skeleton, u"Skeleton"); team_color_control(team_skeleton_color);
+        if (auto* old_teammates = player.find(0x45D9D2AC)) old_teammates->set_visible(false);
+        categories.insert(categories.begin(), &selector_category);
+        categories.push_back(&local_preview);
+        categories.push_back(&teammate_player);
+        select_group(0);
+    }
+    void layout_categories() override {
+        auto place = [](Category& c, int col, int row, int height) {
+            c.column = static_cast<std::int8_t>(col); c.column_span = 12;
+            c.row = static_cast<std::int8_t>(row); c.row_span = static_cast<std::int8_t>(height);
+            c.movable = c.resizable = false;
+        };
+        selector_category.column = 0; selector_category.column_span = 24;
+        selector_category.row = 0; selector_category.row_span = -1;
+        if (selector.selected == 3) {
+            place(models.category(), 0, 0, 9); place(effects.category(), 0, 9, 15);
+            place(other.category(), 12, 0, 24);
+        } else {
+            place(models.category(), 0, 0, 24); place(player.category(), 12, 0, 24);
+        }
+        place(local_preview, 12, 0, 24);
+        place(teammate_player, 12, 0, 24);
+        Tab::layout_categories();
+    }
+    void select_group(unsigned group) {
+        focus_widget(nullptr);
+        selector.selected = group < 4 ? group : 0;
+        const bool world = selector.selected == 3;
+        const bool local = selector.selected == 2;
+        models.select_visual_group(selector.selected);
+        player.category().set_visible(selector.selected == 0);
+        teammate_player.set_visible(selector.selected == 1);
+        local_preview.set_visible(local);
+        other.category().set_visible(world);
+        effects.category().set_visible(world);
+        layout_categories();
+        reflow_categories();
+        if (menu_input) resize(menu_input->slider_metrics);
+    }
+    bool keyboard(const InputMessage& message) override {
+        for (auto* category : categories)
+            if (category->visible && category->keyboard(message)) return true;
+        return false;
+    }
+    void config_loaded() override {
+        Tab::config_loaded();
+        select_group(selector.selected);
+    }
 };
 struct RootMiscTab final : Tab {
     RootMenuBindings& bindings;

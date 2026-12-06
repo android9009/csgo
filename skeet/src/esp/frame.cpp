@@ -64,14 +64,26 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
         const bool blocked =
             owner.frame.activation &&
             c.player_adjustments.records[std::uint32_t(slot)].adjustments.disable_visuals != 0;
+        auto* target = c.players.by_index(slot);
+        const bool teammate = target && target != initial_view && c.players.is_player(*target) &&
+            !(c.players.dormant(*target) ? dormant_enemy(initial_view, target, c.players)
+                                        : live_enemy(initial_view, target, c.players));
+        const auto& config = teammate && c.teammate_config ? *c.teammate_config : c.player_config;
         const auto prepared =
-            prepare_live_player(queue, owner.players, c.player_config, c.world_config, c.players,
+            prepare_live_player(queue, owner.players, config, c.world_config, c.players,
                                 initial_view, slot, owner.frame.activation, blocked);
         if (prepared.stage == PreparedPlayerStage::observer_panel) {
             draw_live_observer(queue, owner.frame, c.players, initial_view, prepared);
         } else if (prepared.stage == PreparedPlayerStage::overlay) {
-            draw_live_prepared_player(queue, c.player_config, c.world_config, prepared, c.draw,
-                                      c.players);
+            if (teammate && c.teammate_config) {
+                // Money is a separate shared legacy descriptor; do not leak it into teammate ESP.
+                const std::uint8_t no_money = 0;
+                const PlayerDrawContext draw{c.draw.projection, c.draw.cache, c.draw.camera_fov,
+                    no_money, c.draw.flags, c.draw.icons, c.draw.names, c.draw.scripts, c.draw.script_flags};
+                draw_live_prepared_player(queue, config, c.world_config, prepared, draw, c.players);
+            } else {
+                draw_live_prepared_player(queue, config, c.world_config, prepared, c.draw, c.players);
+            }
         }
     }
 }

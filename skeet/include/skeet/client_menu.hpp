@@ -138,6 +138,8 @@ class ColoredModelsMenu final : public BoundMenuControls {
 public:
     ColoredModelsMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities);
     ~ColoredModelsMenu();
+    // 0 enemy, 1 teammate, 2 local, 3 world.
+    void select_visual_group(unsigned group);
     Category& category() noexcept {
         return category_;
     }

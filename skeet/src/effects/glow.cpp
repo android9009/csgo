@@ -119,7 +119,7 @@ void GlowRuntime::update() {
                 invoke<bool>(static_cast<std::byte*>(entity) + 8, 9) ||
                 entities.suppressed(entity) || entities.eligibility_state(entity))
                 continue;
-            if (!players.teammates.value && !entities.enemy(local_player, entity))
+            if (!entities.enemy(local_player, entity))
                 continue;
             if (entities.disable_visuals(std::uint32_t(index)))
                 continue;

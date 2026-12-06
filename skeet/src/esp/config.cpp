@@ -1,4 +1,5 @@
 #include "skeet/esp/config.hpp"
+#include "skeet/esp/team_esp_config.hpp"
 
 namespace skeet::esp {
 void initialize_overlay_config(ConfigLink& registry, OverlayConfig& c) noexcept {
@@ -64,6 +65,7 @@ void initialize_aimbot_visualization_config(
 void initialize_player_esp_settings(ConfigRegistries& registries,
                                     PlayerEspSettings& settings) noexcept {
     initialize_player_esp_config(registries, settings.player);
+    initialize_team_esp_config(registries.descriptors, settings.teammate);
     initialize_hit_marker_config(registries.descriptors, settings.hit_marker);
     initialize_aimbot_visualization_config(registries.descriptors, settings.aimbot_visualization);
     // Static descriptor at 0x4346906C, linked by 0x43490B75.
