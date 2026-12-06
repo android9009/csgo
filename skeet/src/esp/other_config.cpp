@@ -17,26 +17,6 @@ void initialize_world_esp_config(ConfigLink& registry, WorldEspConfig& c) noexce
     initialize_color_config(registry, c.dropped_weapon_color, 0xA10DC407u, 0xC8FFFFFFu);
     colored(registry, c.hostages, 0x559F78DCu, 0xA6B878A8u, 0xC8FC9F38u);
     colored(registry, c.bomb, 0xF2937E07u, 0x2ADA481Bu, 0xFF3CC896u);
-    initialize_boolean_config(registry, c.upgrade_tablet, 0x553D3C3Fu);
-    initialize_boolean_config(registry, c.danger_zone_items, 0x89653491u);
-    colored(registry, c.drone_gun, 0x75A591C2u, 0xDB9A269Au, 0xFF3CC896u);
-    colored(registry, c.blackhawk, 0x325AF11Eu, 0x174ABFD6u, 0xFF00E0FFu);
-    colored(registry, c.drone, 0x6E6CDAD7u, 0xF407872Bu, 0xFF3CC896u);
-    colored(registry, c.random_case, 0x5DA3152Cu, 0x082CE178u, 0xFFF0138Fu);
-    colored(registry, c.tool_case, 0xF2A389D2u, 0x928C112Au, 0xFFFFDC00u);
-    colored(registry, c.pistol_case, 0x3B6A149Eu, 0xCEE5C756u, 0xFF505050u);
-    colored(registry, c.explosive_case, 0xA3B423BEu, 0x55436936u, 0xFF0082FFu);
-    colored(registry, c.heavy_weapon_case, 0x52DAAA5Du, 0x72894F7Du, 0xFF0000FFu);
-    colored(registry, c.light_weapon_case, 0x081D65D4u, 0xCF605580u, 0xFF3CC896u);
-    colored(registry, c.dufflebag, 0xD13FFDF6u, 0x8B5C32AEu, 0xFF3B7FC8u);
-    colored(registry, c.jammer, 0x6A586832u, 0x76DA764Au, 0xFF00006Eu);
-    colored(registry, c.ammobox, 0xF8774353u, 0x406A4767u, 0xFF3B7FC8u);
-    colored(registry, c.armor, 0xFFD5C89Du, 0xC11B6FBDu, 0xFFC8843Bu);
-    colored(registry, c.parachute_pack, 0x2802A1F6u, 0xB424B6AEu, 0xFFFFDC00u);
-    colored(registry, c.briefcase, 0x2B4CDE08u, 0xC8555DD4u, 0xFF3B7FC8u);
-    colored(registry, c.tablet_upgrade_zone, 0x4FD3F678u, 0x58386184u, 0xFFFFF0AAu);
-    colored(registry, c.tablet_upgrade_drone, 0x42694ACEu, 0x06D6A3C6u, 0xFFFFF0AAu);
-    colored(registry, c.cash_stack, 0x2D915386u, 0xE5F28DFEu, 0xFF00FF00u);
 }
 void initialize_screen_overlay_config(ConfigLink& registry, ScreenOverlayConfig& c) noexcept {
     // 0x4348DC0B..49, 0x43482503..16, and static descriptor 0x4346A754.

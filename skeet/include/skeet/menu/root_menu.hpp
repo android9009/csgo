@@ -84,8 +84,6 @@ struct RootMenuBindings {
     misc::Runtime& miscellaneous;
     SettingsMenuValues settings_values;
     misc::SettingsRuntime& settings_runtime;
-    std::uint8_t& upgrade_tablet;
-    bool expose_tablet;
     skins::NativeCatalog& skins_catalog;
     skins::Refresh& skins_refresh;
     players::State& player_state;

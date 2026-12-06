@@ -17,7 +17,6 @@ enum class EntityOverlayHandler : std::uint8_t {
     planted_bomb,
     grenade_projectile,
     inferno,
-    danger_zone_item,
     defuse_kit
 };
 // Constructor 0x43483E90..0x43483FD9; hashes are plain case-sensitive FNV-1a.
@@ -118,29 +117,5 @@ struct HostageState {
 void draw_hostage(ui::RenderQueue&, const Projection&, Vector3 local_origin, bool enabled,
                   bool bounding_box, bool distance, std::uint32_t color,
                   const HostageState&); // 0x4341925D
-
-struct DangerZoneItem {
-    std::int16_t model_index = -1;
-    bool enabled = false;
-    std::uint32_t color = 0;
-    std::u16string_view label;
-    float distance = std::numeric_limits<float>::max();
-    Vector3 closest_origin{};
-    // Constructor-owned entries retain this descriptor. Collection reloads
-    // enabled for every entity; drawing reloads its current color.
-    const ColoredWorldItem* setting = nullptr;
-};
-struct DangerZoneItemTemplate {
-    std::uint32_t model_hash;
-    std::u16string_view label;
-    ColoredWorldItem WorldEspConfig::* setting;
-};
-// Native 0x43482FD5..0x43483AC9, preserving all three armor model entries.
-std::array<DangerZoneItemTemplate, 20> danger_zone_item_templates() noexcept;
-void reset_danger_zone_items(std::span<DangerZoneItem>) noexcept;
-void collect_danger_zone_item(std::span<DangerZoneItem>, const WorldEntity&,
-                              Vector3 local_origin) noexcept; // 0x433ED3B1
-void draw_danger_zone_items(ui::RenderQueue&, const Projection&, std::int32_t game_mode,
-                            bool enabled, std::span<const DangerZoneItem>); // 43409666..9815
 
 } // namespace skeet::esp

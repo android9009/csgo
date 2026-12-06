@@ -1,20 +1,13 @@
-#include "skeet/esp/tablet_upgrade.hpp"
+#include "skeet/esp/player_update_handler.hpp"
 #include "skeet/engine/interface_call.hpp"
 #include <cstring>
 
 #pragma STDC FENV_ACCESS ON
 
 namespace skeet::esp {
-// Kept as no-op entry points for the existing observer ABI. Old configs must
-// not reactivate the removed VISUALS tablet feature or restore stale fields.
-void prepare_tablet_upgrade(TabletUpgradeState&, const TabletUpgradeBindings&) {}
-void restore_tablet_upgrade(TabletUpgradeState&, const TabletUpgradeBindings&) {}
-
 PlayerEspUpdateHandler::PlayerEspUpdateHandler(engine::OwnerRegistryBinding registry,
-                                               TabletUpgradeState& state,
-                                               const TabletUpgradeBindings& bindings,
                                                effects::GlowRuntime& glow)
-    : state_(state), bindings_(bindings), glow_(glow) {
+    : glow_(glow) {
     network::register_update_observer(registry, *this);
     vtable = &entries_;
 }
@@ -25,16 +18,6 @@ PlayerEspUpdateHandler::PlayerEspUpdateHandler(engine::OwnerRegistryBinding regi
 #define SKEET_ESP_MEMBER
 #define SKEET_ESP_FAST
 #endif
-void SKEET_ESP_MEMBER PlayerEspUpdateHandler::prepare(void* object) {
-    auto& self =
-        *static_cast<PlayerEspUpdateHandler*>(static_cast<network::UpdateObserver*>(object));
-    prepare_tablet_upgrade(self.state_, self.bindings_);
-}
-void SKEET_ESP_MEMBER PlayerEspUpdateHandler::restore(void* object) {
-    auto& self =
-        *static_cast<PlayerEspUpdateHandler*>(static_cast<network::UpdateObserver*>(object));
-    restore_tablet_upgrade(self.state_, self.bindings_);
-}
 void SKEET_ESP_MEMBER PlayerEspUpdateHandler::glow(void* object) {
     static_cast<PlayerEspUpdateHandler*>(static_cast<network::UpdateObserver*>(object))
         ->glow_.update();

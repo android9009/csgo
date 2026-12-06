@@ -6,7 +6,7 @@
 #include "packet_tracers.hpp"
 #include "player_engine.hpp"
 #include "world_engine.hpp"
-#include "tablet_upgrade.hpp"
+#include "player_update_handler.hpp"
 #include "skeet/events/feature_listeners.hpp"
 #include <optional>
 #include <string>
@@ -41,7 +41,6 @@ struct EspOwnerBindings {
     PlayerEngineBindings player_engine;
     WorldEngineBindings world_engine;
     SoundOverlayInputs sound;
-    const TabletUpgradeBindings& tablet;
     skeet::effects::GlowRuntime& glow;
     LineOfSightInputs line_of_sight;
     const PacketTracerBindings& packet;
@@ -137,7 +136,6 @@ private:
     std::optional<LineOfSightHandler> sight_;
     std::optional<EspMapEntityParser> parser_;
     std::vector<EntityOverlayHandler> class_handlers_;
-    std::array<std::u16string, 20> item_labels_;
     std::array<std::u16string, 7> labels_;
     std::string radius_prefix_;
 };

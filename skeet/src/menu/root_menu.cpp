@@ -407,8 +407,7 @@ struct RootMiscTab final : Tab {
     SettingsMenu settings;
     RootMiscTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"MISC", next, b.identities),
-          bindings(b), miscellaneous(*this, b.configuration, b.identities, b.miscellaneous,
-                                     b.upgrade_tablet, b.expose_tablet),
+          bindings(b), miscellaneous(*this, b.configuration, b.identities, b.miscellaneous),
           movement(*this, b.configuration, b.identities),
           settings(*this, b.configuration, b.identities, b.settings_values, b.settings_runtime) {}
     void activate() override { // 433F4A39

@@ -60,15 +60,9 @@ struct RuntimeOffsets {
 // call GetCommandLineA, sprintf_s, and WideCharToMultiByte(CP_UTF8) respectively.
 // Verification replaces only these OS/CRT imports, never native game helpers.
 struct RuntimeImports {
-    const char* (*command_line)();
     int (*format_name_command)(char*, std::size_t, const char*);
     int (*append_name_suffix)(char*, int);
     RuntimeImports();
-};
-
-struct TabletSavedFlags {
-    void* variable;
-    std::uint32_t flags;
 };
 
 class Runtime {
@@ -85,9 +79,7 @@ public:
     AutoAcceptPatchState& auto_accept_patch; //same live cells as owner/preserved initializer
     client::ChannelHookState& channel; //canonical43475B08/0C/14 shared by CreateMove/network
     const std::uint8_t* auto_accept_enabled = nullptr; // *(0x43475970)+0x14, configuration-owned
-    const std::uint8_t* upgrade_tablet_enabled = nullptr; // 0x43478C6C, configuration-owned
     std::int32_t last_name_index = 0; // 0x4346D4B0
-    std::vector<TabletSavedFlags> tablet_flags; // 0x43478DE0..0x43478DE8
     ErrorLog error_log; // 0x43416C1C, used for the non-Valve-server message
     ClanTagRuntime clan_tag;
     PingSpikeRuntime ping_spike;
@@ -100,7 +92,6 @@ public:
     void restore_ping_channel(); // complete 0x43365AA1
     void steal_player_name(); // 0x4337D6CE and complete 0x433CECA3
     void dump_matchmaking_wins(); // 0x4334C4E0 and complete 0x433CB313
-    void upgrade_tablet_changed(); // 0x4338028B and complete 0x433E8612
 };
 
 } // namespace skeet::misc

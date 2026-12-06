@@ -611,7 +611,7 @@ target_sources(skeet_core PRIVATE
   src/esp/map_entity_parser.cpp
   src/esp/owner_runtime.cpp
   src/esp/packet_tracers.cpp
-  src/esp/tablet_upgrade.cpp
+  src/esp/player_update_handler.cpp
   src/events/server_impacts.cpp
   src/lagcomp/history_yaw_side.cpp
   src/lagcomp/live_timeline.cpp

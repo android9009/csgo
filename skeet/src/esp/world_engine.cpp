@@ -74,9 +74,6 @@ void WorldEntityEngine::dispatch(ui::RenderQueue& queue, EspFrameOwner& owner, s
     case EntityOverlayHandler::inferno:
         inferno(queue, owner, frame, view, entity);
         break;
-    case EntityOverlayHandler::danger_zone_item:
-        // Danger Zone item ESP is removed, including for legacy configs.
-        break;
     case EntityOverlayHandler::defuse_kit:
         defuse_kit(queue, owner, frame, view, entity);
         break;
@@ -122,19 +119,6 @@ void WorldEntityEngine::collect_dropped(WorldEntityScan& scan,
     value.index = static_cast<std::uint32_t>(index);
     value.definition = definition;
     selected = {&value, distance, screen};
-}
-void WorldEntityEngine::danger_zone(EspFrameOwner& owner, RuntimePlayer& view, void* entity) {
-    const auto model = field<std::int16_t>(entity, bindings_.offsets.model_index);
-    if (model < 0)
-        return;
-    const auto* item = owner.entity_models.models.find(static_cast<std::uint16_t>(model));
-    if (!item || !item->setting->enabled.value)
-        return;
-    WorldEntity value;
-    value.model_index = model;
-    value.origin = field<Vector3>(entity, bindings_.offsets.origin);
-    collect_danger_zone_model(owner.entity_models, value,
-                              field<Vector3>(view.engine_entity, bindings_.offsets.origin));
 }
 void WorldEntityEngine::dropped_bomb(ui::RenderQueue& queue, EspFrameOwner& owner,
                                      const EspFrameContext& frame, void* entity) {

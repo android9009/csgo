@@ -110,8 +110,6 @@ RootMenu& MainMenuWindowOwner::compose(MainMenuFeatureOwners owners, StartupRend
                               owners.miscellaneous,
                               storage_.settings_menu_storage().values(),
                               owners.settings_runtime,
-                              storage_.data().native_cell<std::uint8_t>(0x43478C6Cu),
-                              storage_.data().native_cell<std::uint8_t>(0x434758D4u) != 0,
                               owners.skins_catalog,
                               owners.skins_refresh,
                               owners.players,

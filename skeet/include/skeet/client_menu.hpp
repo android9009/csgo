@@ -109,9 +109,7 @@ private:
     Slider* arrow_distance_ = nullptr;
 };
 
-// VISUALS / Other ESP, 0x4348A2D1..0x4348ABAD. The Danger Zone tail is
-// refreshed during construction; the other two visibility lists are refreshed
-// by Checkbox::config_loaded, matching their distinct native lifecycles.
+// VISUALS / Other ESP.
 class OtherEspMenu final : public BoundMenuControls {
 public:
     OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities);
@@ -124,11 +122,9 @@ public:
     }
 
 private:
-    static void danger_zone_changed(void* context, Widget& source);
     Tab& tab_;
     Category category_;
     std::array<VisibilityLink, 4> dependencies_{};
-    Widget* last_danger_zone_control_ = nullptr;
 };
 
 // VISUALS / Colored models, 0x434897F6..0x4348A2C7. All eight material

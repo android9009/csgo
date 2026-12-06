@@ -28,13 +28,11 @@ constexpr Requirement required[] = {
 }
 
 MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
-                                     WidgetIdentities& identities, misc::Runtime& runtime,
-                                     std::uint8_t& upgrade_tablet, bool expose_tablet)
+                                     WidgetIdentities& identities, misc::Runtime& runtime)
     : tab_(tab), category_(&tab, u"Miscellaneous", {0, 12, 0, 24}, 13, true, identities),
       runtime_(runtime) {
     require_settings(settings, required);
     runtime_.auto_accept_enabled = value<BooleanConfig>(settings, 0x141F80B7);
-    runtime_.upgrade_tablet_enabled = &upgrade_tablet;
     runtime_.clan_tag.enabled = value<BooleanConfig>(settings, 0x9F6C4676);
     runtime_.ping_spike.enabled = value<BooleanConfig>(settings, 0x916F47DA);
     runtime_.ping_spike.hotkey = value<HotkeyConfig>(settings, 0x3C4135FF);
@@ -104,7 +102,6 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
     add<Label>(category_, 0, u"Last second defuse", identities);
     key(0x473CC2DE);
     checkbox(0x177AB88C, u"Disable sv_pure");
-    (void)expose_tablet; // The tablet option is no longer exposed.
     checkbox(0x6ED248E1, u"Rebuy fix");
     checkbox(0x52EADF91, u"Draw console output");
     add<Button>(category_, 0, u"Steal player name", Point{158, 28},
@@ -121,9 +118,6 @@ void MiscellaneousMenu::auto_accept_changed(void* context, Widget&) {
 void MiscellaneousMenu::ping_spike_changed(void* context, Widget& widget) {
     const auto* setting = static_cast<Checkbox&>(widget).value;
     static_cast<MiscellaneousMenu*>(context)->runtime_.ping_spike_changed(setting && *setting != 0);
-}
-void MiscellaneousMenu::upgrade_tablet_changed(void* context, Widget&) {
-    static_cast<MiscellaneousMenu*>(context)->runtime_.upgrade_tablet_changed();
 }
 void MiscellaneousMenu::steal_player_name(void* context, Widget&) {
     static_cast<MiscellaneousMenu*>(context)->runtime_.steal_player_name();

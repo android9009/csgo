@@ -36,3 +36,10 @@ retains the existing weapon/props controls. Night mode uses the existing
 brightness setting and color; the removed Fullbright mode is reset to Off on
 loading. Removals is a multiselect backed by the original individual settings.
 Weather and its Rain/Snow selector remain UI-only and are not persisted. The rearrangement has not been checked in game.
+
+VISUALS no longer registers Upgrade tablet or Danger Zone item ESP settings,
+handlers, and item models. The ESP update observer remains for glow only.
+The recovered central netvar initialization manifest still includes tablet
+field recipes: its key stream is shared with unrelated engine offsets, so the
+manifest order is intentionally preserved even though the removed features no
+longer read those fields. Old config records for the removed options are ignored.

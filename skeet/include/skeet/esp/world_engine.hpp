@@ -97,6 +97,5 @@ private:
     void inferno(ui::RenderQueue&, EspFrameOwner&, const EspFrameContext&, RuntimePlayer&, void*);
     void defuse_kit(ui::RenderQueue&, const EspFrameOwner&, const EspFrameContext&, RuntimePlayer&,
                     void*);
-    void danger_zone(EspFrameOwner&, RuntimePlayer&, void*);
 };
 } // namespace skeet::esp

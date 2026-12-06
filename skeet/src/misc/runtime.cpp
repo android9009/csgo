@@ -15,9 +15,6 @@ template <class T> T read(const void* object, std::uint32_t offset) {
 template <class T> void write(void* object, std::uint32_t offset, T value) {
     std::memcpy(static_cast<std::byte*>(object) + offset, &value, sizeof(value));
 }
-const char* command_line_import() {
-    return GetCommandLineA();
-}
 int format_name_import(char* destination, std::size_t capacity, const char* name) {
     return sprintf_s(destination, capacity, "name %s", name);
 }
@@ -35,7 +32,7 @@ void print_wins(void* cvar, const char* name, std::int32_t wins) {
 }
 
 RuntimeImports::RuntimeImports()
-    : command_line(command_line_import), format_name_command(format_name_import),
+    : format_name_command(format_name_import),
       append_name_suffix(suffix_import) {}
 Runtime::Runtime(RuntimeInterfaces& interfaces, AutoAcceptPatchState& patch,
                  client::ChannelHookState& channel_state, RuntimeOffsets offsets)
@@ -131,40 +128,6 @@ void Runtime::dump_matchmaking_wins() {
             read<std::int32_t>(resource, offsets.competitive_wins + std::uint32_t(index) * 4);
         print_wins(interfaces.cvar, info.name(), wins);
     }
-}
-
-void Runtime::upgrade_tablet_changed() {
-    const auto* command_line = imports.command_line();
-    if (!command_line || !std::strstr(command_line, "-insecure"))
-        return;
-    if (!*upgrade_tablet_enabled) {
-        for (const auto& entry : tablet_flags) {
-            auto* parent = read<void*>(entry.variable, 0x1C);
-            write(parent, 0x14, entry.flags);
-            parent = read<void*>(entry.variable, 0x1C);
-            write(parent, 8, entry.flags);
-        }
-        tablet_flags.clear();
-        return;
-    }
-    if (!tablet_flags.empty())
-        return;
-    auto* iterator = invoke<void*>(interfaces.cvar, 45);
-    invoke<void>(iterator, 0);
-    while (invoke<bool>(iterator, 2)) {
-        auto* variable = invoke<void*>(iterator, 3);
-        if (!invoke<bool>(variable, 1) && (invoke<std::uint32_t>(variable, 5) & 0x4012)) {
-            const auto original = invoke<std::uint32_t>(variable, 5);
-            tablet_flags.push_back({variable, original});
-            auto* parent = read<void*>(variable, 0x1C);
-            const auto mask = ~std::uint32_t(0x4012);
-            write(parent, 0x14, read<std::uint32_t>(parent, 0x14) & mask);
-            parent = read<void*>(variable, 0x1C);
-            write(parent, 8, read<std::uint32_t>(parent, 8) & mask);
-        }
-        invoke<void>(iterator, 1);
-    }
-    invoke<void>(interfaces.allocator, 5, iterator);
 }
 
 } // namespace skeet::misc

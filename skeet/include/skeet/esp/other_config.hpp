@@ -12,11 +12,6 @@ struct WorldEspConfig {
     IntegerConfig dropped_weapons;
     ColorConfig dropped_weapon_color;
     ColoredWorldItem hostages, bomb;
-    BooleanConfig upgrade_tablet, danger_zone_items;
-    ColoredWorldItem drone_gun, blackhawk, drone, random_case, tool_case;
-    ColoredWorldItem pistol_case, explosive_case, heavy_weapon_case, light_weapon_case;
-    ColoredWorldItem dufflebag, jammer, ammobox, armor, parachute_pack, briefcase;
-    ColoredWorldItem tablet_upgrade_zone, tablet_upgrade_drone, cash_stack;
 };
 struct ScreenOverlayConfig {
     BooleanConfig recoil, inaccuracy;
