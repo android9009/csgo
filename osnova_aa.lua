@@ -1185,6 +1185,34 @@ end
 g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -30, 30, 0.1)
 g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -30, 30, 0.1)
 g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -30, 30, 0.1)
+-- 0 = исходное значение игры; 1.33 примерно 4:3, 1.78 примерно 16:9.
+g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio (0 = default)", 0, 0, 2.5, 0.01)
+
+-- Не трогаем конвар при значении 0; сохраняем исходное значение только перед
+-- первым изменением и возвращаем его при сбросе или выгрузке скрипта.
+local ASPECT = { original = nil, last = nil, tick = 0 }
+function ASPECT.restore()
+	if ASPECT.original == nil then return end
+	local ok = pcall(client.SetConVar, "r_aspectratio", ASPECT.original, true)
+	if ok then ASPECT.original, ASPECT.last = nil, nil end
+end
+function ASPECT.sync(value)
+	value = tonumber(value) or 0
+	if value <= 0 then ASPECT.restore() return end
+	if not client or type(client.GetConVar) ~= "function" or type(client.SetConVar) ~= "function" then return end
+	if ASPECT.original == nil then
+		local ok, current = pcall(client.GetConVar, "r_aspectratio")
+		if not ok or tonumber(current) == nil then return end
+		ASPECT.original = tostring(current)
+	end
+	-- Предохраняем от почти нулевого соотношения сторон.
+	value = math.max(0.5, math.min(2.5, value))
+	ASPECT.tick = ASPECT.tick + 1
+	if ASPECT.last ~= value or ASPECT.tick % 120 == 0 then
+		local ok = pcall(client.SetConVar, "r_aspectratio", tostring(value), true)
+		if ok then ASPECT.last = value end
+	end
+end
 
 -- custom scope overlay. Works independently of AA master. UI is in World > Extra.
 -- Main checkbox has colorpicker. Combo controls which extra settings are shown:
@@ -3873,6 +3901,7 @@ function on_draw()
 	-- 0/0/0 -> возвращаем игровые значения конваров и ничего не пишем
 	local vm_idle = (tx == 0 and ty == 0 and tz == 0)
 	pcall(VM.set, true, vm_cur_x, vm_cur_y, vm_cur_z, vm_idle)
+	pcall(ASPECT.sync, g.aspect_ratio:GetValue())
 
 	draw_custom_scope()
 	draw_screen_logs()
@@ -4057,6 +4086,7 @@ callbacks.Register("Unload", "osnova_aa_unload", function()
 
     -- Снимаем VM hook
     local VM = rawget(_G, "VM")
+    pcall(ASPECT.restore)
     if VM and VM.uninstall then pcall(VM.uninstall) end
 
     -- Отключаем AK
