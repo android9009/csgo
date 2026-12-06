@@ -29,10 +29,9 @@ function slider(label, value=100, min=1, max=100, suffix='%') {
   const percent=(current-min)*100/(max-min);
   return `<div class="field slider-field"><label>${esc(label)}</label><div class="slider-line" style="--value:${percent}%"><div class="slider-track"><div class="slider-fill"></div></div><input class="range" type="range" min="${min}" max="${max}" value="${current}" data-slider="${attr(id)}" aria-label="${attr(label)}"><span class="slider-value">${current}${esc(suffix)}</span></div></div>`;
 }
-function multi(label, options, key=label, colorKey=null) {
+function multi(label, options, key=label) {
   const id=shared('multi:'+key), chosen=state.multiselects[id] || [], summary=chosen.length ? chosen.join(', ') : '-';
-  const color = colorKey ? `<span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared(colorKey)] || colorDefaults[colorKey] || '#ffffff')}"></span><input type="color" data-color="${attr(colorKey)}" aria-label="Цвет ${attr(colorKey)}" value="${attr(state.colors[shared(colorKey)] || colorDefaults[colorKey] || '#ffffff')}"></span>` : '';
-  return `<div class="field"><div class="field-heading"><label>${esc(label)}</label>${color}</div><div class="multi"><button class="multi-button" type="button" data-multi-open="${attr(id)}" aria-haspopup="listbox" aria-expanded="false">${esc(summary)}</button>${options.map(o=>`<span hidden data-multi-value="${attr(o)}"></span>`).join('')}</div></div>`;
+  return `<div class="field"><label>${esc(label)}</label><div class="multi"><button class="multi-button" type="button" data-multi-open="${attr(id)}" aria-haspopup="listbox" aria-expanded="false">${esc(summary)}</button>${options.map(o=>`<span hidden data-multi-value="${attr(o)}"></span>`).join('')}</div></div>`;
 }
 let currentPopup = null;
 let popupAnchor = null;
@@ -127,7 +126,7 @@ function otherPanel(){
   out+=checkbox('Grenade proximity warning')+checkbox('Bomb',{color:true})+checkbox('Hostages',{color:true});
   out+=checkbox('Custom scope',{color:true});
   if(active('Custom scope')) out+=slider('Scope distance',10,0,100,'')+slider('Scope length',50,1,200,'')+multi('Scope type',['X','T']);
-  out+=multi('Crosshair overlays',['Inaccuracy overlay','Recoil overlay','Crosshair','Penetration reticle'], 'Crosshair overlays', 'Inaccuracy overlay');
+  out+=checkbox('Inaccuracy overlay',{color:true})+checkbox('Recoil overlay')+checkbox('Crosshair')+checkbox('Penetration reticle');
   out+=checkbox('Indicators');
   if(active('Indicators')) {
     out+=multi('Windows',['Spectators','Hotkeys','Watermark']);

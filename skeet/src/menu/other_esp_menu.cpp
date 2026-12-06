@@ -65,35 +65,6 @@ struct ScopeTypeSelector final : MultiSelect {
         MultiSelect::config_loaded();
     }
 };
-// Adapter over the original four saved boolean settings, with no duplicate state.
-struct CrosshairOverlays final : MultiSelect {
-    std::uint32_t bits = 0;
-    std::array<std::uint8_t*, 4> values;
-    CrosshairOverlays(Widget* owner, ConfigRegistries& settings, WidgetIdentities& ids)
-        : MultiSelect(owner, u"Crosshair overlays", &bits, ids, false),
-          values{menu_detail::value<BooleanConfig>(settings, 0xEDF6C582),
-                 menu_detail::value<BooleanConfig>(settings, 0x78A1B150),
-                 menu_detail::value<BooleanConfig>(settings, 0xAD37A2EB),
-                 menu_detail::value<BooleanConfig>(settings, 0x1E7432A5)} {
-        script_skip = true;
-        add_option("Inaccuracy overlay", 1);
-        add_option("Recoil overlay", 2);
-        add_option("Crosshair", 4);
-        add_option("Penetration reticle", 8);
-        config_loaded();
-    }
-    void config_loaded() override {
-        bits = 0;
-        for (std::size_t i = 0; i < values.size(); ++i)
-            if (*values[i]) bits |= (1u << i);
-        MultiSelect::config_loaded();
-    }
-    void value_changed() override {
-        for (std::size_t i = 0; i < values.size(); ++i)
-            *values[i] = (bits & (1u << i)) != 0;
-        MultiSelect::value_changed();
-    }
-};
 struct IndicatorToggle final : Checkbox {
     std::uint8_t enabled_state = 0;
     std::uint32_t windows = 0;
@@ -186,8 +157,11 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     custom_scope.length_control = &scope_length;
     custom_scope.type_control = &scope_type;
     custom_scope.update_visibility();
-    add<CrosshairOverlays>(category_, 0, settings, identities);
-    color(0x2B61D25A); // Existing inaccuracy-overlay color remains editable.
+    checkbox(0xEDF6C582, u"Inaccuracy overlay");
+    color(0x2B61D25A);
+    checkbox(0x78A1B150, u"Recoil overlay");
+    checkbox(0xAD37A2EB, u"Crosshair");
+    checkbox(0x1E7432A5, u"Penetration reticle");
 
     auto& group = add<IndicatorToggle>(category_, 0, identities);
     auto& windows = add<IndicatorWindows>(category_, 0, group,

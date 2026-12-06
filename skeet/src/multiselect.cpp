@@ -1,5 +1,6 @@
 #include "skeet/multiselect.hpp"
 #include "skeet/font_metrics.hpp"
+#include "skeet/text_ellipsis.hpp"
 #include "skeet/scrollbar_render.hpp"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -230,7 +231,18 @@ void MultiSelect::draw(RenderQueue& queue, Point origin, std::uint32_t accent) c
     if (!queue.fonts)
         throw std::logic_error("Multiselect text requires its native font backend");
     const auto vertical_offset = divide(sub(row_height, font_height(*queue.fonts, 0)), 2);
-    const auto text = display.empty() ? std::u16string(u"-") : decode_option(display);
+    const auto full_text = display.empty() ? std::u16string(u"-") : decode_option(display);
+    auto& font = select_fonts(*queue.fonts, 0x40)[0];
+    const auto glyph_advance = [&](char16_t character) -> std::int32_t {
+        for (auto* link = &font; link; link = link->next) {
+            GlyphMetrics metrics{};
+            if (link->cache && link->cache->metrics &&
+                link->cache->metrics(link->cache->context, character, metrics))
+                return metrics.advance_first + metrics.advance_second;
+        }
+        return 0;
+    };
+    const auto text = single_line_ellipsis(full_text, maximum_width, glyph_advance);
     if (!text.empty())
         queue.text(add(position.x, round_layout_coordinate(scale * 7.0f)),
                    add(position.y, vertical_offset), text_color, 0x40, maximum_width, text);

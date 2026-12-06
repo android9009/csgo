@@ -73,5 +73,5 @@ body.touch-dpi .field .select-button { font-size:12px; }
   right:auto; top:9px; transform:translateX(-50%); font-weight:normal; font-size:10px;
   line-height:10px; color:#bbb; pointer-events:none; }
 
-.field-heading { display:flex; align-items:center; justify-content:space-between; }
-.field-heading .color-wrap { margin-bottom:5px; }
+/* Reserve space for the arrow and truncate long selections on one line. */
+.field .multi-button { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding-right:24px; }
