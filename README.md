@@ -1,0 +1,53 @@
+# metason — луашки на Aimware под CS2 + файлы самой игры
+
+Репозиторий собран из [android9009/metason](https://github.com/android9009/metason).
+Старое содержимое ветки (чит skit / лоадер / сборщик файлов) удалено.
+
+## Луа для Aimware
+
+| Файл | Размер | Что это |
+|---|---|---|
+| `osnova_aa.lua` | 145 159 Б | основной скрипт: aimbot/AA-настройки, конфиг, меню |
+| `osnova_gh` | 166 886 Б | Grenade Helper (файл без расширения — переименуй в `.lua`, если грузишь вручную) |
+| `osnova_signatures.lua` | 58 824 Б | база сигнатур/оффсетов CS2 |
+| `osnova_skin.lua` | 204 388 Б | скины, модели, патчи |
+| `osnova_wb.lua` | 29 051 Б | вспомогательный модуль |
+
+Синтаксис всех пяти проверен парсером (`luaparser`) — ошибок нет.
+
+## `cs2 file/` — файлы CS2
+
+Папка приведена в порядок: разбросанные по корню репозитория DLL перенесены сюда,
+а из `Архив WinRAR.rar` вытащены `client.dll` и `server.dll`.
+
+Итого **22 DLL** (все PE32+, Machine `0x8664`, то есть x64 — это CS2, не CS:GO):
+
+```
+animationsystem.dll        materialsystem2.dll      rendersystemdx11.dll
+client.dll                 meshsystem.dll           resourcesystem.dll
+engine2.dll                networksystem.dll        scenesystem.dll
+filesystem_stdio.dll       panorama.dll             schemasystem.dll
+host.dll                   panoramauiclient.dll     server.dll
+matchmaking.dll            particles.dll            soundsystem.dll
+                           pulse_system.dll         steamnetworkingsockets.dll
+                                                    tier0.dll
+                                                    vphysics2.dll
+```
+
+`Архив WinRAR.rar` оставлен на месте как исходник (внутри ровно те два DLL).
+
+### Чего в папке нет
+
+Три файла ядра, которых не было ни в репозитории, ни в архиве —
+их нужно докинуть из установленной игры (`...\Counter-Strike Global Offensive\game\bin\win64\`):
+
+* `cs2.exe` (лежит на уровень выше, в корне игры)
+* `shaderapidx11.dll`
+* `libsteam_api64.dll`
+
+Редисты (`vcruntime140*.dll`, `msvcp140*.dll`, `ucrtbase.dll`, `d3dcompiler_47.dll`,
+`steam_api64.dll`, `xinput1_3.dll` и т.п.) намеренно не копировались — они системные.
+
+## `icon/`
+
+43 png с иконками оружия (`weapon_*.png`) — для меню/визуалов.
