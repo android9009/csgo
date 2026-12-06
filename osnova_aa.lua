@@ -1305,7 +1305,8 @@ function ASPECT.restore()
 	if not ASPECT.installed then return end
 	local f, addr = ASPECT.ffi, ASPECT.addr
 	f.cast("float*", ASPECT.data)[0] = 0
-	-- If a camera instance is still live, restore the last snapshot before unhooking.
+	-- If the camera instance is still live, restore its FOV and set the requested
+	-- 1.30 reset aspect before unhooking. The engine may later replace this setup.
 	-- Only touch committed writable memory; view objects can disappear on map changes.
 	local last = tonumber(f.cast("uint64_t*", ASPECT.data + 8)[0])
 	if last and last ~= 0 then
@@ -1318,9 +1319,9 @@ function ASPECT.restore()
 			local writable = bit.band(protect, 0xcc) ~= 0 and bit.band(protect, 0x100) == 0
 			if mbi[0].State ~= 0x1000 or not writable or last + 0x552 > region + tonumber(mbi[0].RegionSize) then return false end
 			f.cast("float*", last + 0x498)[0] = f.cast("float*", ASPECT.data + 16)[0]
-			f.cast("float*", last + 0x4d4)[0] = f.cast("float*", ASPECT.data + 20)[0]
+			f.cast("float*", last + 0x4d4)[0] = 1.30
 			local flags = f.cast("uint8_t*", last + 0x551)
-			flags[0] = bit.bor(bit.band(flags[0], 0xfd), f.cast("uint8_t*", ASPECT.data + 24)[0])
+			flags[0] = bit.bor(flags[0], 0x02)
 			f.cast("uint64_t*", ASPECT.data + 8)[0] = 0
 			return true
 		end)
@@ -4206,7 +4207,7 @@ callbacks.Register("Draw", "osnova_camera", function()
 	end)
 	if not aspect_ok and not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(aspect_err)) ASPECT.warned = true end
 end)
-print("[osnova camera] aspect + viewmodel loaded (camera-v12)")
+print("[osnova camera] aspect + viewmodel loaded (camera-v13)")
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
 callbacks.Register("Unload", "aa_air_stop_unload", function()
