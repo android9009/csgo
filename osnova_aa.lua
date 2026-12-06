@@ -1221,11 +1221,8 @@ end
 g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -10, 10, 0.1)
 g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -10, 10, 0.1)
 g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -10, 10, 0.1)
--- 0 = выключено, 1.33 примерно 4:3, 1.78 примерно 16:9.
--- Текущая FOV-компенсация в обоих режимах ещё не подтверждена в игре.
-g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio (0 = off)", 0, 0, 2.5, 0.01)
-g.aspect_mode = gui.Combobox(VMTAB, "aa_aspect_mode", "Aspect Ratio Direction", "Horizontal", "Vertical")
-g.aspect_diag = gui.Checkbox(VMTAB, "aa_aspect_diag", "Aspect Ratio Diagnostics (console)", false)
+-- 0 использует значение по умолчанию 1.30; положительное значение задаёт aspect напрямую.
+g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio (0 = 1.30)", 0, 0, 2.5, 0.01)
 
 -- Native OverrideView detour, without calling Lua on the rendering thread.
 -- Verified against the client.dll in "cs2 file": CViewSetup fov +0x498,
@@ -1243,12 +1240,6 @@ function ASPECT.install()
 	local bytes = f.cast("uint8_t*", addr)
 	local prefix = {0x40, 0x53, 0x57, 0x48, 0x83, 0xec, 0x58, 0x48, 0x8b, 0xfa, 0xe8}
 	for i = 1, #prefix do if bytes[i - 1] ~= prefix[i] then return false, "пролог OverrideView изменился" end end
-	-- Local client.dll ScaleFOV helper: 2*atan(tan(fov*pi/360)*ratio)*180/pi.
-	-- Fail closed if this exact helper cannot be located in the running build.
-	local scale_pattern = "48 83 EC 38 F3 0F 59 05 ?? ?? ?? ?? 0F 29 74 24 20 0F 28 F1 FF 15 ?? ?? ?? ?? F3 0F 59 C6 FF 15 ?? ?? ?? ?? F3 0F 59 05 ?? ?? ?? ?? 0F 28 74 24 20 F3 0F 58 C0 48 83 C4 38 C3"
-	local scale_ok, scale_found = pcall(mem.FindPattern, "client.dll", scale_pattern)
-	local scale_addr = scale_ok and scale_found and tonumber(scale_found) or nil
-	if not scale_addr or scale_addr == 0 then return false, "ScaleFOV не найден для текущего client.dll" end
 	for _, decl in ipairs({
 		"void* VirtualAlloc(void*, size_t, uint32_t, uint32_t);",
 		"int VirtualProtect(void*, size_t, uint32_t, uint32_t*);",
@@ -1269,7 +1260,7 @@ function ASPECT.install()
 	tramp[10], tramp[11] = 0xff, 0xd0 -- call rax
 	tramp[12], tramp[13], tramp[14], tramp[15], tramp[16], tramp[17] = 0xff, 0x25, 0, 0, 0, 0
 	f.cast("uint64_t*", trampoline + 28)[0] = addr + 15
-	-- Restore prior setup before calling the original; then apply this frame's mode.
+	-- Restore prior setup before calling the original; then apply the aspect.
 	-- Win64 native detour uses volatile XMM0-3 and preserves RBX/RSI/RDI.
 	local stub = {
 		0x53,0x56,0x57,0x48,0x83,0xec,0x20,0x48,0x89,0xd6,0x48,0xbf,
@@ -1279,64 +1270,22 @@ function ASPECT.install()
 		0x8a,0x86,0x51,0x05,0x00,0x00,0x24,0xfd,0x0a,0x47,0x18,0x88,0x86,0x51,0x05,0x00,0x00,
 		0x48,0xc7,0x47,0x08,0x00,0x00,0x00,0x00,0x48,0xb8,0,0,0,0,0,0,0,0,
 		0xff,0xd0,
-		-- Optional post-original snapshot. A nonblocking writer lock and sequence
-		-- counter let Draw reject incomplete samples; no Lua runs on this thread.
-		0x50,0x52,0x83,0x7f,0x1c,0x00,0x74,0x42,0x48,0x85,0xf6,0x74,
-		0x3d,0x31,0xc0,0xba,0x01,0x00,0x00,0x00,0xf0,0x0f,0xb1,0x57,
-		0x20,0x75,0x2f,0xf0,0xff,0x47,0x24,0x8b,0x86,0x98,0x04,0x00,
-		0x00,0x89,0x47,0x28,0x8b,0x86,0xd4,0x04,0x00,0x00,0x89,0x47,
-		0x2c,0x0f,0xb6,0x86,0x51,0x05,0x00,0x00,0x89,0x47,0x30,0x48,
-		0x89,0x77,0x38,0xf0,0xff,0x47,0x24,0xc7,0x47,0x20,0x00,0x00,
-		0x00,0x00,0x5a,0x58,
 		0x48,0x85,0xf6,0x74,0x6e,0xf3,0x0f,0x10,0x07,0x0f,0x57,0xdb,0x0f,0x2f,0xc3,0x76,0x62,
 		0xf3,0x0f,0x10,0x8e,0xd4,0x04,0x00,0x00,0x0f,0x2f,0xcb,0x76,0x55,
 		0xf3,0x0f,0x10,0x96,0x98,0x04,0x00,0x00,0x0f,0x2f,0xd3,0x76,0x48,
 		0x48,0x89,0x77,0x08,0xf3,0x0f,0x11,0x57,0x10,0xf3,0x0f,0x11,0x4f,0x14,
 		0x8a,0x86,0x51,0x05,0x00,0x00,0x24,0x02,0x88,0x47,0x18,
 		0xf3,0x0f,0x11,0x86,0xd4,0x04,0x00,0x00,0x80,0x8e,0x51,0x05,0x00,0x00,0x02,
-		-- Horizontal's eight-byte slot is replaced by a jump to ScaleFOV below.
-		-- Vertical leaves the post-original FOV intact.
-		0x83,0x7f,0x04,0x00,0x75,0x0a,0xf3,0x0f,0x5e,0xc1,0xf3,0x0f,0x59,0xd0,0xeb,0x08,
-		0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0xf3,0x0f,0x11,0x96,0x98,0x04,0x00,0x00,
-		-- Optional post-write snapshot, including the mode and requested ratio.
-		0x50,0x52,0x83,0x7f,0x1c,0x00,0x74,0x49,0x48,0x85,0xf6,0x74,
-		0x44,0x31,0xc0,0xba,0x01,0x00,0x00,0x00,0xf0,0x0f,0xb1,0x57,
-		0x40,0x75,0x36,0xf0,0xff,0x47,0x44,0x8b,0x86,0x98,0x04,0x00,
-		0x00,0x89,0x47,0x48,0x8b,0x86,0xd4,0x04,0x00,0x00,0x89,0x47,
-		0x4c,0x0f,0xb6,0x86,0x51,0x05,0x00,0x00,0x89,0x47,0x50,0x8b,
-		0x07,0x89,0x47,0x54,0x8b,0x47,0x04,0x89,0x47,0x58,0xf0,0xff,
-		0x47,0x44,0xc7,0x47,0x40,0x00,0x00,0x00,0x00,0x5a,0x58,
+		-- Aspect only: leave the post-original FOV unchanged.
+		0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,
+		0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,
+		0xf3,0x0f,0x11,0x96,0x98,0x04,0x00,0x00,
 		0x48,0x83,0xc4,0x20,0x5f,0x5e,0x5b,0xc3
 	}
 	local out = f.cast("uint8_t*", block)
 	for i = 1, #stub do out[i - 1] = stub[i] end
 	f.cast("uint64_t*", block + 84)[0] = trampoline
 	f.cast("uint64_t*", block + 12)[0] = data
-	-- The example uses target aspect / (4/3), independently of the original
-	-- setup's aspect field. Call the engine helper from native code rather than
-	-- entering Lua on the render thread. RSI/RDI and the shadow space are already
-	-- preserved by the detour; the helper returns the scaled FOV in XMM0.
-	local marker = {0x83,0x7f,0x04,0x00,0x75,0x0a,0xf3,0x0f,0x5e,0xc1,0xf3,0x0f,0x59,0xd0,0xeb,0x08}
-	local slot, matches = nil, 0
-	for i = 1, #stub - #marker + 1 do
-		local same = true
-		for j = 1, #marker do if stub[i + j - 1] ~= marker[j] then same = false; break end end
-		if same then slot, matches = i - 1 + 6, matches + 1 end
-	end
-	if matches ~= 1 or #stub > 512 then return false, "неверная разметка native detour" end
-	local extension = block + 512
-	local scale_stub = {
-		0x0f,0x28,0xc2,0xf3,0x0f,0x10,0x0f,0xf3,0x0f,0x59,0x4f,0x68,
-		0x48,0x8b,0x47,0x60,0xff,0xd0,0x0f,0x28,0xd0,0xe9,0,0,0,0
-	}
-	for i = 1, #scale_stub do out[512 + i - 1] = scale_stub[i] end
-	-- Return to the existing short jump, which skips the vertical branch.
-	f.cast("int32_t*", extension + 22)[0] = (block + slot + 8) - (extension + 26)
-	out[slot] = 0xe9
-	f.cast("int32_t*", block + slot + 1)[0] = extension - (block + slot + 5)
-	out[slot + 5], out[slot + 6], out[slot + 7] = 0x90, 0x90, 0x90
-	f.cast("uint64_t*", data + 96)[0] = scale_addr
-	f.cast("float*", data + 104)[0] = 0.75
 	f.cast("float*", data)[0] = 0
 	f.cast("uint32_t*", data + 4)[0] = 0
 	pcall(function() f.C.FlushInstructionCache(f.C.GetCurrentProcess(), f.cast("void*", block), 2048) end)
@@ -1391,80 +1340,16 @@ function ASPECT.restore()
 	-- Do not free: another thread could still be executing the detour.
 	ASPECT.installed = false
 end
-function ASPECT.mode_index(mode)
-	local n = tonumber(mode)
-	if n == 0 or n == 1 then return n end
-	if type(mode) == "string" then
-		local name = mode:lower():match("^%s*(.-)%s*$")
-		if name == "horizontal" then return 0 end
-		if name == "vertical" then return 1 end
-	end
-	return nil
-end
-function ASPECT.sync(value, mode, diagnostic)
+function ASPECT.sync(value)
 	value = tonumber(value) or 0
-	local selected = ASPECT.mode_index(mode)
-	if diagnostic then
-		local state = type(mode) .. ":" .. tostring(mode) .. " => " .. tostring(selected)
-		if state ~= ASPECT.mode_report then
-			print("[osnova aspect menu] raw=" .. state)
-			ASPECT.mode_report = state
-		end
-	else
-		ASPECT.mode_report = nil
-	end
-	if selected == nil then
-		if ASPECT.installed then ASPECT.ffi.cast("float*", ASPECT.data)[0] = 0 end
-		if not ASPECT.mode_warned then print("[osnova camera] Неподдерживаемое значение Aspect Ratio Direction: " .. tostring(mode)); ASPECT.mode_warned = true end
-		return
-	end
-	ASPECT.mode_warned = false
-	if value <= 0 and not diagnostic then
-		if ASPECT.installed then
-			ASPECT.ffi.cast("float*", ASPECT.data)[0] = 0
-			ASPECT.ffi.cast("uint32_t*", ASPECT.data + 28)[0] = 0
-		end
-		return
-	end
 	local ok, err = ASPECT.install()
 	if not ok then
 		if not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(err)) ASPECT.warned = true end
 		return
 	end
-	ASPECT.ffi.cast("uint32_t*", ASPECT.data + 4)[0] = selected
-	ASPECT.ffi.cast("uint32_t*", ASPECT.data + 28)[0] = diagnostic and 1 or 0
-	ASPECT.ffi.cast("float*", ASPECT.data)[0] = value > 0 and math.max(0.5, math.min(2.5, value)) or 0
-end
-
-function ASPECT.report(diagnostic)
-	if not ASPECT.installed then ASPECT.report_seq = nil; return end
-	if not diagnostic then
-		ASPECT.report_seq = tonumber(ASPECT.ffi.cast("volatile uint32_t*", ASPECT.data + 36)[0])
-		return
-	end
-	local now = common.Time()
-	if ASPECT.report_time and now >= ASPECT.report_time and now - ASPECT.report_time < 3 then return end
-	local f, data = ASPECT.ffi, ASPECT.data
-	local seq = f.cast("volatile uint32_t*", data + 36)
-	local before = tonumber(seq[0])
-	if before == 0 or bit.band(before, 1) ~= 0 or before == ASPECT.report_seq then return end
-	local fov = tonumber(f.cast("volatile float*", data + 40)[0])
-	local aspect = tonumber(f.cast("volatile float*", data + 44)[0])
-	local flags = tonumber(f.cast("volatile uint32_t*", data + 48)[0])
-	local view = tonumber(f.cast("volatile uint64_t*", data + 56)[0])
-	if tonumber(seq[0]) ~= before then return end
-	ASPECT.report_seq, ASPECT.report_time = before, now
-	print(string.format("[osnova aspect diag] view=%.0f fov=%.4f aspect=%.5f flags=0x%02x custom=%d (post-original)", view, fov, aspect, flags, bit.band(flags, 2) ~= 0 and 1 or 0))
-	local after_seq = f.cast("volatile uint32_t*", data + 68)
-	local after_before = tonumber(after_seq[0])
-	if after_before == 0 or bit.band(after_before, 1) ~= 0 then return end
-	local applied_fov = tonumber(f.cast("volatile float*", data + 72)[0])
-	local applied_aspect = tonumber(f.cast("volatile float*", data + 76)[0])
-	local applied_flags = tonumber(f.cast("volatile uint32_t*", data + 80)[0])
-	local target = tonumber(f.cast("volatile float*", data + 84)[0])
-	local mode = tonumber(f.cast("volatile uint32_t*", data + 88)[0])
-	if tonumber(after_seq[0]) ~= after_before then return end
-	print(string.format("[osnova aspect applied] mode=%d target=%.3f fov=%.4f aspect=%.5f flags=0x%02x", mode, target, applied_fov, applied_aspect, applied_flags))
+	-- Zero is an explicit reset to 1.30, not a disabled hook or last value.
+	local aspect = value <= 0 and 1.30 or math.max(0.5, math.min(2.5, value))
+	ASPECT.ffi.cast("float*", ASPECT.data)[0] = aspect
 end
 
 -- custom scope overlay. Works independently of AA master. UI is in World > Extra.
@@ -4317,13 +4202,11 @@ callbacks.Register("Draw", "osnova_camera", function()
 	end)
 	if not ok and not VM.reported then print("[osnova camera] Viewmodel: " .. tostring(err)) VM.reported = true end
 	local aspect_ok, aspect_err = pcall(function()
-		local diagnostic = g.aspect_diag:GetValue()
-		ASPECT.sync(g.aspect_ratio:GetValue(), g.aspect_mode:GetValue(), diagnostic)
-		ASPECT.report(diagnostic)
+		ASPECT.sync(g.aspect_ratio:GetValue())
 	end)
 	if not aspect_ok and not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(aspect_err)) ASPECT.warned = true end
 end)
-print("[osnova camera] aspect + viewmodel loaded (camera-v11)")
+print("[osnova camera] aspect + viewmodel loaded (camera-v12)")
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
 callbacks.Register("Unload", "aa_air_stop_unload", function()
