@@ -46,12 +46,13 @@ void clear_glow(GlowEngine&, void* entity, std::uint32_t index);
 class GlowRuntime {
 public:
     GlowRuntime(const esp::PlayerEspConfig& players, const esp::WorldEspConfig& world,
-                GlowEngine& engine, GlowEntityEngine& entities)
-        : players(players), world(world), engine(engine), entities(entities) {}
+                GlowEngine& engine, GlowEntityEngine& entities, InputBitmap input = {})
+        : players(players), world(world), engine(engine), entities(entities), keys(input) {}
     const esp::PlayerEspConfig& players;
     const esp::WorldEspConfig& world;
     GlowEngine& engine;
     GlowEntityEngine& entities;
+    InputBitmap keys;
     bool grenades_active = false;
     bool weapons_active = false; // owner +0x6B8 (glow subobject +0x6A0)
     std::int32_t bomb_handle = -1; // owner +0x6F4 (subobject +0x6DC)

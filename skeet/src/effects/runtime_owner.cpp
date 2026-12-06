@@ -214,7 +214,8 @@ struct EffectsRuntimeOwner::Data {
                        offset(source.storage.offsets().globals, 0x430C8993u),
                        offset(source.storage.offsets().globals, 0x49D93E62u) - 0x18u,
                        0,
-                       false},
+                       false,
+                       offset(source.storage.offsets().globals, 0x5C9F0FBBu)},
               rotations{crt.trigonometry().sine, crt.trigonometry().cosine,
                         history.recording_bindings().publication.arccosine,
                         history.recording_bindings().publication.atan2},
@@ -314,7 +315,7 @@ struct EffectsRuntimeOwner::Data {
          void* key_values)
         : storage(checked(source, bindings, settings, imports, key_values)), engine(bindings),
           configuration(settings), materials(storage.data(), key_values),
-          models(materials, settings.colored_model_settings()), world_interfaces(storage.data()),
+          models(materials, settings.colored_model_settings(), &settings.other_esp_settings().world, storage.input_runtime().bitmap()), world_interfaces(storage.data()),
           world(settings.effects_settings(), world_interfaces,
                 world_fields(storage.offsets().globals),
                 storage.data().native_cell<std::uint8_t>(0x43468E58u)),

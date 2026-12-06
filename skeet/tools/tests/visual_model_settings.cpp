@@ -14,6 +14,8 @@ static void verify(skeet::ConfigRegistries& registry, skeet::esp::ColoredModelsS
     assert(skeet::find_config(root, 0x72F77404u) == &s.ragdoll_color);
     assert(skeet::find_config(root, 0x72F77406u) == &s.teammate_ragdoll_material);
     assert(s.shadow_material.value == 1 && s.ragdoll_material.value == 0);
+    assert(skeet::find_config(root, 0x72F77901u) == &s.weapon_behind_wall.enabled);
+    assert(skeet::find_config(root, 0x72F77903u) == &s.weapon_behind_wall.material);
     s.ragdolls.value = 1;
     s.teammate_disable_model_occlusion.value = 1;
     assert(!s.teammate_ragdolls.value && !s.disable_model_occlusion.value);

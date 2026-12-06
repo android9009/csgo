@@ -126,8 +126,8 @@ void GlowRuntime::update() {
             update_glow(engine, entity, entities.player_glow_index(entity), rgba);
         }
     }
-    const bool enable_weapons = (world.dropped_weapons.value & 4) && !entities.suspended();
-    const bool enable_grenades = world.grenade_dropped_enable.value &&
+    const bool enable_weapons = world.dropped_weapon_enable.value && hotkey_active(world.dropped_weapon_key.value.binding, keys) && (world.dropped_weapons.value & 4) && !entities.suspended();
+    const bool enable_grenades = world.grenade_dropped_enable.value && hotkey_active(world.grenade_key.value.binding, keys) &&
                                  world.grenade_dropped_glow.value && !entities.suspended();
     const bool was_weapons = weapons_active, was_grenades = grenades_active;
     const bool needs_cleanup = was_weapons || was_grenades;
@@ -154,7 +154,7 @@ void GlowRuntime::update() {
     auto* planted_bombs = entities.planted_bombs();
     if (!planted_bombs)
         return;
-    if (world.bomb.enabled.value && world.bomb_glow.value && !entities.suspended() &&
+    if (world.bomb.enabled.value && hotkey_active(world.bomb_key.value.binding, keys) && world.bomb_glow.value && !entities.suspended() &&
         field<std::int32_t>(planted_bombs, 0xC)) {
         auto* entries = field<void**>(planted_bombs, 0);
         void* entity = entries[0];

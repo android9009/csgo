@@ -15,7 +15,7 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
     const bool team_activation = c.teammate_config
         ? c.teammate_config->enabled.value && hotkey_active(c.teammate_config->activation.value.binding, c.keys)
         : bool(owner.frame.activation);
-    if (c.world_config.bomb.enabled.value && c.world_config.bomb_timer.value && owner.frame.timer > 0.0f &&
+    if (c.world_config.bomb.enabled.value && hotkey_active(c.world_config.bomb_key.value.binding, c.keys) && c.world_config.bomb_timer.value && owner.frame.timer > 0.0f &&
         owner.notice_entity != -1) {
         const auto site = c.entities.bomb_site(owner.notice_entity);
         const auto fraction =
@@ -50,7 +50,9 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
             c.entities.dispatch(queue, owner, cursor, c, *initial_view, entity, handler);
             continue;
         }
-        const auto scan_options = std::uint32_t(c.world_config.dropped_weapons.value);
+        const auto scan_options = c.world_config.dropped_weapon_enable.value &&
+            hotkey_active(c.world_config.dropped_weapon_key.value.binding, c.keys)
+            ? std::uint32_t(c.world_config.dropped_weapons.value) : 0u;
         // This branch already captured an absent class handler. The native
         // owner has no deferred specialized vector and does not look it up
         // again after the IsWeapon engine call.

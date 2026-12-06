@@ -9,7 +9,15 @@ void colored(ConfigLink& registry, ColoredWorldItem& item, std::uint32_t enabled
 }
 }
 
+void initialize_world_item_hotkeys(ConfigRegistries& r, WorldEspConfig& c) noexcept {
+    initialize_hotkey_config(r, c.dropped_weapon_key, 0x72F77801u, 0x1B, HotkeyMode::always);
+    initialize_hotkey_config(r, c.grenade_key, 0x72F77802u, 0x1B, HotkeyMode::always);
+    initialize_hotkey_config(r, c.bomb_key, 0x72F77803u, 0x1B, HotkeyMode::always);
+    initialize_hotkey_config(r, c.hostage_key, 0x72F77804u, 0x1B, HotkeyMode::always);
+}
 void initialize_independent_world_items(ConfigLink& r, WorldEspConfig& c) noexcept {
+    initialize_boolean_config(r, c.dropped_weapon_enable, 0x72F77805u);
+    c.dropped_weapon_enable.value = 1; // preserve legacy weapon ESP for old configurations
     initialize_boolean_config(r, c.grenade_dropped_enable, 0x72F77701u);
     initialize_boolean_config(r, c.grenade_dropped_icon, 0x72F77702u);
     initialize_color_config(r, c.grenade_dropped_icon_color, 0x72F77703u, 0xC8FFFFFFu);
@@ -80,6 +88,7 @@ void initialize_shared_esp_config(ConfigRegistries& registry, SharedEspConfig& c
 void initialize_other_esp_settings(ConfigRegistries& registry,
                                    OtherEspSettings& settings) noexcept {
     initialize_world_esp_config(registry.descriptors, settings.world);
+    initialize_world_item_hotkeys(registry, settings.world);
     initialize_screen_overlay_config(registry.descriptors, settings.overlays);
     initialize_grenade_esp_config(registry.descriptors, settings.grenades);
     initialize_shared_esp_config(registry, settings.shared);

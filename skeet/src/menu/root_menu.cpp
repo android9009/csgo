@@ -246,16 +246,17 @@ struct WorldItemPreview {
         std::unique_ptr<Checkbox> checkbox;
         std::unique_ptr<ColorPicker> picker;
         std::unique_ptr<ComboBox> choice;
-        ModelPreview(Category& category, WidgetIdentities& ids, std::u16string_view label) {
-            checkbox = std::make_unique<Checkbox>(&category, label, &enabled, ids);
-            picker = std::make_unique<ColorPicker>(&category, &color, ids);
-            choice = std::make_unique<ComboBox>(&category, u"", &material, false, ids);
+        ModelPreview(Category& category, WidgetIdentities& ids, std::u16string_view label,
+                     std::uint8_t* saved_enable, std::uint32_t* saved_color, std::int32_t* saved_material) {
+            checkbox = std::make_unique<Checkbox>(&category, label, saved_enable ? saved_enable : &enabled, ids);
+            picker = std::make_unique<ColorPicker>(&category, saved_color ? saved_color : &color, ids);
+            choice = std::make_unique<ComboBox>(&category, u"", saved_material ? saved_material : &material, false, ids);
             choice->set_options({{u"Default", 0}, {u"Solid", 1}, {u"Shaded", 2},
                                  {u"Metallic", 3}, {u"Glow", 4}, {u"Bubble", 5}, {u"Original", 6}});
             checkbox->script_skip = picker->script_skip = choice->script_skip = true;
             checkbox->callbacks.push_back({this, [](void* context, Widget&) {
                 auto& self = *static_cast<ModelPreview*>(context);
-                self.choice->set_visible(self.enabled != 0);
+                self.choice->set_visible(self.checkbox->value && *self.checkbox->value);
             }});
             choice->set_visible(false);
             category.elements.push_back(checkbox.get());
@@ -290,16 +291,17 @@ struct WorldItemPreview {
     };
     std::vector<std::unique_ptr<EspOption>> esp_options;
     WorldItemPreview(Tab& tab, WidgetIdentities& ids, std::u16string_view name,
-                     std::uint8_t* saved_enable = nullptr)
+                     std::uint8_t* saved_enable = nullptr, RegisteredHotkey* saved_key = nullptr)
         : category(&tab, name, {12, 12, 0, 5}, 12, true, ids) {
         enable_control = std::make_unique<Checkbox>(&category, u"Enable", saved_enable ? saved_enable : &enabled, ids);
-        binding_control = std::make_unique<HotkeyWidget>(&category, &binding, true, ids);
+        binding_control = std::make_unique<HotkeyWidget>(&category, saved_key ? saved_key : &binding, true, ids);
         enable_control->script_skip = binding_control->script_skip = true;
         category.elements.push_back(enable_control.get());
         category.elements.push_back(binding_control.get());
     }
-    void add_model(WidgetIdentities& ids, std::u16string_view label) {
-        models.push_back(std::make_unique<ModelPreview>(category, ids, label));
+    void add_model(WidgetIdentities& ids, std::u16string_view label,
+                   std::uint8_t* enabled = nullptr, std::uint32_t* color = nullptr, std::int32_t* material = nullptr) {
+        models.push_back(std::make_unique<ModelPreview>(category, ids, label, enabled, color, material));
     }
     void add_esp(WidgetIdentities& ids, std::initializer_list<const char16_t*> options,
                  std::int32_t* saved_bits = nullptr, ColorPicker* first_color = nullptr,
@@ -403,10 +405,10 @@ struct RootVisualsTab final : Tab {
           local_preview(this, u"Player ESP (preview only)", {12, 12, 0, 24}, 8, false, b.identities),
           teammate_player(this, u"Player ESP", {12, 12, 0, 24}, 16, false, b.identities),
           removals_category(this, u"Removals", {0, 12, 8, 5}, 1, false, b.identities),
-          weapon_items(*this, b.identities, u"Weapon"),
-          bomb_items(*this, b.identities, u"C4", menu_detail::value<BooleanConfig>(b.configuration, 0xF2937E07u)),
-          other_items(*this, b.identities, u"Hostages", menu_detail::value<BooleanConfig>(b.configuration, 0x559F78DCu)),
-          grenade_items(*this, b.identities, u"Grenades", menu_detail::value<BooleanConfig>(b.configuration, 0x72F77701u)) {
+          weapon_items(*this, b.identities, u"Weapon", menu_detail::value<BooleanConfig>(b.configuration, 0x72F77805u), menu_detail::value<HotkeyConfig>(b.configuration, 0x72F77801u)),
+          bomb_items(*this, b.identities, u"C4", menu_detail::value<BooleanConfig>(b.configuration, 0xF2937E07u), menu_detail::value<HotkeyConfig>(b.configuration, 0x72F77803u)),
+          other_items(*this, b.identities, u"Hostages", menu_detail::value<BooleanConfig>(b.configuration, 0x559F78DCu), menu_detail::value<HotkeyConfig>(b.configuration, 0x72F77804u)),
+          grenade_items(*this, b.identities, u"Grenades", menu_detail::value<BooleanConfig>(b.configuration, 0x72F77701u), menu_detail::value<HotkeyConfig>(b.configuration, 0x72F77802u)) {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
         selector_category.elements.push_back(&selector);
@@ -526,7 +528,10 @@ struct RootVisualsTab final : Tab {
         weapon_model->name = u"Chams visible";
         for (auto hash : {0x83BE3FA7u, 0x118A8443u, 0x6D66C717u})
             move_control(models, weapon_items.category, hash);
-        weapon_items.add_model(b.identities, u"Chams behind wall");
+        weapon_items.add_model(b.identities, u"Chams behind wall",
+            menu_detail::value<BooleanConfig>(b.configuration, 0x72F77901u),
+            menu_detail::value<ColorConfig>(b.configuration, 0x72F77902u),
+            menu_detail::value<IntegerConfig>(b.configuration, 0x72F77903u));
         bomb_items.add_esp(b.identities, {u"Box", u"Text", u"Timer", u"Glow", u"Distance"}, nullptr, nullptr,
             {nullptr, menu_detail::value<ColorConfig>(b.configuration, 0x72F77602u),
              menu_detail::value<ColorConfig>(b.configuration, 0x72F77604u),

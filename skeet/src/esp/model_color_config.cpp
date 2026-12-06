@@ -25,6 +25,10 @@ void occluded_group(ConfigLink& registry, OccludedModelColorGroup& c, std::uint3
 }
 
 void initialize_extra_model_materials(ConfigLink& r, ColoredModelsSettings& s) noexcept {
+    initialize_boolean_config(r, s.weapon_behind_wall.enabled, 0x72F77901u);
+    initialize_color_config(r, s.weapon_behind_wall.primary_color, 0x72F77902u, 0xFF6E1032u);
+    initialize_integer_config(r, s.weapon_behind_wall.material, 0x72F77903u, 1);
+    initialize_color_config(r, s.weapon_behind_wall.secondary_color, 0x72F77904u, 0xFFFFFFFFu);
     initialize_integer_config(r, s.shadow_material, 0x72F77401u, 1);
     initialize_color_config(r, s.shadow_secondary, 0x72F77402u, 0xFFFFFFFFu);
     initialize_integer_config(r, s.ragdoll_material, 0x72F77403u, 0);

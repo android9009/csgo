@@ -61,9 +61,12 @@ C4 Text and Distance now independently draw the dropped bomb; Timer controls the
 planted-bomb timer/warnings and Glow controls planted-bomb glow, each with its
 own saved color. Hostages Box, Text and Distance use independent saved settings
 and colors rather than Enemy settings. Those options default off in older
-configs. Weapon Enable and all four Enable hotkeys are still UI-only. Grenades Enable
-and the dropped-grenade Icon, Text, Glow and Distance controls are saved. Weapon behind-wall chams, C4 Box/chams, Hostages Health/Glow/chams
-and Grenades chams remain UI-only. These changes have not been verified in game.
+configs. All four groups have saved Enable and hotkey settings for their ESP and glow.
+Weapon Enable and its key also gate dropped-weapon chams; its visible and
+behind-wall material controls apply to unowned non-grenade weapons. Existing
+owned-weapon chams retain their original behavior. C4 Box/chams, Hostages
+Health/Glow/chams and Grenades chams remain UI-only. Grenades Enable and its
+dropped-grenade Icon, Text, Glow and Distance controls are saved. These changes have not been verified in game.
 
 World and Weapon each use two columns. Weapon / Grenades is for dropped
 grenades and provides Icon, Text, Glow and Distance plus visible/behind-wall

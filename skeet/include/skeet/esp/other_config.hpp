@@ -10,6 +10,8 @@ struct ColoredWorldItem {
 struct WorldEspConfig {
     BooleanConfig radar, spectators;
     IntegerConfig dropped_weapons;
+    BooleanConfig dropped_weapon_enable;
+    HotkeyConfig dropped_weapon_key, grenade_key, bomb_key, hostage_key;
     ColorConfig dropped_weapon_color;
     ColorConfig dropped_weapon_text_color, dropped_weapon_glow_color;
     ColorConfig dropped_weapon_ammo_color, dropped_weapon_distance_color;
@@ -68,6 +70,7 @@ struct OtherEspSettings {
                                      0};
 };
 
+void initialize_world_item_hotkeys(ConfigRegistries& registry, WorldEspConfig& config) noexcept;
 void initialize_independent_world_items(ConfigLink& registry, WorldEspConfig& config) noexcept;
 void initialize_extra_weapon_colors(ConfigLink& registry, WorldEspConfig& config) noexcept;
 void initialize_world_esp_config(ConfigLink& registry, WorldEspConfig& config) noexcept;

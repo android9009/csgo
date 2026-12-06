@@ -99,8 +99,9 @@ ModelShotState::ModelShotState(engine::NativeDataImage& data)
       bones_end(data.native_cell<void*>(0x434797A4u)),
       origin(data.native_cell<std::array<float, 3>>(0x4347BDF0u)) {}
 ModelRenderRuntime::ModelRenderRuntime(ModelMaterialInterfaces& i,
-                                       const esp::ColoredModelsSettings& s)
-    : interfaces(i), settings(s) {
+                                       const esp::ColoredModelsSettings& s,
+                                       const esp::WorldEspConfig* world, InputBitmap keys)
+    : interfaces(i), settings(s), world_items(world), item_keys(keys) {
     const esp::ModelColorGroup* groups[] = {&s.player,           &s.teammate, &s.local_player,
                                             &s.local_fake,       &s.on_shot,  &s.hands,
                                             &s.weapon_viewmodel, &s.weapons};
@@ -115,6 +116,8 @@ ModelRenderRuntime::ModelRenderRuntime(ModelMaterialInterfaces& i,
     materials[9].secondary = &s.ragdoll_secondary;
     materials[10].kind = &s.teammate_ragdoll_material;
     materials[10].secondary = &s.teammate_ragdoll_secondary;
+    materials[11].kind = &s.weapon_behind_wall.material;
+    materials[11].secondary = &s.weapon_behind_wall.secondary_color;
 }
 void ModelRenderRuntime::initialize_resources() {
     void** textures[] = {&base_texture, &metallic_environment, &glow_environment,
@@ -453,6 +456,35 @@ bool ModelRenderRuntime::teammate(void* entity, const ModelEntityBindings& b) {
 }
 bool ModelRenderRuntime::draw_weapon(void* studio, const ModelDrawArguments& args,
                                      RenderedModel category, const ModelEntityBindings& b) {
+    if (category == RenderedModel::unowned_weapon) {
+        auto* renderable = read<std::byte*>(args.info, 0x18);
+        auto* entity = renderable ? renderable - 4 : nullptr;
+        if (!entity || !b.weapon_definition) return false;
+        const auto definition = read<std::uint16_t>(entity, b.weapon_definition);
+        if (esp::is_dropped_grenade(definition) || definition == 49) return false;
+        if (world_items && (!world_items->dropped_weapon_enable.value ||
+            !hotkey_active(world_items->dropped_weapon_key.value.binding, item_keys))) return false;
+        const auto saved = save_state(studio);
+        const auto& behind = settings.weapon_behind_wall;
+        if (behind.enabled.value) {
+            if (auto* material = prepare_material(&materials[11])) {
+                invoke<void>(material, 29, std::int32_t(0x8000), true);
+                invoke<void>(material, 29, std::int32_t(0x4000), true);
+                override_material(studio, material);
+                modulate(studio, behind.primary_color.value);
+                limit_alpha(studio, behind.primary_color.value);
+                original_draw(studio, args);
+                override_material(studio, nullptr);
+                invoke<void>(material, 29, std::int32_t(0x8000), false);
+                invoke<void>(material, 29, std::int32_t(0x4000), false);
+                restore_state(studio, saved);
+            }
+        }
+        if (settings.weapons.enabled.value) apply_single_pass(studio, 7);
+        original_draw(studio, args);
+        restore_state(studio, saved);
+        return true;
+    }
     if (category != RenderedModel::owned_weapon && category != RenderedModel::world_weapon_model)
         return false;
     const auto saved = save_state(studio);

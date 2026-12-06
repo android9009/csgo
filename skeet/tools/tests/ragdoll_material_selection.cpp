@@ -15,6 +15,7 @@ int main() {
     assert(team.visible_color == s.teammate_ragdoll_color.value);
     assert(enemy.material->kind == &s.ragdoll_material);
     assert(team.material->kind == &s.teammate_ragdoll_material);
+    assert(runtime.materials[11].kind == &s.weapon_behind_wall.material);
     assert(runtime.materials[8].kind == &s.shadow_material);
     assert(runtime.materials[8].secondary == &s.shadow_secondary);
     auto normal = runtime.player_pass(false, false, false, false);

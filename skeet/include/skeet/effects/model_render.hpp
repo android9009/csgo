@@ -1,5 +1,6 @@
 #pragma once
 #include "skeet/esp/model_color_config.hpp"
+#include "skeet/esp/other_config.hpp"
 #include "skeet/esp/effects_config.hpp"
 #include "skeet/rage_hitboxes.hpp"
 #include "skeet/animation/bones.hpp"
@@ -154,6 +155,7 @@ struct ModelEntityBindings {
     std::uint32_t move_parent; // resolved 0x49D93E62 property minus 0x18
     std::int32_t game_type;
     bool teammates_are_enemies;
+    std::uint32_t weapon_definition;
 };
 struct FakeModelPose {
     bool available; // native 0x43475940
@@ -293,10 +295,13 @@ class ModelRenderRuntime {
 public:
     ModelRenderHooks* hooks = nullptr;
     ModelRenderRuntime(ModelMaterialInterfaces& interfaces,
-                       const esp::ColoredModelsSettings& settings);
+                       const esp::ColoredModelsSettings& settings,
+                       const esp::WorldEspConfig* world = nullptr, InputBitmap keys = {});
     ModelMaterialInterfaces& interfaces;
     const esp::ColoredModelsSettings& settings;
-    std::array<ModelMaterial, 11> materials;
+    const esp::WorldEspConfig* world_items;
+    InputBitmap item_keys;
+    std::array<ModelMaterial, 12> materials;
     void* solid_material = nullptr; // owner +0x678; located by hash 0xF4A7A78A
     void* shadow_material = nullptr; // +0x680; hash 0x27DB215F
     void* base_texture = nullptr; // +0x694

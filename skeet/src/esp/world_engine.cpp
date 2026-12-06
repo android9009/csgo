@@ -60,13 +60,16 @@ void WorldEntityEngine::dispatch(ui::RenderQueue& queue, EspFrameOwner& owner, s
                                  EntityOverlayHandler handler) {
     switch (handler) {
     case EntityOverlayHandler::hostage:
-        hostage(queue, frame, view, entity);
+        if (hotkey_active(frame.world_config.hostage_key.value.binding, frame.keys))
+            hostage(queue, frame, view, entity);
         break;
     case EntityOverlayHandler::dropped_bomb:
-        dropped_bomb(queue, owner, frame, entity);
+        if (hotkey_active(frame.world_config.bomb_key.value.binding, frame.keys))
+            dropped_bomb(queue, owner, frame, entity);
         break;
     case EntityOverlayHandler::planted_bomb:
-        planted_bomb(queue, owner, cursor, frame, view, entity);
+        if (hotkey_active(frame.world_config.bomb_key.value.binding, frame.keys))
+            planted_bomb(queue, owner, cursor, frame, view, entity);
         break;
     case EntityOverlayHandler::grenade_projectile:
         grenade(queue, owner, frame, entity);
@@ -75,7 +78,9 @@ void WorldEntityEngine::dispatch(ui::RenderQueue& queue, EspFrameOwner& owner, s
         inferno(queue, owner, frame, view, entity);
         break;
     case EntityOverlayHandler::defuse_kit:
-        defuse_kit(queue, owner, frame, view, entity);
+        if (frame.world_config.dropped_weapon_enable.value &&
+            hotkey_active(frame.world_config.dropped_weapon_key.value.binding, frame.keys))
+            defuse_kit(queue, owner, frame, view, entity);
         break;
     case EntityOverlayHandler::none:
         break;
@@ -86,7 +91,9 @@ void WorldEntityEngine::collect_dropped(WorldEntityScan& scan, WorldEntityScan& 
                                         std::int32_t index, std::uint32_t options,
                                         const EspFrameOwner& owner, const EspFrameContext& frame) {
     const auto& config = frame.world_config;
-    if (!options && !config.grenade_dropped_enable.value)
+    const bool grenade_enabled = config.grenade_dropped_enable.value &&
+        hotkey_active(config.grenade_key.value.binding, frame.keys);
+    if (!options && !grenade_enabled)
         return;
     const auto& offsets = bindings_.offsets;
     std::uint16_t definition;
@@ -108,7 +115,7 @@ void WorldEntityEngine::collect_dropped(WorldEntityScan& scan, WorldEntityScan& 
         definition = 55;
     }
     const bool grenade = is_dropped_grenade(definition);
-    if (grenade ? !config.grenade_dropped_enable.value : !options)
+    if (grenade ? !grenade_enabled : !options)
         return;
     Point screen;
     if (!project_point(frame.draw.projection, field<Vector3>(entity, offsets.origin), screen) ||

@@ -5,6 +5,12 @@ int main() {
     skeet::StandaloneConfigRegistries registry;
     skeet::esp::WorldEspConfig w{};
     skeet::esp::initialize_world_esp_config(registry.descriptors, w);
+    skeet::esp::initialize_world_item_hotkeys(registry, w);
+    assert(skeet::find_config(registry.descriptors, 0x72F77801u) == &w.dropped_weapon_key);
+    assert(skeet::find_config(registry.descriptors, 0x72F77802u) == &w.grenade_key);
+    assert(skeet::find_config(registry.descriptors, 0x72F77803u) == &w.bomb_key);
+    assert(skeet::find_config(registry.descriptors, 0x72F77804u) == &w.hostage_key);
+    assert(w.dropped_weapon_enable.value);
     assert(skeet::find_config(registry.descriptors, 0xA10DC407u) == &w.dropped_weapon_color);
     assert(skeet::find_config(registry.descriptors, 0x72F77501u) == &w.dropped_weapon_text_color);
     assert(skeet::find_config(registry.descriptors, 0x72F77502u) == &w.dropped_weapon_glow_color);

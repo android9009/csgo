@@ -135,7 +135,7 @@ struct EspRuntimeOwner::Data {
                          engine.variables.at(0x43467A8C), engine.variables.at(0x4346A568),
                          player_state.adjustments(), source.offsets()}),
           glow(configuration.player_esp_settings().player, configuration.other_esp_settings().world,
-               glow_engine, glow_entities),
+               glow_engine, glow_entities, source.input_runtime().bitmap()),
           sight{source.data().native_cell<void*>(0x4346A514),
                 source.data().native_cell<void*>(0x43468260),
                 engine.variables.at(0x4346A850),

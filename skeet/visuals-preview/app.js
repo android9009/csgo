@@ -2,7 +2,7 @@
    No values are sent to or read from the game. */
 const state = {
   tab: 'Enemy',
-  data: {Enemy: {Enable: true}, Teammate: {Enable: true}, Local: {}, Weapon: {}, World: {}},
+  data: {Enemy: {Enable: true}, Teammate: {Enable: true}, Local: {}, Weapon: {"Weapon enable": true}, World: {}},
   colors: {}, selects: {}, multiselects: {}, keys: {}, modes: {},
 };
 const panels = document.querySelector('#panels');
@@ -56,7 +56,7 @@ function openPopup(anchor, type) {
   popup.className='option-popup'; popup.setAttribute('role','listbox');
   if(type === 'multi') popup.setAttribute('aria-multiselectable','true');
   popup.style.cssText=`left:${rect.left}px;top:${Math.max(0, Math.min(rect.bottom + scale, innerHeight - height - 3))}px;width:${rect.width}px;max-height:${height}px;--option-height:${rowHeight}px;--option-font:${Math.max(11 * scale, matchMedia('(pointer: coarse)').matches ? 8 : 0)}px`;
-  const chosen = type === 'combo' ? (state.selects[id] ?? values[0]) : (state.multiselects[id] || []);
+  const chosen = type === 'combo' ? (state.selects[id] ?? anchor.textContent) : (state.multiselects[id] || []);
   popup.innerHTML=values.map(v=>`<button type="button" role="option" data-option="${attr(v)}" aria-selected="${type==='combo'?chosen===v:chosen.includes(v)}">${esc(v)}</button>`).join('');
   popup.addEventListener('click', event => {
     const option=event.target.closest('[data-option]'); if(!option)return;
@@ -135,7 +135,7 @@ function otherPanel(){
 }
 function itemChams(key, label) {
   let out=checkbox(label,{key,color:true});
-  if(active(key)) out+=select('',materials,key+' material');
+  if(active(key)) out+=select('',materials,key+' material',key==='Weapon behind wall'?'Solid':'Default');
   return out;
 }
 function espOptions(group, labels) {
