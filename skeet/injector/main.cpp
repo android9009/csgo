@@ -17,7 +17,8 @@ namespace
 
     void print_banner()
     {
-        SetConsoleTitleA("skeet injector");
+        SetConsoleTitleA("skeet injector - updater v2");
+        puts("Skeet loader - updater v2");
         puts("fixed by bob and spiny <3");
         puts("            best loader                 ");
         puts(">.<");
@@ -68,6 +69,33 @@ namespace
         return path.size() < MAX_PATH;
     }
 
+    // Compare bytes, not modification dates: copied DLLs can have arbitrary timestamps.
+    bool file_matches_download(const std::wstring& path, const std::vector<std::uint8_t>& bytes)
+    {
+        HANDLE file = CreateFileW(path.c_str(), GENERIC_READ,
+                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                  nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return false;
+        LARGE_INTEGER size{};
+        bool same = GetFileSizeEx(file, &size) && size.QuadPart >= 0 &&
+                    static_cast<unsigned long long>(size.QuadPart) == bytes.size();
+        std::uint8_t buffer[16384];
+        std::size_t offset = 0;
+        while (same && offset < bytes.size()) {
+            const DWORD wanted = static_cast<DWORD>(
+                (bytes.size() - offset < sizeof(buffer)) ? bytes.size() - offset : sizeof(buffer));
+            DWORD read = 0;
+            if (!ReadFile(file, buffer, wanted, &read, nullptr) || read != wanted ||
+                std::memcmp(buffer, bytes.data() + offset, wanted) != 0) {
+                same = false;
+                break;
+            }
+            offset += read;
+        }
+        CloseHandle(file);
+        return same;
+    }
+
     bool download_latest_dll()
     {
         std::wstring directory, path;
@@ -85,13 +113,14 @@ namespace
         if (!connection.value) { print_status("[-]", "Cannot connect to GitHub."); return false; }
         HttpHandle request(WinHttpOpenRequest(connection.value, L"GET",
             L"/repos/android9009/csgo/contents/skeet/binaries/skeet.dll?ref=arena%2F6416c848-csgo",
-            nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
+            nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+            WINHTTP_FLAG_SECURE | WINHTTP_FLAG_REFRESH));
         if (!request.value) { print_status("[-]", "Cannot create GitHub request."); return false; }
         DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
         if (!WinHttpSetOption(request.value, WINHTTP_OPTION_REDIRECT_POLICY, &redirects, sizeof(redirects))) {
             print_status("[-]", "Cannot configure HTTPS redirect policy."); return false;
         }
-        constexpr wchar_t headers[] = L"Accept: application/vnd.github.raw+json\r\nCache-Control: no-cache\r\n";
+        constexpr wchar_t headers[] = L"Accept: application/vnd.github.raw+json\r\nCache-Control: no-cache, no-store\r\nPragma: no-cache\r\n";
         if (!WinHttpSendRequest(request.value, headers, DWORD(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
             !WinHttpReceiveResponse(request.value, nullptr)) {
             print_status("[-]", "GitHub download failed. Check internet access."); return false;
@@ -128,6 +157,11 @@ namespace
         if (!loader::valid_x86_dll(bytes)) {
             print_status("[-]", "GitHub response is not a complete Windows x86 DLL."); return false;
         }
+        if (file_matches_download(path, bytes)) {
+            print_status("[+]", "Local skeet.dll matches the latest DLL from GitHub.");
+            return true;
+        }
+        print_status("[*]", "Local DLL is missing or different; installing downloaded version.");
         wchar_t temporary[MAX_PATH]{};
         if (!GetTempFileNameW(directory.c_str(), L"skt", 0, temporary)) {
             print_status("[-]", "Cannot create a temporary file beside the loader."); return false;
@@ -147,7 +181,7 @@ namespace
             print_status("[-]", "Cannot save downloaded DLL; existing DLL was left untouched.");
             return false;
         }
-        print_status("[+]", "Latest DLL downloaded and validated.");
+        print_status("[+]", "Local skeet.dll updated from GitHub and validated.");
         return true;
     }
 
@@ -340,7 +374,7 @@ namespace
             print_status("[-]", "skeet.dll not found beside the loader."); return false;
         }
         if (GetModBase(process_id, L"skeet.dll")) {
-            print_status("[-]", "skeet.dll is already loaded; refusing duplicate injection."); return false;
+            print_status("[-]", "skeet.dll is already loaded. Restart the game before updating/injecting."); return false;
         }
 
         // Upstream can rewrite the target's NtOpenFile. Keep that capability
@@ -433,12 +467,12 @@ namespace
         HANDLE process = OpenProcess(kProcessAccess, FALSE, pid);
         if (!process) { print_status("[-]", "Cannot open game process. Try administrator rights."); return false; }
         if (GetModBase(pid, L"skeet.dll")) {
-            print_status("[-]", "skeet.dll is already loaded; refusing duplicate injection.");
+            print_status("[-]", "skeet.dll is already loaded. Restart the game before updating/injecting.");
             CloseHandle(process);
             return false;
         }
         std::uint32_t stable_panel = 0;
-        const bool result = download_latest_dll() && wait_for_menu(process, pid, stable_panel) &&
+        const bool result = wait_for_menu(process, pid, stable_panel) && download_latest_dll() &&
                             do_inject(process, pid, stable_panel);
         CloseHandle(process);
         return result;
