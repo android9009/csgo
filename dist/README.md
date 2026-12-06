@@ -5,9 +5,55 @@
 ```
 skeet.dll          PE32, machine 0x14c (i386), 5 331 968 байт
 skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
+cs2_collect.exe    PE32+, machine 0x8664 (x64),  272 384 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
+
+## cs2_collect.exe — файлы CS2 для реверса
+
+В папке установки `Counter-Strike Global Offensive` лежат сразу два клиента:
+легаси CS:GO (`csgo.exe`, `bin\*.dll`, `csgo\bin\*.dll`, всё 32-битное) и CS2
+(`game\bin\win64\*.dll`, `game\bin\win64\cs2.exe`, всё 64-битное). Инструмент
+отличает их по PE-заголовку (`Machine 0x8664` против `0x014C`), поэтому в
+выгрузку попадает только CS2.
+
+```sh
+# по умолчанию: E:\SteamLibrary\...\Counter-Strike Global Offensive -> C:\Users\pc\Desktop\cs2 file
+cs2_collect.exe
+
+# свои пути
+cs2_collect.exe "D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive" "D:\cs2 files"
+```
+
+Можно просто перетащить папку игры на exe. Если указанного пути нет, инструмент
+сам перебирает диски (`SteamLibrary`, `Program Files (x86)\Steam`, `Steam`).
+
+Что делает:
+
+- обходит дерево игры, читает PE-заголовки каждого `*.dll`/`*.exe`;
+- **копирует только x64** (CS2) — с сохранением проверки: `Machine 0x8664` и
+  `Magic 0x20B`, то есть настоящий PE32+, а не переименованный файл;
+- x86-файлы легаси CS:GO считает и показывает примерами, но не копирует;
+- дополнительно копирует индексы VPK `game\csgo\pak01_dir.vpk` и
+  `game\core\pak01_dir.vpk` — по ним потом достаются схемы (классы и поля);
+- пишет `report.txt`: файл, размер, machine, SizeOfImage, TimeDateStamp, признак
+  «ядро», исходный путь, список пропущенного CS:GO и чего из ядра не нашлось;
+- в конце печатает, все ли файлы ядра на месте.
+
+Список «ядра» (что нужно, чтобы писать чит под CS2): `client.dll`, `engine2.dll`,
+`schemasystem.dll`, `tier0.dll`, `animationsystem.dll`, `networksystem.dll`,
+`vphysics2.dll`, `materialsystem2.dll`, `shaderapidx11.dll`, `scenesystem.dll`,
+`rendersystemdx11.dll`, `panorama.dll`, `panoramauiclient.dll`,
+`resourcesystem.dll`, `filesystem_stdio.dll`, `soundsystem.dll`, `particles.dll`,
+`meshsystem.dll`, `pulse_system.dll`, `matchmaking.dll`, `server.dll`, `host.dll`,
+`steamnetworkingsockets.dll`, `libsteam_api64.dll`, `cs2.exe`.
+
+Кода возврата: `0` — скопировал, `1` — не нашёл папку игры, `2` — нет x64-файлов
+(установлен только легаси CS:GO), `3` — не смог создать папку вывода.
+
+Сборка: `bash tools/build-cs2-collect.sh dist/cs2_collect.exe` (zig,
+`x86_64-windows-gnu`, консольная подсистема, `-municode` для путей с кириллицей).
 
 ## Lua API: бинды снова на своих местах в ссылках строки
 
