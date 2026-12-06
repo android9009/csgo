@@ -7,14 +7,20 @@
 // копирует всё нужное для CS2 в одну папку и пишет отчёт: что, откуда, какие
 // файлы ядра не нашлись.
 //
+// По умолчанию копирует ТОЛЬКО те файлы, что нужны для чита (25 штук), плюс
+// индексы VPK для схем. Всё остальное из game\bin\win64 считается, но не
+// копируется; нужно всё подряд — ключ --all.
+//
 // Запуск:
-//   cs2_collect.exe                            — путь игры и папка вывода по умолчанию
+//   cs2_collect.exe                            — только нужные файлы, пути по умолчанию
+//   cs2_collect.exe --all                      — всё из game\bin\win64, кроме редистов
 //   cs2_collect.exe "D:\...\Counter-Strike Global Offensive"
 //   cs2_collect.exe "D:\...\Counter-Strike Global Offensive" "D:\dump"
 // Можно просто перетащить папку игры на exe.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <conio.h>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -378,8 +384,8 @@ int wmain(int argc, wchar_t** argv) {
 
     line("=== cs2_collect: собираю файлы CS2 (x64), легаси CS:GO (x86) пропускаю ===");
 
-    // Разбор аргументов: --core (только файлы ядра), остальное — пути.
-    bool core_only = false;
+    // Разбор аргументов: по умолчанию только ядро (--core), --all — всё.
+    bool core_only = true;
     std::vector<std::wstring> positional;
     for (int i = 1; i < argc; ++i) {
         std::wstring argument = clean_path(argv[i]);
@@ -411,7 +417,10 @@ int wmain(int argc, wchar_t** argv) {
         if (guessed.empty()) {
             line("и не смог найти установку автоматически.");
             line("запусти так: cs2_collect.exe \"<путь к Counter-Strike Global Offensive>\"");
-            line("или: cs2_collect.exe --core  — скопировать только файлы ядра");
+            line("по умолчанию копируются только нужные файлы; --all — всё подряд");
+            line("");
+            line("нажми любую клавишу, чтобы закрыть окно...");
+            (void)_getch();
             return 1;
         }
         root = guessed;
@@ -464,9 +473,10 @@ int wmain(int argc, wchar_t** argv) {
         }
     }
     if (core_only)
-        line("режим --core: копирую только файлы ядра (нужные для чита)");
+        line("режим по умолчанию: копирую только файлы, нужные для чита (25 штук); "
+             "всё подряд — ключ --all");
     else
-        line("режим по умолчанию: копирую все x64-файлы CS2, кроме редистрибутивов");
+        line("режим --all: копирую все x64-файлы CS2, кроме редистрибутивов");
 
     if (copy.empty() && !found.empty()) {
         // В путях нет \game\ (папку игры перенесли/переименовали) — копируем всё
@@ -479,11 +489,17 @@ int wmain(int argc, wchar_t** argv) {
     if (copy.empty()) {
         line("не нашёл ни одного x64-файла CS2.");
         line("проверь, что CS2 установлен (game\\bin\\win64\\client.dll), а не только легаси CS:GO.");
+        line("");
+        line("нажми любую клавишу, чтобы закрыть окно...");
+        (void)_getch();
         return 2;
     }
 
     if (!ensure_directory(dest)) {
         line("не смог создать папку вывода: " + utf8(dest));
+        line("");
+        line("нажми любую клавишу, чтобы закрыть окно...");
+        (void)_getch();
         return 3;
     }
 
@@ -564,6 +580,8 @@ int wmain(int argc, wchar_t** argv) {
     // --- отчёт ---------------------------------------------------------------
     std::string text;
     text += "cs2_collect: файлы CS2 для реверса\n";
+    text += core_only ? "режим: только файлы, нужные для чита\n"
+                      : "режим: --all, всё из game\\bin\\win64 кроме редистрибутивов\n";
     text += "игра: " + utf8(root) + "\n";
     text += "куда: " + utf8(dest) + "\n\n";
     text += "файл; байт; machine; SizeOfImage; TimeDateStamp; ядро; исходный путь\n";
@@ -613,5 +631,8 @@ int wmain(int argc, wchar_t** argv) {
     line("или Source2Viewer, из этих DLL их не вытащить.");
     line("");
     line("готово. папка с файлами: " + utf8(dest));
+    line("");
+    line("нажми любую клавишу, чтобы закрыть окно...");
+    (void)_getch();
     return 0;
 }

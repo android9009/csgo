@@ -5,30 +5,34 @@
 ```
 skeet.dll          PE32, machine 0x14c (i386), 5 331 968 байт
 skeet-loader.exe   PE32, machine 0x14c (i386),   226 304 байт
-cs2_collect.exe    PE32+, machine 0x8664 (x64),  274 944 байт
+cs2_collect.exe    PE32+, machine 0x8664 (x64),  276 480 байт
+cs2_collect.bat    батник, UTF-8/CRLF, 7 725 байт
 ```
 Экспорты: `SkeetGetStatus`, `SkeetCopyStartupError`. Инжектится в `csgo.exe`
 (32-бит) как обычная клиентская DLL.
 
-## cs2_collect.bat — то же самое без exe
+## cs2_collect.exe — файлы CS2 для реверса (основной вариант)
 
-Обычный батник: двойной клик, ничего компилировать и разрешать не надо.
-По умолчанию копирует **только те 25 файлов, что нужны для чита**, — лишнее из
-`game\bin\win64` не тащит.
-
-Берёт файлы из `game\bin\win64` — это папка CS2, легаси CS:GO (`csgo.exe`,
-`bin\`, `csgo\bin\`) туда не попадает по определению, поэтому 32-битные файлы
-не подмешиваются.
+Консольный exe: двойной клик — и в папке оказываются **только те файлы, что
+нужны для чита** (25 штук), а не всё содержимое игры. В конце окно ждёт
+нажатия клавиши, поэтому вывод видно.
 
 ```bat
-cs2_collect.bat                       :: только 25 нужных файлов (по умолчанию)
-cs2_collect.bat --all                 :: всё из game\bin\win64, кроме редистрибутивов
-cs2_collect.bat "<папка игры>"
-cs2_collect.bat "<папка игры>" "D:\cs2 files"
+cs2_collect.exe                          :: только нужные файлы (по умолчанию)
+cs2_collect.exe --all                    :: всё из game\bin\win64, кроме редистрибутивов
+cs2_collect.exe "<папка игры>"
+cs2_collect.exe "<папка игры>" "D:\cs2 files"
 ```
 
-Можно перетащить папку игры на файл. Если путь по умолчанию не найден — сам
-перебирает диски (`SteamLibrary`, `Program Files (x86)\Steam`, `Steam`).
+Пути по умолчанию: `E:\SteamLibrary\steamapps\common\Counter-Strike Global
+Offensive` → `C:\Users\pc\Desktop\cs2 file`. Можно перетащить папку игры на
+exe. Если пути нет — сам перебирает диски (`SteamLibrary`,
+`Program Files (x86)\Steam`, `Steam`).
+
+В отличие от легаси CS:GO, файлы берутся из `game\bin\win64` **и проверяются по
+PE-заголовку**: `Machine 0x8664` + `Magic 0x20B`, то есть настоящий PE32+. Всё
+32-битное (легаси CS:GO: `csgo.exe`, `bin\`, `csgo\bin\`) считается,
+показывается примерами и не копируется.
 
 Что копируется по умолчанию (ядро): `client.dll`, `engine2.dll`,
 `schemasystem.dll`, `tier0.dll`, `animationsystem.dll`, `networksystem.dll`,
@@ -38,66 +42,32 @@ cs2_collect.bat "<папка игры>" "D:\cs2 files"
 `meshsystem.dll`, `pulse_system.dll`, `matchmaking.dll`, `server.dll`, `host.dll`,
 `steamnetworkingsockets.dll`, `libsteam_api64.dll`, `cs2.exe`. Плюс индексы
 `game\csgo\pak01_dir.vpk` и `game\core\pak01_dir.vpk` (для схем) и
-`report.txt` со списком и источником. С ключом `--all` копируется всё из
-`game\bin\win64`, кроме редистрибутивов (`d3dcompiler_47`, `vcruntime140*`,
-`msvcp140*`, `concrt140`, `ucrtbase`, `steam_api64`, `d3dx9_43`, `xinput1_3`).
+`report.txt`: файл, размер, machine, SizeOfImage, TimeDateStamp, признак «ядро»,
+исходный путь, пропущенный CS:GO, чего из ядра не нашлось.
 
-Отличие от `.exe`: батник различает клиенты **по папке**, а не по PE-заголовку.
-Проверять `Machine 0x8664` умеет только `cs2_collect.exe`; если нужна
-гарантия, что файл действительно 64-битный PE32+, запускай exe с `--core`.
+С ключом `--all` копируется всё из `game\bin\win64`, кроме редистрибутивов
+(`d3dcompiler_47`, `vcruntime140*`, `msvcp140*`, `concrt140`, `ucrtbase`,
+`steam_api64`, `d3dx9_43`, `xinput1_3`).
 
-
-## cs2_collect.exe — файлы CS2 для реверса
-
-В папке установки `Counter-Strike Global Offensive` лежат сразу два клиента:
-легаси CS:GO (`csgo.exe`, `bin\*.dll`, `csgo\bin\*.dll`, всё 32-битное) и CS2
-(`game\bin\win64\*.dll`, `game\bin\win64\cs2.exe`, всё 64-битное). Инструмент
-отличает их по PE-заголовку (`Machine 0x8664` против `0x014C`), поэтому в
-выгрузку попадает только CS2.
-
-```sh
-# по умолчанию: E:\SteamLibrary\...\Counter-Strike Global Offensive -> C:\Users\pc\Desktop\cs2 file
-cs2_collect.exe
-
-# только файлы, нужные для чита (25 штук), без лишних библиотек
-cs2_collect.exe --core
-
-# свои пути
-cs2_collect.exe "D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive" "D:\cs2 files"
-```
-
-Можно просто перетащить папку игры на exe. Если указанного пути нет, инструмент
-сам перебирает диски (`SteamLibrary`, `Program Files (x86)\Steam`, `Steam`).
-
-Что делает:
-
-- обходит дерево игры, читает PE-заголовки каждого `*.dll`/`*.exe`;
-- **копирует только x64** (CS2) — с сохранением проверки: `Machine 0x8664` и
-  `Magic 0x20B`, то есть настоящий PE32+, а не переименованный файл;
-- без флагов копирует все x64-файлы CS2, **кроме редистрибутивов**
-  (`d3dcompiler_47`, `vcruntime140*`, `msvcp140*`, `concrt140`, `ucrtbase`,
-  `steam_api64`, `d3dx9_43`, `xinput1_3` — они к реверсу игры отношения не
-  имеют); с флагом `--core` — только 25 файлов из списка ядра ниже;
-- x86-файлы легаси CS:GO считает и показывает примерами, но не копирует;
-- дополнительно копирует индексы VPK `game\csgo\pak01_dir.vpk` и
-  `game\core\pak01_dir.vpk` — по ним потом достаются схемы (классы и поля);
-- пишет `report.txt`: файл, размер, machine, SizeOfImage, TimeDateStamp, признак
-  «ядро», исходный путь, список пропущенного CS:GO и чего из ядра не нашлось;
-- в конце печатает, все ли файлы ядра на месте.
-
-Список «ядра» (что нужно, чтобы писать чит под CS2): `client.dll`, `engine2.dll`,
-`schemasystem.dll`, `tier0.dll`, `animationsystem.dll`, `networksystem.dll`,
-`vphysics2.dll`, `materialsystem2.dll`, `shaderapidx11.dll`, `scenesystem.dll`,
-`rendersystemdx11.dll`, `panorama.dll`, `panoramauiclient.dll`,
-`resourcesystem.dll`, `filesystem_stdio.dll`, `soundsystem.dll`, `particles.dll`,
-`meshsystem.dll`, `pulse_system.dll`, `matchmaking.dll`, `server.dll`, `host.dll`,
-`steamnetworkingsockets.dll`, `libsteam_api64.dll`, `cs2.exe`.
-
-Кода возврата: `0` — скопировал, `1` — не нашёл папку игры, `2` — нет x64-файлов
+Коды возврата: `0` — скопировал, `1` — не нашёл папку игры, `2` — нет x64-файлов
 (установлен только легаси CS:GO), `3` — не смог создать папку вывода.
 
 Сборка: `bash tools/build-cs2-collect.sh dist/cs2_collect.exe` (zig,
-`x86_64-windows-gnu`, консольная подсистема, `-municode` для путей с кириллицей).
+`x86_64-windows-gnu`, консольная подсистема, `-municode`).
+
+## cs2_collect.bat — тот же сбор, но батником
+
+Батник делает то же самое (тоже только 25 файлов ядра по умолчанию, `--all` —
+всё), если exe запускать не хочется. Отличие: батник различает клиенты **по
+папке** (`game\bin\win64`), а PE-заголовок (`Machine 0x8664`) проверяет только
+exe — то есть гарантия «это настоящий x64 PE32+» есть лишь у exe.
+
+```bat
+cs2_collect.bat
+cs2_collect.bat --all
+cs2_collect.bat "<папка игры>" "D:\cs2 files"
+```
+
 
 ## Lua API: бинды снова на своих местах в ссылках строки
 
