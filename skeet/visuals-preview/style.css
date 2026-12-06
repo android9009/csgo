@@ -46,3 +46,29 @@ body.touch-dpi .field label, body.touch-dpi .field select, body.touch-dpi .field
 .slider-line .range { display:block; position:absolute; left:0; top:1px; width:100%; margin:0; }
 .slider-line .slider-value { position:absolute; right:0; top:7px; float:none; margin:0;
   white-space:nowrap; line-height:10px; pointer-events:none; text-shadow:0 1px #111; }
+/* Skeet combobox popup, shared with multiselect; the list sits above other groups. */
+.menu-select { position:relative; }
+.field .select-button { display:block; width:100%; height:25px; border:1px solid #0a0a0a;
+  outline:1px solid #242424; padding:0 8px; text-align:left; color:#aaa; cursor:pointer;
+  background:linear-gradient(#242424,#202020); font:11px Verdana; position:relative; }
+.field .select-button::after { content:''; position:absolute; right:9px; top:10px;
+  border:3px solid transparent; border-top-color:#aaa; }
+body.touch-dpi .field .select-button { font-size:12px; }
+.option-popup { position:fixed; z-index:100; overflow-y:auto; background:#232323;
+  border:1px solid #090909; box-shadow:0 3px 6px #0009; scrollbar-width:thin;
+  scrollbar-color:#414141 #282828; }
+.option-popup button { display:block; box-sizing:border-box; width:100%; height:var(--option-height);
+  padding:0 5px; background:transparent; border:0; color:#c8c8c8; text-align:left;
+  font-family:Verdana,Arial,sans-serif; font-size:var(--option-font); cursor:pointer; }
+.option-popup button:hover { background:#191919; }
+.option-popup button[aria-selected="true"] { color:#a7ce27; font-weight:bold; }
+/* 6px game-style track: dark vertical gradient, accent fill and a value at the fill edge. */
+.slider-line { --value:100%; position:relative; height:19px; }
+.slider-track { position:absolute; left:0; right:0; top:2px; height:7px;
+  border:1px solid #0c0c0c; background:linear-gradient(#323232,#464646); }
+.slider-fill { height:100%; width:var(--value); background:linear-gradient(#afd52d,#719b00); }
+.slider-line .range { appearance:none; -webkit-appearance:none; position:absolute; z-index:1;
+  left:0; top:-5px; width:100%; height:21px; margin:0; opacity:0; cursor:pointer; touch-action:none; }
+.slider-line .slider-value { position:absolute; left:clamp(15px,var(--value),calc(100% - 15px));
+  right:auto; top:9px; transform:translateX(-50%); font-weight:normal; font-size:10px;
+  line-height:10px; color:#bbb; pointer-events:none; }

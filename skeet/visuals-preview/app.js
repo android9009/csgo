@@ -23,15 +23,57 @@ function checkbox(label, options={}) {
 }
 function select(label, options, key=label) {
   const id=shared('select:'+key), current=state.selects[id] ?? options[0];
-  return `<div class="field">${label?`<label>${esc(label)}</label>`:''}<select data-select="${attr(id)}" aria-label="${attr(label || key)}">${options.map(o=>`<option ${o===current?'selected':''}>${esc(o)}</option>`).join('')}</select></div>`;
+  return `<div class="field">${label?`<label>${esc(label)}</label>`:''}<div class="menu-select"><button type="button" class="select-button" data-open-combo="${attr(id)}" aria-label="${attr(label || key)}" aria-haspopup="listbox" aria-expanded="false">${esc(current)}</button>${options.map(o=>`<span hidden data-combo-value="${attr(o)}"></span>`).join('')}</div></div>`;
 }
 function slider(label, value=100, min=1, max=100, suffix='%') {
   const id=shared('slider:'+label), current=state.selects[id] ?? value;
-  return `<div class="field slider-field"><label>${esc(label)}</label><div class="slider-line"><input class="range" type="range" min="${min}" max="${max}" value="${current}" style="--value:${(current-min)*100/(max-min)}%" data-slider="${attr(id)}" aria-label="${attr(label)}"><span class="slider-value">${current}${esc(suffix)}</span></div></div>`;
+  const percent=(current-min)*100/(max-min);
+  return `<div class="field slider-field"><label>${esc(label)}</label><div class="slider-line" style="--value:${percent}%"><div class="slider-track"><div class="slider-fill"></div></div><input class="range" type="range" min="${min}" max="${max}" value="${current}" data-slider="${attr(id)}" aria-label="${attr(label)}"><span class="slider-value">${current}${esc(suffix)}</span></div></div>`;
 }
 function multi(label, options, key=label) {
   const id=shared('multi:'+key), chosen=state.multiselects[id] || [], summary=chosen.length ? chosen.join(', ') : '-';
-  return `<div class="field"><label>${esc(label)}</label><div class="multi"><button class="multi-button" type="button" data-multi-open="${attr(id)}" aria-expanded="false">${esc(summary)}</button><div class="multi-list" hidden>${options.map(o=>`<label><input type="checkbox" data-multi="${attr(id)}" value="${attr(o)}" ${chosen.includes(o)?'checked':''}>${esc(o)}</label>`).join('')}</div></div></div>`;
+  return `<div class="field"><label>${esc(label)}</label><div class="multi"><button class="multi-button" type="button" data-multi-open="${attr(id)}" aria-haspopup="listbox" aria-expanded="false">${esc(summary)}</button>${options.map(o=>`<span hidden data-multi-value="${attr(o)}"></span>`).join('')}</div></div>`;
+}
+let currentPopup = null;
+let popupAnchor = null;
+function closePopup() {
+  if (popupAnchor) popupAnchor.setAttribute('aria-expanded','false');
+  currentPopup?.remove();
+  currentPopup = null;
+  popupAnchor = null;
+}
+function openPopup(anchor, type) {
+  if (popupAnchor === anchor) { closePopup(); return; }
+  closePopup();
+  const id = type === 'combo' ? anchor.dataset.openCombo : anchor.dataset.multiOpen;
+  const values = [...anchor.parentElement.querySelectorAll(type === 'combo' ? '[data-combo-value]' : '[data-multi-value]')]
+    .map(item => type === 'combo' ? item.dataset.comboValue : item.dataset.multiValue);
+  const rect = anchor.getBoundingClientRect();
+  const scale = rect.width / anchor.offsetWidth || 1;
+  const rowHeight = Math.max(20 * scale, matchMedia('(pointer: coarse)').matches ? 15 : 0);
+  const height = Math.min(values.length,8) * rowHeight + 2;
+  const popup = document.createElement('div');
+  popup.className='option-popup'; popup.setAttribute('role','listbox');
+  if(type === 'multi') popup.setAttribute('aria-multiselectable','true');
+  popup.style.cssText=`left:${rect.left}px;top:${Math.max(0, Math.min(rect.bottom + scale, innerHeight - height - 3))}px;width:${rect.width}px;max-height:${height}px;--option-height:${rowHeight}px;--option-font:${Math.max(11 * scale, matchMedia('(pointer: coarse)').matches ? 8 : 0)}px`;
+  const chosen = type === 'combo' ? (state.selects[id] ?? values[0]) : (state.multiselects[id] || []);
+  popup.innerHTML=values.map(v=>`<button type="button" role="option" data-option="${attr(v)}" aria-selected="${type==='combo'?chosen===v:chosen.includes(v)}">${esc(v)}</button>`).join('');
+  popup.addEventListener('click', event => {
+    const option=event.target.closest('[data-option]'); if(!option)return;
+    const value=option.dataset.option;
+    if(type === 'combo') {
+      state.selects[id]=value; anchor.textContent=value;
+      closePopup();
+      if(id.includes(' material')) render();
+    } else {
+      const old=state.multiselects[id] || [];
+      state.multiselects[id]=old.includes(value) ? old.filter(v=>v!==value) : [...old,value];
+      anchor.textContent=state.multiselects[id].join(', ') || '-';
+      option.setAttribute('aria-selected', String(state.multiselects[id].includes(value)));
+    }
+  });
+  document.body.append(popup); popupAnchor=anchor; currentPopup=popup;
+  anchor.setAttribute('aria-expanded','true');
 }
 function modelGroup(name, behind=false, duration=false) {
   let out=checkbox(name,{color:true});
@@ -88,6 +130,7 @@ function otherPanel(){
   return out;
 }
 function render() {
+  closePopup();
   const scrolls=[...panels.querySelectorAll('.controls')].map(x=>x.scrollTop);
   tabs.innerHTML=['Enemy','Teammate','Local','World'].map(name=>`<button type="button" role="tab" data-tab="${name}" aria-selected="${state.tab===name}" class="${state.tab===name?'selected':''}">${name}</button>`).join('');
   if(state.tab==='World') {
@@ -103,18 +146,20 @@ panels.addEventListener('change',e=>{
   const el=e.target;
   if(el.dataset.check){state.data[state.tab][el.dataset.check]=el.checked;render()}
   else if(el.dataset.color){state.colors[shared(el.dataset.color)]=el.value;el.previousElementSibling.style.background=el.value}
-  else if(el.dataset.select) {state.selects[el.dataset.select]=el.value;if(el.dataset.select.includes(' material')) render()}
-  else if(el.dataset.multi){const list=state.multiselects[el.dataset.multi] ||= [];if(el.checked&&!list.includes(el.value))list.push(el.value);if(!el.checked)state.multiselects[el.dataset.multi]=list.filter(x=>x!==el.value);el.closest('.multi').querySelector('.multi-button').childNodes[0].nodeValue=(state.multiselects[el.dataset.multi].join(', ') || '-');}
 });
-panels.addEventListener('input',e=>{if(e.target.dataset.slider){state.selects[e.target.dataset.slider]=e.target.value; e.target.style.setProperty('--value',`${(e.target.value-e.target.min)*100/(e.target.max-e.target.min)}%`); const text=e.target.nextElementSibling;const suffix=text.textContent.replace(/^[0-9]+/,'');text.textContent=e.target.value+suffix}});
+panels.addEventListener('input',e=>{if(e.target.dataset.slider){state.selects[e.target.dataset.slider]=e.target.value; e.target.parentElement.style.setProperty('--value',`${(e.target.value-e.target.min)*100/(e.target.max-e.target.min)}%`); const text=e.target.nextElementSibling;const suffix=text.textContent.replace(/^[0-9]+/,'');text.textContent=e.target.value+suffix}});
 panels.addEventListener('click',e=>{
-  const mb=e.target.closest('[data-multi-open]'); if(mb){const list=mb.nextElementSibling, open=list.hidden; document.querySelectorAll('.multi-list').forEach(x=>x.hidden=true);list.hidden=!open;mb.setAttribute('aria-expanded',String(open));return}
+  const combo=e.target.closest('[data-open-combo]'); if(combo){openPopup(combo,'combo');return}
+  const mb=e.target.closest('[data-multi-open]'); if(mb){openPopup(mb,'multi');return}
   const bind=e.target.closest('[data-bind]');if(bind){bind.textContent='[ ... ]';bind.classList.add('capturing');const id=shared(bind.dataset.bind);const capture=event=>{event.preventDefault();state.keys[id]=event.key==='Escape'?'-':event.key.toUpperCase().replace('CONTROL','CTRL').replace(' ','SPACE').slice(0,6);window.removeEventListener('keydown',capture,true);render()};window.addEventListener('keydown',capture,true)}
 });
 panels.addEventListener('contextmenu',e=>{
   const bind=e.target.closest('[data-bind]');if(!bind)return;e.preventDefault();document.querySelector('.hotkey-menu')?.remove();const id=shared(bind.dataset.bind);const menu=document.createElement('div');menu.className='hotkey-menu';menu.style.left=`${Math.min(e.clientX,innerWidth-130)}px`;menu.style.top=`${Math.min(e.clientY,innerHeight-140)}px`;menu.innerHTML=['Always on','On hotkey','Toggle','Off hotkey'].map(v=>`<button class="${(state.modes[id]||'Always on')===v?'chosen':''}" data-mode="${v}">${v}</button>`).join('');document.body.append(menu);menu.onclick=ev=>{if(ev.target.dataset.mode)state.modes[id]=ev.target.dataset.mode;menu.remove()};
 });
-document.addEventListener('click',e=>{if(!e.target.closest('.multi'))document.querySelectorAll('.multi-list').forEach(x=>x.hidden=true);if(!e.target.closest('.hotkey-menu')&&!e.target.closest('[data-bind]'))document.querySelector('.hotkey-menu')?.remove()});
+document.addEventListener('click',e=>{if(!e.target.closest('.option-popup, [data-multi-open], [data-open-combo]'))closePopup();if(!e.target.closest('.hotkey-menu')&&!e.target.closest('[data-bind]'))document.querySelector('.hotkey-menu')?.remove()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePopup()});
+panels.addEventListener('scroll',closePopup,true);
+window.addEventListener('resize',closePopup);
 render();
 
 function fitMenu() {

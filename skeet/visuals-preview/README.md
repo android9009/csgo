@@ -10,3 +10,7 @@ The preview uses the tab icon atlas and 4x4 background texture from the native
 menu. It scales the whole window to the phone screen instead of independently
 enlarging individual controls. This is still a browser reproduction: font
 rasterization and behavior can differ from the game.
+
+Comboboxes and multiselects open in-page popups rather than native mobile
+selectors. Slider tracks and value placement follow the recovered game widget;
+values only affect the preview.
