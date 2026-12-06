@@ -14,6 +14,10 @@ struct WorldEspConfig {
     ColorConfig dropped_weapon_text_color, dropped_weapon_glow_color;
     ColorConfig dropped_weapon_ammo_color, dropped_weapon_distance_color;
     ColoredWorldItem hostages, bomb;
+    BooleanConfig bomb_text, bomb_timer, bomb_glow, bomb_distance;
+    ColorConfig bomb_text_color, bomb_timer_color, bomb_glow_color, bomb_distance_color;
+    BooleanConfig hostage_box, hostage_text, hostage_distance;
+    ColorConfig hostage_box_color, hostage_text_color, hostage_distance_color;
 };
 // ESP rows use separate colors; index 2 is consumed by the glow runtime.
 inline std::uint32_t dropped_weapon_color_for(const WorldEspConfig& c, unsigned option) noexcept {
@@ -55,6 +59,7 @@ struct OtherEspSettings {
                                      0};
 };
 
+void initialize_independent_world_items(ConfigLink& registry, WorldEspConfig& config) noexcept;
 void initialize_extra_weapon_colors(ConfigLink& registry, WorldEspConfig& config) noexcept;
 void initialize_world_esp_config(ConfigLink& registry, WorldEspConfig& config) noexcept;
 void initialize_screen_overlay_config(ConfigLink& registry, ScreenOverlayConfig& config) noexcept;

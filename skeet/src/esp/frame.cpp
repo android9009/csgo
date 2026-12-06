@@ -15,7 +15,7 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
     const bool team_activation = c.teammate_config
         ? c.teammate_config->enabled.value && hotkey_active(c.teammate_config->activation.value.binding, c.keys)
         : bool(owner.frame.activation);
-    if (c.world_config.bomb.enabled.value && owner.frame.timer > 0.0f &&
+    if (c.world_config.bomb.enabled.value && c.world_config.bomb_timer.value && owner.frame.timer > 0.0f &&
         owner.notice_entity != -1) {
         const auto site = c.entities.bomb_site(owner.notice_entity);
         const auto fraction =

@@ -65,7 +65,7 @@ void WorldEntityEngine::planted_bomb(ui::RenderQueue& queue, EspFrameOwner& owne
                                      RuntimePlayer& view, void* entity) {
     auto* const target = view.engine_entity;
     std::memset(&owner.frame.timer, 0, sizeof owner.frame.timer);
-    if (!frame.world_config.bomb.enabled.value)
+    if (!frame.world_config.bomb.enabled.value || !frame.world_config.bomb_timer.value)
         return;
     const auto& offsets = bindings_.offsets;
     if (!field<std::uint8_t>(entity, offsets.bomb_ticking))
@@ -110,7 +110,7 @@ void WorldEntityEngine::planted_bomb(ui::RenderQueue& queue, EspFrameOwner& owne
         const auto length =
             std::snprintf(label, sizeof label, "%c - %.1fs", site, double(remaining));
         if (length > 0)
-            indicator({label, std::size_t(length)}, 0xC8FFFFFFu, bindings_.bomb_label_texture);
+            indicator({label, std::size_t(length)}, frame.world_config.bomb_timer_color.value, bindings_.bomb_label_texture);
     }
     if (!(remaining > -1.0f))
         return;

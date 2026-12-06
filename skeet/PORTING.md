@@ -56,13 +56,14 @@ Inaccuracy overlay, Recoil overlay, Crosshair, and Penetration reticle remain
 separate checkboxes.
 
 The Weapon tab has Weapon, Grenades, C4 and Hostages categories. C4 and
-Hostages Enable use the existing saved Bomb and Hostages switches respectively;
-they turn on the original composite effects, not the individual placeholder
-rows. Bomb Enable controls the legacy timer, warnings and bomb glow together;
-Hostages Enable controls the existing label and its box/distance behavior, which
-still depend on Enemy ESP settings. The four Enable hotkeys remain UI-only;
-Weapon and Grenades Enable also remain UI-only. Weapon behind-wall, C4 and
-Hostages colored models and the new C4/Hostages ESP rows remain menu-only.
+Hostages Enable use the existing saved Bomb and Hostages master switches.
+C4 Text and Distance now independently draw the dropped bomb; Timer controls the
+planted-bomb timer/warnings and Glow controls planted-bomb glow, each with its
+own saved color. Hostages Box, Text and Distance use independent saved settings
+and colors rather than Enemy settings. Those options default off in older
+configs. Weapon and Grenades Enable and all four Enable hotkeys are still
+UI-only. Weapon behind-wall chams, C4 Box/chams, Hostages Health/Glow/chams
+and Grenades options remain UI-only. These changes have not been verified in game.
 
 World and Weapon each use two columns. Weapon / Grenades is for dropped
 grenades and provides Icon, Text, Glow and Distance plus visible/behind-wall
@@ -74,8 +75,8 @@ Weapon-tab ESP selectors are separate checkbox/color rows. The weapon
 checkboxes retain the original saved dropped-weapon bitmask. Icon keeps the
 original color descriptor; Text, Glow, Ammo and Distance each use a separate
 saved color in their existing rendering paths. Older configs that only set the
-original shared color get default colors for the newly independent rows. All
-new grenade/C4/hostage option rows are UI-only and unsaved.
+original shared color get default colors for the newly independent rows. The unsupported
+item rows listed above remain UI-only.
 
 Checkbox-associated color pickers are shown only while their checkbox is on.
 Backtrack and Enemy/Teammate Ragdolls expose saved material and color controls

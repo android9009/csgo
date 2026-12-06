@@ -10,6 +10,17 @@ int main() {
     assert(skeet::find_config(registry.descriptors, 0x72F77502u) == &w.dropped_weapon_glow_color);
     assert(skeet::find_config(registry.descriptors, 0x72F77503u) == &w.dropped_weapon_ammo_color);
     assert(skeet::find_config(registry.descriptors, 0x72F77504u) == &w.dropped_weapon_distance_color);
+    assert(skeet::find_config(registry.descriptors, 0x72F77601u) == &w.bomb_text);
+    assert(skeet::find_config(registry.descriptors, 0x72F77603u) == &w.bomb_timer);
+    assert(skeet::find_config(registry.descriptors, 0x72F77605u) == &w.bomb_glow);
+    assert(skeet::find_config(registry.descriptors, 0x72F77607u) == &w.bomb_distance);
+    assert(skeet::find_config(registry.descriptors, 0x72F77609u) == &w.hostage_box);
+    assert(skeet::find_config(registry.descriptors, 0x72F7760Bu) == &w.hostage_text);
+    assert(skeet::find_config(registry.descriptors, 0x72F7760Du) == &w.hostage_distance);
+    w.bomb_text.value = 1;
+    assert(!w.bomb_timer.value && !w.bomb_glow.value && !w.bomb_distance.value);
+    w.hostage_box.value = 1;
+    assert(!w.hostage_text.value && !w.hostage_distance.value);
     w.dropped_weapon_color.value=11; w.dropped_weapon_text_color.value=22;
     w.dropped_weapon_glow_color.value=33; w.dropped_weapon_ammo_color.value=44;
     w.dropped_weapon_distance_color.value=55;

@@ -9,6 +9,23 @@ void colored(ConfigLink& registry, ColoredWorldItem& item, std::uint32_t enabled
 }
 }
 
+void initialize_independent_world_items(ConfigLink& r, WorldEspConfig& c) noexcept {
+    initialize_boolean_config(r, c.bomb_text, 0x72F77601u);
+    initialize_color_config(r, c.bomb_text_color, 0x72F77602u, 0xFF3CC896u);
+    initialize_boolean_config(r, c.bomb_timer, 0x72F77603u);
+    initialize_color_config(r, c.bomb_timer_color, 0x72F77604u, 0xC8FFFFFFu);
+    initialize_boolean_config(r, c.bomb_glow, 0x72F77605u);
+    initialize_color_config(r, c.bomb_glow_color, 0x72F77606u, 0xFF3CC896u);
+    initialize_boolean_config(r, c.bomb_distance, 0x72F77607u);
+    initialize_color_config(r, c.bomb_distance_color, 0x72F77608u, 0xC8FFFFFFu);
+    initialize_boolean_config(r, c.hostage_box, 0x72F77609u);
+    initialize_color_config(r, c.hostage_box_color, 0x72F7760Au, 0xC8FC9F38u);
+    initialize_boolean_config(r, c.hostage_text, 0x72F7760Bu);
+    initialize_color_config(r, c.hostage_text_color, 0x72F7760Cu, 0xC8FC9F38u);
+    initialize_boolean_config(r, c.hostage_distance, 0x72F7760Du);
+    initialize_color_config(r, c.hostage_distance_color, 0x72F7760Eu, 0xC8FFFFFFu);
+}
+
 void initialize_extra_weapon_colors(ConfigLink& registry, WorldEspConfig& c) noexcept {
     initialize_color_config(registry, c.dropped_weapon_text_color, 0x72F77501u, 0xC8FFFFFFu);
     initialize_color_config(registry, c.dropped_weapon_glow_color, 0x72F77502u, 0xC8FFFFFFu);
@@ -23,6 +40,7 @@ void initialize_world_esp_config(ConfigLink& registry, WorldEspConfig& c) noexce
     initialize_integer_config(registry, c.dropped_weapons, 0x6D3D6833u, 0);
     initialize_color_config(registry, c.dropped_weapon_color, 0xA10DC407u, 0xC8FFFFFFu);
     initialize_extra_weapon_colors(registry, c);
+    initialize_independent_world_items(registry, c);
     colored(registry, c.hostages, 0x559F78DCu, 0xA6B878A8u, 0xC8FC9F38u);
     colored(registry, c.bomb, 0xF2937E07u, 0x2ADA481Bu, 0xFF3CC896u);
 }

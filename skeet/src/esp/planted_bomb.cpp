@@ -23,7 +23,7 @@ void draw_planted_bomb(ui::RenderQueue& queue, const WorldEspConfig& config,
                        PlantedBombBinding owner, std::int32_t& cursor,
                        const PlantedBombInput& input, const IndicatorLayout& layout) {
     std::memset(owner.transient_word, 0, 4);
-    if (!config.bomb.enabled.value || !input.bomb.ticking)
+    if (!config.bomb.enabled.value || !config.bomb_timer.value || !input.bomb.ticking)
         return;
     auto indicator = [&](std::string_view text, std::uint32_t color, i32 texture) {
         if (input.scripts)
@@ -52,7 +52,7 @@ void draw_planted_bomb(ui::RenderQueue& queue, const WorldEspConfig& config,
         const auto length =
             std::snprintf(label, sizeof(label), "%c - %.1fs", site, double(remaining));
         if (length > 0)
-            indicator({label, std::size_t(length)}, 0xC8FFFFFFu, input.label_texture);
+            indicator({label, std::size_t(length)}, config.bomb_timer_color.value, input.label_texture);
     }
     if (!(remaining > -1.0f) || input.player.life_state != 0)
         return;

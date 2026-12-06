@@ -271,11 +271,11 @@ struct WorldItemPreview {
         std::unique_ptr<ColorPicker> picker;
         EspOption(Category& owner, WidgetIdentities& ids, std::u16string_view label,
                   std::int32_t* saved_bits, std::int32_t mask, ColorPicker* existing_color,
-                  std::uint32_t* saved_color) {
+                  std::uint32_t* saved_color, std::uint8_t* saved_state) {
             if (saved_bits)
                 checkbox = std::make_unique<WeaponEspCheckbox>(owner, ids, label, saved_bits, mask);
             else
-                checkbox = std::make_unique<Checkbox>(&owner, label, &state, ids);
+                checkbox = std::make_unique<Checkbox>(&owner, label, saved_state ? saved_state : &state, ids);
             checkbox->script_skip = true;
             owner.elements.push_back(checkbox.get());
             if (existing_color) {
@@ -303,12 +303,14 @@ struct WorldItemPreview {
     }
     void add_esp(WidgetIdentities& ids, std::initializer_list<const char16_t*> options,
                  std::int32_t* saved_bits = nullptr, ColorPicker* first_color = nullptr,
-                 std::array<std::uint32_t*, 5> colors = {}) {
+                 std::array<std::uint32_t*, 5> colors = {},
+                 std::array<std::uint8_t*, 5> states = {}) {
         std::int32_t mask = 1;
         std::size_t index = 0;
         for (const auto* label : options) {
             esp_options.push_back(std::make_unique<EspOption>(category, ids, label, saved_bits,
-                                                              mask, first_color, colors.at(index++)));
+                                                              mask, first_color, colors.at(index), states.at(index)));
+            ++index;
             first_color = nullptr;
             mask <<= 1;
         }
@@ -525,10 +527,24 @@ struct RootVisualsTab final : Tab {
         for (auto hash : {0x83BE3FA7u, 0x118A8443u, 0x6D66C717u})
             move_control(models, weapon_items.category, hash);
         weapon_items.add_model(b.identities, u"Chams behind wall");
-        bomb_items.add_esp(b.identities, {u"Box", u"Text", u"Timer", u"Glow", u"Distance"});
+        bomb_items.add_esp(b.identities, {u"Box", u"Text", u"Timer", u"Glow", u"Distance"}, nullptr, nullptr,
+            {nullptr, menu_detail::value<ColorConfig>(b.configuration, 0x72F77602u),
+             menu_detail::value<ColorConfig>(b.configuration, 0x72F77604u),
+             menu_detail::value<ColorConfig>(b.configuration, 0x72F77606u),
+             menu_detail::value<ColorConfig>(b.configuration, 0x72F77608u)},
+            {nullptr, menu_detail::value<BooleanConfig>(b.configuration, 0x72F77601u),
+             menu_detail::value<BooleanConfig>(b.configuration, 0x72F77603u),
+             menu_detail::value<BooleanConfig>(b.configuration, 0x72F77605u),
+             menu_detail::value<BooleanConfig>(b.configuration, 0x72F77607u)});
         bomb_items.add_model(b.identities, u"Chams visible");
         bomb_items.add_model(b.identities, u"Chams behind wall");
-        other_items.add_esp(b.identities, {u"Box", u"Text", u"Health", u"Glow", u"Distance"});
+        other_items.add_esp(b.identities, {u"Box", u"Text", u"Health", u"Glow", u"Distance"}, nullptr, nullptr,
+            {menu_detail::value<ColorConfig>(b.configuration, 0x72F7760Au),
+             menu_detail::value<ColorConfig>(b.configuration, 0x72F7760Cu), nullptr, nullptr,
+             menu_detail::value<ColorConfig>(b.configuration, 0x72F7760Eu)},
+            {menu_detail::value<BooleanConfig>(b.configuration, 0x72F77609u),
+             menu_detail::value<BooleanConfig>(b.configuration, 0x72F7760Bu), nullptr, nullptr,
+             menu_detail::value<BooleanConfig>(b.configuration, 0x72F7760Du)});
         other_items.add_model(b.identities, u"Chams visible");
         other_items.add_model(b.identities, u"Chams behind wall");
         categories.push_back(&weapon_items.category);

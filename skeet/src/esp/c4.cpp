@@ -8,7 +8,7 @@ using namespace detail;
 void draw_dropped_c4(ui::RenderQueue& queue, const WorldEspConfig& config,
                      const Projection& projection, const DroppedC4State& state,
                      std::u16string_view label) {
-    if (!config.dropped_weapons.value)
+    if (!config.bomb.enabled.value || !(config.bomb_text.value || config.bomb_distance.value))
         return;
     if (state.local_player_present && state.local_state == 0)
         return;
@@ -17,13 +17,14 @@ void draw_dropped_c4(ui::RenderQueue& queue, const WorldEspConfig& config,
     Point point;
     if (!project_point(projection, state.origin, point))
         return;
-    queue.text(point.x, point.y, config.bomb.color.value, 0x14, 0, label);
-    if (config.dropped_weapons.value & 0x10) {
+    if (config.bomb_text.value)
+        queue.text(point.x, point.y, config.bomb_text_color.value, 0x14, 0, label);
+    if (config.bomb_distance.value) {
         auto distance = decimal(distance_in_feet(state.view_origin.x - state.origin.x,
                                                  state.view_origin.y - state.origin.y,
                                                  state.view_origin.z - state.origin.z));
         distance += u" FT";
-        queue.text(point.x, add(point.y, 10), config.bomb.color.value, 0x14, 0, distance);
+        queue.text(point.x, add(point.y, config.bomb_text.value ? 10 : 0), config.bomb_distance_color.value, 0x14, 0, distance);
     }
 }
 

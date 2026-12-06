@@ -122,7 +122,8 @@ void WorldEntityEngine::collect_dropped(WorldEntityScan& scan,
 }
 void WorldEntityEngine::dropped_bomb(ui::RenderQueue& queue, EspFrameOwner& owner,
                                      const EspFrameContext& frame, void* entity) {
-    if (!frame.world_config.dropped_weapons.value)
+    const auto& config = frame.world_config;
+    if (!config.bomb.enabled.value || !(config.bomb_text.value || config.bomb_distance.value))
         return;
     if (bindings_.game_rules && *bindings_.game_rules &&
         !field<std::uint8_t>(*bindings_.game_rules, bindings_.offsets.rules_allow_bomb))
@@ -133,12 +134,13 @@ void WorldEntityEngine::dropped_bomb(ui::RenderQueue& queue, EspFrameOwner& owne
     if (!project_point(frame.draw.projection, field<Vector3>(entity, bindings_.offsets.origin),
                        screen))
         return;
-    queue.text(screen.x, screen.y, frame.world_config.bomb.color.value, 0x14, 0,
-               owner.dropped_bomb_label);
-    if (frame.world_config.dropped_weapons.value & 16)
-        distance(queue, {screen.x, detail::add(screen.y, 10)},
+    if (config.bomb_text.value)
+        queue.text(screen.x, screen.y, config.bomb_text_color.value, 0x14, 0,
+                   owner.dropped_bomb_label);
+    if (config.bomb_distance.value)
+        distance(queue, {screen.x, detail::add(screen.y, config.bomb_text.value ? 10 : 0)},
                  squared(bindings_.view_origin, field<Vector3>(entity, bindings_.offsets.origin)),
-                 frame.world_config.bomb.color.value);
+                 config.bomb_distance_color.value);
 }
 void WorldEntityEngine::defuse_kit(ui::RenderQueue& queue, const EspFrameOwner& owner,
                                    const EspFrameContext& frame, RuntimePlayer& view,

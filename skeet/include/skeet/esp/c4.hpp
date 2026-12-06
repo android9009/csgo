@@ -14,8 +14,8 @@ struct DroppedC4State {
     Vector3 origin, view_origin;
 };
 // Native CC4 class handler 0x433AE05A; entity presence is a caller contract.
-// The native gate is the dropped-weapons mask, while its color comes from
-// the Bomb descriptor. The mutable label is held in owner storage +0xF70.
+// Independent C4 master, Text and Distance settings control this path.
+// The mutable label is held in owner storage +0xF70.
 void draw_dropped_c4(ui::RenderQueue& queue, const WorldEspConfig& config,
                      const Projection& projection, const DroppedC4State& state,
                      std::u16string_view label);

@@ -127,7 +127,7 @@ void GlowRuntime::update() {
         }
     }
     bool enable_weapons = true;
-    if (!(world.dropped_weapons.value & 4) || entities.suspended() || !entities.activation()) {
+    if (!(world.dropped_weapons.value & 4) || entities.suspended()) {
         if (!weapons_active)
             goto bomb;
         enable_weapons = false;
@@ -153,7 +153,7 @@ bomb:
     auto* planted_bombs = entities.planted_bombs();
     if (!planted_bombs)
         return;
-    if (world.bomb.enabled.value && !entities.suspended() && entities.activation() &&
+    if (world.bomb.enabled.value && world.bomb_glow.value && !entities.suspended() &&
         field<std::int32_t>(planted_bombs, 0xC)) {
         auto* entries = field<void**>(planted_bombs, 0);
         void* entity = entries[0];
@@ -161,13 +161,12 @@ bomb:
             const auto handle = invoke<const std::int32_t*>(entity, 2);
             if (*handle != bomb_handle)
                 clear_bomb();
-            auto rgba = color(world.bomb.color.value, 0.003921568393707275f);
-            rgba[3] = 1.0f;
+            auto rgba = color(world.bomb_glow_color.value, 0.003921568393707275f);
             const auto glow_offset = entities.bomb_glow_offset();
             const auto index = field<std::int32_t>(entity, glow_offset);
             if (index == -1) {
                 const auto assigned = engine.registration_function
-                                          ? register_glow(engine, entity, rgba.data(), 1, true)
+                                          ? register_glow(engine, entity, rgba.data(), rgba[3], true)
                                           : -1;
                 store(entity, glow_offset, assigned);
             } else
