@@ -16,9 +16,18 @@ struct WorldEspConfig {
     ColoredWorldItem hostages, bomb;
     BooleanConfig bomb_text, bomb_timer, bomb_glow, bomb_distance;
     ColorConfig bomb_text_color, bomb_timer_color, bomb_glow_color, bomb_distance_color;
+    BooleanConfig grenade_dropped_enable, grenade_dropped_icon, grenade_dropped_text, grenade_dropped_glow, grenade_dropped_distance;
+    ColorConfig grenade_dropped_icon_color, grenade_dropped_text_color, grenade_dropped_glow_color, grenade_dropped_distance_color;
     BooleanConfig hostage_box, hostage_text, hostage_distance;
     ColorConfig hostage_box_color, hostage_text_color, hostage_distance_color;
 };
+constexpr bool is_dropped_grenade(std::uint16_t id) noexcept { return id >= 43 && id <= 48; }
+inline std::uint32_t dropped_grenade_options(const WorldEspConfig& c) noexcept {
+    return c.grenade_dropped_enable.value ?
+        std::uint32_t((c.grenade_dropped_icon.value ? 1 : 0) |
+                      (c.grenade_dropped_text.value ? 2 : 0) |
+                      (c.grenade_dropped_distance.value ? 16 : 0)) : 0u;
+}
 // ESP rows use separate colors; index 2 is consumed by the glow runtime.
 inline std::uint32_t dropped_weapon_color_for(const WorldEspConfig& c, unsigned option) noexcept {
     switch (option) {

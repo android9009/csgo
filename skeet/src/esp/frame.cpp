@@ -30,7 +30,7 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
     auto* initial_view = effective_view_player(c.players);
     if (!initial_view)
         return;
-    WorldEntityScan collected;
+    WorldEntityScan collected, dropped_grenades;
     std::array<WorldEntity, 65> dropped_entities;
     const auto highest = c.entities.highest_entity_index();
     const auto world_maximum_players = c.entities.maximum_players();
@@ -54,10 +54,11 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
         // This branch already captured an absent class handler. The native
         // owner has no deferred specialized vector and does not look it up
         // again after the IsWeapon engine call.
-        c.entities.collect_dropped(collected, dropped_entities, entity, index, scan_options, owner,
+        c.entities.collect_dropped(collected, dropped_grenades, dropped_entities, entity, index, scan_options, owner,
                                    c);
     }
     draw_dropped_entities(queue, collected, c.world_config, c.dropped, c.entities);
+    draw_dropped_grenades(queue, dropped_grenades, c.world_config, c.dropped, c.entities);
     const auto maximum_players = c.players.maximum_players();
     for (std::int32_t slot = 1; slot < maximum_players; ++slot) {
         const bool blocked =

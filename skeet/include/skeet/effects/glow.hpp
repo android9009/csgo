@@ -52,6 +52,7 @@ public:
     const esp::WorldEspConfig& world;
     GlowEngine& engine;
     GlowEntityEngine& entities;
+    bool grenades_active = false;
     bool weapons_active = false; // owner +0x6B8 (glow subobject +0x6A0)
     std::int32_t bomb_handle = -1; // owner +0x6F4 (subobject +0x6DC)
     void update(); // complete 0x43385D9A

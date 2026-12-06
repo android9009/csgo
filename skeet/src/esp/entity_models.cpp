@@ -27,6 +27,7 @@ void reset_esp_frame_owner(EspFrameOwner& owner, effects::GlowRuntime& glow) {
     owner.bomb_peak_damage = 500.0f;
     owner.frame.transient = 0;
     glow.weapons_active = false;
+    glow.grenades_active = false;
     owner.pickups.count = 0;
     owner.notice_entity = -1;
 }

@@ -119,6 +119,7 @@ void EspOwnerRuntime::initialize_state() {
     owner.grenade_classes = {};
     owner.notice_entity = 0; //calloc value; reset later changes this to-1
     bindings_.glow.weapons_active = false;
+    bindings_.glow.grenades_active = false;
     bindings_.glow.bomb_handle = -1;
     owner.pickups = PickupObservations{};
 }

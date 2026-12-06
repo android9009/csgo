@@ -406,7 +406,7 @@ struct RootVisualsTab final : Tab {
           weapon_items(*this, b.identities, u"Weapon"),
           bomb_items(*this, b.identities, u"C4", menu_detail::value<BooleanConfig>(b.configuration, 0xF2937E07u)),
           other_items(*this, b.identities, u"Hostages", menu_detail::value<BooleanConfig>(b.configuration, 0x559F78DCu)),
-          grenade_items(*this, b.identities, u"Grenades") {
+          grenade_items(*this, b.identities, u"Grenades", menu_detail::value<BooleanConfig>(b.configuration, 0x72F77701u)) {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
         selector_category.elements.push_back(&selector);
@@ -550,7 +550,15 @@ struct RootVisualsTab final : Tab {
         categories.push_back(&weapon_items.category);
         categories.push_back(&bomb_items.category);
         categories.push_back(&other_items.category);
-        grenade_items.add_esp(b.identities, {u"Icon", u"Text", u"Glow", u"Distance"});
+        grenade_items.add_esp(b.identities, {u"Icon", u"Text", u"Glow", u"Distance"}, nullptr, nullptr,
+            {menu_detail::value<ColorConfig>(b.configuration, 0x72F77703u),
+             menu_detail::value<ColorConfig>(b.configuration, 0x72F77705u),
+             menu_detail::value<ColorConfig>(b.configuration, 0x72F77709u),
+             menu_detail::value<ColorConfig>(b.configuration, 0x72F77707u)},
+            {menu_detail::value<BooleanConfig>(b.configuration, 0x72F77702u),
+             menu_detail::value<BooleanConfig>(b.configuration, 0x72F77704u),
+             menu_detail::value<BooleanConfig>(b.configuration, 0x72F77708u),
+             menu_detail::value<BooleanConfig>(b.configuration, 0x72F77706u)});
         grenade_items.add_model(b.identities, u"Chams visible");
         grenade_items.add_model(b.identities, u"Chams behind wall");
         categories.push_back(&grenade_items.category);

@@ -41,6 +41,12 @@ std::uint32_t GlowEntityEngine::player_glow_index(void* entity) const {
 std::uint32_t GlowEntityEngine::weapon_glow_index(void* entity) const {
     return field<std::uint32_t>(entity, offset(0x4346A62Cu, 0x43467D24u, 0x442A38AEu));
 }
+std::uint16_t GlowEntityEngine::weapon_definition(void* entity) const {
+    return field<std::uint16_t>(entity, offset(0x4346908Cu, 0x43468BA0u, 0x5C9F0FBBu));
+}
+std::int32_t GlowEntityEngine::weapon_owner(void* entity) const {
+    return field<std::int32_t>(entity, offset(0x43467FCCu, 0x43467938u, 0x8D1BD8D0u));
+}
 bool GlowEntityEngine::bomb_active(void* entity) const {
     return field<std::uint8_t>(entity, offset(0x4346A6C4u, 0x43468EF4u, 0x0E5BECE5u)) != 0;
 }

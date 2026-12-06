@@ -126,30 +126,31 @@ void GlowRuntime::update() {
             update_glow(engine, entity, entities.player_glow_index(entity), rgba);
         }
     }
-    bool enable_weapons = true;
-    if (!(world.dropped_weapons.value & 4) || entities.suspended()) {
-        if (!weapons_active)
-            goto bomb;
-        enable_weapons = false;
-    }
+    const bool enable_weapons = (world.dropped_weapons.value & 4) && !entities.suspended();
+    const bool enable_grenades = world.grenade_dropped_enable.value &&
+                                 world.grenade_dropped_glow.value && !entities.suspended();
+    const bool was_weapons = weapons_active, was_grenades = grenades_active;
+    const bool needs_cleanup = was_weapons || was_grenades;
     weapons_active = enable_weapons;
-    if (engine.registry) {
-        const auto rgba = color(esp::dropped_weapon_color_for(world, 2));
+    grenades_active = enable_grenades;
+    if (engine.registry && (enable_weapons || enable_grenades || needs_cleanup)) {
+        const auto weapon_color = color(esp::dropped_weapon_color_for(world, 2));
+        const auto grenade_color = color(world.grenade_dropped_glow_color.value);
         const auto limit = entities.entity_limit();
         for (std::int32_t index = entities.max_clients() + 1; index < limit; ++index) {
-            if (std::uint32_t(index) & 0xFFFF0000u)
-                continue;
+            if (std::uint32_t(index) & 0xFFFF0000u) continue;
             void* entity = entities.by_index(index);
-            if (!entity || !invoke<bool>(entity, 166))
+            if (!entity || !invoke<bool>(entity, 166)) continue;
+            const bool grenade = esp::is_dropped_grenade(entities.weapon_definition(entity));
+            if (grenade ? !(enable_grenades || was_grenades) : !(enable_weapons || was_weapons))
                 continue;
-            const auto glow = entities.weapon_glow_index(entity);
-            if (enable_weapons)
-                update_glow(engine, entity, glow, rgba);
-            else
-                clear_glow(engine, entity, glow);
+            const bool enabled = entities.weapon_owner(entity) == -1 &&
+                                 (grenade ? enable_grenades : enable_weapons);
+            const auto glow_index = entities.weapon_glow_index(entity);
+            if (enabled) update_glow(engine, entity, glow_index, grenade ? grenade_color : weapon_color);
+            else clear_glow(engine, entity, glow_index);
         }
     }
-bomb:
     auto* planted_bombs = entities.planted_bombs();
     if (!planted_bombs)
         return;

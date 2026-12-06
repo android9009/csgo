@@ -17,6 +17,17 @@ int main() {
     assert(skeet::find_config(registry.descriptors, 0x72F77609u) == &w.hostage_box);
     assert(skeet::find_config(registry.descriptors, 0x72F7760Bu) == &w.hostage_text);
     assert(skeet::find_config(registry.descriptors, 0x72F7760Du) == &w.hostage_distance);
+    assert(skeet::find_config(registry.descriptors, 0x72F77701u) == &w.grenade_dropped_enable);
+    assert(skeet::find_config(registry.descriptors, 0x72F77708u) == &w.grenade_dropped_glow);
+    for (unsigned id = 43; id <= 48; ++id) assert(skeet::esp::is_dropped_grenade(id));
+    assert(!skeet::esp::is_dropped_grenade(42) && !skeet::esp::is_dropped_grenade(49));
+    assert(!skeet::esp::dropped_grenade_options(w));
+    w.grenade_dropped_icon.value = 1; w.grenade_dropped_distance.value = 1;
+    assert(!skeet::esp::dropped_grenade_options(w));
+    w.grenade_dropped_enable.value = 1;
+    assert(skeet::esp::dropped_grenade_options(w) == 17);
+    w.grenade_dropped_text.value = 1;
+    assert(skeet::esp::dropped_grenade_options(w) == 19);
     w.bomb_text.value = 1;
     assert(!w.bomb_timer.value && !w.bomb_glow.value && !w.bomb_distance.value);
     w.hostage_box.value = 1;

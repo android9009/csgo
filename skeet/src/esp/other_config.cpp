@@ -10,6 +10,15 @@ void colored(ConfigLink& registry, ColoredWorldItem& item, std::uint32_t enabled
 }
 
 void initialize_independent_world_items(ConfigLink& r, WorldEspConfig& c) noexcept {
+    initialize_boolean_config(r, c.grenade_dropped_enable, 0x72F77701u);
+    initialize_boolean_config(r, c.grenade_dropped_icon, 0x72F77702u);
+    initialize_color_config(r, c.grenade_dropped_icon_color, 0x72F77703u, 0xC8FFFFFFu);
+    initialize_boolean_config(r, c.grenade_dropped_text, 0x72F77704u);
+    initialize_color_config(r, c.grenade_dropped_text_color, 0x72F77705u, 0xC8FFFFFFu);
+    initialize_boolean_config(r, c.grenade_dropped_glow, 0x72F77708u);
+    initialize_color_config(r, c.grenade_dropped_glow_color, 0x72F77709u, 0xC8FFFFFFu);
+    initialize_boolean_config(r, c.grenade_dropped_distance, 0x72F77706u);
+    initialize_color_config(r, c.grenade_dropped_distance_color, 0x72F77707u, 0xC8FFFFFFu);
     initialize_boolean_config(r, c.bomb_text, 0x72F77601u);
     initialize_color_config(r, c.bomb_text_color, 0x72F77602u, 0xFF3CC896u);
     initialize_boolean_config(r, c.bomb_timer, 0x72F77603u);

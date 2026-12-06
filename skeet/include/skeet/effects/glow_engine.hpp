@@ -46,6 +46,8 @@ public:
     bool eligibility_state(void*) const;
     std::uint32_t player_glow_index(void*) const;
     std::uint32_t weapon_glow_index(void*) const;
+    std::uint16_t weapon_definition(void*) const;
+    std::int32_t weapon_owner(void*) const;
     bool bomb_active(void*) const;
     std::uint32_t bomb_glow_offset() const;
     bool enemy(void* local, void* target) const;

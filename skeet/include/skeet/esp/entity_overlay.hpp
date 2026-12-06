@@ -86,6 +86,9 @@ void draw_dropped_entities(ui::RenderQueue&, const WorldEntityScan&, std::uint32
 void draw_dropped_entities(ui::RenderQueue&, const WorldEntityScan&, const WorldEspConfig&,
                            DroppedEntityProviders, WorldEntityEngine&);
 
+void draw_dropped_grenades(ui::RenderQueue&, const WorldEntityScan&, const WorldEspConfig&,
+                           DroppedEntityProviders, WorldEntityEngine&);
+
 struct DroppedBombState {
     // Game-rules boolean queried by this handler; absent rules allow C4.
     bool game_rules_present = false, game_rules_allow = false;

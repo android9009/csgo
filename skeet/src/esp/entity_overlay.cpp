@@ -185,6 +185,17 @@ void draw_dropped_entities(ui::RenderQueue& q, const WorldEntityScan& scan,
         [&](const WorldEntity& entity) { return engine.ammunition(entity); },
         [&](const WorldEntity& entity) { return engine.ammunition_capacity(entity); });
 }
+void draw_dropped_grenades(ui::RenderQueue& q, const WorldEntityScan& scan,
+                           const WorldEspConfig& config, DroppedEntityProviders providers,
+                           WorldEntityEngine& engine) {
+    draw_dropped(q, scan, providers,
+        [&] { return dropped_grenade_options(config); },
+        [&](int index) { return index == 1 ? config.grenade_dropped_text_color.value :
+                               index == 4 ? config.grenade_dropped_distance_color.value :
+                                            config.grenade_dropped_icon_color.value; },
+        [&](const WorldEntity& entity) { return engine.ammunition(entity); },
+        [&](const WorldEntity& entity) { return engine.ammunition_capacity(entity); });
+}
 void draw_dropped_bomb(ui::RenderQueue& q, const Projection& projection, Vector3 view,
                        std::uint32_t options, std::uint32_t color, std::u16string_view label,
                        const DroppedBombState& bomb) {

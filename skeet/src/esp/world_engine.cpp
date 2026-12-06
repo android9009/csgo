@@ -81,11 +81,12 @@ void WorldEntityEngine::dispatch(ui::RenderQueue& queue, EspFrameOwner& owner, s
         break;
     }
 }
-void WorldEntityEngine::collect_dropped(WorldEntityScan& scan,
+void WorldEntityEngine::collect_dropped(WorldEntityScan& scan, WorldEntityScan& grenades,
                                         std::array<WorldEntity, 65>& frame_entities, void* entity,
                                         std::int32_t index, std::uint32_t options,
                                         const EspFrameOwner& owner, const EspFrameContext& frame) {
-    if (!options)
+    const auto& config = frame.world_config;
+    if (!options && !config.grenade_dropped_enable.value)
         return;
     const auto& offsets = bindings_.offsets;
     std::uint16_t definition;
@@ -106,12 +107,15 @@ void WorldEntityEngine::collect_dropped(WorldEntityScan& scan,
             return;
         definition = 55;
     }
+    const bool grenade = is_dropped_grenade(definition);
+    if (grenade ? !config.grenade_dropped_enable.value : !options)
+        return;
     Point screen;
     if (!project_point(frame.draw.projection, field<Vector3>(entity, offsets.origin), screen) ||
         definition >= 65)
         return;
     const auto distance = squared(bindings_.view_origin, field<Vector3>(entity, offsets.origin));
-    auto& selected = scan.dropped[definition];
+    auto& selected = (grenade ? grenades : scan).dropped[definition];
     if (selected.entity && !(distance < selected.distance_squared))
         return;
     auto& value = frame_entities[definition];
