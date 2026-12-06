@@ -51,6 +51,32 @@ matchmaking.dll            particles.dll            soundsystem.dll
 Прочие редисты (`vcruntime140*.dll`, `msvcp140*.dll`, `ucrtbase.dll`, `d3dcompiler_47.dll`,
 `steam_api64.dll`, `xinput1_3.dll` и т.п.) не копировались — они системные.
 
+## Сигнатуры и оффсеты (`osnova_signatures.lua`) — обновлено 18.11.2026
+
+База паттернов пересчитана под **текущий билд клиента** — тот `client.dll`, что лежит
+в `cs2 file/` (он совпадает с билдом из [a2x/cs2-dumper](https://github.com/a2x/cs2-dumper)
+от 2026-11-25, проверено по 10 глобалам: `dwEntityList`, `dwViewMatrix`, `dwGameRules`,
+`dwGlobalVars`, `dwGlowManager`, `dwLocalPlayerController`, `dwPrediction`, `dwViewRender`,
+`dwWeaponC4` — адреса совпали байт-в-байт).
+
+* 193 записи — rva пересчитан (паттерн жив, функция сдвинулась);
+* 11 записей — паттерн пересобран заново под новый билд;
+* 25 записей — помечены `ambiguous = true` (паттерн неуникален);
+* 67 записей — помечены `stale = true` (паттерн мёртв; у трёх глобалов оффсет взят из дампера).
+
+Что добавилось в API:
+
+```lua
+SIG.BUILD                                   -- под какой билд обновлена база
+SIG.global("pViewMatrix")                   -- RVA глобала из a2x/cs2-dumper offsets.json
+SIG.resolve_global("pPlantedC4s")           -- глобал: сначала дампер, потом паттерн
+SIG.resolve("OverrideView")                 -- универсальный резолв по kind
+SIG.dumper_offset("m_iHealth", "C_BaseEntity")  -- netvar из client_dll.json
+```
+
+`resolve_*` для записей со `stale = true` теперь возвращают `nil` и текст ошибки
+вместо мусорного адреса. Полный разбор — в [SIGNATURES.md](SIGNATURES.md).
+
 ## `icon/`
 
 43 png с иконками оружия (`weapon_*.png`) — для меню/визуалов.
