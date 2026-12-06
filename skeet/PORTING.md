@@ -24,3 +24,12 @@ previews only and are neither saved nor rendered on the local player. Local
 colored-model settings remain the existing separate model settings. Other ESP
 and Effects remain under World. This layout and its runtime behavior have not
 been verified inside the game.
+
+On shot and Shadow are displayed under Enemy; this only moves their existing
+controls and does not alter the underlying effect. Ragdolls and Disable model
+occlusion are displayed under both Enemy and Teammate but remain shared global
+settings, not independent per-team settings. In World, the renamed World box
+retains the existing weapon/props controls and adds UI-only Night mode, Post
+processing and Weather placeholders; the Weather selector offers Rain and
+Snow when enabled. These placeholders are not persisted and do not affect the
+engine. The rearrangement has not been checked in game.

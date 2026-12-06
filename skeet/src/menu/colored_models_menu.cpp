@@ -109,26 +109,28 @@ ColoredModelsMenu::~ColoredModelsMenu() {
 }
 
 void ColoredModelsMenu::select_visual_group(unsigned group) {
-    constexpr std::uint32_t enemy[] = {0xC51E0D3D, 0xFE06341D, 0x044F7095, 0x9FF240E4, 0xF6B67DE5, 0xD4699245};
-    constexpr std::uint32_t team[] = {0x1570AF7C, 0x2CEFC91C, 0xE85380FA, 0xF3D8F0D1, 0x57BF65EC, 0x04AD8938};
+    constexpr std::uint32_t enemy[] = {0xC51E0D3D, 0xFE06341D, 0x044F7095, 0x9FF240E4, 0xF6B67DE5, 0xD4699245,
+        0x5E0E2558, 0xC2DBF0A4, 0x17C5B91A, 0x8B122392, 0x1A07B48F,
+        0x67F8885C, 0xC2140C28, 0x8CCAF8DC, 0x8E0781AE};
+    constexpr std::uint32_t team[] = {0x1570AF7C, 0x2CEFC91C, 0xE85380FA, 0xF3D8F0D1, 0x57BF65EC, 0x04AD8938, 0x8CCAF8DC, 0x8E0781AE};
     constexpr std::uint32_t local[] = {0x6670DB4D, 0x9201E7ED, 0x3B28B0E5, 0x9436ECB4,
         0x3EA36C3A, 0x96DB2E1C, 0xA98CEAE8, 0x3FC208C1, 0xF50A4300,
-        0x5E0E2558, 0xC2DBF0A4, 0x17C5B91A, 0x8B122392, 0x1A07B48F,
         0xE8407B64, 0x5A93F490, 0xB7360BA6, 0x2926F5DE,
         0xDA411D58, 0x75A868A4, 0x2A1FA11A, 0x1C678B92};
-    constexpr std::uint32_t world[] = {0x8CCAF8DC, 0x92EBAD93, 0x83BE3FA7, 0x118A8443,
-        0x6D66C717, 0x8E0781AE, 0x67F8885C, 0xC2140C28, 0xE217C264, 0x84830790};
+    constexpr std::uint32_t world[] = {0x92EBAD93, 0x83BE3FA7, 0x118A8443,
+        0x6D66C717, 0xE217C264, 0x84830790};
     const std::span<const std::uint32_t> choices[] = {enemy, team, local, world};
     if (group >= std::size(choices)) group = 0;
     for (const auto& binding : bindings_)
         binding.widget->set_visible(std::find(choices[group].begin(), choices[group].end(),
                                                binding.config_hash) != choices[group].end());
     // Materials, secondary colors and duration remain tied to their own checkbox.
-    constexpr unsigned owners[][5] = {{0, 99, 99, 99, 99}, {1, 99, 99, 99, 99},
-                                      {2, 3, 4, 5, 6}, {7, 99, 99, 99, 99}};
+    constexpr unsigned owners[][5] = {{0, 4, 99, 99, 99}, {1, 99, 99, 99, 99},
+                                      {2, 3, 5, 6, 99}, {7, 99, 99, 99, 99}};
     for (const auto index : owners[group])
         if (index < groups_.size())
             enabled_changed(&groups_[index], *groups_[index].primary);
+    category_.name = group == 3 ? u"World" : u"Colored models";
     category_.scroll.position = 0;
     category_.reflow();
 }

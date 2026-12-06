@@ -171,6 +171,10 @@ struct RootVisualsTab final : Tab {
     std::vector<std::unique_ptr<Widget>> teammate_controls;
     std::array<std::uint8_t, 8> preview_values{};
     std::vector<std::unique_ptr<Checkbox>> preview_controls;
+    std::array<std::uint8_t, 3> world_preview_values{};
+    std::int32_t weather_type = 0;
+    std::vector<std::unique_ptr<Widget>> world_preview_controls;
+    ComboBox* weather_choice = nullptr;
     RootVisualsTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"VISUALS", next, b.identities),
           selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
@@ -195,6 +199,27 @@ struct RootVisualsTab final : Tab {
             local_preview.elements.push_back(item.get());
             preview_controls.push_back(std::move(item));
         }
+        // Visual placeholders only: no descriptor is registered or applied to the engine.
+        constexpr std::u16string_view world_labels[]{u"Night mode", u"Post processing", u"Weather"};
+        for (std::size_t i = 0; i < std::size(world_labels); ++i) {
+            auto item = std::make_unique<Checkbox>(&models.category(), world_labels[i],
+                                                   &world_preview_values[i], b.identities);
+            item->script_skip = true;
+            if (i == 2) item->callbacks.push_back({this, [](void* context, Widget&) {
+                auto& self = *static_cast<RootVisualsTab*>(context);
+                self.weather_choice->set_visible(self.selector.selected == 3 &&
+                                                 self.world_preview_values[2] != 0);
+            }});
+            models.category().elements.push_back(item.get());
+            world_preview_controls.push_back(std::move(item));
+        }
+        auto choice = std::make_unique<ComboBox>(&models.category(), u"", &weather_type, false,
+                                                  b.identities);
+        choice->set_options({{u"Rain", 0}, {u"Snow", 1}});
+        choice->script_skip = true;
+        weather_choice = choice.get();
+        models.category().elements.push_back(choice.get());
+        world_preview_controls.push_back(std::move(choice));
         using namespace skeet::esp;
         auto team_box_control = [&](std::uint32_t hash, std::u16string_view name) {
             auto control = std::make_unique<Checkbox>(&teammate_player, name,
@@ -249,6 +274,8 @@ struct RootVisualsTab final : Tab {
         const bool world = selector.selected == 3;
         const bool local = selector.selected == 2;
         models.select_visual_group(selector.selected);
+        for (auto& control : world_preview_controls)
+            control->set_visible(world && (control.get() != weather_choice || world_preview_values[2]));
         player.category().set_visible(selector.selected == 0);
         teammate_player.set_visible(selector.selected == 1);
         local_preview.set_visible(local);
