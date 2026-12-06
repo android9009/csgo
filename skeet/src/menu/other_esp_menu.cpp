@@ -94,22 +94,22 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     color(0xA10DC407);
     checkbox(0x25B4B670, u"Grenades");
     color(0xB8C2C5BC);
-    checkbox(0xEDF6C582, u"Inaccuracy overlay");
-    color(0x2B61D25A);
-    checkbox(0x78A1B150, u"Recoil overlay");
-    checkbox(0xAD37A2EB, u"Crosshair");
-    checkbox(0xF2937E07, u"Bomb");
-    color(0x2ADA481B);
     auto& trajectory = checkbox(0xDC4C1BB9, u"Grenade trajectory");
     color(0x8428F8F9);
     auto& hit_label = add<Label>(category_, 0, u"Grenade trajectory (hit)", identities);
     auto& hit_color = color(0xC2611C1F);
     tie_pair(trajectory, 0, hit_label, hit_color);
     checkbox(0x85BDA341, u"Grenade proximity warning");
-    checkbox(0x38623779, u"Spectators");
-    checkbox(0x1E7432A5, u"Penetration reticle");
+    checkbox(0xF2937E07, u"Bomb");
+    color(0x2ADA481B);
     checkbox(0x559F78DC, u"Hostages");
     color(0xA6B878A8);
+    checkbox(0xEDF6C582, u"Inaccuracy overlay");
+    color(0x2B61D25A);
+    checkbox(0x78A1B150, u"Recoil overlay");
+    checkbox(0xAD37A2EB, u"Crosshair");
+    checkbox(0x1E7432A5, u"Penetration reticle");
+    checkbox(0x38623779, u"Spectators");
     auto& indicators =
         add<MultiSelect>(category_, 0x59A226C2, u"Feature indicators",
                          value<IntegerConfig>(settings, 0x59A226C2), identities, false);

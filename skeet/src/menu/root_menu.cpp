@@ -109,7 +109,6 @@ struct RootLegitTab final : Tab {
 // Four non-config selector buttons; this is navigation, not an ESP setting.
 struct VisualGroupSelector final : Widget {
     unsigned selected = 0;
-    bool world_subtabs = false;
     bool held = false;
     float current_scale = 1.0f;
     void* callback_context = nullptr;
@@ -138,7 +137,7 @@ struct VisualGroupSelector final : Widget {
             if (hit_test(cursor) && changed) {
                 const auto x = cursor.x - geometry.bounds.x;
                 const auto width = std::max(1, geometry.bounds.width);
-                const unsigned count = world_subtabs ? 6u : 4u;
+                const unsigned count = 4;
                 selected = std::min(count - 1, unsigned((std::int64_t(x) * count) / width));
                 changed(callback_context, selected);
             }
@@ -147,10 +146,8 @@ struct VisualGroupSelector final : Widget {
         return false;
     }
     void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
-        constexpr std::u16string_view main_names[]{u"Enemy", u"Teammate", u"Local", u"World"};
-        constexpr std::u16string_view world_names[]{u"World", u"ESP", u"Danger", u"Camera", u"Removals", u"Effects"};
-        const auto* names = world_subtabs ? world_names : main_names;
-        const int count = world_subtabs ? 6 : 4;
+        constexpr std::u16string_view names[]{u"Enemy", u"Teammate", u"Local", u"World"};
+        const int count = 4;
         const auto& b = geometry.bounds;
         for (unsigned i = 0; i < unsigned(count); ++i) {
             const auto left = b.width * int(i) / count;
@@ -164,16 +161,67 @@ struct VisualGroupSelector final : Widget {
         }
     }
 };
+// The displayed multiselect is an adapter over the original saved booleans.
+struct RemovalSelector final : MultiSelect {
+    std::uint32_t bits = 0;
+    std::array<Checkbox*, 8> boxes{};
+    RemovalSelector(Category& owner, WidgetIdentities& ids, EffectsMenu& effects)
+        : MultiSelect(&owner, u"Removals", &bits, ids, false) {
+        constexpr std::uint32_t hashes[]{0x461D3721, 0x623BD4F2, 0x3359E29C, 0xFBD4768D,
+                                         0x171EED00, 0xA8321370, 0x4CBB0E86, 0xB589F662};
+        constexpr const char* names[]{"Flash", "Smoke", "Fog", "Sky", "Scope", "Post processing",
+                                      "Teammates", "Ragdolls"};
+        for (std::size_t i = 0; i < boxes.size(); ++i) {
+            boxes[i] = static_cast<Checkbox*>(effects.find(hashes[i]));
+            add_option(names[i], std::uint32_t(1) << i);
+        }
+        callbacks.push_back({this, [](void* context, Widget&) {
+            auto& self = *static_cast<RemovalSelector*>(context);
+            for (std::size_t i = 0; i < self.boxes.size(); ++i)
+                self.boxes[i]->set_value((self.bits & (std::uint32_t(1) << i)) != 0);
+        }});
+        script_skip = true;
+        sync();
+    }
+    void sync() {
+        bits = 0;
+        for (std::size_t i = 0; i < boxes.size(); ++i)
+            if (boxes[i]->value && *boxes[i]->value) bits |= std::uint32_t(1) << i;
+        refresh_display();
+    }
+    void config_loaded() override { sync(); MultiSelect::config_loaded(); }
+};
+struct NightModeCheckbox final : Checkbox {
+    std::uint8_t state = 0;
+    ComboBox* brightness;
+    NightModeCheckbox(Category& owner, WidgetIdentities& ids, ComboBox& source)
+        : Checkbox(&owner, u"Night mode", &state, ids), brightness(&source) {
+        script_skip = true;
+        callbacks.push_back({this, [](void* context, Widget&) {
+            auto& self = *static_cast<NightModeCheckbox*>(context);
+            self.brightness->set_value(self.state ? 2 : 0);
+        }});
+        config_loaded();
+    }
+    void config_loaded() override {
+        // Fullbright has no control in this layout; avoid an invisible active mode.
+        if (brightness->value && *brightness->value == 1) brightness->set_value(0);
+        state = brightness->value && *brightness->value == 2;
+        Checkbox::config_loaded();
+    }
+};
 struct RootVisualsTab final : Tab {
     Category selector_category;
     VisualGroupSelector selector;
-    VisualGroupSelector world_selector;
     PlayerEspMenu player;
     ColoredModelsMenu models;
     OtherEspMenu other;
     EffectsMenu effects;
     Category local_preview;
     Category teammate_player;
+    Category removals_category;
+    std::unique_ptr<RemovalSelector> removals;
+    std::unique_ptr<NightModeCheckbox> night_mode;
     std::vector<std::unique_ptr<Widget>> teammate_controls;
     std::array<std::uint8_t, 8> preview_values{};
     std::vector<std::unique_ptr<Checkbox>> preview_controls;
@@ -188,21 +236,16 @@ struct RootVisualsTab final : Tab {
     RootVisualsTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"VISUALS", next, b.identities),
           selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
-          selector(selector_category, b.identities), world_selector(selector_category, b.identities),
+          selector(selector_category, b.identities),
           player(*this, b.configuration, b.identities),
           models(*this, b.configuration, b.identities), other(*this, b.configuration, b.identities),
           effects(*this, b.configuration, b.identities, b.camera),
           local_preview(this, u"Player ESP (preview only)", {12, 12, 0, 24}, 8, false, b.identities),
-          teammate_player(this, u"Player ESP", {12, 12, 0, 24}, 16, false, b.identities) {
+          teammate_player(this, u"Player ESP", {12, 12, 0, 24}, 16, false, b.identities),
+          removals_category(this, u"Removals", {0, 12, 8, 5}, 1, false, b.identities) {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
         selector_category.elements.push_back(&selector);
-        world_selector.world_subtabs = true;
-        selector_category.elements.push_back(&world_selector);
-        world_selector.callback_context = this;
-        world_selector.changed = [](void* owner, unsigned) {
-            static_cast<RootVisualsTab*>(owner)->select_group(3);
-        };
         selector.callback_context = this;
         selector.changed = [](void* owner, unsigned group) {
             static_cast<RootVisualsTab*>(owner)->select_group(group);
@@ -220,31 +263,32 @@ struct RootVisualsTab final : Tab {
             local_preview.elements.push_back(item.get());
             preview_controls.push_back(std::move(item));
         }
-        // Visual placeholders only: no descriptor is registered or applied to the engine.
-        constexpr std::u16string_view world_labels[]{u"Night mode", u"Post processing", u"Weather"};
-        for (std::size_t i = 0; i < std::size(world_labels); ++i) {
-            auto item = std::make_unique<Checkbox>(&models.category(), world_labels[i],
-                                                   &world_preview_values[i], b.identities);
-            item->script_skip = true;
-            if (i == 2) item->callbacks.push_back({this, [](void* context, Widget&) {
-                auto& self = *static_cast<RootVisualsTab*>(context);
-                self.weather_choice->set_visible(self.selector.selected == 3 &&
-                                                 self.world_preview_values[2] != 0);
-            }});
-            models.category().elements.push_back(item.get());
-            world_preview_controls.push_back(std::move(item));
-        }
-        auto choice = std::make_unique<ComboBox>(&models.category(), u"", &weather_type, false,
-                                                  b.identities);
+        // Keep night mode bound to the existing brightness descriptor; remove the
+        // redundant brightness combobox and put its color alongside the checkbox.
+        auto* brightness = static_cast<ComboBox*>(effects.find(0x2E5DD918));
+        auto* night_color = effects.find(0x2A0B0DF3);
+        night_mode = std::make_unique<NightModeCheckbox>(models.category(), b.identities, *brightness);
+        std::erase(effects.category().elements, night_color);
+        night_color->parent = &models.category();
+        models.category().elements.insert(models.category().elements.begin(), night_color);
+        models.category().elements.insert(models.category().elements.begin(), night_mode.get());
+        auto weather = std::make_unique<Checkbox>(&models.category(), u"Weather",
+                                                   &world_preview_values[2], b.identities);
+        weather->script_skip = true;
+        weather->callbacks.push_back({this, [](void* context, Widget&) {
+            auto& self = *static_cast<RootVisualsTab*>(context);
+            self.weather_choice->set_visible(self.selector.selected == 3 && self.world_preview_values[2]);
+        }});
+        models.category().elements.insert(models.category().elements.begin() + 2, weather.get());
+        world_preview_controls.push_back(std::move(weather));
+        auto choice = std::make_unique<ComboBox>(&models.category(), u"", &weather_type, false, b.identities);
         choice->set_options({{u"Rain", 0}, {u"Snow", 1}});
         choice->script_skip = true;
         weather_choice = choice.get();
-        models.category().elements.push_back(choice.get());
+        models.category().elements.insert(models.category().elements.begin() + 3, choice.get());
         world_preview_controls.push_back(std::move(choice));
-        // World/environment controls first, then existing weapon and prop models.
-        std::rotate(models.category().elements.begin(),
-                    models.category().elements.end() - world_preview_controls.size(),
-                    models.category().elements.end());
+        removals = std::make_unique<RemovalSelector>(removals_category, b.identities, effects);
+        removals_category.elements.push_back(removals.get());
         using namespace skeet::esp;
         auto team_box_control = [&](std::uint32_t hash, std::u16string_view name) {
             auto control = std::make_unique<Checkbox>(&teammate_player, name,
@@ -279,6 +323,7 @@ struct RootVisualsTab final : Tab {
         categories.insert(categories.begin(), &selector_category);
         categories.push_back(&local_preview);
         categories.push_back(&teammate_player);
+        categories.push_back(&removals_category);
         select_group(0);
     }
     void layout_categories() override {
@@ -290,9 +335,10 @@ struct RootVisualsTab final : Tab {
         selector_category.column = 0; selector_category.column_span = 24;
         selector_category.row = 0; selector_category.row_span = -1;
         if (selector.selected == 3) {
-            place(models.category(), 0, 0, 24);
-            place(effects.category(), 12, 0, 24);
-            place(other.category(), 0, 0, 24);
+            place(models.category(), 0, 0, 9);
+            place(removals_category, 0, 9, 5);
+            place(effects.category(), 0, 14, 10);
+            place(other.category(), 12, 0, 24);
         } else {
             place(models.category(), 0, 0, 24); place(player.category(), 12, 0, 24);
         }
@@ -305,55 +351,41 @@ struct RootVisualsTab final : Tab {
         selector.selected = group < 4 ? group : 0;
         const bool world = selector.selected == 3;
         const bool local = selector.selected == 2;
-        world_selector.set_visible(world);
-        selector_category.default_fixed_height = world ? 90 : 55;
-        selector_category.fixed_height = round_layout_coordinate(
-            selector_category.default_fixed_height * selector.current_scale);
+        selector_category.default_fixed_height = 55;
+        selector_category.fixed_height = round_layout_coordinate(55 * selector.current_scale);
         models.select_visual_group(selector.selected);
-        // Other ESP and Danger Zone share a category; restore native dependencies,
-        // then restrict it to the selected section without exposing hidden controls.
         for (auto* control : other.category().elements) control->set_visible(true);
         other.category().config_loaded();
-        auto danger = std::find(other.category().elements.begin(), other.category().elements.end(),
-                                other.find(0x553D3C3F)); // tablet belongs with Danger Zone
-        for (auto it = other.category().elements.begin(); it != other.category().elements.end(); ++it) {
-            const bool in_danger = danger != other.category().elements.end() && it >= danger;
-            if ((world_selector.selected == 2) != in_danger) (*it)->set_visible(false);
-        }
-        // Split the former catch-all Effects category into meaningful sections.
-        constexpr std::uint32_t environment[] = {0x3359E29C, 0xFBD4768D, 0x9B4090D9, 0x8BED781E,
-            0x2E5DD918, 0x2A0B0DF3, 0xA8321370, 0xC82CBD3B, 0xF9200DEF, 0x921CAA0A};
-        constexpr std::uint32_t camera[] = {0x70BA27E0, 0x171EED00, 0xEAFCEAD9,
-            0xD35F8540, 0x3685FCE3, 0x264E3E21};
-        constexpr std::uint32_t removals[] = {0x461D3721, 0x623BD4F2, 0x4CBB0E86, 0xB589F662};
-        constexpr std::uint32_t feedback[] = {0x3A5285A6, 0x635F47DE, 0xD54A1CBD, 0x4C044F71};
-        const std::span<const std::uint32_t> effect_sections[] = {environment, {}, {}, camera, removals, feedback};
-        const auto chosen = effect_sections[world_selector.selected];
-        auto enabled = [&](std::uint32_t hash) {
-            const auto* box = static_cast<Checkbox*>(effects.find(hash));
-            return box && box->value && *box->value;
-        };
+        constexpr std::uint32_t hidden[] = {0x461D3721, 0x623BD4F2, 0x3359E29C, 0xFBD4768D,
+            0x171EED00, 0xA8321370, 0x4CBB0E86, 0xB589F662, 0x2E5DD918, 0x2A0B0DF3};
         for (const auto& binding : effects.controls()) {
-            bool visible = std::find(chosen.begin(), chosen.end(), binding.config_hash) != chosen.end();
-            if (binding.config_hash == 0x2A0B0DF3) {
-                const auto* brightness = static_cast<ComboBox*>(effects.find(0x2E5DD918));
-                visible = visible && brightness && brightness->value && *brightness->value == 2;
-            } else if (binding.config_hash == 0x4C044F71) visible = visible && enabled(0xD54A1CBD);
-            else if (binding.config_hash == 0x921CAA0A) visible = visible && enabled(0xC82CBD3B);
+            if (binding.config_hash == 0x2A0B0DF3) continue; // displayed in World
+            bool visible = std::find(std::begin(hidden), std::end(hidden), binding.config_hash) == std::end(hidden);
+            if (binding.config_hash == 0x4C044F71) {
+                const auto* box = static_cast<Checkbox*>(effects.find(0xD54A1CBD));
+                visible = visible && box->value && *box->value;
+            } else if (binding.config_hash == 0x921CAA0A) {
+                const auto* box = static_cast<Checkbox*>(effects.find(0xC82CBD3B));
+                visible = visible && box->value && *box->value;
+            }
             binding.widget->set_visible(visible);
         }
+        night_mode->config_loaded();
+        night_mode->set_visible(world);
+        auto* night_color = effects.find(0x2A0B0DF3);
+        night_color->set_visible(world && night_mode->state);
         for (auto& control : world_preview_controls)
-            control->set_visible(world && world_selector.selected == 0 &&
-                                 (control.get() != weather_choice || world_preview_values[2]));
+            control->set_visible(world && (control.get() != weather_choice || world_preview_values[2]));
+        removals->sync();
         player.category().set_visible(selector.selected == 0);
         teammate_player.set_visible(selector.selected == 1);
         local_preview.set_visible(local);
-        models.category().set_visible(!world || world_selector.selected == 0);
-        other.category().name = world_selector.selected == 2 ? u"Danger Zone" : u"Other ESP";
-        other.category().set_visible(world && (world_selector.selected == 1 || world_selector.selected == 2));
-        constexpr std::u16string_view section_names[]{u"Environment", u"", u"", u"Camera", u"Removals", u"Effects"};
-        effects.category().name = section_names[world_selector.selected];
-        effects.category().set_visible(world && (world_selector.selected == 0 || world_selector.selected >= 3));
+        models.category().set_visible(true);
+        other.category().name = u"Other ESP";
+        other.category().set_visible(world);
+        effects.category().name = u"Effects";
+        effects.category().set_visible(world);
+        removals_category.set_visible(world);
         layout_categories();
         reflow_categories();
         if (menu_input) resize(menu_input->slider_metrics);
