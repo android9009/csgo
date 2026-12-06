@@ -29,8 +29,7 @@ struct TabletUpgradeBindings {
     float* const& current_time; //43467EB8
     TabletUpgradeOffsets offsets;
 };
-// Complete433E1983 and4331E0CC. Only tablet definition72 is admitted. All
-// modified fields are saved before mutation and restored in the same frame.
+// Observer ABI retained for compatibility; the removed feature is a no-op.
 void prepare_tablet_upgrade(TabletUpgradeState&, const TabletUpgradeBindings&);
 void restore_tablet_upgrade(TabletUpgradeState&, const TabletUpgradeBindings&);
 

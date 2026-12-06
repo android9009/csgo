@@ -104,9 +104,7 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
     add<Label>(category_, 0, u"Last second defuse", identities);
     key(0x473CC2DE);
     checkbox(0x177AB88C, u"Disable sv_pure");
-    if (expose_tablet)
-        add<Checkbox>(category_, 0, u"Upgrade tablet", &upgrade_tablet, identities)
-            .callbacks.push_back({this, upgrade_tablet_changed});
+    (void)expose_tablet; // The tablet option is no longer exposed.
     checkbox(0x6ED248E1, u"Rebuy fix");
     checkbox(0x52EADF91, u"Draw console output");
     add<Button>(category_, 0, u"Steal player name", Point{158, 28},

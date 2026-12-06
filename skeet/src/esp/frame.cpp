@@ -30,9 +30,6 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
     auto* initial_view = effective_view_player(c.players);
     if (!initial_view)
         return;
-    const auto game_mode = c.entities.game_type();
-    if (game_mode == 6 && c.world_config.danger_zone_items.value)
-        reset_danger_zone_models(owner.entity_models);
     WorldEntityScan collected;
     std::array<WorldEntity, 65> dropped_entities;
     const auto highest = c.entities.highest_entity_index();
@@ -61,8 +58,6 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
                                    c);
     }
     draw_dropped_entities(queue, collected, c.world_config, c.dropped, c.entities);
-    draw_danger_zone_models(queue, c.draw.projection, game_mode,
-                            c.world_config.danger_zone_items.value, owner.entity_models);
     const auto maximum_players = c.players.maximum_players();
     for (std::int32_t slot = 1; slot < maximum_players; ++slot) {
         const bool blocked =

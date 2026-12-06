@@ -8,7 +8,6 @@ const state = {
 const panels = document.querySelector('#panels');
 const tabs = document.querySelector('#tabs');
 const materials = ['Default', 'Solid', 'Shaded', 'Metallic', 'Glow', 'Bubble', 'Original'];
-const danger = ['Drone gun', 'Blackhawk', 'Drone', 'Random case', 'Tool case', 'Pistol case', 'Explosive case', 'Heavy weapon case', 'Light weapon case', 'Dufflebag', 'Jammer', 'Ammobox', 'Armor', 'Parachute pack', 'Briefcase', 'Tablet upgrade zone', 'Tablet upgrade drone', 'Cash stack'];
 const removals = ['Flash', 'Smoke', 'Fog', 'Sky', 'Scope', 'Post processing', 'Teammates', 'Ragdolls'];
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attr = esc;
@@ -125,8 +124,6 @@ function otherPanel(){
   out+=multi('Feature indicators',['Force safe point','Force body aim','Ping spike','Double tap','Duck peek assist','Freestanding','On shot anti-aim','Minimum damage override','Hitchance override']);
   out+=checkbox('Shared ESP',{bind:true});
   if(active('Shared ESP')) out+=checkbox('Shared ESP with other team')+checkbox('Restrict shared ESP updates');
-  out+=checkbox('Upgrade tablet')+checkbox('Danger Zone items');
-  if(active('Danger Zone items')) out+=danger.map(x=>checkbox(x,{color:true})).join('');
   return out;
 }
 function render() {

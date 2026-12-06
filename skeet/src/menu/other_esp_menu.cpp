@@ -38,30 +38,7 @@ constexpr Requirement other_esp_settings[] = {
     {0xE5F28DFE, ConfigType::color},   {0x6D3D6833, ConfigType::integer},
     {0x59A226C2, ConfigType::integer}, {0x7174D684, ConfigType::hotkey},
 };
-struct DangerZoneControl {
-    std::uint32_t enabled, color;
-    std::u16string_view label;
-};
-constexpr DangerZoneControl danger_zone_controls[] = {
-    {0x75A591C2, 0xDB9A269A, u"Drone gun"},
-    {0x325AF11E, 0x174ABFD6, u"Blackhawk"},
-    {0x6E6CDAD7, 0xF407872B, u"Drone"},
-    {0x5DA3152C, 0x082CE178, u"Random case"},
-    {0xF2A389D2, 0x928C112A, u"Tool case"},
-    {0x3B6A149E, 0xCEE5C756, u"Pistol case"},
-    {0xA3B423BE, 0x55436936, u"Explosive case"},
-    {0x52DAAA5D, 0x72894F7D, u"Heavy weapon case"},
-    {0x081D65D4, 0xCF605580, u"Light weapon case"},
-    {0xD13FFDF6, 0x8B5C32AE, u"Dufflebag"},
-    {0x6A586832, 0x76DA764A, u"Jammer"},
-    {0xF8774353, 0x406A4767, u"Ammobox"},
-    {0xFFD5C89D, 0xC11B6FBD, u"Armor"},
-    {0x2802A1F6, 0xB424B6AE, u"Parachute pack"},
-    {0x2B4CDE08, 0xC8555DD4, u"Briefcase"},
-    {0x4FD3F678, 0x58386184, u"Tablet upgrade zone"},
-    {0x42694ACE, 0x06D6A3C6, u"Tablet upgrade drone"},
-    {0x2D915386, 0xE5F28DFE, u"Cash stack"},
-};
+
 }
 
 OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities)
@@ -128,33 +105,11 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     auto& other_team = checkbox(0x6834D5DA, u"Shared ESP with other team");
     auto& restrict_updates = checkbox(0xCBE162F8, u"Restrict shared ESP updates");
     tie_pair(shared, 2, other_team, restrict_updates);
-    checkbox(0x553D3C3F, u"Upgrade tablet");
-    auto& danger_zone = checkbox(0x89653491, u"Danger Zone items");
-    for (const auto& control : danger_zone_controls) {
-        checkbox(control.enabled, control.label);
-        last_danger_zone_control_ = &color(control.color);
-    }
-    danger_zone.callbacks.push_back({this, danger_zone_changed}); // 0x433C1019
-    danger_zone_changed(this, danger_zone); // 0x4348ABA1..0x4348ABAD
     tab.categories.push_back(&category_);
 }
 OtherEspMenu::~OtherEspMenu() {
     std::erase(tab_.categories, &category_);
 }
 
-void OtherEspMenu::danger_zone_changed(void* context, Widget& source) { // 0x4334D372
-    auto& self = *static_cast<OtherEspMenu*>(context);
-    auto& checkbox = static_cast<Checkbox&>(source);
-    const auto visible = checkbox.value && *checkbox.value != 0;
-    auto position =
-        std::find(self.category_.elements.begin(), self.category_.elements.end(), &source);
-    if (position == self.category_.elements.end())
-        return;
-    for (++position; position != self.category_.elements.end(); ++position) {
-        (*position)->set_visible(visible);
-        if (*position == self.last_danger_zone_control_)
-            break;
-    }
-}
 
 } // namespace skeet::ui

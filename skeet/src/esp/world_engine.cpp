@@ -75,7 +75,7 @@ void WorldEntityEngine::dispatch(ui::RenderQueue& queue, EspFrameOwner& owner, s
         inferno(queue, owner, frame, view, entity);
         break;
     case EntityOverlayHandler::danger_zone_item:
-        danger_zone(owner, view, entity);
+        // Danger Zone item ESP is removed, including for legacy configs.
         break;
     case EntityOverlayHandler::defuse_kit:
         defuse_kit(queue, owner, frame, view, entity);
