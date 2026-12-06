@@ -27,6 +27,8 @@ void initialize_independent_world_items(ConfigLink& r, WorldEspConfig& c) noexce
     initialize_color_config(r, c.grenade_dropped_glow_color, 0x72F77709u, 0xC8FFFFFFu);
     initialize_boolean_config(r, c.grenade_dropped_distance, 0x72F77706u);
     initialize_color_config(r, c.grenade_dropped_distance_color, 0x72F77707u, 0xC8FFFFFFu);
+    initialize_boolean_config(r, c.bomb_box, 0x72F77A01u);
+    initialize_color_config(r, c.bomb_box_color, 0x72F77A02u, 0xC8FFFFFFu);
     initialize_boolean_config(r, c.bomb_text, 0x72F77601u);
     initialize_color_config(r, c.bomb_text_color, 0x72F77602u, 0xFF3CC896u);
     initialize_boolean_config(r, c.bomb_timer, 0x72F77603u);

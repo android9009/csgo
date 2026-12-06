@@ -1,5 +1,6 @@
 #include "skeet/esp/world_engine.hpp"
 #include "skeet/engine/interface_call.hpp"
+#include "skeet/esp/player_overlay.hpp"
 #include "world_engine_detail.hpp"
 
 #pragma STDC FENV_ACCESS ON
@@ -60,8 +61,7 @@ void WorldEntityEngine::dispatch(ui::RenderQueue& queue, EspFrameOwner& owner, s
                                  EntityOverlayHandler handler) {
     switch (handler) {
     case EntityOverlayHandler::hostage:
-        if (hotkey_active(frame.world_config.hostage_key.value.binding, frame.keys))
-            hostage(queue, frame, view, entity);
+        hostage(queue, frame, view, entity);
         break;
     case EntityOverlayHandler::dropped_bomb:
         if (hotkey_active(frame.world_config.bomb_key.value.binding, frame.keys))
@@ -131,16 +131,27 @@ void WorldEntityEngine::collect_dropped(WorldEntityScan& scan, WorldEntityScan& 
     value.definition = definition;
     selected = {&value, distance, screen};
 }
+void WorldEntityEngine::bomb_box(ui::RenderQueue& queue, const EspFrameContext& frame, void* entity) {
+    const auto* minimum = engine::invoke<const Vector3*>(entity, 76);
+    const auto* maximum = engine::invoke<const Vector3*>(entity, 77);
+    const auto* origin = engine::invoke<const Vector3*>(entity, 10);
+    if (!minimum || !maximum || !origin) return;
+    Rectangle box{};
+    if (world_bounds_box(frame.draw.projection, *origin, *minimum, *maximum, box))
+        draw_box(queue, box, frame.world_config.bomb_box_color.value);
+}
 void WorldEntityEngine::dropped_bomb(ui::RenderQueue& queue, EspFrameOwner& owner,
                                      const EspFrameContext& frame, void* entity) {
     const auto& config = frame.world_config;
-    if (!config.bomb.enabled.value || !(config.bomb_text.value || config.bomb_distance.value))
+    if (!config.bomb.enabled.value || !(config.bomb_box.value || config.bomb_text.value || config.bomb_distance.value))
         return;
     if (bindings_.game_rules && *bindings_.game_rules &&
         !field<std::uint8_t>(*bindings_.game_rules, bindings_.offsets.rules_allow_bomb))
         return;
     if (field<std::int32_t>(entity, bindings_.offsets.dropped_bomb_state))
         return;
+    if (config.bomb_box.value) bomb_box(queue, frame, entity);
+    if (!(config.bomb_text.value || config.bomb_distance.value)) return;
     Point screen;
     if (!project_point(frame.draw.projection, field<Vector3>(entity, bindings_.offsets.origin),
                        screen))

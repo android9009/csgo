@@ -1,5 +1,7 @@
 #include "skeet/esp/projection.hpp"
 #include "detail.hpp"
+#include <algorithm>
+#include <limits>
 
 namespace skeet::esp {
 using namespace detail;
@@ -14,6 +16,23 @@ bool project_point(const Projection& p, Vector3 v, Point& output) noexcept { // 
     const float vertical = ((v.x * m[4] + v.y * m[5]) + v.z * m[6]) + m[7];
     output.x = _mm_cvtss_si32(_mm_set_ss((reciprocal * horizontal - -1.0f) * p.horizontal_scale));
     output.y = _mm_cvtss_si32(_mm_set_ss((1.0f - vertical * reciprocal) * p.vertical_scale));
+    return true;
+}
+
+bool world_bounds_box(const Projection& projection, Vector3 origin, Vector3 minimum,
+                      Vector3 maximum, Rectangle& output) noexcept {
+    std::int32_t left = INT32_MAX, top = INT32_MAX, right = INT32_MIN, bottom = INT32_MIN;
+    for (unsigned bits = 0; bits != 8; ++bits) {
+        const Vector3 point{origin.x + ((bits & 1) ? maximum.x : minimum.x),
+                            origin.y + ((bits & 2) ? maximum.y : minimum.y),
+                            origin.z + ((bits & 4) ? maximum.z : minimum.z)};
+        Point screen{};
+        if (!project_point(projection, point, screen)) return false;
+        left = std::min(left, screen.x); right = std::max(right, screen.x);
+        top = std::min(top, screen.y); bottom = std::max(bottom, screen.y);
+    }
+    if (right <= left || bottom <= top) return false;
+    output = {left, top, sub(right, left), sub(bottom, top)};
     return true;
 }
 

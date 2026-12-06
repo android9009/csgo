@@ -65,11 +65,11 @@ void WorldEntityEngine::planted_bomb(ui::RenderQueue& queue, EspFrameOwner& owne
                                      RuntimePlayer& view, void* entity) {
     auto* const target = view.engine_entity;
     std::memset(&owner.frame.timer, 0, sizeof owner.frame.timer);
-    if (!frame.world_config.bomb.enabled.value || !frame.world_config.bomb_timer.value)
-        return;
+    if (!frame.world_config.bomb.enabled.value) return;
     const auto& offsets = bindings_.offsets;
-    if (!field<std::uint8_t>(entity, offsets.bomb_ticking))
-        return;
+    if (!field<std::uint8_t>(entity, offsets.bomb_ticking)) return;
+    if (frame.world_config.bomb_box.value) bomb_box(queue, frame, entity);
+    if (!frame.world_config.bomb_timer.value) return;
     const auto now = bindings_.current_time;
     const auto detonation = field<float>(entity, offsets.bomb_detonation_time);
     const auto remaining = detonation - now;

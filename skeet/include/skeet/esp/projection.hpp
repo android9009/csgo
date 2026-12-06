@@ -12,6 +12,9 @@ struct Projection {
     float horizontal_scale, vertical_scale;
 };
 bool project_point(const Projection& projection, Vector3 position, Point& screen) noexcept;
+// Axis-aligned world bounds projected from the entity's collision extents.
+bool world_bounds_box(const Projection&, Vector3 origin, Vector3 minimum, Vector3 maximum,
+                      Rectangle& output) noexcept;
 // Draw-state endpoints +0x214 and +0x1F0. Failure leaves output unchanged.
 bool player_box(const Projection& projection, Vector3 first, Vector3 second,
                 Rectangle& output) noexcept;

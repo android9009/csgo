@@ -19,6 +19,8 @@ struct ColoredModelsSettings {
     OccludedModelColorGroup player, teammate;
     ModelColorGroup local_player, local_fake, on_shot, hands, weapon_viewmodel, weapons;
     ModelColorGroup weapon_behind_wall;
+    ModelColorGroup grenade_visible, grenade_behind_wall, bomb_visible, bomb_behind_wall;
+    ModelColorGroup hostage_visible, hostage_behind_wall;
     IntegerConfig local_transparency, on_shot_duration;
     BooleanConfig shadow;
     BooleanConfig ragdolls{{{nullptr, nullptr, 0x8CCAF8DCu}, 1, ConfigType::boolean, 0},

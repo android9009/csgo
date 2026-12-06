@@ -301,7 +301,7 @@ public:
     const esp::ColoredModelsSettings& settings;
     const esp::WorldEspConfig* world_items;
     InputBitmap item_keys;
-    std::array<ModelMaterial, 12> materials;
+    std::array<ModelMaterial, 18> materials;
     void* solid_material = nullptr; // owner +0x678; located by hash 0xF4A7A78A
     void* shadow_material = nullptr; // +0x680; hash 0x27DB215F
     void* base_texture = nullptr; // +0x694

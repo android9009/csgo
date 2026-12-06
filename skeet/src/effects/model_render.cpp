@@ -118,6 +118,13 @@ ModelRenderRuntime::ModelRenderRuntime(ModelMaterialInterfaces& i,
     materials[10].secondary = &s.teammate_ragdoll_secondary;
     materials[11].kind = &s.weapon_behind_wall.material;
     materials[11].secondary = &s.weapon_behind_wall.secondary_color;
+    const esp::ModelColorGroup* item_groups[] = {&s.grenade_visible, &s.grenade_behind_wall,
+                                                  &s.bomb_visible, &s.bomb_behind_wall,
+                                                  &s.hostage_visible, &s.hostage_behind_wall};
+    for (std::size_t n = 0; n != std::size(item_groups); ++n) {
+        materials[12 + n].kind = &item_groups[n]->material;
+        materials[12 + n].secondary = &item_groups[n]->secondary_color;
+    }
 }
 void ModelRenderRuntime::initialize_resources() {
     void** textures[] = {&base_texture, &metallic_environment, &glow_environment,
@@ -461,13 +468,21 @@ bool ModelRenderRuntime::draw_weapon(void* studio, const ModelDrawArguments& arg
         auto* entity = renderable ? renderable - 4 : nullptr;
         if (!entity || !b.weapon_definition) return false;
         const auto definition = read<std::uint16_t>(entity, b.weapon_definition);
-        if (esp::is_dropped_grenade(definition) || definition == 49) return false;
-        if (world_items && (!world_items->dropped_weapon_enable.value ||
-            !hotkey_active(world_items->dropped_weapon_key.value.binding, item_keys))) return false;
+        const bool grenade = esp::is_dropped_grenade(definition);
+        const bool bomb = definition == 49;
+        if (world_items) {
+            const bool enabled = grenade ? world_items->grenade_dropped_enable.value :
+                                 bomb ? world_items->bomb.enabled.value : world_items->dropped_weapon_enable.value;
+            const auto& key = grenade ? world_items->grenade_key : bomb ? world_items->bomb_key : world_items->dropped_weapon_key;
+            if (!enabled || !hotkey_active(key.value.binding, item_keys)) return false;
+        }
+        const auto& visible = grenade ? settings.grenade_visible : bomb ? settings.bomb_visible : settings.weapons;
+        const auto& behind = grenade ? settings.grenade_behind_wall : bomb ? settings.bomb_behind_wall : settings.weapon_behind_wall;
+        const auto visible_index = grenade ? 12u : bomb ? 14u : 7u;
+        const auto behind_index = grenade ? 13u : bomb ? 15u : 11u;
         const auto saved = save_state(studio);
-        const auto& behind = settings.weapon_behind_wall;
         if (behind.enabled.value) {
-            if (auto* material = prepare_material(&materials[11])) {
+            if (auto* material = prepare_material(&materials[behind_index])) {
                 invoke<void>(material, 29, std::int32_t(0x8000), true);
                 invoke<void>(material, 29, std::int32_t(0x4000), true);
                 override_material(studio, material);
@@ -480,7 +495,12 @@ bool ModelRenderRuntime::draw_weapon(void* studio, const ModelDrawArguments& arg
                 restore_state(studio, saved);
             }
         }
-        if (settings.weapons.enabled.value) apply_single_pass(studio, 7);
+        if (visible.enabled.value) {
+            if (auto* material = prepare_material(&materials[visible_index]))
+                override_material(studio, material);
+            modulate(studio, visible.primary_color.value);
+            limit_alpha(studio, visible.primary_color.value);
+        }
         original_draw(studio, args);
         restore_state(studio, saved);
         return true;
@@ -707,6 +727,45 @@ void ModelRenderRuntime::draw_model(void* studio, const ModelDrawArguments& args
     const auto saved = save_state(studio);
     if (!frame.suppress_effects && read<std::int32_t>(studio, 0x260) != 2 &&
         !(args.flags & 0x204)) {
+        if (world_items) {
+            const auto renderable = reinterpret_cast<std::uintptr_t>(read<void*>(args.info, 0x18));
+            const bool hostage = world_items->item_models.contains(false, renderable);
+            const bool bomb = !hostage && world_items->item_models.contains(true, renderable);
+            if (hostage || bomb) {
+                const bool enabled = hostage ? world_items->hostages.enabled.value : world_items->bomb.enabled.value;
+                const auto& key = hostage ? world_items->hostage_key : world_items->bomb_key;
+                const auto& visible = hostage ? settings.hostage_visible : settings.bomb_visible;
+                const auto& behind = hostage ? settings.hostage_behind_wall : settings.bomb_behind_wall;
+                if (enabled && hotkey_active(key.value.binding, item_keys) &&
+                    (visible.enabled.value || behind.enabled.value)) {
+                    const auto visible_index = hostage ? 16u : 14u;
+                    const auto behind_index = hostage ? 17u : 15u;
+                    if (behind.enabled.value) {
+                        if (auto* material = prepare_material(&materials[behind_index])) {
+                            invoke<void>(material, 29, std::int32_t(0x8000), true);
+                            invoke<void>(material, 29, std::int32_t(0x4000), true);
+                            override_material(studio, material);
+                            modulate(studio, behind.primary_color.value);
+                            limit_alpha(studio, behind.primary_color.value);
+                            original_draw(studio, args);
+                            override_material(studio, nullptr);
+                            invoke<void>(material, 29, std::int32_t(0x8000), false);
+                            invoke<void>(material, 29, std::int32_t(0x4000), false);
+                            restore_state(studio, saved);
+                        }
+                    }
+                    if (visible.enabled.value) {
+                        if (auto* material = prepare_material(&materials[visible_index]))
+                            override_material(studio, material);
+                        modulate(studio, visible.primary_color.value);
+                        limit_alpha(studio, visible.primary_color.value);
+                    }
+                    original_draw(studio, args);
+                    restore_state(studio, saved);
+                    return;
+                }
+            }
+        }
         const auto category = classify(args.info, frame.classification);
         if (draw_viewmodel(studio, args, category) ||
             draw_weapon(studio, args, category, frame.entities))

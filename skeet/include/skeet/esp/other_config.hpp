@@ -1,5 +1,6 @@
 #pragma once
 #include "skeet/config.hpp"
+#include <atomic>
 
 namespace skeet::esp {
 
@@ -7,7 +8,32 @@ struct ColoredWorldItem {
     BooleanConfig enabled;
     ColorConfig color;
 };
+// Renderable identities published by the world-entity scan. Only identities
+// are shared: model rendering never dereferences a cached entity pointer.
+struct WorldItemModelCache {
+    std::array<std::atomic<std::uintptr_t>, 64> hostages{}, bombs{};
+    void clear() noexcept {
+        for (auto& item : hostages) item.store(0, std::memory_order_relaxed);
+        for (auto& item : bombs) item.store(0, std::memory_order_relaxed);
+    }
+    void add(bool bomb, std::uintptr_t renderable) noexcept {
+        if (!renderable) return;
+        auto& items = bomb ? bombs : hostages;
+        for (auto& item : items) {
+            std::uintptr_t empty = 0;
+            if (item.compare_exchange_strong(empty, renderable, std::memory_order_relaxed)) return;
+            if (empty == renderable) return;
+        }
+    }
+    bool contains(bool bomb, std::uintptr_t renderable) const noexcept {
+        if (!renderable) return false;
+        for (const auto& item : bomb ? bombs : hostages)
+            if (item.load(std::memory_order_relaxed) == renderable) return true;
+        return false;
+    }
+};
 struct WorldEspConfig {
+    mutable WorldItemModelCache item_models;
     BooleanConfig radar, spectators;
     IntegerConfig dropped_weapons;
     BooleanConfig dropped_weapon_enable;
@@ -16,8 +42,8 @@ struct WorldEspConfig {
     ColorConfig dropped_weapon_text_color, dropped_weapon_glow_color;
     ColorConfig dropped_weapon_ammo_color, dropped_weapon_distance_color;
     ColoredWorldItem hostages, bomb;
-    BooleanConfig bomb_text, bomb_timer, bomb_glow, bomb_distance;
-    ColorConfig bomb_text_color, bomb_timer_color, bomb_glow_color, bomb_distance_color;
+    BooleanConfig bomb_box, bomb_text, bomb_timer, bomb_glow, bomb_distance;
+    ColorConfig bomb_box_color, bomb_text_color, bomb_timer_color, bomb_glow_color, bomb_distance_color;
     BooleanConfig grenade_dropped_enable, grenade_dropped_icon, grenade_dropped_text, grenade_dropped_glow, grenade_dropped_distance;
     ColorConfig grenade_dropped_icon_color, grenade_dropped_text_color, grenade_dropped_glow_color, grenade_dropped_distance_color;
     BooleanConfig hostage_box, hostage_text, hostage_distance;

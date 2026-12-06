@@ -90,6 +90,7 @@ public:
 private:
     WorldEngineBindings bindings_;
     void hostage(ui::RenderQueue&, const EspFrameContext&, RuntimePlayer&, void*);
+    void bomb_box(ui::RenderQueue&, const EspFrameContext&, void*);
     void dropped_bomb(ui::RenderQueue&, EspFrameOwner&, const EspFrameContext&, void*);
     void planted_bomb(ui::RenderQueue&, EspFrameOwner&, std::int32_t&, const EspFrameContext&,
                       RuntimePlayer&, void*);

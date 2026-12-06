@@ -533,16 +533,22 @@ struct RootVisualsTab final : Tab {
             menu_detail::value<ColorConfig>(b.configuration, 0x72F77902u),
             menu_detail::value<IntegerConfig>(b.configuration, 0x72F77903u));
         bomb_items.add_esp(b.identities, {u"Box", u"Text", u"Timer", u"Glow", u"Distance"}, nullptr, nullptr,
-            {nullptr, menu_detail::value<ColorConfig>(b.configuration, 0x72F77602u),
+            {menu_detail::value<ColorConfig>(b.configuration, 0x72F77A02u), menu_detail::value<ColorConfig>(b.configuration, 0x72F77602u),
              menu_detail::value<ColorConfig>(b.configuration, 0x72F77604u),
              menu_detail::value<ColorConfig>(b.configuration, 0x72F77606u),
              menu_detail::value<ColorConfig>(b.configuration, 0x72F77608u)},
-            {nullptr, menu_detail::value<BooleanConfig>(b.configuration, 0x72F77601u),
+            {menu_detail::value<BooleanConfig>(b.configuration, 0x72F77A01u), menu_detail::value<BooleanConfig>(b.configuration, 0x72F77601u),
              menu_detail::value<BooleanConfig>(b.configuration, 0x72F77603u),
              menu_detail::value<BooleanConfig>(b.configuration, 0x72F77605u),
              menu_detail::value<BooleanConfig>(b.configuration, 0x72F77607u)});
-        bomb_items.add_model(b.identities, u"Chams visible");
-        bomb_items.add_model(b.identities, u"Chams behind wall");
+        bomb_items.add_model(b.identities, u"Chams visible",
+            menu_detail::value<BooleanConfig>(b.configuration, 0x72F77B09u),
+            menu_detail::value<ColorConfig>(b.configuration, 0x72F77B0Au),
+            menu_detail::value<IntegerConfig>(b.configuration, 0x72F77B0Bu));
+        bomb_items.add_model(b.identities, u"Chams behind wall",
+            menu_detail::value<BooleanConfig>(b.configuration, 0x72F77B0Du),
+            menu_detail::value<ColorConfig>(b.configuration, 0x72F77B0Eu),
+            menu_detail::value<IntegerConfig>(b.configuration, 0x72F77B0Fu));
         other_items.add_esp(b.identities, {u"Box", u"Text", u"Health", u"Glow", u"Distance"}, nullptr, nullptr,
             {menu_detail::value<ColorConfig>(b.configuration, 0x72F7760Au),
              menu_detail::value<ColorConfig>(b.configuration, 0x72F7760Cu), nullptr, nullptr,
@@ -550,8 +556,14 @@ struct RootVisualsTab final : Tab {
             {menu_detail::value<BooleanConfig>(b.configuration, 0x72F77609u),
              menu_detail::value<BooleanConfig>(b.configuration, 0x72F7760Bu), nullptr, nullptr,
              menu_detail::value<BooleanConfig>(b.configuration, 0x72F7760Du)});
-        other_items.add_model(b.identities, u"Chams visible");
-        other_items.add_model(b.identities, u"Chams behind wall");
+        other_items.add_model(b.identities, u"Chams visible",
+            menu_detail::value<BooleanConfig>(b.configuration, 0x72F77B11u),
+            menu_detail::value<ColorConfig>(b.configuration, 0x72F77B12u),
+            menu_detail::value<IntegerConfig>(b.configuration, 0x72F77B13u));
+        other_items.add_model(b.identities, u"Chams behind wall",
+            menu_detail::value<BooleanConfig>(b.configuration, 0x72F77B15u),
+            menu_detail::value<ColorConfig>(b.configuration, 0x72F77B16u),
+            menu_detail::value<IntegerConfig>(b.configuration, 0x72F77B17u));
         categories.push_back(&weapon_items.category);
         categories.push_back(&bomb_items.category);
         categories.push_back(&other_items.category);
@@ -564,8 +576,14 @@ struct RootVisualsTab final : Tab {
              menu_detail::value<BooleanConfig>(b.configuration, 0x72F77704u),
              menu_detail::value<BooleanConfig>(b.configuration, 0x72F77708u),
              menu_detail::value<BooleanConfig>(b.configuration, 0x72F77706u)});
-        grenade_items.add_model(b.identities, u"Chams visible");
-        grenade_items.add_model(b.identities, u"Chams behind wall");
+        grenade_items.add_model(b.identities, u"Chams visible",
+            menu_detail::value<BooleanConfig>(b.configuration, 0x72F77B01u),
+            menu_detail::value<ColorConfig>(b.configuration, 0x72F77B02u),
+            menu_detail::value<IntegerConfig>(b.configuration, 0x72F77B03u));
+        grenade_items.add_model(b.identities, u"Chams behind wall",
+            menu_detail::value<BooleanConfig>(b.configuration, 0x72F77B05u),
+            menu_detail::value<ColorConfig>(b.configuration, 0x72F77B06u),
+            menu_detail::value<IntegerConfig>(b.configuration, 0x72F77B07u));
         categories.push_back(&grenade_items.category);
         struct EffectMaterialBinding { std::uint32_t box, kind, primary, secondary; };
         constexpr EffectMaterialBinding material_bindings[] = {

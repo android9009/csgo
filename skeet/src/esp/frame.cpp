@@ -27,6 +27,7 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
             draw_indicator(queue, cursor, {&site, 1}, 0xFF69F3FCu, c.indicator_layout,
                            c.entities.indicator_texture(), fraction);
     }
+    c.world_config.item_models.clear();
     auto* initial_view = effective_view_player(c.players);
     if (!initial_view)
         return;
@@ -47,6 +48,9 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
                                 owner.class_handlers[class_index] != EntityOverlayHandler::none;
         if (registered) {
             const auto handler = owner.class_handlers[class_index];
+            if (handler == EntityOverlayHandler::hostage || handler == EntityOverlayHandler::planted_bomb)
+                c.world_config.item_models.add(handler == EntityOverlayHandler::planted_bomb,
+                                              reinterpret_cast<std::uintptr_t>(entity) + 4u);
             c.entities.dispatch(queue, owner, cursor, c, *initial_view, entity, handler);
             continue;
         }

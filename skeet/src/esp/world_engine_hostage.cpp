@@ -29,13 +29,12 @@ void WorldEntityEngine::hostage(ui::RenderQueue& queue, const EspFrameContext& f
                                 RuntimePlayer& view, void* entity) {
     auto* const viewer = view.engine_entity;
     const auto& config = frame.world_config;
-    if (!config.hostages.enabled.value ||
-        !(config.hostage_box.value || config.hostage_text.value || config.hostage_distance.value))
-        return;
-    if (dormant(entity))
-        return;
+    const bool active = config.hostages.enabled.value &&
+                        hotkey_active(config.hostage_key.value.binding, frame.keys);
     const auto& offsets = bindings_.offsets;
-    if ((field<std::uint8_t>(entity, offsets.hostage_effects) & 2) ||
+    if (!active || !(config.hostage_box.value || config.hostage_text.value ||
+                     config.hostage_distance.value) || dormant(entity) ||
+        (field<std::uint8_t>(entity, offsets.hostage_effects) & 2) ||
         field<std::int32_t>(entity, offsets.hostage_life_state) >= 2)
         return;
     std::array<Matrix3x4, 256> matrices;

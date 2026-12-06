@@ -16,6 +16,10 @@ static void verify(skeet::ConfigRegistries& registry, skeet::esp::ColoredModelsS
     assert(s.shadow_material.value == 1 && s.ragdoll_material.value == 0);
     assert(skeet::find_config(root, 0x72F77901u) == &s.weapon_behind_wall.enabled);
     assert(skeet::find_config(root, 0x72F77903u) == &s.weapon_behind_wall.material);
+    assert(skeet::find_config(root, 0x72F77B01u) == &s.grenade_visible.enabled);
+    assert(skeet::find_config(root, 0x72F77B05u) == &s.grenade_behind_wall.enabled);
+    assert(skeet::find_config(root, 0x72F77B09u) == &s.bomb_visible.enabled);
+    assert(skeet::find_config(root, 0x72F77B0Du) == &s.bomb_behind_wall.enabled);
     s.ragdolls.value = 1;
     s.teammate_disable_model_occlusion.value = 1;
     assert(!s.teammate_ragdolls.value && !s.disable_model_occlusion.value);

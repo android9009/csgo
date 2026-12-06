@@ -25,6 +25,12 @@ void occluded_group(ConfigLink& registry, OccludedModelColorGroup& c, std::uint3
 }
 
 void initialize_extra_model_materials(ConfigLink& r, ColoredModelsSettings& s) noexcept {
+    group(r, s.hostage_visible, 0x72F77B11u, 0x72F77B12u, 0xFFFFFFFFu, 0x72F77B13u, 0, 0x72F77B14u, 0xFFFFFFFFu);
+    group(r, s.hostage_behind_wall, 0x72F77B15u, 0x72F77B16u, 0xFFFFFFFFu, 0x72F77B17u, 1, 0x72F77B18u, 0xFFFFFFFFu);
+    group(r, s.grenade_visible, 0x72F77B01u, 0x72F77B02u, 0xFFFFFFFFu, 0x72F77B03u, 0, 0x72F77B04u, 0xFFFFFFFFu);
+    group(r, s.grenade_behind_wall, 0x72F77B05u, 0x72F77B06u, 0xFFFFFFFFu, 0x72F77B07u, 1, 0x72F77B08u, 0xFFFFFFFFu);
+    group(r, s.bomb_visible, 0x72F77B09u, 0x72F77B0Au, 0xFFFFFFFFu, 0x72F77B0Bu, 0, 0x72F77B0Cu, 0xFFFFFFFFu);
+    group(r, s.bomb_behind_wall, 0x72F77B0Du, 0x72F77B0Eu, 0xFFFFFFFFu, 0x72F77B0Fu, 1, 0x72F77B10u, 0xFFFFFFFFu);
     initialize_boolean_config(r, s.weapon_behind_wall.enabled, 0x72F77901u);
     initialize_color_config(r, s.weapon_behind_wall.primary_color, 0x72F77902u, 0xFF6E1032u);
     initialize_integer_config(r, s.weapon_behind_wall.material, 0x72F77903u, 1);
