@@ -25,7 +25,7 @@ independently. The Local Enable and key, like the other Local Player ESP
 controls, are menu previews only: they are not saved or rendered on the local
 player. Local colored-model settings remain the existing separate model
 settings. World uses World, Removals, Effects and Other ESP boxes; Weapon has
-Weapon, Weapon filters, C4 and Other boxes. This layout and runtime behavior have not been verified in game.
+Weapon, Grenades, C4 and Other boxes. This layout and runtime behavior have not been verified in game.
 
 On shot and Backtrack are displayed under Enemy; this only moves their existing
 controls and does not alter the underlying effect. Ragdolls and Disable model
@@ -61,7 +61,8 @@ Hostages colored-model controls and the new C4/Hostages ESP selectors are
 menu-only previews: they are not saved and do not change rendering. The old
 Bomb/Hostages enable and color settings remain active and saved independently.
 
-World and Weapon each use two columns. The new Weapon filters (weapon types,
-visible-only and maximum distance) are UI-only, are not saved, and do not
-filter game entities. Scrollbars remain available when expanded controls do
-not fit or the window is resized too small.
+World and Weapon each use two columns. Weapon / Grenades is for dropped
+grenades and provides Icon, Text, Glow and Distance plus visible/behind-wall
+colored-model controls. It is UI-only and not saved; World / Other ESP's
+existing grenade-projectile feature is unchanged. Scrollbars remain available
+when expanded controls do not fit or the window is resized too small.

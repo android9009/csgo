@@ -239,8 +239,9 @@ struct WorldItemPreview {
         }
     };
     std::vector<std::unique_ptr<ModelPreview>> models;
-    std::uint32_t esp_bits = 0;
+    std::uint32_t esp_bits = 0, esp_color = 0xffffffffu;
     std::unique_ptr<MultiSelect> esp;
+    std::unique_ptr<ColorPicker> esp_picker;
     WorldItemPreview(Tab& tab, WidgetIdentities& ids, std::u16string_view name)
         : category(&tab, name, {12, 12, 0, 5}, 12, true, ids) {}
     void add_model(WidgetIdentities& ids, std::u16string_view label) {
@@ -254,26 +255,10 @@ struct WorldItemPreview {
         for (auto* option : options) { esp->add_option(option, mask); mask <<= 1; }
         category.elements.push_back(esp.get());
     }
-};
-// New filter controls are a UI-only mockup and do not filter live entities.
-struct WeaponFiltersPreview {
-    Category category;
-    std::uint32_t types = 0;
-    std::uint8_t visible_only = 0;
-    std::int32_t max_distance = 1000;
-    std::unique_ptr<MultiSelect> type_select;
-    std::unique_ptr<Checkbox> visible_toggle;
-    std::unique_ptr<Slider> distance_slider;
-    WeaponFiltersPreview(Tab& tab, WidgetIdentities& ids)
-        : category(&tab, u"Weapon filters", {0, 12, 12, 12}, 3, false, ids) {
-        type_select = std::make_unique<MultiSelect>(&category, u"Weapon types", &types, ids, false);
-        constexpr const char* names[]{"Pistols", "SMGs", "Rifles", "Snipers", "Shotguns", "Machine guns", "Grenades"};
-        for (std::size_t i = 0; i < std::size(names); ++i) type_select->add_option(names[i], 1u << i);
-        visible_toggle = std::make_unique<Checkbox>(&category, u"Visible only", &visible_only, ids);
-        distance_slider = std::make_unique<Slider>(&category, u"Maximum distance", 0, 5000,
-                                                   &max_distance, true, 0, 1.0f, ids);
-        type_select->script_skip = visible_toggle->script_skip = distance_slider->script_skip = true;
-        category.elements = {type_select.get(), visible_toggle.get(), distance_slider.get()};
+    void add_esp_color(WidgetIdentities& ids) {
+        esp_picker = std::make_unique<ColorPicker>(&category, &esp_color, ids);
+        esp_picker->script_skip = true;
+        category.elements.push_back(esp_picker.get());
     }
 };
 struct RootVisualsTab final : Tab {
@@ -289,7 +274,7 @@ struct RootVisualsTab final : Tab {
     WorldItemPreview weapon_items;
     WorldItemPreview bomb_items;
     WorldItemPreview other_items;
-    WeaponFiltersPreview weapon_filters;
+    WorldItemPreview grenade_items;
     std::unique_ptr<RemovalSelector> removals;
     std::unique_ptr<NightModeCheckbox> night_mode;
     std::vector<std::unique_ptr<Widget>> teammate_controls;
@@ -316,7 +301,7 @@ struct RootVisualsTab final : Tab {
           weapon_items(*this, b.identities, u"Weapon"),
           bomb_items(*this, b.identities, u"C4"),
           other_items(*this, b.identities, u"Other"),
-          weapon_filters(*this, b.identities) {
+          grenade_items(*this, b.identities, u"Grenades") {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
         selector_category.elements.push_back(&selector);
@@ -435,7 +420,11 @@ struct RootVisualsTab final : Tab {
         categories.push_back(&weapon_items.category);
         categories.push_back(&bomb_items.category);
         categories.push_back(&other_items.category);
-        categories.push_back(&weapon_filters.category);
+        grenade_items.add_esp(b.identities, u"Dropped grenades", {"Icon", "Text", "Glow", "Distance"});
+        grenade_items.add_esp_color(b.identities);
+        grenade_items.add_model(b.identities, u"Chams visible");
+        grenade_items.add_model(b.identities, u"Chams behind wall");
+        categories.push_back(&grenade_items.category);
         categories.insert(categories.begin(), &selector_category);
         categories.push_back(&local_preview);
         categories.push_back(&teammate_player);
@@ -457,7 +446,7 @@ struct RootVisualsTab final : Tab {
             place(other.category(), 12, 0, 24);
         } else if (selector.selected == 3) {
             place(weapon_items.category, 0, 0, 14);
-            place(weapon_filters.category, 0, 14, 10);
+            place(grenade_items.category, 0, 14, 10);
             place(bomb_items.category, 12, 0, 12);
             place(other_items.category, 12, 12, 12);
         } else {
@@ -508,7 +497,7 @@ struct RootVisualsTab final : Tab {
         weapon_items.category.set_visible(weapon);
         bomb_items.category.set_visible(weapon);
         other_items.category.set_visible(weapon);
-        weapon_filters.category.set_visible(weapon);
+        grenade_items.category.set_visible(weapon);
         effects.category().name = u"Effects";
         effects.category().set_visible(world);
         removals_category.set_visible(world);

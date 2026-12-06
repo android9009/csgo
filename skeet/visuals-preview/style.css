@@ -82,7 +82,7 @@ body.touch-dpi .field .select-button { font-size:12px; }
 .world-layout .group.removals { flex:5 1 0; }
 .world-layout .group.effects { flex:10 1 0; }
 .weapon-layout .group.weapon { flex:14 1 0; }
-.weapon-layout .group.weapon-filters { flex:10 1 0; }
+.weapon-layout .group.dropped-grenades { flex:10 1 0; }
 .weapon-layout .group.c4, .weapon-layout .group.world-items { flex:1 1 0; }
 
 .field-heading { display:flex; align-items:center; justify-content:space-between; }

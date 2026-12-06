@@ -150,9 +150,9 @@ function worldOtherPanel() {
   return checkbox('Hostages',{color:true})+multi('Hostages ESP',['Box','Text','Health','Glow','Distance'])+
     itemChams('Hostages visible','Chams visible')+itemChams('Hostages behind wall','Chams behind wall');
 }
-function weaponFiltersPanel() {
-  return multi('Weapon types',['Pistols','SMGs','Rifles','Snipers','Shotguns','Machine guns','Grenades'])+
-    checkbox('Visible only')+slider('Maximum distance',1000,0,5000,'');
+function grenadePanel() {
+  return multi('Dropped grenades',['Icon','Text','Glow','Distance'],'Dropped grenades','Dropped grenades')+
+    itemChams('Grenades visible','Chams visible')+itemChams('Grenades behind wall','Chams behind wall');
 }
 function render() {
   closePopup();
@@ -163,7 +163,7 @@ function render() {
   if(state.tab==='World') {
     panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Removals',multi('Removals',removals),'removals')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;
   } else if(state.tab==='Weapon') {
-    panels.innerHTML=`<div class="panel-column">${group('Weapon',weaponPanel(),'weapon')}${group('Weapon filters',weaponFiltersPanel(),'weapon-filters')}</div><div class="panel-column">${group('C4',bombPanel(),'c4')}${group('Other',worldOtherPanel(),'world-items')}</div>`;
+    panels.innerHTML=`<div class="panel-column">${group('Weapon',weaponPanel(),'weapon')}${group('Grenades',grenadePanel(),'dropped-grenades')}</div><div class="panel-column">${group('C4',bombPanel(),'c4')}${group('Other',worldOtherPanel(),'world-items')}</div>`;
   } else {
     const model=state.tab==='Enemy'?enemyModels():state.tab==='Teammate'?teamModels():localModels();
     panels.innerHTML=`<div class="panel-column">${group('Colored models',model)}</div><div class="panel-column">${group(state.tab==='Local'?'Player ESP (preview only)':'Player ESP',espFields())}</div>`;
