@@ -461,6 +461,71 @@ const char* status_name(DWORD status) {
     }
 }
 
+// Список DLL, от которых зависит образ: при ошибке загрузки Win32 126 нужен он.
+std::vector<std::string> import_names(const std::vector<char>& data) {
+    std::vector<std::string> names;
+    if (!looks_like_dll(data))
+        return names;
+    const auto* b = reinterpret_cast<const unsigned char*>(data.data());
+    DWORD pe = 0;
+    std::memcpy(&pe, b + 0x3C, sizeof pe);
+    WORD sections = 0, optional_size = 0;
+    std::memcpy(&sections, b + pe + 6, sizeof sections);
+    std::memcpy(&optional_size, b + pe + 0x14, sizeof optional_size);
+    const unsigned char* optional = b + pe + 0x18;
+    DWORD directory = 0, directory_size = 0;
+    std::memcpy(&directory, optional + 0x68, sizeof directory); // DataDirectory[1] = импорт
+    std::memcpy(&directory_size, optional + 0x6C, sizeof directory_size);
+    if (!directory)
+        return names;
+    const auto to_offset = [&](DWORD rva) -> DWORD {
+        const unsigned char* table = optional + optional_size;
+        for (WORD i = 0; i < sections; ++i) {
+            const unsigned char* section = table + i * 40;
+            DWORD virtual_size = 0, virtual_address = 0, raw_size = 0, raw_pointer = 0;
+            std::memcpy(&virtual_size, section + 8, 4);
+            std::memcpy(&virtual_address, section + 12, 4);
+            std::memcpy(&raw_size, section + 16, 4);
+            std::memcpy(&raw_pointer, section + 20, 4);
+            const DWORD span = virtual_size ? virtual_size : raw_size;
+            if (rva >= virtual_address && rva < virtual_address + span)
+                return rva - virtual_address + raw_pointer;
+        }
+        return 0;
+    };
+    const DWORD base = to_offset(directory);
+    if (!base)
+        return names;
+    for (DWORD offset = base; offset + 20 <= data.size(); offset += 20) {
+        DWORD name_rva = 0;
+        std::memcpy(&name_rva, b + offset + 12, 4); // IMAGE_IMPORT_DESCRIPTOR.Name
+        if (!name_rva)
+            break;
+        const DWORD name_offset = to_offset(name_rva);
+        if (!name_offset || name_offset >= data.size())
+            break;
+        names.emplace_back(reinterpret_cast<const char*>(b + name_offset));
+    }
+    return names;
+}
+
+// Почему LoadLibraryW вообще может вернуть 0: код возврата нужен как есть.
+const char* load_error_hint(DWORD error) {
+    switch (error) {
+    case 5: return "доступ запрещён — обычно антивирус или ACL на файл";
+    case 87: return "неверный путь к DLL";
+    case 126: return "не найдена зависимость DLL (смотри строку «импорт:» выше)";
+    case 127: return "не найдена процедура в зависимости";
+    case 193: return "образ не того формата — разрядность не совпадает";
+    case 225: return "антивирус заблокировал загрузку файла (ERROR_VIRUS_INFECTED)";
+    case 998: return "образ в памяти повреждён";
+    case 1114: return "DllMain (или инициализация CRT) вернула FALSE";
+    case 1157: return "часть образа не найдена — файл в кэше обрезан или битый";
+    case 1920: return "система не дала доступ к файлу (антивирус/Smart App Control)";
+    default: return "без расшифровки";
+    }
+}
+
 // --------------------------------------------------------------- инъекция ----
 // Инжект в уже запущенную игру: ни автозапуска, ни ожиданий. Если csgo.exe не
 // найден — лоадер молча выходит.
@@ -667,6 +732,132 @@ void report_startup_status(HANDLE process, const std::wstring& folder,
                  static_cast<unsigned long>(module_base));
 }
 
+struct LoadResult {
+    bool loaded = false;
+    DWORD base = 0;   // HMODULE, который вернул LoadLibraryW
+    DWORD error = 0;  // GetLastError из того же потока игры
+};
+
+// Загрузка DLL чужим потоком с выносом причины отказа. Простой
+// CreateRemoteThread(LoadLibraryW) не даёт кода ошибки: GetLastError живёт в
+// потоке игры, поэтому его надо снять там же и положить в память, доступную
+// лоадеру. Код-обёртка: LoadLibraryW(path) → слот HMODULE →
+// GetLastError() → слот кода → ret.
+LoadResult load_library_in_process(HANDLE process, const std::wstring& dll_path,
+                                   const std::wstring& folder, bool altered_search_path = false) {
+    LoadResult result;
+    const auto kernel = GetModuleHandleW(L"kernel32.dll");
+    const auto address_of = [&](const char* name) {
+        const auto found = kernel ? GetProcAddress(kernel, name) : nullptr;
+        return found ? static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(found)) : 0;
+    };
+    // Вторая попытка — LoadLibraryExW с LOAD_WITH_ALTERED_SEARCH_PATH: зависимости
+    // ищутся рядом с самой DLL, а не по поисковому пути игры.
+    const DWORD load_library =
+        altered_search_path ? address_of("LoadLibraryExW") : address_of("LoadLibraryW");
+    const DWORD last_error = address_of("GetLastError");
+    if (!load_library || !last_error) {
+        log_line(folder, "в kernel32 нет LoadLibraryW/GetLastError — инжект невозможен");
+        return result;
+    }
+    const DWORD path_bytes = static_cast<DWORD>((dll_path.size() + 1) * sizeof(wchar_t));
+    const DWORD hm_slot = (path_bytes + 3) & ~3u;      // выравнивание по 4
+    const DWORD err_slot = hm_slot + 4;
+    const DWORD code_offset = err_slot + 4;
+    const DWORD block_size = code_offset + 64;
+    void* block = VirtualAllocEx(process, nullptr, block_size, MEM_COMMIT | MEM_RESERVE,
+                                 PAGE_EXECUTE_READWRITE);
+    if (!block) {
+        log_line(folder, "VirtualAllocEx не дал память в игре, Win32 %lu",
+                 static_cast<unsigned long>(GetLastError()));
+        return result;
+    }
+    const auto base = static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(block));
+    const DWORD path_address = base;
+    const DWORD code_address = base + code_offset;
+    std::vector<unsigned char> code;
+    code.push_back(0xB8); // mov eax, LoadLibraryW / LoadLibraryExW
+    append_u32(code, load_library);
+    if (altered_search_path) {
+        code.push_back(0x6A); // push 8 = LOAD_WITH_ALTERED_SEARCH_PATH
+        code.push_back(0x08);
+        code.push_back(0x6A); // push 0 = hFile
+        code.push_back(0x00);
+    }
+    code.push_back(0x68); // push путь
+    append_u32(code, path_address);
+    code.push_back(0xFF);
+    code.push_back(0xD0); // call eax
+    code.push_back(0xA3); // mov [слот], eax — HMODULE
+    append_u32(code, base + hm_slot);
+    code.push_back(0xB8); // mov eax, GetLastError
+    append_u32(code, last_error);
+    code.push_back(0xFF);
+    code.push_back(0xD0); // call eax
+    code.push_back(0xA3); // mov [слот], eax — код ошибки
+    append_u32(code, base + err_slot);
+    code.push_back(0x31); // xor eax, eax
+    code.push_back(0xC0);
+    code.push_back(0xC3); // ret
+    bool written = WriteProcessMemory(process, block, dll_path.c_str(), path_bytes, nullptr) != FALSE;
+    written = written && WriteProcessMemory(process, reinterpret_cast<void*>(
+                                                         static_cast<std::uintptr_t>(code_address)),
+                                            code.data(), code.size(), nullptr) != FALSE;
+    if (!written) {
+        log_line(folder, "WriteProcessMemory отказал, Win32 %lu",
+                 static_cast<unsigned long>(GetLastError()));
+        VirtualFreeEx(process, block, 0, MEM_RELEASE);
+        return result;
+    }
+    // Первая попытка грузит сразу, следующие — повтор: антивирус иногда рубит
+    // только первое обращение к свежему файлу.
+    for (int attempt = 0; attempt != 3; ++attempt) {
+        DWORD module = 0;
+        DWORD error = 0;
+        read_remote(process, base + hm_slot, &module, sizeof module);
+        read_remote(process, base + err_slot, &error, sizeof error);
+        HANDLE thread = CreateRemoteThread(
+            process, nullptr, 0,
+            reinterpret_cast<LPTHREAD_START_ROUTINE>(
+                static_cast<std::uintptr_t>(code_address)),
+            nullptr, 0, nullptr);
+        if (!thread) {
+            result.error = GetLastError();
+            log_line(folder, "CreateRemoteThread не создался, Win32 %lu",
+                     static_cast<unsigned long>(result.error));
+            break;
+        }
+        const DWORD waited = WaitForSingleObject(thread, kInjectTimeoutMs);
+        CloseHandle(thread);
+        if (waited == WAIT_TIMEOUT) {
+            log_line(folder,
+                     "LoadLibraryW не вернулся за %lu мс: DllMain зависла (например, на "
+                     "MessageBox с ошибкой инициализации)",
+                     static_cast<unsigned long>(kInjectTimeoutMs));
+            break;
+        }
+        read_remote(process, base + hm_slot, &module, sizeof module);
+        read_remote(process, base + err_slot, &error, sizeof error);
+        if (module) {
+            result.loaded = true;
+            result.base = module;
+            log_line(folder, "LoadLibraryW в игре вернул %08lX (модуль отображён)",
+                     static_cast<unsigned long>(module));
+            break;
+        }
+        result.error = error;
+        log_line(folder, "%ls в игре вернул 00000000, Win32 %lu (%s)",
+                 altered_search_path ? L"LoadLibraryExW" : L"LoadLibraryW",
+                 static_cast<unsigned long>(error), load_error_hint(error));
+        if (attempt + 1 != 3) {
+            log_line(folder, "повторная попытка загрузки %d из 3", attempt + 2);
+            Sleep(700);
+        }
+    }
+    VirtualFreeEx(process, block, 0, MEM_RELEASE);
+    return result;
+}
+
 bool inject(DWORD pid, const std::wstring& dll, const std::wstring& folder,
             const std::vector<char>& local_dll) {
     if (!pid)
@@ -688,44 +879,81 @@ bool inject(DWORD pid, const std::wstring& dll, const std::wstring& folder,
         log_line(folder, "не смог открыть процесс игры — инжект не выполнен");
         return false;
     }
-    const SIZE_T bytes = (dll.size() + 1) * sizeof(wchar_t);
-    void* remote =
-        VirtualAllocEx(process, nullptr, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    bool ok = remote != nullptr && WriteProcessMemory(process, remote, dll.c_str(), bytes, nullptr);
-    DWORD module_base = 0; // Handle из LoadLibraryW — самая надёжная база модуля
-    if (ok) {
-        const auto load_library = reinterpret_cast<LPTHREAD_START_ROUTINE>(
-            GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "LoadLibraryW"));
-        HANDLE thread = load_library
-                            ? CreateRemoteThread(process, nullptr, 0, load_library, remote, 0, nullptr)
-                            : nullptr;
-        if (thread) {
-            const DWORD waited = WaitForSingleObject(thread, kInjectTimeoutMs);
-            DWORD exit_code = 0;
-            GetExitCodeThread(thread, &exit_code);
-            ok = exit_code != 0;
-            module_base = ok ? exit_code : 0;
-            CloseHandle(thread);
-            if (waited == WAIT_TIMEOUT)
-                log_line(folder,
-                         "LoadLibraryW не вернулся за %lu мс: DllMain зависла (например, "
-                         "на MessageBox с ошибкой инициализации)",
-                         static_cast<unsigned long>(kInjectTimeoutMs));
-            log_line(folder, "LoadLibraryW в игре вернул %08lX (%s)",
-                     static_cast<unsigned long>(exit_code),
-                     ok ? "модуль отображён" : "загрузка не удалась");
-        } else {
-            ok = false;
-            log_line(folder, "CreateRemoteThread не создался, Win32 %lu",
+    {
+        // Перед загрузкой: разрядность игры и нет ли в ней уже нашего модуля.
+        BOOL wow64 = FALSE;
+        if (IsWow64Process(process, &wow64))
+            log_line(folder, "игра: %s процесс", wow64 ? "64-битный (WOW64)" : "32-битный");
+        else
+            log_line(folder, "разрядность игры узнать не удалось, Win32 %lu",
                      static_cast<unsigned long>(GetLastError()));
+        const auto existing = peb_modules(process, nullptr);
+        for (const auto& entry : existing) {
+            if (_wcsicmp(entry.szModule, kDllName) == 0)
+                log_line(folder, "в игре уже был загружен %ls по базе %08lX (%ls)", kDllName,
+                         static_cast<unsigned long>(
+                             reinterpret_cast<std::uintptr_t>(entry.modBaseAddr)),
+                         entry.szExePath[0] ? entry.szExePath : L"(путь неизвестен)");
         }
     }
-    if (remote)
-        VirtualFreeEx(process, remote, 0, MEM_RELEASE);
-    if (ok)
-        report_startup_status(process, folder, local_dll, module_base);
+    // Инжект в только что запущенную игру — отдельная причина отказа: пока игра
+    // не догрузила client.dll, LoadLibraryW может вернуть 0 без внятного кода.
+    {
+        const DWORD settle_ms = 15000;  // процесс не моложе — значит уже меню
+        const DWORD wait_ms = 60000;    // сколько всего ждём готовности игры
+        DWORD waited = 0;
+        for (;;) {
+            bool client_loaded = false;
+            for (const auto& entry : peb_modules(process, nullptr))
+                if (_wcsicmp(entry.szModule, L"client.dll") == 0)
+                    client_loaded = true;
+            FILETIME created{}, exited{}, kernel_time{}, user_time{};
+            ULONGLONG age_ms = 0;
+            if (GetProcessTimes(process, &created, &exited, &kernel_time, &user_time)) {
+                FILETIME now{};
+                GetSystemTimeAsFileTime(&now);
+                ULARGE_INTEGER a{}, b{};
+                a.LowPart = now.dwLowDateTime;
+                a.HighPart = now.dwHighDateTime;
+                b.LowPart = created.dwLowDateTime;
+                b.HighPart = created.dwHighDateTime;
+                if (a.QuadPart > b.QuadPart)
+                    age_ms = (a.QuadPart - b.QuadPart) / 10000;
+            }
+            if (client_loaded && age_ms >= settle_ms) {
+                log_line(folder, "игра готова: client.dll загружен, процессу %llu с",
+                         static_cast<unsigned long long>(age_ms / 1000));
+                break;
+            }
+            if (waited >= wait_ms) {
+                log_line(folder, "игра так и не догрузилась за %lu с (client.dll %ls, возраст %llu с) — инжекчу как есть",
+                         static_cast<unsigned long>(wait_ms / 1000),
+                         client_loaded ? L"есть" : L"нет",
+                         static_cast<unsigned long long>(age_ms / 1000));
+                break;
+            }
+            if (!waited)
+                log_line(folder, "жду готовности игры: client.dll %ls, возраст процесса %llu с",
+                         client_loaded ? L"загружен" : L"ещё нет",
+                         static_cast<unsigned long long>(age_ms / 1000));
+            Sleep(1000);
+            waited += 1000;
+        }
+    }
+    LoadResult load = load_library_in_process(process, dll, folder);
+    if (!load.loaded && (load.error == 126 || load.error == 127)) {
+        log_line(folder, "пробую LoadLibraryExW: зависимости ищем рядом с самой DLL");
+        const LoadResult retry = load_library_in_process(process, dll, folder, true);
+        if (retry.loaded)
+            load = retry;
+    }
+    if (load.loaded)
+        report_startup_status(process, folder, local_dll, load.base);
+    else
+        log_line(folder, "DLL не загрузилась в игру, Win32 %lu (%s)",
+                 static_cast<unsigned long>(load.error), load_error_hint(load.error));
     CloseHandle(process);
-    return ok;
+    return load.loaded;
 }
 
 // Скачивание DLL: сначала CDN, потом API (на случай блокировки raw).
@@ -846,6 +1074,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     log_line(folder, "нашёл csgo.exe, pid %lu", static_cast<unsigned long>(pid));
     const std::vector<char> local_dll = read_bytes(dll_path);
     log_line(folder, "инжекчу %ls (%zu байт)", dll_path.c_str(), local_dll.size());
+    {
+        const auto dependencies = import_names(local_dll);
+        std::string joined;
+        for (const auto& name : dependencies) {
+            if (!joined.empty())
+                joined += ", ";
+            joined += name;
+        }
+        log_line(folder, "импорт: %s", joined.empty() ? "(нет)" : joined.c_str());
+    }
     const bool injected = inject(pid, dll_path, folder, local_dll);
     log_line(folder, injected ? "инжект выполнен" : "инжект не удался");
     return injected ? 0 : stop(1);
