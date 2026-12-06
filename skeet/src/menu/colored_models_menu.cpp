@@ -101,7 +101,7 @@ ColoredModelsMenu::ColoredModelsMenu(Tab& tab, ConfigRegistries& settings,
     enabled_changed(&weapons, *weapons.primary); // 0x433A121B
     checkbox(0x8E0781AE, u"Disable model occlusion");
     checkbox(0x72F77102, u"Disable model occlusion");
-    checkbox(0x67F8885C, u"Shadow");
+    checkbox(0x67F8885C, u"Backtrack");
     color(0xC2140C28);
     checkbox(0xE217C264, u"Props");
     color(0x84830790);

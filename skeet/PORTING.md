@@ -25,7 +25,7 @@ colored-model settings remain the existing separate model settings. Other ESP
 and Effects remain under World. This layout and its runtime behavior have not
 been verified inside the game.
 
-On shot and Shadow are displayed under Enemy; this only moves their existing
+On shot and Backtrack are displayed under Enemy; this only moves their existing
 controls and does not alter the underlying effect. Ragdolls and Disable model
 occlusion use independent Enemy and Teammate descriptors and apply by player
 relation. The original keys remain Enemy settings; teammate values default off.
