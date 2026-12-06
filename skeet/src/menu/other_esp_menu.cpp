@@ -20,6 +20,48 @@ constexpr Requirement other_esp_settings[] = {
     {0x59A226C2, ConfigType::integer}, {0x7174D684, ConfigType::hotkey},
 };
 
+// New grouping controls are UI-only. Existing feature and spectator settings
+// retain their original descriptors and behavior.
+struct IndicatorToggle final : Checkbox {
+    std::uint8_t enabled_state = 0;
+    std::uint32_t categories = 0, windows = 0;
+    MultiSelect* category_control = nullptr;
+    MultiSelect* windows_control = nullptr;
+    MultiSelect* features_control = nullptr;
+    IndicatorToggle(Widget* owner, WidgetIdentities& ids)
+        : Checkbox(owner, u"Indicators", &enabled_state, ids) { script_skip = true; }
+    void update_visibility() {
+        if (!category_control || !windows_control || !features_control) return;
+        category_control->set_visible(enabled_state != 0);
+        windows_control->set_visible(enabled_state && (categories & 1));
+        features_control->set_visible(enabled_state && (categories & 2));
+    }
+    void config_loaded() override { Checkbox::config_loaded(); update_visibility(); }
+    void value_changed() override { Checkbox::value_changed(); update_visibility(); }
+};
+struct IndicatorWindows final : MultiSelect {
+    IndicatorToggle& toggle;
+    std::uint8_t* spectators;
+    IndicatorWindows(Widget* owner, IndicatorToggle& group, std::uint8_t* value,
+                     WidgetIdentities& ids)
+        : MultiSelect(owner, u"Windows", &group.windows, ids, false), toggle(group), spectators(value) {
+        script_skip = true;
+        add_option("Spectators", 1);
+        add_option("Hotkeys", 2);
+        add_option("Watermark", 4);
+        config_loaded();
+    }
+    void config_loaded() override {
+        if (*spectators) toggle.windows |= 1;
+        else toggle.windows &= ~std::uint32_t(1);
+        MultiSelect::config_loaded();
+    }
+    void value_changed() override {
+        *spectators = (toggle.windows & 1) != 0;
+        MultiSelect::value_changed();
+    }
+};
+
 }
 
 OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities)
@@ -67,7 +109,13 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     checkbox(0x78A1B150, u"Recoil overlay");
     checkbox(0xAD37A2EB, u"Crosshair");
     checkbox(0x1E7432A5, u"Penetration reticle");
-    checkbox(0x38623779, u"Spectators");
+    auto& group = add<IndicatorToggle>(category_, 0, identities);
+    auto& choice = add<MultiSelect>(category_, 0, u"Indicator groups", &group.categories, identities, false);
+    choice.script_skip = true;
+    choice.add_option("Windows", 1);
+    choice.add_option("Features indicators", 2);
+    auto& windows = add<IndicatorWindows>(category_, 0, group,
+        value<BooleanConfig>(settings, 0x38623779), identities);
     auto& indicators =
         add<MultiSelect>(category_, 0x59A226C2, u"Feature indicators",
                          value<IntegerConfig>(settings, 0x59A226C2), identities, false);
@@ -80,6 +128,13 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     indicators.add_option("On shot anti-aim", 64);
     indicators.add_option("Minimum damage override", 256);
     indicators.add_option("Hitchance override", 512);
+    group.category_control = &choice;
+    group.windows_control = &windows;
+    group.features_control = &indicators;
+    choice.callbacks.push_back({&group, [](void* context, Widget&) {
+        static_cast<IndicatorToggle*>(context)->update_visibility();
+    }});
+    group.update_visibility();
     auto& shared = checkbox(0x0E533025, u"Shared ESP");
     add<HotkeyWidget>(category_, 0x7174D684, value<HotkeyConfig>(settings, 0x7174D684), true,
                       identities);
