@@ -1,13 +1,17 @@
 #include <windows.h>
 #include <tlhelp32.h>
+#include <winhttp.h>
+#include <string>
+#include <vector>
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
 #include "main_menu_gate.hpp"
+#include "pe_validation.hpp"
 
 namespace
 {
-    constexpr const char* kDllName = "skeet.dll";
+    constexpr const wchar_t* kDllName = L"skeet.dll";
     constexpr DWORD kProcessAccess = PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
         PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ | SYNCHRONIZE;
 
@@ -42,6 +46,109 @@ namespace
         }
         CloseHandle(snap);
         return base;
+    }
+
+    struct HttpHandle {
+        HINTERNET value = nullptr;
+        explicit HttpHandle(HINTERNET handle) : value(handle) {}
+        ~HttpHandle() { if (value) WinHttpCloseHandle(value); }
+        HttpHandle(const HttpHandle&) = delete;
+        HttpHandle& operator=(const HttpHandle&) = delete;
+    };
+
+    bool dll_path(std::wstring& directory, std::wstring& path)
+    {
+        wchar_t exe[MAX_PATH]{};
+        const DWORD length = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        if (!length || length >= MAX_PATH) return false;
+        const wchar_t* slash = wcsrchr(exe, L'\\');
+        if (!slash) return false;
+        directory.assign(exe, slash - exe);
+        path = directory + L"\\" + kDllName;
+        return path.size() < MAX_PATH;
+    }
+
+    bool download_latest_dll()
+    {
+        std::wstring directory, path;
+        if (!dll_path(directory, path)) {
+            print_status("[-]", "Cannot resolve DLL path."); return false;
+        }
+        print_status("[*]", "Downloading latest skeet.dll from the current GitHub branch...");
+        HttpHandle session(WinHttpOpen(L"Skeet-Loader/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+        if (!session.value) { print_status("[-]", "WinHTTP initialization failed."); return false; }
+        if (!WinHttpSetTimeouts(session.value, 15000, 15000, 30000, 30000)) {
+            print_status("[-]", "Failed to set HTTP timeouts."); return false;
+        }
+        HttpHandle connection(WinHttpConnect(session.value, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0));
+        if (!connection.value) { print_status("[-]", "Cannot connect to GitHub."); return false; }
+        HttpHandle request(WinHttpOpenRequest(connection.value, L"GET",
+            L"/repos/android9009/csgo/contents/skeet/binaries/skeet.dll?ref=arena%2F6416c848-csgo",
+            nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
+        if (!request.value) { print_status("[-]", "Cannot create GitHub request."); return false; }
+        DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+        if (!WinHttpSetOption(request.value, WINHTTP_OPTION_REDIRECT_POLICY, &redirects, sizeof(redirects))) {
+            print_status("[-]", "Cannot configure HTTPS redirect policy."); return false;
+        }
+        constexpr wchar_t headers[] = L"Accept: application/vnd.github.raw+json\r\nCache-Control: no-cache\r\n";
+        if (!WinHttpSendRequest(request.value, headers, DWORD(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+            !WinHttpReceiveResponse(request.value, nullptr)) {
+            print_status("[-]", "GitHub download failed. Check internet access."); return false;
+        }
+        DWORD status = 0, size = sizeof(status);
+        if (!WinHttpQueryHeaders(request.value, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                 WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX) || status != 200) {
+            printf("[-] GitHub returned HTTP %lu; DLL not updated.\n", status); return false;
+        }
+        constexpr std::size_t max_bytes = 32u * 1024u * 1024u;
+        DWORD content_length = 0, header_size = sizeof(content_length);
+        const bool has_length = WinHttpQueryHeaders(request.value,
+            WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
+            &content_length, &header_size, WINHTTP_NO_HEADER_INDEX) != FALSE;
+        if (has_length && (!content_length || content_length > max_bytes)) {
+            print_status("[-]", "Invalid Content-Length from GitHub."); return false;
+        }
+        std::vector<std::uint8_t> bytes;
+        std::uint8_t buffer[16384];
+        for (;;) {
+            DWORD received = 0;
+            if (!WinHttpReadData(request.value, buffer, sizeof(buffer), &received)) {
+                print_status("[-]", "Download was interrupted."); return false;
+            }
+            if (!received) break;
+            if (received > max_bytes - bytes.size()) {
+                print_status("[-]", "Downloaded file is too large."); return false;
+            }
+            bytes.insert(bytes.end(), buffer, buffer + received);
+        }
+        if (has_length && bytes.size() != content_length) {
+            print_status("[-]", "Download length did not match GitHub response."); return false;
+        }
+        if (!loader::valid_x86_dll(bytes)) {
+            print_status("[-]", "GitHub response is not a complete Windows x86 DLL."); return false;
+        }
+        wchar_t temporary[MAX_PATH]{};
+        if (!GetTempFileNameW(directory.c_str(), L"skt", 0, temporary)) {
+            print_status("[-]", "Cannot create a temporary file beside the loader."); return false;
+        }
+        HANDLE file = CreateFileW(temporary, GENERIC_WRITE, 0, nullptr, TRUNCATE_EXISTING,
+                                  FILE_ATTRIBUTE_NORMAL, nullptr);
+        bool saved = file != INVALID_HANDLE_VALUE;
+        if (saved) {
+            DWORD written = 0;
+            saved = WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) &&
+                    written == bytes.size() && FlushFileBuffers(file);
+            CloseHandle(file);
+        }
+        if (saved) saved = MoveFileExW(temporary, path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        if (!saved) {
+            DeleteFileW(temporary);
+            print_status("[-]", "Cannot save downloaded DLL; existing DLL was left untouched.");
+            return false;
+        }
+        print_status("[+]", "Latest DLL downloaded and validated.");
+        return true;
     }
 
     void RestoreNtOpenFile(HANDLE hProcess)
@@ -227,36 +334,13 @@ namespace
 
     bool do_inject(HANDLE process, DWORD process_id, std::uint32_t stable_panel)
     {
-        char full_dll_path[MAX_PATH]{};
-        const DWORD path_size = GetModuleFileNameA(nullptr, full_dll_path, MAX_PATH);
-        if (!path_size || path_size >= MAX_PATH) {
-            print_status("[-]", "Cannot resolve loader path or path is too long.");
-            return false;
-        }
-        char* s = strrchr(full_dll_path, '\\');
-        if (!s) s = strrchr(full_dll_path, '/');
-        if (s) {
-            *s = 0;
-            char temp[MAX_PATH];
-            const int size = snprintf(temp, sizeof(temp), "%s\\%s", full_dll_path, kDllName);
-            if (size < 0 || size >= MAX_PATH) {
-                print_status("[-]", "DLL path is too long.");
-                return false;
-            }
-            lstrcpynA(full_dll_path, temp, MAX_PATH);
-        } else {
-            lstrcpynA(full_dll_path, kDllName, MAX_PATH);
-        }
-
-        printf("[+] DLL path: %s\n", full_dll_path);
-
-        if (GetFileAttributesA(full_dll_path) == INVALID_FILE_ATTRIBUTES) {
-            print_status("[-]", "skeet.dll not found beside the loader.");
-            return false;
+        std::wstring directory, full_dll_path;
+        if (!dll_path(directory, full_dll_path) ||
+            GetFileAttributesW(full_dll_path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            print_status("[-]", "skeet.dll not found beside the loader."); return false;
         }
         if (GetModBase(process_id, L"skeet.dll")) {
-            print_status("[-]", "skeet.dll is already loaded; refusing duplicate injection.");
-            return false;
+            print_status("[-]", "skeet.dll is already loaded; refusing duplicate injection."); return false;
         }
 
         // Upstream can rewrite the target's NtOpenFile. Keep that capability
@@ -265,7 +349,7 @@ namespace
         if (GetEnvironmentVariableA("SKEET_ALLOW_NTOPENFILE_PATCH", patch_opt, sizeof(patch_opt)) &&
             strcmp(patch_opt, "1") == 0) RestoreNtOpenFile(process);
 
-        const SIZE_T path_length = strlen(full_dll_path) + 1;
+        const SIZE_T path_length = (full_dll_path.size() + 1) * sizeof(wchar_t);
         LPVOID remote_path = VirtualAllocEx(process, nullptr, path_length, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
         if (!remote_path)
         {
@@ -275,22 +359,22 @@ namespace
 
         printf("[+] Allocated remote memory at 0x%p\n", remote_path);
 
-        if (!WriteProcessMemory(process, remote_path, full_dll_path, path_length, nullptr))
+        if (!WriteProcessMemory(process, remote_path, full_dll_path.c_str(), path_length, nullptr))
         {
             print_status("[-]", "WriteProcessMemory failed.");
             VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
             return false;
         }
 
-        FARPROC load_library = GetProcAddress(GetModuleHandleA("kernel32.dll"), "LoadLibraryA");
+        FARPROC load_library = GetProcAddress(GetModuleHandleA("kernel32.dll"), "LoadLibraryW");
         if (!load_library)
         {
-            print_status("[-]", "Failed to locate LoadLibraryA.");
+            print_status("[-]", "Failed to locate LoadLibraryW.");
             VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
             return false;
         }
 
-        printf("[+] LoadLibraryA at 0x%p\n", (void*)(load_library));
+        printf("[+] LoadLibraryW at 0x%p\n", (void*)(load_library));
 
         menu_gate::Sample final_sample{};
         if (sample_menu(process, process_id, final_sample) != EngineCheck::verified ||
@@ -348,8 +432,14 @@ namespace
     {
         HANDLE process = OpenProcess(kProcessAccess, FALSE, pid);
         if (!process) { print_status("[-]", "Cannot open game process. Try administrator rights."); return false; }
+        if (GetModBase(pid, L"skeet.dll")) {
+            print_status("[-]", "skeet.dll is already loaded; refusing duplicate injection.");
+            CloseHandle(process);
+            return false;
+        }
         std::uint32_t stable_panel = 0;
-        const bool result = wait_for_menu(process, pid, stable_panel) && do_inject(process, pid, stable_panel);
+        const bool result = download_latest_dll() && wait_for_menu(process, pid, stable_panel) &&
+                            do_inject(process, pid, stable_panel);
         CloseHandle(process);
         return result;
     }

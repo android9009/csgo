@@ -5,5 +5,5 @@ zig="${ZIG:-zig}"
 out="${1:-$here/../build/bin/skeet-loader.exe}"
 mkdir -p "$(dirname "$out")"
 "$zig" c++ -target x86-windows-gnu -std=c++20 -m32 -O2 \
-  "$here/main.cpp" -o "$out" -luser32 -ladvapi32
+  "$here/main.cpp" -o "$out" -luser32 -ladvapi32 -lwinhttp
 printf 'Built %s\n' "$out"
