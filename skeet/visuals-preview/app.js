@@ -1,0 +1,118 @@
+/* Browser-only model of the VISUALS layout in src/menu/root_menu.cpp.
+   No values are sent to or read from the game. */
+const state = {
+  tab: 'Enemy',
+  data: {Enemy: {Enable: true}, Teammate: {Enable: true}, Local: {}, World: {}},
+  colors: {}, selects: {}, multiselects: {}, keys: {}, modes: {},
+};
+const panels = document.querySelector('#panels');
+const tabs = document.querySelector('#tabs');
+const materials = ['Default', 'Solid', 'Shaded', 'Metallic', 'Glow', 'Bubble', 'Original'];
+const danger = ['Drone gun', 'Blackhawk', 'Drone', 'Random case', 'Tool case', 'Pistol case', 'Explosive case', 'Heavy weapon case', 'Light weapon case', 'Dufflebag', 'Jammer', 'Ammobox', 'Armor', 'Parachute pack', 'Briefcase', 'Tablet upgrade zone', 'Tablet upgrade drone', 'Cash stack'];
+const removals = ['Flash', 'Smoke', 'Fog', 'Sky', 'Scope', 'Post processing', 'Teammates', 'Ragdolls'];
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const attr = esc;
+const active = key => !!state.data[state.tab][key];
+const shared = key => key === 'Night mode' ? 'night' : `${state.tab}:${key}`;
+const colorDefaults = {'Player':'#96c83c','Player behind wall':'#3c78b4','Teammate':'#323232','Teammate behind wall':'#ffffff','Bounding box':'#ffffff','Health bar':'#78e150','Name':'#ffffff','Weapon icon':'#ffffff','Ammo':'#508cc8','Glow':'#b43c78','Skeleton':'#ffffaa','Visualize sounds':'#fa3f3f','Line of sight':'#ff0000','Visualize aimbot':'#0052e5','Visualize aimbot (safe point)':'#ff0000','Night mode':'#2b292e','Backtrack':'#323232','Props':'#ffffff'};
+function checkbox(label, options={}) {
+  const key=options.key || label;
+  const color=options.color ? `<span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared(key)] || colorDefaults[label] || '#ffffff')}"></span><input type="color" data-color="${attr(key)}" aria-label="Цвет ${attr(label)}" value="${attr(state.colors[shared(key)] || colorDefaults[label] || '#ffffff')}"></span>` : '';
+  const binding=options.bind ? `<button class="bind" data-bind="${attr(key)}" title="ЛКМ — назначить клавишу, ПКМ — выбрать режим">[${esc(state.keys[shared(key)] || '-')} ]</button>` : '';
+  return `<div class="control"><input class="check" id="${attr(state.tab+'-'+key)}" type="checkbox" data-check="${attr(key)}" ${active(key)?'checked':''}><label for="${attr(state.tab+'-'+key)}">${esc(label)}</label>${binding}${color}</div>`;
+}
+function select(label, options, key=label) {
+  const id=shared('select:'+key), current=state.selects[id] ?? options[0];
+  return `<div class="field">${label?`<label>${esc(label)}</label>`:''}<select data-select="${attr(id)}" aria-label="${attr(label || key)}">${options.map(o=>`<option ${o===current?'selected':''}>${esc(o)}</option>`).join('')}</select></div>`;
+}
+function slider(label, value=100, min=1, max=100, suffix='%') {
+  const id=shared('slider:'+label), current=state.selects[id] ?? value;
+  return `<div class="field"><label>${esc(label)}</label><input class="range" type="range" min="${min}" max="${max}" value="${current}" data-slider="${attr(id)}" aria-label="${attr(label)}"><span class="slider-value">${current}${esc(suffix)}</span></div>`;
+}
+function multi(label, options, key=label) {
+  const id=shared('multi:'+key), chosen=state.multiselects[id] || [], summary=chosen.length ? chosen.join(', ') : '-';
+  return `<div class="field"><label>${esc(label)}</label><div class="multi"><button class="multi-button" type="button" data-multi-open="${attr(id)}" aria-expanded="false">${esc(summary)}</button><div class="multi-list" hidden>${options.map(o=>`<label><input type="checkbox" data-multi="${attr(id)}" value="${attr(o)}" ${chosen.includes(o)?'checked':''}>${esc(o)}</label>`).join('')}</div></div></div>`;
+}
+function modelGroup(name, behind=false, duration=false) {
+  let out=checkbox(name,{color:true});
+  if(behind) out+=checkbox(`${name} behind wall`,{color:true});
+  if(active(name) || (behind && active(`${name} behind wall`))) {
+    out+=select('',materials,`${name} material`);
+    const material = state.selects[shared('select:'+name+' material')] || 'Default';
+    if (['Shaded','Metallic','Glow','Bubble'].includes(material))
+      out+=`<div class="control" style="justify-content:flex-end;margin-top:-31px;margin-right:1px;margin-bottom:10px;pointer-events:none"><span class="color-wrap" style="pointer-events:auto"><span class="color-fill" style="background:${attr(state.colors[shared(name+' secondary')] || '#ffffff')}"></span><input type="color" data-color="${attr(name+' secondary')}" aria-label="Secondary color" value="${attr(state.colors[shared(name+' secondary')] || '#ffffff')}"></span></div>`;
+    if (duration) out+=slider('On shot duration',20,2,100,'');
+  }
+  return out;
+}
+function group(title, content, classes='full') {return `<fieldset class="group ${classes}"><legend>${esc(title)}</legend><div class="controls">${content}</div></fieldset>`}
+function enemyModels(){return modelGroup('Player',true)+modelGroup('On shot',false,true)+checkbox('Backtrack',{color:true})+checkbox('Ragdolls')+checkbox('Disable model occlusion')}
+function teamModels(){return modelGroup('Teammate',true)+checkbox('Ragdolls')+checkbox('Disable model occlusion')}
+function localModels(){return modelGroup('Local player')+multi('Local player transparency',['Grenade','Scoped'])+modelGroup('Local player fake')+modelGroup('Hands')+modelGroup('Weapon viewmodel')}
+function espFields() {
+  let result=checkbox('Enable',{bind:true});
+  if(state.tab==='Enemy') result+=checkbox('Dormant');
+  const labels = state.tab==='Local' ? ['Bounding box','Health bar','Name','Flags','Weapon text','Weapon icon','Ammo','Skeleton'] : ['Bounding box','Health bar','Name','Flags','Distance','Skeleton','Weapon text','Weapon icon','Ammo'];
+  for(const label of labels) result+=checkbox(label,{color:state.tab!=='Local'&&['Bounding box','Health bar','Name','Weapon icon','Ammo','Skeleton'].includes(label)});
+  if(state.tab==='Enemy') {
+    result=checkbox('Enable',{bind:true})+checkbox('Dormant')+checkbox('Bounding box',{color:true})+checkbox('Health bar',{color:true})+checkbox('Name',{color:true})+checkbox('Flags')+checkbox('Money')+checkbox('Distance')+checkbox('Skeleton',{color:true})+checkbox('Weapon text')+checkbox('Weapon icon',{color:true})+checkbox('Ammo',{color:true});
+    result+=checkbox('Glow',{color:true})+checkbox('Line of sight',{color:true})+checkbox('Visualize sounds',{color:true})+checkbox('Out of FOV arrow',{color:true});
+    if(active('Out of FOV arrow')) result+=slider('Arrow size',12,1,30,'')+slider('Arrow distance',100,1,100,'%');
+    result+=checkbox('Hit marker')+checkbox('Hit marker sound')+checkbox('Visualize aimbot',{color:true})+checkbox('Visualize aimbot (safe point)',{color:true});
+  }
+  return result;
+}
+function worldPanel(){
+  let out=checkbox('Night mode',{color:active('Night mode')})+checkbox('Weather');
+  if(active('Weather')) out+=select('', ['Rain','Snow'], 'Weather type');
+  return out+modelGroup('Weapons')+checkbox('Props',{color:true});
+}
+function effectsPanel(){
+  let out=select('Visual recoil adjustment',['Off','Remove shake','Remove all']);
+  out+=slider('Transparent walls')+slider('Transparent props');
+  out+=checkbox('Instant scope')+checkbox('Force third person (alive)',{bind:true})+checkbox('Force third person (dead)')+checkbox('Bullet tracers',{color:true})+checkbox('Bullet impacts');
+  if(active('Bullet impacts')) out+=slider('Impact duration',4,1,20,'s');
+  out+=checkbox('Modulate harmless molotovs',{color:true});
+  if(active('Modulate harmless molotovs')) out+=slider('Molotov amount',0,0,100,'%');
+  return out;
+}
+function otherPanel(){
+  let out=checkbox('Radar')+multi('Dropped weapons',['Icon','Text','Glow','Ammo','Distance'])+checkbox('Grenades',{color:true})+checkbox('Grenade trajectory',{color:true});
+  if(active('Grenade trajectory')) out+=checkbox('Grenade trajectory (hit)',{color:true});
+  out+=checkbox('Grenade proximity warning')+checkbox('Bomb',{color:true})+checkbox('Hostages',{color:true})+checkbox('Inaccuracy overlay',{color:true})+checkbox('Recoil overlay')+checkbox('Crosshair')+checkbox('Penetration reticle')+checkbox('Spectators');
+  out+=multi('Feature indicators',['Force safe point','Force body aim','Ping spike','Double tap','Duck peek assist','Freestanding','On shot anti-aim','Minimum damage override','Hitchance override']);
+  out+=checkbox('Shared ESP',{bind:true});
+  if(active('Shared ESP')) out+=checkbox('Shared ESP with other team')+checkbox('Restrict shared ESP updates');
+  out+=checkbox('Upgrade tablet')+checkbox('Danger Zone items');
+  if(active('Danger Zone items')) out+=danger.map(x=>checkbox(x,{color:true})).join('');
+  return out;
+}
+function render() {
+  const scrolls=[...panels.querySelectorAll('.controls')].map(x=>x.scrollTop);
+  tabs.innerHTML=['Enemy','Teammate','Local','World'].map(name=>`<button type="button" role="tab" data-tab="${name}" aria-selected="${state.tab===name}" class="${state.tab===name?'selected':''}">${name}</button>`).join('');
+  if(state.tab==='World') {
+    panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Removals',multi('Removals',removals),'removals')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;
+  } else {
+    const model=state.tab==='Enemy'?enemyModels():state.tab==='Teammate'?teamModels():localModels();
+    panels.innerHTML=`<div class="panel-column">${group('Colored models',model)}</div><div class="panel-column">${group(state.tab==='Local'?'Player ESP (preview only)':'Player ESP',espFields())}</div>`;
+  }
+  [...panels.querySelectorAll('.controls')].forEach((x,i)=>{x.scrollTop=scrolls[i]||0});
+}
+tabs.addEventListener('click',e=>{const btn=e.target.closest('[data-tab]');if(btn){state.tab=btn.dataset.tab;panels.innerHTML='';render()}});
+panels.addEventListener('change',e=>{
+  const el=e.target;
+  if(el.dataset.check){state.data[state.tab][el.dataset.check]=el.checked;render()}
+  else if(el.dataset.color){state.colors[shared(el.dataset.color)]=el.value;el.previousElementSibling.style.background=el.value}
+  else if(el.dataset.select) {state.selects[el.dataset.select]=el.value;if(el.dataset.select.includes(' material')) render()}
+  else if(el.dataset.multi){const list=state.multiselects[el.dataset.multi] ||= [];if(el.checked&&!list.includes(el.value))list.push(el.value);if(!el.checked)state.multiselects[el.dataset.multi]=list.filter(x=>x!==el.value);el.closest('.multi').querySelector('.multi-button').childNodes[0].nodeValue=(state.multiselects[el.dataset.multi].join(', ') || '-');}
+});
+panels.addEventListener('input',e=>{if(e.target.dataset.slider){state.selects[e.target.dataset.slider]=e.target.value; const text=e.target.nextElementSibling;const suffix=text.textContent.replace(/^[0-9]+/,'');text.textContent=e.target.value+suffix}});
+panels.addEventListener('click',e=>{
+  const mb=e.target.closest('[data-multi-open]'); if(mb){const list=mb.nextElementSibling, open=list.hidden; document.querySelectorAll('.multi-list').forEach(x=>x.hidden=true);list.hidden=!open;mb.setAttribute('aria-expanded',String(open));return}
+  const bind=e.target.closest('[data-bind]');if(bind){bind.textContent='[ ... ]';bind.classList.add('capturing');const id=shared(bind.dataset.bind);const capture=event=>{event.preventDefault();state.keys[id]=event.key==='Escape'?'-':event.key.toUpperCase().replace('CONTROL','CTRL').replace(' ','SPACE').slice(0,6);window.removeEventListener('keydown',capture,true);render()};window.addEventListener('keydown',capture,true)}
+});
+panels.addEventListener('contextmenu',e=>{
+  const bind=e.target.closest('[data-bind]');if(!bind)return;e.preventDefault();document.querySelector('.hotkey-menu')?.remove();const id=shared(bind.dataset.bind);const menu=document.createElement('div');menu.className='hotkey-menu';menu.style.left=`${Math.min(e.clientX,innerWidth-130)}px`;menu.style.top=`${Math.min(e.clientY,innerHeight-140)}px`;menu.innerHTML=['Always on','On hotkey','Toggle','Off hotkey'].map(v=>`<button class="${(state.modes[id]||'Always on')===v?'chosen':''}" data-mode="${v}">${v}</button>`).join('');document.body.append(menu);menu.onclick=ev=>{if(ev.target.dataset.mode)state.modes[id]=ev.target.dataset.mode;menu.remove()};
+});
+document.addEventListener('click',e=>{if(!e.target.closest('.multi'))document.querySelectorAll('.multi-list').forEach(x=>x.hidden=true);if(!e.target.closest('.hotkey-menu')&&!e.target.closest('[data-bind]'))document.querySelector('.hotkey-menu')?.remove()});
+render();
