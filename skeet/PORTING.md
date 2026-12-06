@@ -54,3 +54,7 @@ saved bitmask and all existing options.
 
 Custom scope in World / Other ESP is currently UI-only: the color, distance,
 length and X/T choices are not saved and do not change the in-game scope.
+Custom scope's X/T selector allows neither or exactly one. Crosshair overlays
+is a multiselect adapter over the original four saved Inaccuracy overlay,
+Recoil overlay, Crosshair, and Penetration reticle booleans; the existing
+inaccuracy color picker remains beside the selector.

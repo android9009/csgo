@@ -72,3 +72,6 @@ body.touch-dpi .field .select-button { font-size:12px; }
 .slider-line .slider-value { position:absolute; left:clamp(15px,var(--value),calc(100% - 15px));
   right:auto; top:9px; transform:translateX(-50%); font-weight:normal; font-size:10px;
   line-height:10px; color:#bbb; pointer-events:none; }
+
+.field-heading { display:flex; align-items:center; justify-content:space-between; }
+.field-heading .color-wrap { margin-bottom:5px; }

@@ -29,9 +29,10 @@ function slider(label, value=100, min=1, max=100, suffix='%') {
   const percent=(current-min)*100/(max-min);
   return `<div class="field slider-field"><label>${esc(label)}</label><div class="slider-line" style="--value:${percent}%"><div class="slider-track"><div class="slider-fill"></div></div><input class="range" type="range" min="${min}" max="${max}" value="${current}" data-slider="${attr(id)}" aria-label="${attr(label)}"><span class="slider-value">${current}${esc(suffix)}</span></div></div>`;
 }
-function multi(label, options, key=label) {
+function multi(label, options, key=label, colorKey=null) {
   const id=shared('multi:'+key), chosen=state.multiselects[id] || [], summary=chosen.length ? chosen.join(', ') : '-';
-  return `<div class="field"><label>${esc(label)}</label><div class="multi"><button class="multi-button" type="button" data-multi-open="${attr(id)}" aria-haspopup="listbox" aria-expanded="false">${esc(summary)}</button>${options.map(o=>`<span hidden data-multi-value="${attr(o)}"></span>`).join('')}</div></div>`;
+  const color = colorKey ? `<span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared(colorKey)] || colorDefaults[colorKey] || '#ffffff')}"></span><input type="color" data-color="${attr(colorKey)}" aria-label="Цвет ${attr(colorKey)}" value="${attr(state.colors[shared(colorKey)] || colorDefaults[colorKey] || '#ffffff')}"></span>` : '';
+  return `<div class="field"><div class="field-heading"><label>${esc(label)}</label>${color}</div><div class="multi"><button class="multi-button" type="button" data-multi-open="${attr(id)}" aria-haspopup="listbox" aria-expanded="false">${esc(summary)}</button>${options.map(o=>`<span hidden data-multi-value="${attr(o)}"></span>`).join('')}</div></div>`;
 }
 let currentPopup = null;
 let popupAnchor = null;
@@ -66,9 +67,10 @@ function openPopup(anchor, type) {
       if(id.includes(' material')) render();
     } else {
       const old=state.multiselects[id] || [];
-      state.multiselects[id]=old.includes(value) ? old.filter(v=>v!==value) : [...old,value];
+      const exclusive = id.endsWith(':multi:Scope type');
+      state.multiselects[id]=old.includes(value) ? old.filter(v=>v!==value) : (exclusive ? [value] : [...old,value]);
       anchor.textContent=state.multiselects[id].join(', ') || '-';
-      option.setAttribute('aria-selected', String(state.multiselects[id].includes(value)));
+      popup.querySelectorAll('[data-option]').forEach(item => item.setAttribute('aria-selected', String(state.multiselects[id].includes(item.dataset.option))));
     }
   });
   document.body.append(popup); popupAnchor=anchor; currentPopup=popup;
@@ -125,7 +127,7 @@ function otherPanel(){
   out+=checkbox('Grenade proximity warning')+checkbox('Bomb',{color:true})+checkbox('Hostages',{color:true});
   out+=checkbox('Custom scope',{color:true});
   if(active('Custom scope')) out+=slider('Scope distance',10,0,100,'')+slider('Scope length',50,1,200,'')+multi('Scope type',['X','T']);
-  out+=checkbox('Inaccuracy overlay',{color:true})+checkbox('Recoil overlay')+checkbox('Crosshair')+checkbox('Penetration reticle');
+  out+=multi('Crosshair overlays',['Inaccuracy overlay','Recoil overlay','Crosshair','Penetration reticle'], 'Crosshair overlays', 'Inaccuracy overlay');
   out+=checkbox('Indicators');
   if(active('Indicators')) {
     out+=multi('Windows',['Spectators','Hotkeys','Watermark']);
