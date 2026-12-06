@@ -1221,9 +1221,9 @@ end
 g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -10, 10, 0.1)
 g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -10, 10, 0.1)
 g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -10, 10, 0.1)
--- Чекбокс выключен = исходное значение игры; 1.33 примерно 4:3, 1.78 примерно 16:9.
-g.aspect_enable = gui.Checkbox(VMTAB, "aa_aspect_enable", "Aspect Ratio", false)
-g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio Value", 1.33, 0.5, 2.5, 0.01)
+-- 0 = выключено, 1.33 примерно 4:3, 1.78 примерно 16:9.
+g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio (0 = off)", 0, 0, 2.5, 0.01)
+g.aspect_mode = gui.Combobox(VMTAB, "aa_aspect_mode", "Aspect Ratio Direction", "Horizontal", "Vertical")
 
 -- Native OverrideView detour, without calling Lua on the rendering thread.
 -- Verified against the client.dll in "cs2 file": CViewSetup fov +0x498,
@@ -1265,11 +1265,12 @@ function ASPECT.install()
 	-- The executable stub only uses volatile XMM0-3 and preserves RBX/RSI.
 	local stub = {
 		0x53,0x56,0x48,0x83,0xec,0x28,0x48,0x89,0xd6,0x48,0xb8,
-		0,0,0,0,0,0,0,0,0xff,0xd0,0x48,0x85,0xf6,0x74,0x4f,0x48,0xb8,
-		0,0,0,0,0,0,0,0,0xf3,0x0f,0x10,0x00,0x0f,0x57,0xdb,0x0f,0x2f,0xc3,0x76,0x39,
-		0xf3,0x0f,0x10,0x8e,0xd4,0x04,0x00,0x00,0x0f,0x2f,0xcb,0x76,0x2c,
-		0xf3,0x0f,0x10,0x96,0x98,0x04,0x00,0x00,0x0f,0x2f,0xd3,0x76,0x1f,
+		0,0,0,0,0,0,0,0,0xff,0xd0,0x48,0x85,0xf6,0x74,0x55,0x48,0xb8,
+		0,0,0,0,0,0,0,0,0xf3,0x0f,0x10,0x00,0x0f,0x57,0xdb,0x0f,0x2f,0xc3,0x76,0x3f,
+		0xf3,0x0f,0x10,0x8e,0xd4,0x04,0x00,0x00,0x0f,0x2f,0xcb,0x76,0x32,
+		0xf3,0x0f,0x10,0x96,0x98,0x04,0x00,0x00,0x0f,0x2f,0xd3,0x76,0x25,
 		0xf3,0x0f,0x11,0x86,0xd4,0x04,0x00,0x00,0x80,0x8e,0x51,0x05,0x00,0x00,0x02,
+		0x83,0x78,0x04,0x00,0x75,0x10, -- mode != 0: vertical, keep original FOV
 		0xf3,0x0f,0x5e,0xc1,0xf3,0x0f,0x59,0xd0,0xf3,0x0f,0x11,0x96,0x98,0x04,0x00,0x00,
 		0x48,0x83,0xc4,0x28,0x5e,0x5b,0xc3
 	}
@@ -1278,6 +1279,7 @@ function ASPECT.install()
 	f.cast("uint64_t*", block + 11)[0] = trampoline
 	f.cast("uint64_t*", block + 28)[0] = data
 	f.cast("float*", data)[0] = 0
+	f.cast("uint32_t*", data + 4)[0] = 0
 	pcall(function() f.C.FlushInstructionCache(f.C.GetCurrentProcess(), f.cast("void*", block), 512) end)
 	local old = f.new("uint32_t[1]")
 	if f.C.VirtualProtect(f.cast("void*", addr), 15, 0x40, old) == 0 then return false, "VirtualProtect не удался" end
@@ -1309,7 +1311,7 @@ function ASPECT.restore()
 	-- Do not free: another thread could still be executing the detour.
 	ASPECT.installed = false
 end
-function ASPECT.sync(value)
+function ASPECT.sync(value, mode)
 	value = tonumber(value) or 0
 	if value <= 0 then
 		if ASPECT.installed then ASPECT.ffi.cast("float*", ASPECT.data)[0] = 0 end
@@ -1320,6 +1322,7 @@ function ASPECT.sync(value)
 		if not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(err)) ASPECT.warned = true end
 		return
 	end
+	ASPECT.ffi.cast("uint32_t*", ASPECT.data + 4)[0] = (tonumber(mode) == 1) and 1 or 0
 	ASPECT.ffi.cast("float*", ASPECT.data)[0] = math.max(0.5, math.min(2.5, value))
 end
 
@@ -4173,11 +4176,11 @@ callbacks.Register("Draw", "osnova_camera", function()
 	end)
 	if not ok and not VM.reported then print("[osnova camera] Viewmodel: " .. tostring(err)) VM.reported = true end
 	local aspect_ok, aspect_err = pcall(function()
-		ASPECT.sync(g.aspect_enable:GetValue() and g.aspect_ratio:GetValue() or 0)
+		ASPECT.sync(g.aspect_ratio:GetValue(), g.aspect_mode:GetValue())
 	end)
 	if not aspect_ok and not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(aspect_err)) ASPECT.warned = true end
 end)
-print("[osnova camera] aspect + viewmodel loaded (camera-v5)")
+print("[osnova camera] aspect + viewmodel loaded (camera-v6)")
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
 callbacks.Register("Unload", "aa_air_stop_unload", function()
