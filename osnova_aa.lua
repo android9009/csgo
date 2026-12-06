@@ -1391,8 +1391,34 @@ function ASPECT.restore()
 	-- Do not free: another thread could still be executing the detour.
 	ASPECT.installed = false
 end
+function ASPECT.mode_index(mode)
+	local n = tonumber(mode)
+	if n == 0 or n == 1 then return n end
+	if type(mode) == "string" then
+		local name = mode:lower():match("^%s*(.-)%s*$")
+		if name == "horizontal" then return 0 end
+		if name == "vertical" then return 1 end
+	end
+	return nil
+end
 function ASPECT.sync(value, mode, diagnostic)
 	value = tonumber(value) or 0
+	local selected = ASPECT.mode_index(mode)
+	if diagnostic then
+		local state = type(mode) .. ":" .. tostring(mode) .. " => " .. tostring(selected)
+		if state ~= ASPECT.mode_report then
+			print("[osnova aspect menu] raw=" .. state)
+			ASPECT.mode_report = state
+		end
+	else
+		ASPECT.mode_report = nil
+	end
+	if selected == nil then
+		if ASPECT.installed then ASPECT.ffi.cast("float*", ASPECT.data)[0] = 0 end
+		if not ASPECT.mode_warned then print("[osnova camera] Неподдерживаемое значение Aspect Ratio Direction: " .. tostring(mode)); ASPECT.mode_warned = true end
+		return
+	end
+	ASPECT.mode_warned = false
 	if value <= 0 and not diagnostic then
 		if ASPECT.installed then
 			ASPECT.ffi.cast("float*", ASPECT.data)[0] = 0
@@ -1405,7 +1431,7 @@ function ASPECT.sync(value, mode, diagnostic)
 		if not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(err)) ASPECT.warned = true end
 		return
 	end
-	ASPECT.ffi.cast("uint32_t*", ASPECT.data + 4)[0] = (tonumber(mode) == 1) and 1 or 0
+	ASPECT.ffi.cast("uint32_t*", ASPECT.data + 4)[0] = selected
 	ASPECT.ffi.cast("uint32_t*", ASPECT.data + 28)[0] = diagnostic and 1 or 0
 	ASPECT.ffi.cast("float*", ASPECT.data)[0] = value > 0 and math.max(0.5, math.min(2.5, value)) or 0
 end
@@ -4297,7 +4323,7 @@ callbacks.Register("Draw", "osnova_camera", function()
 	end)
 	if not aspect_ok and not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(aspect_err)) ASPECT.warned = true end
 end)
-print("[osnova camera] aspect + viewmodel loaded (camera-v10)")
+print("[osnova camera] aspect + viewmodel loaded (camera-v11)")
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
 callbacks.Register("Unload", "aa_air_stop_unload", function()
