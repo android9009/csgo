@@ -139,23 +139,24 @@ function itemChams(key, label) {
 }
 function weaponPanel() {
   return multi('Dropped weapons',['Icon','Text','Glow','Ammo','Distance'],'Dropped weapons','Dropped weapons')+
-    modelGroup('Weapons',false,false,'Colored models (visible)')+
-    itemChams('Weapon behind wall','Colored models (behind wall)');
+    modelGroup('Weapons',false,false,'Chams visible')+
+    itemChams('Weapon behind wall','Chams behind wall');
 }
 function bombPanel() {
   return checkbox('Bomb',{color:true})+multi('C4 ESP',['Box','Text','Timer','Glow','Distance'])+
-    itemChams('C4 visible','Colored models (visible)')+itemChams('C4 behind wall','Colored models (behind wall)');
+    itemChams('C4 visible','Chams visible')+itemChams('C4 behind wall','Chams behind wall');
 }
 function worldOtherPanel() {
   return checkbox('Hostages',{color:true})+multi('Hostages ESP',['Box','Text','Health','Glow','Distance'])+
-    itemChams('Hostages visible','Colored models (visible)')+itemChams('Hostages behind wall','Colored models (behind wall)');
+    itemChams('Hostages visible','Chams visible')+itemChams('Hostages behind wall','Chams behind wall');
 }
 function render() {
   closePopup();
   const scrolls=[...panels.querySelectorAll('.controls')].map(x=>x.scrollTop);
   tabs.innerHTML=['Enemy','Teammate','Local','World'].map(name=>`<button type="button" role="tab" data-tab="${name}" aria-selected="${state.tab===name}" class="${state.tab===name?'selected':''}">${name}</button>`).join('');
+  panels.classList.toggle('world-layout', state.tab==='World');
   if(state.tab==='World') {
-    panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Removals',multi('Removals',removals),'removals')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'world-other')}${group('Weapon',weaponPanel(),'weapon')}${group('C4',bombPanel(),'c4')}${group('Other',worldOtherPanel(),'world-items')}</div>`;
+    panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Removals',multi('Removals',removals),'removals')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'world-other')}</div><div class="panel-column">${group('Weapon',weaponPanel(),'weapon')}${group('C4',bombPanel(),'c4')}${group('Other',worldOtherPanel(),'world-items')}</div>`;
   } else {
     const model=state.tab==='Enemy'?enemyModels():state.tab==='Teammate'?teamModels():localModels();
     panels.innerHTML=`<div class="panel-column">${group('Colored models',model)}</div><div class="panel-column">${group(state.tab==='Local'?'Player ESP (preview only)':'Player ESP',espFields())}</div>`;

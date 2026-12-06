@@ -395,20 +395,20 @@ struct RootVisualsTab final : Tab {
         move_control(other, weapon_items.category, 0xA10DC407);
         auto* weapon_model = move_control(models, weapon_items.category, 0x92EBAD93);
         weapon_model->script_name = u"Weapons";
-        weapon_model->name = u"Colored models (visible)";
+        weapon_model->name = u"Chams visible";
         for (auto hash : {0x83BE3FA7u, 0x118A8443u, 0x6D66C717u})
             move_control(models, weapon_items.category, hash);
-        weapon_items.add_model(b.identities, u"Colored models (behind wall)");
+        weapon_items.add_model(b.identities, u"Chams behind wall");
         move_control(other, bomb_items.category, 0xF2937E07); // existing Bomb ESP toggle
         move_control(other, bomb_items.category, 0x2ADA481B);
         bomb_items.add_esp(b.identities, u"C4 ESP", {"Box", "Text", "Timer", "Glow", "Distance"});
-        bomb_items.add_model(b.identities, u"Colored models (visible)");
-        bomb_items.add_model(b.identities, u"Colored models (behind wall)");
+        bomb_items.add_model(b.identities, u"Chams visible");
+        bomb_items.add_model(b.identities, u"Chams behind wall");
         move_control(other, other_items.category, 0x559F78DC); // existing Hostages toggle
         move_control(other, other_items.category, 0xA6B878A8);
         other_items.add_esp(b.identities, u"Hostages ESP", {"Box", "Text", "Health", "Glow", "Distance"});
-        other_items.add_model(b.identities, u"Colored models (visible)");
-        other_items.add_model(b.identities, u"Colored models (behind wall)");
+        other_items.add_model(b.identities, u"Chams visible");
+        other_items.add_model(b.identities, u"Chams behind wall");
         categories.push_back(&weapon_items.category);
         categories.push_back(&bomb_items.category);
         categories.push_back(&other_items.category);
@@ -419,21 +419,23 @@ struct RootVisualsTab final : Tab {
         select_group(0);
     }
     void layout_categories() override {
-        auto place = [](Category& c, int col, int row, int height) {
-            c.column = static_cast<std::int8_t>(col); c.column_span = 12;
+        auto place = [](Category& c, int col, int row, int height, int width = 12) {
+            c.column = static_cast<std::int8_t>(col); c.column_span = static_cast<std::int8_t>(width);
             c.row = static_cast<std::int8_t>(row); c.row_span = static_cast<std::int8_t>(height);
             c.movable = c.resizable = false;
         };
         selector_category.column = 0; selector_category.column_span = 24;
         selector_category.row = 0; selector_category.row_span = -1;
         if (selector.selected == 3) {
-            place(models.category(), 0, 0, 9);
-            place(removals_category, 0, 9, 5);
-            place(effects.category(), 0, 14, 10);
-            place(other.category(), 12, 0, 7);
-            place(weapon_items.category, 12, 7, 6);
-            place(bomb_items.category, 12, 13, 6);
-            place(other_items.category, 12, 19, 5);
+            // Three columns give Other ESP a full-height box while keeping
+            // the three item categories together to its right.
+            place(models.category(), 0, 0, 6, 8);
+            place(removals_category, 0, 6, 4, 8);
+            place(effects.category(), 0, 10, 14, 8);
+            place(other.category(), 8, 0, 24, 8);
+            place(weapon_items.category, 16, 0, 8, 8);
+            place(bomb_items.category, 16, 8, 8, 8);
+            place(other_items.category, 16, 16, 8, 8);
         } else {
             place(models.category(), 0, 0, 24); place(player.category(), 12, 0, 24);
         }

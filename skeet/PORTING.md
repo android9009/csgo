@@ -60,3 +60,9 @@ weapon colored-model, Bomb and Hostages controls. Weapon behind-wall, C4 and
 Hostages colored-model controls and the new C4/Hostages ESP selectors are
 menu-only previews: they are not saved and do not change rendering. The old
 Bomb/Hostages enable and color settings remain active and saved independently.
+
+World uses three columns: World/Removals/Effects, full-height Other ESP,
+and Weapon/C4/Other. At the native 660x560 default, the default closed-state
+controls in Other ESP and the three item categories fit without scrolling.
+Scrollbars remain available if many conditional controls are expanded or the
+window is resized too small, so controls are not clipped.
