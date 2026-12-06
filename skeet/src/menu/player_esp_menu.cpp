@@ -83,6 +83,17 @@ PlayerEspMenu::PlayerEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentit
                      true, 0x25u, 1.0f, identities);
     arrow_distance_->set_visible(false);
     arrow.callbacks.push_back({this, arrow_visibility_changed}); // 0x4335BD4D
+    // General identity and health, then weapons, visual extras, and feedback.
+    const std::uint32_t order[] = {
+        0, 0x4700A298, 0x45D9D2AC, 0xC410C5D3,
+        0xCFF9EBAD, 0x4D243E0D, 0x49733D3C, 0xD2E84B64, 0xA1C152A1, 0x25FEB6C1,
+        0x084A8B33, 0x53970838, 0x0F6D81D5, 0x523E4B35, 0x0E995F95,
+        0xBB3FDF6A, 0x6A874B2C, 0x00F64778, 0x43F02F68, 0x8BEC37F4,
+        0xB1D008B7, 0xECE872CB, 0x1DE914E6, 0x745EFA1E, 0xE8D2A207, 0x7E3B4C1B,
+        0x95A660AB, 0x7D18A71F, 0x4564BFC7, 0x09CBEDAE,
+        0x9C345DFA, 0x69C9D9F2, 0x535095F5, 0x7451E155, 0xE9CC8B95, 0xE20F6035};
+    category_.elements.clear();
+    for (auto hash : order) category_.elements.push_back(find(hash));
     tab.categories.push_back(&category_);
 }
 PlayerEspMenu::~PlayerEspMenu() {

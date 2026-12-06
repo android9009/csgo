@@ -27,8 +27,9 @@ been verified inside the game.
 
 On shot and Shadow are displayed under Enemy; this only moves their existing
 controls and does not alter the underlying effect. Ragdolls and Disable model
-occlusion are displayed under both Enemy and Teammate but remain shared global
-settings, not independent per-team settings. In World, the renamed World box
+occlusion use independent Enemy and Teammate descriptors and apply by player
+relation. The original keys remain Enemy settings; teammate values default off.
+Occlusion requires the corresponding group's behind-wall models. In World, the renamed World box
 retains the existing weapon/props controls and adds UI-only Night mode, Post
 processing and Weather placeholders; the Weather selector offers Rain and
 Snow when enabled. These placeholders are not persisted and do not affect the

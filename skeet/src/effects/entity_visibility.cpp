@@ -159,7 +159,7 @@ bool EntityNetworkableRuntime::visible_ragdoll_pass(void* entity) {
     // Complete433E70FB's visible bit, including the real434181CD relationship
     // chain. The local marker precedes every engine/demo/observer operation.
     if (read<std::uint8_t>(entity, bindings.offsets.local_player_flag) & 1)
-        return (models.local_player.enabled.value & 1) != 0;
+        return models.ragdolls.value && (models.local_player.enabled.value & 1) != 0;
     const auto& base = bindings.visibility.relationships;
     bool teammate;
     if (engine::invoke<bool>(bindings.visibility.engine, 93))
@@ -176,6 +176,8 @@ bool EntityNetworkableRuntime::visible_ragdoll_pass(void* entity) {
             teammate = !rage::target_is_enemy(relation, entity);
         }
     }
+    if (!(teammate ? models.teammate_ragdolls.value : models.ragdolls.value))
+        return false;
     const auto& group = teammate ? models.teammate : models.player;
     std::uint32_t flags = ((group.enabled.value & 1u) << 2) | ((group.behind_wall.value & 1u) << 3);
     if (!teammate && models.shadow.value &&
@@ -199,7 +201,7 @@ void EntityNetworkableRuntime::post_data_update(void* receiver, std::int32_t sta
         return handle == UINT32_MAX ? nullptr
                                     : engine::invoke<void*>(bindings.entity_list, 4, handle);
     };
-    if (stage == 0 && models.ragdolls.value)
+    if (stage == 0)
         if (auto* player = owner(); player && visible_ragdoll_pass(player))
             engine::invoke<void>(entity, 238, false);
     bool hidden = settings.disable_ragdolls.value != 0;

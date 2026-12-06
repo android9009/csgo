@@ -690,7 +690,10 @@ void ModelRenderRuntime::draw_model(void* studio, const ModelDrawArguments& args
                 const auto handle = read<std::uint32_t>(entity, frame.ragdoll_owner);
                 if (handle != UINT32_MAX) {
                     auto* owner = invoke<void*>(frame.entities.entity_list, 4, handle);
-                    if (owner && settings.ragdolls.value) {
+                    if (owner && (read<std::uint8_t>(owner, frame.local_player_flag) != 0
+                                      ? settings.ragdolls.value
+                                      : teammate(owner, frame.entities) ? settings.teammate_ragdolls.value
+                                                                         : settings.ragdolls.value)) {
                         const auto pass = packet(owner, true);
                         if (pass.flags & 4)
                             apply_gated_player(studio, saved, args, owner, pass, frame);
@@ -792,13 +795,15 @@ void ModelRenderRuntime::update_local_transparency(void* player, void* renderabl
     local_alpha_overridden = byte != 255;
 }
 void ModelRenderRuntime::build_unoccluded_list(void* list, void* view,
-                                               const ModelOcclusionInterfaces& i) {
+                                               const ModelOcclusionInterfaces& i,
+                                               const ModelEntityBindings& entities) {
     const auto vtable = *static_cast<void***>(list);
     auto* descriptor = read<void*>(reinterpret_cast<const std::byte*>(vtable) - 8, 0);
     auto** original = read<void**>(descriptor, 8);
     reinterpret_cast<engine::MemberFunction<void, void*>>(original[16])(list, view);
-    if (!settings.disable_model_occlusion.value ||
-        (!settings.player.behind_wall.value && !settings.teammate.behind_wall.value) ||
+    const bool enemy_enabled = settings.disable_model_occlusion.value && settings.player.behind_wall.value;
+    const bool teammate_enabled = settings.teammate_disable_model_occlusion.value && settings.teammate.behind_wall.value;
+    if ((!enemy_enabled && !teammate_enabled) ||
         read<std::int32_t>(view, 0x2c) != 0)
         return;
     auto* storage = read<ModelOcclusionStorage*>(view, 4);
@@ -815,6 +820,14 @@ void ModelRenderRuntime::build_unoccluded_list(void* list, void* view,
         if (item.renderable &&
             (*static_cast<void**>(item.renderable) == i.player_renderable_vtable ||
              (marker && item.renderable == marker))) {
+            const bool is_marker = marker && item.renderable == marker;
+            auto* player = static_cast<std::byte*>(item.renderable) - 4;
+            if (is_marker ? !enemy_enabled
+                          : (player == entities.local_player || !entities.local_player ||
+                             !(teammate(player, entities) ? teammate_enabled : enemy_enabled))) {
+                index = read<ModelOcclusionItem*>(list, 0x24)[index].next;
+                continue;
+            }
             bool other = (item.flags & 0xc0) != 0x40;
             if (other && item.metadata && (read<std::uint16_t>(item.metadata, 10) & 0x1e0) &&
                 read<std::uint8_t>(item.metadata, 14) != 255)

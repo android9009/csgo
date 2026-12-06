@@ -220,6 +220,10 @@ struct RootVisualsTab final : Tab {
         weather_choice = choice.get();
         models.category().elements.push_back(choice.get());
         world_preview_controls.push_back(std::move(choice));
+        // World/environment controls first, then existing weapon and prop models.
+        std::rotate(models.category().elements.begin(),
+                    models.category().elements.end() - world_preview_controls.size(),
+                    models.category().elements.end());
         using namespace skeet::esp;
         auto team_box_control = [&](std::uint32_t hash, std::u16string_view name) {
             auto control = std::make_unique<Checkbox>(&teammate_player, name,
@@ -239,11 +243,11 @@ struct RootVisualsTab final : Tab {
         team_box_control(team_health, u"Health bar"); team_color_control(team_health_color);
         team_box_control(team_name, u"Name"); team_color_control(team_name_color);
         team_box_control(team_flags, u"Flags");
+        team_box_control(team_distance, u"Distance");
+        team_box_control(team_skeleton, u"Skeleton"); team_color_control(team_skeleton_color);
         team_box_control(team_weapon_text, u"Weapon text");
         team_box_control(team_weapon_icon, u"Weapon icon"); team_color_control(team_weapon_color);
         team_box_control(team_ammo, u"Ammo"); team_color_control(team_ammo_color);
-        team_box_control(team_distance, u"Distance");
-        team_box_control(team_skeleton, u"Skeleton"); team_color_control(team_skeleton_color);
         if (auto* old_teammates = player.find(0x45D9D2AC)) old_teammates->set_visible(false);
         categories.insert(categories.begin(), &selector_category);
         categories.push_back(&local_preview);

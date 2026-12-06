@@ -171,7 +171,20 @@ void ModelRenderHooks::unoccluded(void* list, void* view) {
     auto bindings = inputs_.occlusion;
     bindings.player_renderable_vtable = inputs_.classification.renderable_vtables[0];
     bindings.shot_entity_handle = inputs_.shot_entity_handle;
-    models_.build_unoccluded_list(list, view, bindings);
+    auto entities = inputs_.entities;
+    // Do not dereference engine ConVars on ordinary frames with the feature off.
+    const bool enabled = (models_.settings.disable_model_occlusion.value &&
+                          models_.settings.player.behind_wall.value) ||
+                         (models_.settings.teammate_disable_model_occlusion.value &&
+                          models_.settings.teammate.behind_wall.value);
+    if (enabled && inputs_.game_type.get() && inputs_.teammates_are_enemies.get()) {
+        entities.local_player = inputs_.local_player;
+        entities.game_type = convar_integer(inputs_.game_type);
+        entities.teammates_are_enemies = convar_integer(inputs_.teammates_are_enemies) != 0;
+    } else {
+        entities.local_player = nullptr;
+    }
+    models_.build_unoccluded_list(list, view, bindings, entities);
 }
 void ModelRenderHooks::prop50(void* receiver, std::uintptr_t first, std::int32_t count,
                               void* records, std::uintptr_t last) {

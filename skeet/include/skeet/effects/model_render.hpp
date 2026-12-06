@@ -371,7 +371,8 @@ public:
                                    bool player_effects, float frame_time);
     // Complete43368F23: original list builder, native linked-item traversal,
     // classification, duplicate/capacity handling, and model-type queries.
-    void build_unoccluded_list(void* renderable_list, void* view, const ModelOcclusionInterfaces&);
+    void build_unoccluded_list(void* renderable_list, void* view, const ModelOcclusionInterfaces&,
+                               const ModelEntityBindings&);
     // Complete prop-lighting hooks433B0A83/433C930C/4337D6DC/43401A33.
     // The original engine methods remain in their hook descriptor tables.
     void draw_prop_records_50(void* renderer, std::uintptr_t argument, std::int32_t count,

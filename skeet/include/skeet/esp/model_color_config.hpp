@@ -25,6 +25,9 @@ struct ColoredModelsSettings {
     BooleanConfig disable_model_occlusion{
         {{nullptr, nullptr, 0x8E0781AEu}, 1, ConfigType::boolean, 0}, 0}; //43467ADC
     ColorConfig shadow_color;
+    // Per-teammate settings use new keys; the original keys remain Enemy settings.
+    BooleanConfig teammate_ragdolls;
+    BooleanConfig teammate_disable_model_occlusion;
 };
 // 42 native owner descriptors at 0x4348E79F..0x4348EC45, plus two static
 // descriptors. Only fields referenced by the Colored models menu are included.

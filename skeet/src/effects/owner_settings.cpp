@@ -54,6 +54,8 @@ void initialize_model_effects_owner_settings(ConfigRegistries& registries, esp::
           0xFFA49E54u);
     group(r, m.weapons, 0x92EBAD93u, 0x83BE3FA7u, 0xFF6E1032u, 0x118A8443u, 3, 0x6D66C717u,
           0xFFA49E54u);
+    initialize_boolean_config(r, m.teammate_ragdolls, 0x72F77101u);
+    initialize_boolean_config(r, m.teammate_disable_model_occlusion, 0x72F77102u);
     initialize_boolean_config(r, m.shadow, 0x67F8885Cu);
     initialize_color_config(r, m.shadow_color, 0xC2140C28u, 0x78000000u);
     initialize_boolean_config(r, e.instant_scope, 0xEAFCEAD9u);

@@ -47,6 +47,8 @@ void initialize_colored_models_settings(ConfigRegistries& registries,
           0xFFA49E54u);
     group(r, s.weapons, 0x92EBAD93u, 0x83BE3FA7u, 0xFF6E1032u, 0x118A8443u, 3, 0x6D66C717u,
           0xFFA49E54u);
+    initialize_boolean_config(r, s.teammate_ragdolls, 0x72F77101u);
+    initialize_boolean_config(r, s.teammate_disable_model_occlusion, 0x72F77102u);
     initialize_boolean_config(r, s.shadow, 0x67F8885Cu);
     initialize_color_config(r, s.shadow_color, 0xC2140C28u, 0x78000000u);
     initialize_boolean_config(r, s.ragdolls, 0x8CCAF8DCu); // static 0x4346A680
