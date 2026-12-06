@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <cstdio>
+#include <cstdarg>
 #include <cstring>
 #include <cstdint>
 #include "main_menu_gate.hpp"
@@ -11,14 +12,31 @@
 
 namespace
 {
+    FILE* log_file = nullptr;
+    int log_printf(const char* format, ...) {
+        va_list args;
+        va_start(args, format);
+        va_list copy;
+        va_copy(copy, args);
+        const int result = vprintf(format, args);
+        va_end(args);
+        fflush(stdout);
+        if (log_file) { vfprintf(log_file, format, copy); fflush(log_file); }
+        va_end(copy);
+        return result;
+    }
+    int log_puts(const char* text) {
+        return log_printf("%s\n", text);
+    }
+#define printf log_printf
+#define puts log_puts
     constexpr const wchar_t* kDllName = L"skeet.dll";
     constexpr DWORD kProcessAccess = PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
         PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ | SYNCHRONIZE;
 
     void print_banner()
     {
-        SetConsoleTitleA("skeet injector - updater v2");
-        puts("Skeet loader - updater v2");
+        SetConsoleTitleA("skeet injector - updater v3");
         puts("fixed by bob and spiny <3");
         puts("            best loader                 ");
         puts(">.<");
@@ -69,6 +87,26 @@ namespace
         return path.size() < MAX_PATH;
     }
 
+    struct SessionLog {
+        SessionLog() {
+            std::wstring directory, path;
+            if (dll_path(directory, path))
+                log_file = _wfopen((directory + L"\\skeet-loader.log").c_str(), L"w");
+            if (log_file) print_status("[*]", "Logging to skeet-loader.log beside the loader.");
+            else print_status("[-]", "Cannot create skeet-loader.log beside the loader.");
+        }
+        ~SessionLog() {
+            if (log_file) {
+                log_puts("[*] Loader session ended.");
+                fclose(log_file);
+                log_file = nullptr;
+            }
+        }
+    };
+    void error_status(const char* message, DWORD error) {
+        printf("[-] %s (Windows error %lu)\n", message, error);
+    }
+
     // Compare bytes, not modification dates: copied DLLs can have arbitrary timestamps.
     bool file_matches_download(const std::wstring& path, const std::vector<std::uint8_t>& bytes)
     {
@@ -102,28 +140,32 @@ namespace
         if (!dll_path(directory, path)) {
             print_status("[-]", "Cannot resolve DLL path."); return false;
         }
+        char utf8_path[MAX_PATH * 4]{};
+        if (WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, utf8_path,
+                                sizeof(utf8_path), nullptr, nullptr))
+            printf("[*] DLL path (UTF-8): %s\n", utf8_path);
         print_status("[*]", "Downloading latest skeet.dll from the current GitHub branch...");
         HttpHandle session(WinHttpOpen(L"Skeet-Loader/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
-        if (!session.value) { print_status("[-]", "WinHTTP initialization failed."); return false; }
+        if (!session.value) { error_status("WinHTTP initialization failed.", GetLastError()); return false; }
         if (!WinHttpSetTimeouts(session.value, 15000, 15000, 30000, 30000)) {
-            print_status("[-]", "Failed to set HTTP timeouts."); return false;
+            error_status("Failed to set HTTP timeouts.", GetLastError()); return false;
         }
         HttpHandle connection(WinHttpConnect(session.value, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0));
-        if (!connection.value) { print_status("[-]", "Cannot connect to GitHub."); return false; }
+        if (!connection.value) { error_status("Cannot connect to GitHub.", GetLastError()); return false; }
         HttpHandle request(WinHttpOpenRequest(connection.value, L"GET",
             L"/repos/android9009/csgo/contents/skeet/binaries/skeet.dll?ref=arena%2F6416c848-csgo",
             nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
             WINHTTP_FLAG_SECURE | WINHTTP_FLAG_REFRESH));
-        if (!request.value) { print_status("[-]", "Cannot create GitHub request."); return false; }
+        if (!request.value) { error_status("Cannot create GitHub request.", GetLastError()); return false; }
         DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
         if (!WinHttpSetOption(request.value, WINHTTP_OPTION_REDIRECT_POLICY, &redirects, sizeof(redirects))) {
-            print_status("[-]", "Cannot configure HTTPS redirect policy."); return false;
+            error_status("Cannot configure HTTPS redirect policy.", GetLastError()); return false;
         }
         constexpr wchar_t headers[] = L"Accept: application/vnd.github.raw+json\r\nCache-Control: no-cache, no-store\r\nPragma: no-cache\r\n";
         if (!WinHttpSendRequest(request.value, headers, DWORD(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
             !WinHttpReceiveResponse(request.value, nullptr)) {
-            print_status("[-]", "GitHub download failed. Check internet access."); return false;
+            error_status("GitHub download failed. Check internet access.", GetLastError()); return false;
         }
         DWORD status = 0, size = sizeof(status);
         if (!WinHttpQueryHeaders(request.value, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
@@ -143,7 +185,7 @@ namespace
         for (;;) {
             DWORD received = 0;
             if (!WinHttpReadData(request.value, buffer, sizeof(buffer), &received)) {
-                print_status("[-]", "Download was interrupted."); return false;
+                error_status("Download was interrupted.", GetLastError()); return false;
             }
             if (!received) break;
             if (received > max_bytes - bytes.size()) {
@@ -164,7 +206,7 @@ namespace
         print_status("[*]", "Local DLL is missing or different; installing downloaded version.");
         wchar_t temporary[MAX_PATH]{};
         if (!GetTempFileNameW(directory.c_str(), L"skt", 0, temporary)) {
-            print_status("[-]", "Cannot create a temporary file beside the loader."); return false;
+            error_status("Cannot create a temporary file beside the loader.", GetLastError()); return false;
         }
         HANDLE file = CreateFileW(temporary, GENERIC_WRITE, 0, nullptr, TRUNCATE_EXISTING,
                                   FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -177,8 +219,9 @@ namespace
         }
         if (saved) saved = MoveFileExW(temporary, path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
         if (!saved) {
+            const DWORD error = GetLastError();
             DeleteFileW(temporary);
-            print_status("[-]", "Cannot save downloaded DLL; existing DLL was left untouched.");
+            error_status("Cannot save downloaded DLL; existing DLL was left untouched.", error);
             return false;
         }
         print_status("[+]", "Local skeet.dll updated from GitHub and validated.");
@@ -794,6 +837,13 @@ namespace
 
 int main()
 {
+    SessionLog log;
+    puts("Skeet loader - updater v3");
+    puts("[*] Checking DLL before launching or finding the game.");
+    if (!download_latest_dll()) {
+        puts("[-] DLL update failed; injection cancelled. See skeet-loader.log.");
+        return 1;
+    }
     // Try to get headless launch choice from environment variable
     char headless_env[32] = {0};
     GetEnvironmentVariableA("INJECTOR_HEADLESS", headless_env, sizeof(headless_env));
@@ -822,6 +872,7 @@ int main()
         PROCESS_INFORMATION pi = {};
         if (!CreateProcessA(nullptr, cmd, nullptr, nullptr, FALSE, 0,
                             nullptr, dir[0] ? dir : nullptr, &si, &pi)) {
+            error_status("Failed to launch the game.", GetLastError());
             if (dir[0]) delete_steam_appid(dir);
             MessageBoxA(nullptr, "failed to launch the game!\ncheck the path in your launch options.",
                         "skeet loader", MB_ICONERROR);
@@ -878,6 +929,7 @@ int main()
         int user_select = 0;
         if (fgets(input, sizeof(input), stdin)) {
             user_select = atoi(input);
+            printf("%d\n", user_select);
         }
 
         if (opt1_map > 0 && user_select == opt1_map) {
