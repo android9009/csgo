@@ -242,7 +242,7 @@ function matchmakingPanel() {
 function movementPanel() {
   let out=checkbox('Bunny hop')+checkbox('Air strafe');
   if(active('Air strafe')) {
-    out+=multi('Options',['View angles','Movement keys','Avoid collisions'])+slider('Air strafe smoothing',70,0,100,'%');
+    out+=multi('Options',['View angles','Movement keys','Avoid collisions','Legit'])+slider('Air strafe smoothing',70,0,100,'%');
   }
   out+=checkbox('Standalone quick stop')+checkbox('Infinite duck')+checkbox('No fall damage');
   return out+checkbox('Blockbot',{bind:true})+checkbox('Jump at edge',{bind:true})+select('Air duck',['Off','On','Spam','Fake','On land']);

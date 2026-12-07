@@ -1,3 +1,4 @@
+#include "skeet/movement/legit_air_strafe.hpp"
 #include "skeet/movement/release_command.hpp"
 #include "skeet/movement/air_feedback.hpp"
 #include "skeet/movement/air_input.hpp"
@@ -296,7 +297,9 @@ void synthesize_release_command(MovementReleaseRuntime& runtime, void* player, v
             if (runtime.force_duck_mode == 1 && !(command.movement.buttons & back_button))
                 command.movement.buttons |= duck_button;
         }
-        if (runtime.config.air_strafe.value && !(feedback.original_buttons & speed_button)) {
+        if (runtime.config.air_strafe.value &&
+            !(std::uint32_t(runtime.config.air_strafe_direction.value) & legit_air_strafe_bit) &&
+            !(feedback.original_buttons & speed_button)) {
             const bool normalized = runtime.config.config_ad536de0.value != 0;
             const auto selection = select_modes(runtime, normalized, command.movement);
             if (selection.continue_solver) {
