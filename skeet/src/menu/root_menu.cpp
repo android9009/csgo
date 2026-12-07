@@ -121,8 +121,22 @@ struct RootLegitTab final : Tab {
     }
 };
 // Five non-config selector buttons; this is navigation, not an ESP setting.
+// Atlas cells are 48px; display size and hit areas scale with the menu DPI.
+void draw_category_icons(RenderQueue& q, Point origin, const Rectangle& b, float scale,
+                         std::uint32_t atlas, unsigned count, unsigned first, unsigned selected) {
+    const auto icon_size = std::max(1, round_layout_coordinate(21.0f * scale));
+    for (unsigned i = 0; i < count; ++i) {
+        const auto left = b.width * int(i) / int(count);
+        const auto right = b.width * int(i + 1) / int(count);
+        const auto x = origin.x + b.x + (left + right - icon_size) / 2;
+        const auto y = origin.y + b.y + (b.height - icon_size) / 2;
+        q.texture({x, y, atlas, i == selected ? 0xffffffffu : 0xff777777u,
+                   int(first + i) * 48, 0, 48, 48, 0, float(icon_size) / 48.0f});
+    }
+}
 struct VisualGroupSelector final : Widget {
     unsigned selected = 0;
+    std::uint32_t icon_atlas = UINT32_MAX;
     bool held = false;
     float current_scale = 1.0f;
     void* callback_context = nullptr;
@@ -159,20 +173,8 @@ struct VisualGroupSelector final : Widget {
         }
         return false;
     }
-    void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
-        constexpr std::u16string_view names[]{u"Enemy", u"Teammate", u"Local", u"Weapon", u"World"};
-        const int count = 5;
-        const auto& b = geometry.bounds;
-        for (unsigned i = 0; i < unsigned(count); ++i) {
-            const auto left = b.width * int(i) / count;
-            const auto right = b.width * int(i + 1) / count;
-            const int x = origin.x + b.x + left;
-            const int y = origin.y + b.y;
-            q.rectangle({x, y, right - left - 2, b.height, i == selected ? 0xff303030u : 0xff202020u});
-            q.rectangle_outline({x, y, right - left - 2, b.height, 0xff0c0c0cu}, 1);
-            if (i == selected) q.rectangle({x + 1, y + b.height - 2, right - left - 4, 1, accent});
-            q.text(x + (right - left) / 2, y + b.height / 2, 0xc8ffffffu, 0x12, 0, names[i]);
-        }
+    void draw(RenderQueue& q, Point origin, std::uint32_t) const override {
+        draw_category_icons(q, origin, geometry.bounds, current_scale, icon_atlas, 5, 0, selected);
     }
 };
 // The displayed multiselect is an adapter over the original saved booleans.
@@ -410,7 +412,7 @@ struct RootVisualsTab final : Tab {
     std::vector<std::unique_ptr<CheckboxColorPair>> color_pairs;
     RootVisualsTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"VISUALS", next, b.identities),
-          selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
+          selector_category(this, u"Category", {0, 24, 0, -1}, 1, false, b.identities),
           selector(selector_category, b.identities),
           player(*this, b.configuration, b.identities),
           models(*this, b.configuration, b.identities), other(*this, b.configuration, b.identities),
@@ -742,6 +744,7 @@ struct RootVisualsTab final : Tab {
 // Three non-config navigation buttons, matching the VISUALS selector.
 struct MiscGroupSelector final : Widget {
     unsigned selected = 0;
+    std::uint32_t icon_atlas = UINT32_MAX;
     bool held = false;
     float current_scale = 1.0f;
     void* callback_context = nullptr;
@@ -777,17 +780,8 @@ struct MiscGroupSelector final : Widget {
         }
         return false;
     }
-    void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
-        constexpr std::u16string_view names[]{u"Main", u"General", u"Settings"};
-        const auto& b = geometry.bounds;
-        for (unsigned i = 0; i < 3; ++i) {
-            const auto left = b.width * int(i) / 3, right = b.width * int(i + 1) / 3;
-            const int x = origin.x + b.x + left, y = origin.y + b.y;
-            q.rectangle({x, y, right - left - 2, b.height, i == selected ? 0xff303030u : 0xff202020u});
-            q.rectangle_outline({x, y, right - left - 2, b.height, 0xff0c0c0cu}, 1);
-            if (i == selected) q.rectangle({x + 1, y + b.height - 2, right - left - 4, 1, accent});
-            q.text(x + (right - left) / 2, y + b.height / 2, 0xc8ffffffu, 0x12, 0, names[i]);
-        }
+    void draw(RenderQueue& q, Point origin, std::uint32_t) const override {
+        draw_category_icons(q, origin, geometry.bounds, current_scale, icon_atlas, 3, 5, selected);
     }
 };
 // Menu-only controls. They deliberately do not alter game state or configs.
@@ -988,7 +982,7 @@ struct RootMiscTab final : Tab {
     ViewmodelFovHook vm_fov_hook;
     RootMiscTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"MISC", next, b.identities),
-          bindings(b), selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
+          bindings(b), selector_category(this, u"Category", {0, 24, 0, -1}, 1, false, b.identities),
           selector(selector_category, b.identities),
           miscellaneous(*this, b.configuration, b.identities, b.miscellaneous),
           movement(*this, b.configuration, b.identities),
@@ -1677,6 +1671,8 @@ script::ScriptOwner& RootMenu::script_owner() const noexcept {
 }
 void RootMenu::initialize_renderer_resources(RendererContainer& renderer) {
     initialize_main_menu_assets(data_->window, renderer.backend(), data_->assets);
+    data_->visuals->selector.icon_atlas = data_->assets.category_atlas;
+    data_->misc->selector.icon_atlas = data_->assets.category_atlas;
 }
 std::uint32_t RootMenu::tab_atlas_texture() const noexcept {
     return data_->assets.tab_atlas;

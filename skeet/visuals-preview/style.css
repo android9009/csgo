@@ -112,3 +112,10 @@ body.touch-dpi .field .select-button { font-size:12px; }
 
 .group.enemy-models { flex:16 1 0; }
 .group.enemy-other { flex:8 1 0; }
+
+/* Category navigation: icon-only, with the full cell remaining clickable. */
+.tabs button, .tabs button:hover, .tabs button.selected { background:none; border:0; box-shadow:none; display:grid; place-items:center; padding:0; color:#777; }
+.tabs button:hover { color:#bbb; }
+.tabs button.selected { color:#fff; }
+.tabs button:focus-visible { outline:1px solid #aaa; outline-offset:-2px; }
+.tabs button svg { width:21px; height:21px; fill:currentColor; }

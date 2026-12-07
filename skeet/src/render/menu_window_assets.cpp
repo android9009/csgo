@@ -10,6 +10,7 @@ namespace {
 // Decoded resource25D9, preserved byte-for-byte from skeet/Binary/menu.h.
 // The supplied capture resumes43493908 at434801F2 with EAX1 and size12000.
 #include "menu_tab_atlas.inc"
+#include "category_atlas.inc"
 static_assert(sizeof(menu_tab_atlas_pixels) == 384 * 48 * 4);
 }
 std::uint32_t create_menu_tab_atlas(RendererBackend& renderer) { //434801C9, known resource
@@ -18,6 +19,11 @@ std::uint32_t create_menu_tab_atlas(RendererBackend& renderer) { //434801C9, kno
 }
 void initialize_main_menu_assets(MenuWindow& window, RendererBackend& renderer,
                                  MainMenuAssets& assets) { //43485A05
+    std::array<std::uint32_t, 384 * 48> category_pixels{};
+    for (std::size_t i = 0; i < category_pixels.size(); ++i)
+        category_pixels[i] = (std::uint32_t(category_atlas_alpha[i]) << 24) | 0x00ffffffu;
+    assets.category_atlas = renderer.create_texture(0x5e4a1b72, 384, 48,
+                                                    std::as_bytes(std::span(category_pixels)));
     assets.tab_atlas = create_menu_tab_atlas(renderer);
     assign_menu_background(window, renderer);
     if (assets.tab_atlas == UINT32_MAX)

@@ -6,6 +6,7 @@ class MenuWindow;
 class RendererBackend;
 
 struct MainMenuAssets {
+    std::uint32_t category_atlas = UINT32_MAX;
     std::uint32_t tab_atlas = UINT32_MAX; // native mainwindow+D8
 };
 
