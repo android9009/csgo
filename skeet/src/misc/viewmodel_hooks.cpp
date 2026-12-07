@@ -1,3 +1,4 @@
+#include "skeet/misc/viewmodel_adjustment.hpp"
 #include "skeet/misc/viewmodel_hooks.hpp"
 #include "skeet/misc/viewmodel_lag_owner.hpp"
 #include "skeet/menu/misc_menu.hpp"
@@ -126,7 +127,31 @@ std::uint32_t ViewmodelHooksRuntime::method248(void* receiver, std::uint32_t fir
 }
 void ViewmodelHooksRuntime::method250(void* receiver, std::uintptr_t first, std::uintptr_t second,
                                       std::uintptr_t third) {
-    view_.recoil_scale_hooked(receiver, inputs_.encoded_recoil_scale, first, second, third);
+    // C_PredictedViewModel::CalcViewModelView(this, owner, eye origin, eye angles).
+    // Modify copies only, and only the local owner's viewmodel. The original
+    // still runs exactly once through the existing recoil transaction.
+    const auto* module = static_cast<const std::byte*>(image_.native_cell<void*>(0x4346A55C));
+    const auto& config = viewmodel_adjustment;
+    const bool enabled = (config.position_enabled && *config.position_enabled) ||
+                         (config.rotation_enabled && *config.rotation_enabled);
+    // On the supplied October build slot 250 is the predicted-viewmodel
+    // wrapper (RVA 3420e0); it calls the base CalcViewModelView at 1b7f80.
+    // Other builds keep the original behavior rather than interpreting args.
+    constexpr unsigned char prologue[]{0x55,0x8b,0xec,0xa1};
+    const bool supported = module && metadata(receiver).original_table[250] == module+0x3420e0 &&
+        std::memcmp(module+0x3420e0, prologue, sizeof prologue) == 0 &&
+        std::memcmp(module+0x1b7f80, "\x55\x8b\xec\x83\xec\x58\x56\x57", 8) == 0;
+    if (supported && enabled && first && reinterpret_cast<void*>(first) == inputs_.local_player && second && third) {
+        ViewmodelVector origin, angles;
+        std::memcpy(&origin, reinterpret_cast<const void*>(second), sizeof origin);
+        std::memcpy(&angles, reinterpret_cast<const void*>(third), sizeof angles);
+        adjust_viewmodel(config, origin, angles);
+        view_.recoil_scale_hooked(receiver, inputs_.encoded_recoil_scale, first,
+                                  reinterpret_cast<std::uintptr_t>(&origin),
+                                  reinterpret_cast<std::uintptr_t>(&angles));
+    } else {
+        view_.recoil_scale_hooked(receiver, inputs_.encoded_recoil_scale, first, second, third);
+    }
 }
 void ViewmodelHooksRuntime::update_entities(void* player, std::uintptr_t) {
     const auto feature = feature_bindings();

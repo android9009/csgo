@@ -1,3 +1,4 @@
+#include "skeet/misc/viewmodel_adjustment.hpp"
 #include "skeet/misc/runtime.hpp"
 #include "skeet/script/cvar_api.hpp"
 #include "skeet/engine/interface_call.hpp"
@@ -855,11 +856,11 @@ struct RootMiscTab final : Tab {
     ViewPopup vm_popup, fov_popup, third_popup;
     std::array<std::unique_ptr<ViewGearRow>,3> gear;
     int open_popup = -1;
-    BooleanConfig vm_fov_enabled, vm_offsets_enabled;
-    std::array<IntegerConfig,4> vm_values;
-    std::array<void*,4> vm_cvars{};
-    std::array<float,4> vm_previous{};
-    std::array<bool,4> vm_active{};
+    BooleanConfig vm_fov_enabled, vm_offsets_enabled, vm_rotation_enabled;
+    std::array<IntegerConfig,7> vm_values;
+    std::array<void*,1> vm_cvars{};
+    std::array<float,1> vm_previous{};
+    std::array<bool,1> vm_active{};
     RootMiscTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"MISC", next, b.identities),
           bindings(b), selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
@@ -952,14 +953,15 @@ struct RootMiscTab final : Tab {
         }
         initialize_boolean_config(b.configuration.descriptors, vm_fov_enabled, 0x72F77D01u);
         initialize_boolean_config(b.configuration.descriptors, vm_offsets_enabled, 0x72F77D02u);
-        for (unsigned i=0;i<4;++i)
+        initialize_boolean_config(b.configuration.descriptors, vm_rotation_enabled, 0x72F77D0Au);
+        for (unsigned i=0;i<7;++i)
             initialize_integer_config(b.configuration.descriptors, vm_values[i], 0x72F77D03u+i, i==0 ? 68 : 0);
         auto& vf=vm_popup.add_check(b.identities,u"Viewmodel FOV",0);
         auto& vfs=vm_popup.add_slider(b.identities,u"Viewmodel FOV",0,54,68,68,0xb0);
         auto& changer=vm_popup.add_check(b.identities,u"Viewmodel changer",1);
-        auto& x=vm_popup.add_slider(b.identities,u"X",1,-25,25,0,0,0.1f);
-        auto& y=vm_popup.add_slider(b.identities,u"Y",2,-20,20,0,0,0.1f);
-        auto& z=vm_popup.add_slider(b.identities,u"Z",3,-20,20,0,0,0.1f);
+        auto& x=vm_popup.add_slider(b.identities,u"X",1,-100,100,0,0,0.1f);
+        auto& y=vm_popup.add_slider(b.identities,u"Y",2,-100,100,0,0,0.1f);
+        auto& z=vm_popup.add_slider(b.identities,u"Z",3,-100,100,0,0,0.1f);
         vf.value=&vm_fov_enabled.value; changer.value=&vm_offsets_enabled.value;
         vfs.value=&vm_values[0].value; x.value=&vm_values[1].value;
         y.value=&vm_values[2].value; z.value=&vm_values[3].value;
@@ -973,6 +975,11 @@ struct RootMiscTab final : Tab {
         auto& r=vm_popup.add_slider(b.identities,u"Roll",4,-180,180,0,0xb0);
         auto& p=vm_popup.add_slider(b.identities,u"Pitch",5,-180,180,0,0xb0);
         auto& yaw=vm_popup.add_slider(b.identities,u"Yaw",6,-180,180,0,0xb0);
+        roll.value=&vm_rotation_enabled.value;
+        r.value=&vm_values[4].value; p.value=&vm_values[5].value; yaw.value=&vm_values[6].value;
+        misc::viewmodel_adjustment = {&vm_offsets_enabled.value, &vm_rotation_enabled.value,
+            {&vm_values[1].value, &vm_values[2].value, &vm_values[3].value},
+            {&vm_values[4].value, &vm_values[5].value, &vm_values[6].value}};
         auto& mod=vm_popup.add_check(b.identities,u"Override modifier",3);
         auto& bob=vm_popup.add_slider(b.identities,u"Bobbing",7,0,100,100,0x25);
         auto& lower=vm_popup.add_slider(b.identities,u"Lower weapon",8,0,100,100,0x25);
@@ -1006,27 +1013,24 @@ struct RootMiscTab final : Tab {
     void apply_viewmodel_cvars() {
         auto* cvar=bindings.miscellaneous.interfaces.cvar;
         if (!cvar) return;
-        constexpr const char* names[]{"viewmodel_fov", "viewmodel_offset_x", "viewmodel_offset_y", "viewmodel_offset_z"};
-        for (unsigned i=0;i<4;++i) {
-            if (!vm_cvars[i]) vm_cvars[i]=script::find_cvar(cvar,names[i]);
-            auto* var=vm_cvars[i]; if (!var) continue;
-            const bool enabled=i==0 ? vm_fov_enabled.value : vm_offsets_enabled.value;
-            if (enabled) {
-                if (!vm_active[i]) { vm_previous[i]=script::cvar_float(var); vm_active[i]=true; }
-                const float requested=i==0 ? float(std::clamp(vm_values[i].value,54,68)) :
-                    float(std::clamp(vm_values[i].value,i==1?-25:-20,i==1?25:20))*0.1f;
-                engine::invoke<void>(var,15,requested);
-            } else if (vm_active[i]) {
-                engine::invoke<void>(var,15,vm_previous[i]); vm_active[i]=false;
-            }
+        if (!vm_cvars[0]) vm_cvars[0]=script::find_cvar(cvar,"viewmodel_fov");
+        auto* var=vm_cvars[0]; if (!var) return;
+        if (vm_fov_enabled.value) {
+            if (!vm_active[0]) { vm_previous[0]=script::cvar_float(var); vm_active[0]=true; }
+            engine::invoke<void>(var,15,float(std::clamp(vm_values[0].value,54,68)));
+        } else if (vm_active[0]) {
+            engine::invoke<void>(var,15,vm_previous[0]); vm_active[0]=false;
         }
     }
     ~RootMiscTab() override {
-        vm_fov_enabled.value=vm_offsets_enabled.value=0;
+        misc::viewmodel_adjustment = {};
+        vm_fov_enabled.value=0;
         apply_viewmodel_cvars();
         for (ConfigLink* link : {static_cast<ConfigLink*>(&vm_fov_enabled), static_cast<ConfigLink*>(&vm_offsets_enabled),
                                   static_cast<ConfigLink*>(&vm_values[0]), static_cast<ConfigLink*>(&vm_values[1]),
-                                  static_cast<ConfigLink*>(&vm_values[2]), static_cast<ConfigLink*>(&vm_values[3])}) {
+                                  static_cast<ConfigLink*>(&vm_values[2]), static_cast<ConfigLink*>(&vm_values[3]),
+                                  static_cast<ConfigLink*>(&vm_values[4]), static_cast<ConfigLink*>(&vm_values[5]),
+                                  static_cast<ConfigLink*>(&vm_values[6]), static_cast<ConfigLink*>(&vm_rotation_enabled)}) {
             if (link->previous && link->next) { link->previous->next=link->next; link->next->previous=link->previous; }
         }
     }

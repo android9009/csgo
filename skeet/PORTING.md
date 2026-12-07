@@ -154,12 +154,24 @@ cl_bob_lower_amt, cl_bobamt_lat/vert, cl_bobcycle and cl_wpn_sway_scale/interp;
 string presence alone does not prove their flags, range, ownership, or effects.
 Source references: https://github.com/danielkrupinski/Osiris/blob/74cf600e28ca866f0fdbd3e736299a77899e8dbe/Source/Hooks/ClientModeHooks.h
 and https://github.com/NullHooks/NullHooks/blob/535351569ca599cadd21a286d88098b6dc057a46/src/core/features/visuals/player_esp.cpp
-Viewmodel FOV and X/Y/Z now use independently saved controls and the existing
-ICvar lookup and ConVar float setter; no new hook or guessed offset is installed.
-The prior values are restored when disabled or the menu is destroyed. UI ranges
-are deliberately conservative (FOV 54–68; X -2.5–2.5, Y/Z -2–2) and the engine
+Viewmodel FOV uses an independently saved control, existing ICvar lookup and
+ConVar float setter. The prior value is restored when disabled or the menu is
+destroyed. Its UI range is deliberately conservative (54–68), and the engine
 may clamp values or apply its own restrictions. These are not the unrestricted
 slot-35 FOV override from Osiris. Other software or game presets changing these
 same ConVars while the feature is active can conflict with restoration. Runtime
-behavior has not been verified in game. Rotation, landing bob and Override
-modifier remain UI-only pending verified build-specific implementations.
+behavior has not been verified in game. Landing bob and Override modifier
+remain UI-only pending verified build-specific implementations.
+
+October client viewmodel follow-up: RTTI identifies the primary
+C_PredictedViewModel table at RVA 0xbe09f4. Slot 250 targets 0x3420e0;
+its non-alternate path forwards three arguments to C_BaseViewModel method
+0x1b7f80 (base table slot 250), which copies the two Vector arguments.
+The existing slot-250 wrapper now offsets copies of origin/angles for the
+local owner only, before its existing recoil transaction. This path checks the
+original target and instruction prefixes and leaves unsupported builds alone.
+XYZ offsets are additive to the engine's own viewmodel_offset values; rotation
+uses Source pitch/yaw/roll order. XYZ and rotation settings persist. No new
+inline detour or guessed bob offsets are installed. Neither this hook nor its
+interactions with animations have been tested in game. FOV still uses the
+restricted ConVar path; bob/ladder/landing modifiers remain unimplemented.
