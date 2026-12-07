@@ -1,6 +1,7 @@
 #include "skeet/menu/skins_menu.hpp"
 #include "skeet/skins/widget_setters.hpp"
 #include "skeet/skins/catalog_sort.hpp"
+#include "skeet/skins/models.hpp"
 #include "config_binding.hpp"
 #include <algorithm>
 #include <stdexcept>
@@ -227,12 +228,9 @@ void SkinsMenu::initialize_default_paints() { // 0x433D7108
     const auto previous = glove_paint_->value ? *glove_paint_->value : 0;
     rebuild_glove_paint_list(0x13A3, previous);
     rebuild_skin_list();
-    if (!skin_->options.empty()) {
-        const auto first = skin_->options.front().value;
-        for (auto& record :
-             static_cast<skins::WeaponSkinsConfig&>(descriptor(settings_, 0xB6218FEC)).value)
-            record.paintkit = first;
-    }
+    // Opening the page must not overwrite loaded/equipped paint kits. The
+    // per-item records already carry their defaults and saved values.
+
 }
 void SkinsMenu::set_agent_team(std::int32_t team) { // 0x433AB7C4
     const bool active = agent_->value && *agent_->value;
@@ -266,6 +264,66 @@ void SkinsMenu::rebuild_skin_list() { // 0x434084F0
     skins::sort_catalog_choices(std::span<ListboxOption>(entries));
     skin_->set_options(&entries);
     skin_->config_loaded();
+}
+bool SkinsMenu::equip_browser_item(const skins::BrowserItem& item, std::int32_t team) {
+    if ((team != 2 && team != 3) || item.definition <= 0 || item.definition > 65535 ||
+        item.paint < 0 || item.paint > 65535 || !catalog_.available()) return false;
+    const auto allowed = catalog_.paintkits(std::uint16_t(item.definition));
+    if (std::find(allowed.begin(), allowed.end(), item.paint) == allowed.end()) return false;
+    const auto slot = skins::weapon_config_slot(item.definition, team);
+    if (slot < 0) return false;
+    const bool knife = item.definition >= 500;
+    int model = -1;
+    if (knife) {
+        const auto models = skins::knife_models();
+        for (std::size_t i = 0; i < models.size(); ++i)
+            if (models[i].definition == item.definition) { model = int(i); break; }
+        if (model < 0) return false;
+    }
+    auto& records = static_cast<skins::WeaponSkinsConfig&>(descriptor(settings_, 0xB6218FEC)).value;
+    auto& record = records[std::size_t(slot)];
+    record.paintkit = item.paint;
+    record.quality = std::clamp(item.quality, 0, 100);
+    record.seed = std::clamp(item.seed, 0, 1000);
+    record.stattrak = item.stattrak != 0;
+    record.enabled = 1;
+    if (knife) {
+        *value<IntegerConfig>(settings_, team == 3 ? 0xB3C4B6CA : 0xE0BDA969) = model;
+        *value<BooleanConfig>(settings_, team == 3 ? 0xD4F2A320 : 0xD347BC87) = 1;
+        if (selected_team_ == team) {
+            knife_->config_loaded();
+            knife_model_->config_loaded();
+        }
+    }
+    skins::synchronize_enabled(records, enabled_bits_);
+    if (selected_weapon_ == item.definition) select_weapon(item.definition, team);
+    refresh();
+    return true;
+}
+void SkinsMenu::update_equipped_browser_item(const skins::BrowserItem& item) {
+    if (item.definition <= 0 || item.definition > 65535 || item.paint < 0 || item.paint > 65535) return;
+    auto& records = static_cast<skins::WeaponSkinsConfig&>(descriptor(settings_, 0xB6218FEC)).value;
+    bool changed = false;
+    for (const auto team : {2, 3}) {
+        const auto slot = skins::weapon_config_slot(item.definition, team);
+        if (slot < 0) continue;
+        auto& record = records[std::size_t(slot)];
+        if (!record.enabled || record.paintkit != item.paint) continue;
+        if (item.definition >= 500) {
+            const auto selection = *value<IntegerConfig>(settings_, team == 3 ? 0xB3C4B6CA : 0xE0BDA969);
+            const auto* model = skins::knife_model(selection);
+            if (!model || model->definition != item.definition ||
+                !*value<BooleanConfig>(settings_, team == 3 ? 0xD4F2A320 : 0xD347BC87)) continue;
+        }
+        record.quality = std::clamp(item.quality, 0, 100);
+        record.seed = std::clamp(item.seed, 0, 1000);
+        record.stattrak = item.stattrak != 0;
+        changed = true;
+    }
+    if (changed) {
+        if (selected_weapon_ == item.definition) select_weapon(item.definition, selected_team_);
+        refresh();
+    }
 }
 std::int32_t SkinsMenu::selected_paintkit() const noexcept {
     return skin_ && skin_->value ? *skin_->value : -1;

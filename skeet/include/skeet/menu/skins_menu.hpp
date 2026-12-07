@@ -3,6 +3,7 @@
 #include "skeet/listbox.hpp"
 #include "skeet/skins/config.hpp"
 #include "skeet/skins/catalog.hpp"
+#include "skeet/skins/browser_inventory.hpp"
 
 namespace skeet::ui {
 // SKINS, native builder 0x4348BF79..0x4348CB44.
@@ -18,6 +19,8 @@ public:
     void select_team(std::int32_t team);
     void rebuild_skin_list();
     bool choose_paintkit(std::uint16_t item, std::uint16_t paint);
+    bool equip_browser_item(const skins::BrowserItem& item, std::int32_t team);
+    void update_equipped_browser_item(const skins::BrowserItem& item);
     std::int32_t selected_paintkit() const noexcept;
     void initialize_schema_options();
     void rebuild_glove_paint_list();

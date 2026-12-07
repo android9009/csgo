@@ -1362,33 +1362,46 @@ struct RootMiscTab final : Tab {
         slider->value_changed();
     }
 };
-// A first, non-destructive browser for ordinary weapons. It uses the original
-// config records and leaves Model options and the classic controls available.
+// Card browser owns a local, config-backed inventory; previews never equip items.
 struct SkinWeaponBrowser final : Widget {
     struct Weapon { std::uint16_t id; unsigned group; const char16_t* name; };
     static constexpr Weapon weapons[]{
-        {1,0,u"Desert Eagle"},{2,0,u"Dual Berettas"},{3,0,u"Five-SeveN"},{4,0,u"Glock-18"},
-        {30,0,u"Tec-9"},{32,0,u"P2000"},{36,0,u"P250"},{61,0,u"USP-S"},{63,0,u"CZ75-Auto"},{64,0,u"R8 Revolver"},
-        {17,1,u"MAC-10"},{19,1,u"P90"},{23,1,u"MP5-SD"},{24,1,u"UMP-45"},{26,1,u"PP-Bizon"},{33,1,u"MP7"},{34,1,u"MP9"},
-        {7,2,u"AK-47"},{8,2,u"AUG"},{10,2,u"FAMAS"},{13,2,u"Galil AR"},{16,2,u"M4A4"},{39,2,u"SG 553"},{60,2,u"M4A1-S"},
-        {9,3,u"AWP"},{11,3,u"G3SG1"},{38,3,u"SCAR-20"},{40,3,u"SSG 08"},
-        {25,4,u"XM1014"},{27,4,u"MAG-7"},{29,4,u"Sawed-Off"},{35,4,u"Nova"},
-        {14,5,u"M249"},{28,5,u"Negev"}
+        {1,1,u"Desert Eagle"},{2,1,u"Dual Berettas"},{3,1,u"Five-SeveN"},{4,1,u"Glock-18"},
+        {30,1,u"Tec-9"},{32,1,u"P2000"},{36,1,u"P250"},{61,1,u"USP-S"},{63,1,u"CZ75-Auto"},{64,1,u"R8 Revolver"},
+        {17,2,u"MAC-10"},{19,2,u"P90"},{23,2,u"MP5-SD"},{24,2,u"UMP-45"},{26,2,u"PP-Bizon"},{33,2,u"MP7"},{34,2,u"MP9"},
+        {7,3,u"AK-47"},{8,3,u"AUG"},{10,3,u"FAMAS"},{13,3,u"Galil AR"},{16,3,u"M4A4"},{39,3,u"SG 553"},{60,3,u"M4A1-S"},
+        {9,4,u"AWP"},{11,4,u"G3SG1"},{38,4,u"SCAR-20"},{40,4,u"SSG 08"},
+        {25,5,u"XM1014"},{27,5,u"MAG-7"},{29,5,u"Sawed-Off"},{35,5,u"Nova"},
+        {14,6,u"M249"},{28,6,u"Negev"},
+        {500,7,u"Bayonet"},{503,7,u"Classic Knife"},{505,7,u"Flip Knife"},{506,7,u"Gut Knife"},
+        {507,7,u"Karambit"},{508,7,u"M9 Bayonet"},{509,7,u"Huntsman Knife"},{512,7,u"Falchion Knife"},
+        {514,7,u"Bowie Knife"},{515,7,u"Butterfly Knife"},{516,7,u"Shadow Daggers"},
+        {517,7,u"Paracord Knife"},{518,7,u"Survival Knife"},{519,7,u"Ursus Knife"},{520,7,u"Navaja Knife"},
+        {521,7,u"Nomad Knife"},{522,7,u"Stiletto Knife"},{523,7,u"Talon Knife"},{525,7,u"Skeleton Knife"}
     };
     SkinsMenu& menu;
     skins::NativeCatalog& catalog;
     IconCache& icons;
-    unsigned group = 0;
+    ConfigValue<skins::BrowserInventory> inventory;
+    skins::BrowserItem draft{};
+    unsigned group = 1;
     std::uint16_t weapon = 0;
     int scroll = 0;
     float scale = 1.f;
     bool held = false;
     SkinWeaponBrowser(Category& category, WidgetIdentities& ids, SkinsMenu& owner,
-                      skins::NativeCatalog& data, IconCache& cache)
+                      skins::NativeCatalog& data, IconCache& cache, ConfigRegistries& config)
         : Widget(&category, u"", 14, false, ids), menu(owner), catalog(data), icons(cache) {
-        geometry.horizontal_offset = 0;
-        geometry.bounds = {0, 0, 100, 100};
-        script_skip = true;
+        geometry.horizontal_offset = 0; geometry.bounds = {0, 0, 100, 100}; script_skip = true;
+        inventory.hash = 0x72F78020u;
+        inventory.type = ConfigType::integer_array;
+        inventory.serialized_size = sizeof(inventory.value);
+        append_config_link(config.descriptors, inventory);
+    }
+    ~SkinWeaponBrowser() override {
+        if (inventory.previous && inventory.next) {
+            inventory.previous->next = inventory.next; inventory.next->previous = inventory.previous;
+        }
     }
     int px(float n) const { return std::max(1, round_layout_coordinate(n * scale)); }
     void resize(const SliderMetrics&) override {
@@ -1406,18 +1419,35 @@ struct SkinWeaponBrowser final : Widget {
         const auto all = catalog.paintkits(weapon);
         return {all.begin(), all.end()};
     }
+    std::vector<skins::BrowserItem> owned_items() const {
+        std::vector<skins::BrowserItem> result;
+        for (const auto& item : inventory.value) if (item.definition > 0) result.push_back(item);
+        return result;
+    }
+    std::u16string item_name(int item) const {
+        for (const auto& w : weapons) if (w.id == item) return w.name;
+        return u"Unknown item";
+    }
+    std::u16string paint_name(int paint) const {
+        if (!catalog.available()) return u"Unknown skin";
+        return catalog.paintkit_name(std::uint32_t(paint)).value_or(u"Unknown skin");
+    }
+    bool owned() const { return skins::browser_find(inventory.value, draft.definition, draft.paint).has_value(); }
+    void select(int item, int paint) {
+        draft = {item, paint, 100, 0, 0};
+        if (auto found = skins::browser_find(inventory.value, item, paint)) draft = inventory.value[*found];
+    }
+    void save_draft() { if (owned()) skins::browser_add(inventory.value, draft); }
     int row_height() const { return px(106); }
     int header_height() const { return weapon ? px(72) : px(52); }
-    int count() const { return weapon ? int(paints().size()) : int(group_weapons().size()); }
+    int count() const { return group == 0 ? int(owned_items().size()) : weapon ? int(paints().size()) : int(group_weapons().size()); }
     int max_scroll() const {
-        return std::max(0, ((count() + 2) / 3) * row_height() -
-                           std::max(0, geometry.bounds.height - header_height()));
+        return std::max(0, ((count() + 2) / 3) * row_height() - std::max(0, geometry.bounds.height - header_height()));
     }
     bool mouse(const InputMessage& m, Point p) override {
         if (m.message == 0x20a && hit_test(p)) {
             const auto wheel = static_cast<std::int16_t>(m.parameter >> 16);
-            scroll = std::clamp(scroll + (wheel > 0 ? -row_height() : row_height()), 0, max_scroll());
-            return true;
+            scroll = std::clamp(scroll + (wheel > 0 ? -row_height() : row_height()), 0, max_scroll()); return true;
         }
         if (m.message == 0x201 && hit_test(p)) { held = true; return true; }
         if (m.message != 0x202 || !held) return false;
@@ -1425,119 +1455,193 @@ struct SkinWeaponBrowser final : Widget {
         if (!hit_test(p)) return true;
         const auto x = p.x - geometry.bounds.x, y = p.y - geometry.bounds.y;
         if (y < px(46)) {
-            const auto col = std::min(2, x * 3 / std::max(1, geometry.bounds.width));
+            const auto col = std::min(3, x * 4 / std::max(1, geometry.bounds.width));
             const auto row = y / px(23);
-            if (row < 2) { group = unsigned(row * 3 + col); weapon = 0; scroll = 0; }
+            if (row < 2) { group = unsigned(row * 4 + col); weapon = 0; scroll = 0; }
             return true;
         }
         if (weapon && y < header_height()) { weapon = 0; scroll = 0; return true; }
         if (y < header_height()) return true;
         const auto index = ((y - header_height() + scroll) / row_height()) * 3 +
                            std::min(2, x * 3 / std::max(1, geometry.bounds.width));
-        if (weapon) {
+        if (group == 0) {
+            const auto options = owned_items();
+            if (index >= 0 && std::size_t(index) < options.size()) draft = options[index];
+        } else if (weapon) {
             const auto options = paints();
-            if (index >= 0 && std::size_t(index) < options.size())
-                menu.choose_paintkit(weapon, options[index]);
+            if (index >= 0 && std::size_t(index) < options.size()) select(weapon, options[index]);
         } else {
             const auto options = group_weapons();
-            if (index >= 0 && std::size_t(index) < options.size()) {
-                weapon = options[index].id; scroll = 0;
-                menu.select_weapon(weapon, menu.selected_team());
-            }
+            if (index >= 0 && std::size_t(index) < options.size()) { weapon = options[index].id; scroll = 0; }
         }
         return true;
+    }
+    void draw_image(RenderQueue& q, int x, int y, int width, int height, int item, int paint,
+                    bool& budget) const {
+        const auto& paths = catalog.image_catalog();
+        auto item_name = paths.items.find(std::uint32_t(item));
+        if (item_name == paths.items.end()) return;
+        CachedIcon image;
+        bool loaded = false;
+        if (paint >= 0) {
+            auto name = paths.paints.find(std::uint32_t(paint));
+            if (name != paths.paints.end()) {
+                for (const auto* suffix : {"_light_large.png", "_light.png", "_medium.png", "_large.png"}) {
+                    auto path = skins::finish_image_path(item_name->second, name->second, suffix);
+                    if (icons.load_skin_image(path, budget, image)) { loaded = true; break; }
+                    if (!budget) break;
+                }
+            }
+        }
+        if (!loaded) loaded = icons.load_skin_image(skins::base_image_path(item_name->second), budget, image);
+        if (!loaded || image.width <= 0 || image.height <= 0) return;
+        const auto s = std::min(float(std::max(1,width))/float(image.width), float(std::max(1,height))/float(image.height));
+        const int w = int(image.width*s), h = int(image.height*s);
+        q.texture({x+(width-w)/2,y+(height-h)/2,std::uint32_t(image.texture),0xffffffff,
+                   0,0,image.width,image.height,0,s});
     }
     void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
         const auto b = geometry.bounds;
         const int x = origin.x + b.x, y = origin.y + b.y;
-        constexpr std::u16string_view labels[]{u"Pistols",u"SMGs",u"Rifles",u"Snipers",u"Shotguns",u"MGs"};
-        for (int i=0; i<6; ++i) {
-            const int left = b.width * (i%3)/3, right = b.width * (i%3+1)/3;
-            const int top = y + (i/3)*px(23);
+        constexpr std::u16string_view labels[]{u"Inventory",u"Pistols",u"SMGs",u"Rifles",u"Snipers",u"Shotguns",u"MGs",u"Knives"};
+        for (int i=0; i<8; ++i) {
+            const int left = b.width * (i%4)/4, right = b.width * (i%4+1)/4;
+            const int top = y + (i/4)*px(23);
             q.rectangle({x+left, top, right-left-px(3), px(20), 0xff202020});
             q.rectangle_outline({x+left, top, right-left-px(3), px(20), 0xff090909}, 1);
             q.text(x+(left+right)/2, top+px(10), i == int(group) ? accent : 0xff999999, 0x12, 0, labels[i]);
         }
-        if (weapon) {
-            q.text(x+px(3), y+px(48), 0xffdddddd, 0, b.width-px(6), u"<  Back to weapons");
-        }
-        const auto all_weapons = group_weapons();
-        const auto all_paints = paints();
-        const int count = weapon ? int(all_paints.size()) : int(all_weapons.size());
+        if (weapon) q.text(x+px(3), y+px(48), 0xffdddddd, 0, b.width-px(6), u"<  Back to weapons");
+        const auto all_weapons = group_weapons(); const auto all_paints = paints(); const auto all_owned = owned_items();
+        const int amount = group == 0 ? int(all_owned.size()) : weapon ? int(all_paints.size()) : int(all_weapons.size());
         const auto prior = q.get_bounds();
-        q.set_bounds({x, y+header_height(), b.width, std::max(0,b.height-header_height())});
-        icons.begin_skin_image_frame();
+        q.set_bounds({x,y+header_height(),b.width,std::max(0,b.height-header_height())});
         bool budget = true;
-        const auto& paths = catalog.image_catalog();
-        for (int i = 0; i < count; ++i) {
-            const int left = b.width*(i%3)/3, right = b.width*(i%3+1)/3;
-            const int cy = y+header_height()+(i/3)*row_height()-scroll;
+        for (int i=0;i<amount;++i) {
+            const int left=b.width*(i%3)/3, right=b.width*(i%3+1)/3;
+            const int cy=y+header_height()+(i/3)*row_height()-scroll;
             if (cy+row_height() <= y+header_height() || cy >= y+b.height) continue;
-            const int cw = right-left-px(4), ch = row_height()-px(5);
+            const int cw=right-left-px(4), ch=row_height()-px(5);
+            const int item = group==0 ? all_owned[i].definition : weapon ? weapon : all_weapons[i].id;
+            const int paint = group==0 ? all_owned[i].paint : weapon ? all_paints[i] : -1;
             q.rectangle({x+left,cy,cw,ch,0xff1c1c1c});
-            const bool selected = weapon && menu.selected_weapon() == weapon &&
-                                  menu.selected_paintkit() == all_paints[i];
-            q.rectangle_outline({x+left,cy,cw,ch,selected ? accent : 0xff343434},1);
-            const auto item = weapon ? weapon : all_weapons[i].id;
-            std::u16string title = weapon ? catalog.paintkit_name(all_paints[i]).value_or(u"Unknown") : all_weapons[i].name;
-            auto item_name = paths.items.find(item);
-            if (item_name != paths.items.end()) {
-                std::string path;
-                CachedIcon image;
-                bool loaded = false;
-                if (weapon) {
-                    auto paint = paths.paints.find(all_paints[i]);
-                    if (paint != paths.paints.end()) {
-                        for (const auto* suffix : {"_light_large.png", "_light.png", "_medium.png", "_large.png"}) {
-                            path = skins::finish_image_path(item_name->second, paint->second, suffix);
-                            if (icons.load_skin_image(path, budget, image)) { loaded = true; break; }
-                            if (!budget) break;
-                        }
-                    }
-                }
-                if (!loaded)
-                    loaded = icons.load_skin_image(skins::base_image_path(item_name->second), budget, image);
-                if (loaded && image.width > 0 && image.height > 0) {
-                    const auto s = std::min(float(std::max(1,cw-px(8)))/float(image.width),
-                                            float(px(65))/float(image.height));
-                    const int w = int(image.width*s), h = int(image.height*s);
-                    q.texture({x+left+(cw-w)/2, cy+px(3)+(px(65)-h)/2,
-                               std::uint32_t(image.texture), 0xffffffff, 0, 0, image.width, image.height, 0, s});
-                }
-            }
-            q.text(x+left+px(5), cy+ch-px(28), 0xffdddddd, 0, std::max(0,cw-px(10)), title);
-            if (!weapon) {
-                const auto n = catalog.paintkits(item).size();
-                const auto str = std::to_string(n) + " skins";
-                const std::u16string label(str.begin(),str.end());
-                q.text(x+left+px(5),cy+ch-px(14),0xff888888,0,std::max(0,cw-px(10)),label);
-            }
+            q.rectangle_outline({x+left,cy,cw,ch,paint >= 0 && draft.definition==item && draft.paint==paint ? accent : 0xff343434},1);
+            draw_image(q,x+left+px(4),cy+px(3),cw-px(8),px(65),item,paint,budget);
+            const auto title=paint>=0 ? paint_name(paint) : item_name(item);
+            q.text(x+left+px(5),cy+ch-px(28),0xffdddddd,0,std::max(0,cw-px(10)),title);
+            auto subtitle = paint>=0 ? item_name(item) : std::u16string{};
+            if (paint<0) { const auto n=std::to_string(catalog.paintkits(std::uint16_t(item)).size())+" skins"; subtitle.assign(n.begin(),n.end()); }
+            q.text(x+left+px(5),cy+ch-px(14),0xff888888,0,std::max(0,cw-px(10)),subtitle);
         }
         q.set_bounds(prior);
+    }
+};
+// Staged edits change the menu inventory only. Equip explicitly updates the
+// old native per-team knife/weapon configuration and triggers its refresh.
+struct SkinItemPanel final : Widget {
+    SkinWeaponBrowser& browser;
+    float scale = 1.f;
+    int drag = 0;
+    bool held = false;
+    SkinItemPanel(Category& owner, WidgetIdentities& ids, SkinWeaponBrowser& source)
+        : Widget(&owner,u"",14,false,ids), browser(source) { geometry.bounds={0,0,100,245}; geometry.horizontal_offset=0; script_skip=true; }
+    int px(float n) const { return std::max(1,round_layout_coordinate(n*scale)); }
+    void resize(const SliderMetrics&) override { geometry.bounds.width=std::max(20,parent->geometry.bounds.width-px(40)); geometry.bounds.height=px(245); }
+    void dpi_changed(float s,const SliderMetrics& m) override { scale=s; resize(m); }
+    void reset_input() override { held=false; drag=0; Widget::reset_input(); }
+    void update_slider(int local_x) {
+        auto& d=browser.draft;
+        const int width=std::max(1,geometry.bounds.width-px(12));
+        const int x=std::clamp(local_x-px(6),0,width);
+        if (drag==1) d.quality=x*100/width;
+        if (drag==2) d.seed=x*1000/width;
+        browser.save_draft();
+    }
+    bool mouse(const InputMessage& m,Point p) override {
+        const int x=p.x-geometry.bounds.x,y=p.y-geometry.bounds.y;
+        if (m.message==0x200 && drag) { update_slider(x); return true; }
+        if (m.message==0x201 && hit_test(p) && browser.draft.definition>0) {
+            held=true;
+            if (y>=px(95) && y<px(113)) drag=1;
+            else if (y>=px(128) && y<px(146)) drag=2;
+            if (drag) update_slider(x);
+            return true;
+        }
+        if (m.message!=0x202 || !held) return false;
+        held=false;
+        if (drag) {
+            update_slider(x); drag=0;
+            if (browser.owned()) browser.menu.update_equipped_browser_item(browser.draft);
+            return true;
+        }
+        if (!hit_test(p)) return true;
+        auto& d=browser.draft;
+        if (y>=px(152) && y<px(173)) {
+            d.stattrak=!d.stattrak; browser.save_draft();
+            if (browser.owned()) browser.menu.update_equipped_browser_item(d);
+        }
+        else if (y>=px(180) && y<px(203) && browser.owned()) browser.menu.equip_browser_item(d,x<geometry.bounds.width/2 ? 2 : 3);
+        else if (y>=px(210) && y<px(233)) {
+            if (browser.owned()) skins::browser_remove(browser.inventory.value,d.definition,d.paint);
+            else skins::browser_add(browser.inventory.value,d);
+        }
+        return true;
+    }
+    void draw(RenderQueue& q,Point origin,std::uint32_t accent) const override {
+        const int x=origin.x+geometry.bounds.x,y=origin.y+geometry.bounds.y,w=geometry.bounds.width;
+        const auto& d=browser.draft;
+        if (d.definition<=0) { q.text(x,y,0xff999999,0,w,u"Select a skin"); return; }
+        q.rectangle({x,y,w,px(77),0xff202020}); q.rectangle_outline({x,y,w,px(77),0xff393939},1);
+        bool budget=true; browser.draw_image(q,x+px(3),y+px(2),w-px(6),px(47),d.definition,d.paint,budget);
+        q.text(x+px(5),y+px(50),0xffeeeeee,0,w-px(10),browser.paint_name(d.paint));
+        q.text(x+px(5),y+px(63),0xff999999,0,w-px(10),browser.item_name(d.definition));
+        const auto slider=[&](int yy,std::u16string_view label,int value,int max) {
+            auto number=std::to_string(value); const std::u16string text(number.begin(),number.end());
+            q.text(x+px(3),y+px(float(yy)),0xffcccccc,0,w,label);
+            q.text(x+w-px(3),y+px(float(yy)),0xffcccccc,2,0,text);
+            q.rectangle({x+px(6),y+px(float(yy+16)),w-px(12),px(5),0xff353535});
+            q.rectangle({x+px(6),y+px(float(yy+16)),(w-px(12))*value/max,px(5),accent});
+        };
+        slider(82,u"Quality",std::clamp(d.quality,0,100),100);
+        slider(115,u"Seed",std::clamp(d.seed,0,1000),1000);
+        q.rectangle({x+px(3),y+px(154),px(9),px(9),d.stattrak ? accent : 0xff414141});
+        q.text(x+px(18),y+px(153),0xffcccccc,0,w-px(18),u"StatTrak");
+        const auto button=[&](int bx,int by,int bw,std::u16string_view label,bool active) {
+            q.rectangle({bx,by,bw,px(22),0xff242424}); q.rectangle_outline({bx,by,bw,px(22),0xff101010},1);
+            q.text(bx+bw/2,by+px(11),active?0xffdddddd:0xff666666,0x12,0,label);
+        };
+        const bool have=browser.owned();
+        button(x,y+px(180),w/2-px(2),u"Equip T",have);
+        button(x+w/2+px(2),y+px(180),w/2-px(2),u"Equip CT",have);
+        button(x,y+px(210),w,have?u"Remove":u"Add to inventory",true);
     }
 };
 struct RootSkinsTab final : Tab {
     SkinsMenu menu;
     Category browser_category;
     SkinWeaponBrowser browser;
+    Category item_category;
+    SkinItemPanel item_panel;
     RootSkinsTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"SKINS", next, b.identities),
           menu(*this, b.configuration, b.identities, b.skins_catalog, b.skins_refresh),
-          browser_category(this, u"Weapons", {0, 15, 0, 24}, 1, false, b.identities),
-          browser(browser_category, b.identities, menu, b.skins_catalog, b.icons) {
+          browser_category(this,u"Inventory",{0,15,0,24},1,false,b.identities),
+          browser(browser_category,b.identities,menu,b.skins_catalog,b.icons,b.configuration),
+          item_category(this,u"Item",{15,9,0,10},1,false,b.identities),
+          item_panel(item_category,b.identities,browser) {
         auto categories = menu.categories();
-        categories[0]->column = 15; categories[0]->column_span = 9;
-        categories[0]->row = 13; categories[0]->row_span = 11;
-        categories[1]->column = 15; categories[1]->column_span = 9;
-        categories[1]->row = 0; categories[1]->row_span = 13;
-        browser_category.elements.push_back(&browser);
-        this->categories.push_back(&browser_category);
+        categories[0]->column=15; categories[0]->column_span=9; categories[0]->row=18; categories[0]->row_span=6;
+        categories[1]->column=15; categories[1]->column_span=9; categories[1]->row=10; categories[1]->row_span=8;
+        browser_category.elements.push_back(&browser); item_category.elements.push_back(&item_panel);
+        this->categories.push_back(&browser_category); this->categories.push_back(&item_category);
     }
-    ~RootSkinsTab() override { std::erase(categories, &browser_category); }
+    ~RootSkinsTab() override { std::erase(categories,&browser_category); std::erase(categories,&item_category); }
     void resize(const SliderMetrics& metrics) override {
-        Tab::resize(metrics);
-        browser.resize(metrics);
-        browser_category.reflow();
+        Tab::resize(metrics); browser.resize(metrics); browser_category.reflow(); item_category.reflow();
+    }
+    void draw(RenderQueue& q,Point p,std::uint32_t accent) const override {
+        if (navigation && navigation->active_tab==identity) browser.icons.begin_skin_image_frame();
+        Tab::draw(q,p,accent);
     }
     void activate() override { menu.activate(); }
 };
@@ -1635,6 +1739,7 @@ struct RootMenu::Data {
             legit->menu.append_weapon_keys(descriptors);
         } else if (&tab == skins) {
             skins->menu.append_team_config(descriptors);
+            descriptors.push_back(&skins->browser.inventory);
         }
         for (const auto& record : script_ui.records)
             if (record.widget && record.configuration && owning_tab(record.widget) == &tab)

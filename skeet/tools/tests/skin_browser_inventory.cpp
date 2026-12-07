@@ -1,0 +1,15 @@
+#include "skeet/skins/browser_inventory.hpp"
+#include <cassert>
+using namespace skeet::skins;
+int main() {
+    BrowserInventory items{};
+    assert(!browser_find(items, 0, 0));
+    assert(browser_add(items, {512, 44, 150, -5, 10}) == 0);
+    assert(items[0].quality == 100 && items[0].seed == 0 && items[0].stattrak == 1);
+    assert(browser_add(items, {512, 44, 60, 42, 0}) == 0);
+    assert(items[0].quality == 60 && items[0].seed == 42);
+    assert(browser_add(items, {512, 45, 1, 2, 0}) == 1);
+    assert(browser_remove(items, 512, 44) && !browser_find(items, 512, 44));
+    for (auto& item : items) item.definition = 500;
+    assert(!browser_add(items, {512, 33, 100, 0, 0}));
+}
