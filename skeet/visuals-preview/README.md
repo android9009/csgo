@@ -21,3 +21,6 @@ On Settings, menu controls are on the left. Menu other and Other settings
 are on the right; the latter includes Rebuy fix.
 
 General has View and Miscellaneous on the left, and Matchmaking on the right.
+
+The View gear menus are a browser-only design preview. Viewmodel changer,
+rotation, sway and landing-bob values do not affect the game or persist.

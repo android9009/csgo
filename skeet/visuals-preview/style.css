@@ -100,3 +100,12 @@ body.touch-dpi .field .select-button { font-size:12px; }
 
 .misc-layout .group.misc-view { flex:10 1 0; }
 .misc-layout .group.misc-general { flex:14 1 0; }
+
+/* View settings stay inside the scaled menu and are not draggable. */
+.view-gear-row { min-height:24px; justify-content:space-between; }
+.view-gear { border:0; background:none; color:#a3a3a3; font:16px Arial,sans-serif; cursor:pointer; padding:0 3px; }
+.view-gear:hover, .view-gear[aria-expanded="true"] { color:#b7d939; }
+.view-settings-popup { position:absolute; z-index:50; width:260px; max-height:500px;
+  overflow:auto; padding:12px 12px 10px; background:#191919; border:1px solid #080808;
+  box-shadow:0 0 0 1px #343434, 0 5px 15px #000b; scrollbar-width:thin; }
+.view-settings-popup .field { padding-left:20px; }

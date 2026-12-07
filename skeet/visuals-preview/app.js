@@ -172,8 +172,47 @@ function miscCombatPanel() {
   if(active('Automatic grenade release')) out+=slider('Minimum grenade damage',50,1,50,'');
   return out+checkbox('Super toss')+bindRow('Last second defuse');
 }
+function viewGearRow(name, id) {
+  return `<div class="control view-gear-row"><label>${esc(name)}</label><button type="button" class="view-gear" data-view-gear="${attr(id)}" aria-label="${attr(name)} settings" aria-expanded="false">⚙</button></div>`;
+}
 function viewPanel() {
-  return slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%')+bindRow('Free look');
+  return viewGearRow('Viewmodel','viewmodel')+viewGearRow('FOV changer','fov')+bindRow('Free look');
+}
+function viewPopupContents(kind) {
+  if(kind==='fov') return slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%');
+  let out=slider('Viewmodel FOV',68,40,120,'°')+checkbox('Viewmodel changer');
+  if(active('Viewmodel changer')) out+=slider('X',0,-100,100,'',0.1)+slider('Y',0,-100,100,'',0.1)+slider('Z',0,-100,100,'',0.1);
+  out+=checkbox('Roll');
+  if(active('Roll')) out+=slider('Roll',0,-180,180,'°')+slider('Pitch',0,-180,180,'°')+slider('Yaw',0,-180,180,'°');
+  out+=checkbox('Custom sway');
+  if(active('Custom sway')) out+=slider('Bob lower amount',0,0,300,'',0.1)+slider('Bob lateral',0,0,100,'',0.01)+slider('Bob vertical',0,0,100,'',0.01)+slider('Bob cycle',98,10,200,'',0.01);
+  return out+checkbox('Disable landing bob');
+}
+function openViewPopup(anchor, kind) {
+  if(popupAnchor===anchor) { closePopup(); return; }
+  closePopup();
+  const menu=document.querySelector('.menu'), menuRect=menu.getBoundingClientRect(), rect=anchor.getBoundingClientRect();
+  const scale=menuRect.width/menu.offsetWidth || 1;
+  const popup=document.createElement('section');
+  popup.className='view-settings-popup';
+  popup.setAttribute('aria-label',kind==='fov'?'FOV changer settings':'Viewmodel settings');
+  const x=Math.min(menu.offsetWidth-270,Math.max(4,(rect.right-menuRect.left)/scale+5));
+  const y=Math.min(menu.offsetHeight-220,Math.max(5,(rect.top-menuRect.top)/scale));
+  popup.style.left=`${x}px`; popup.style.top=`${y}px`;
+  const repaint=()=>{ const scroll=popup.scrollTop; popup.innerHTML=viewPopupContents(kind); popup.scrollTop=scroll; };
+  repaint();
+  popup.addEventListener('change',event=>{
+    if(event.target.dataset.check) { state.data.Misc[event.target.dataset.check]=event.target.checked; repaint(); }
+  });
+  popup.addEventListener('input',event=>{
+    const input=event.target; if(!input.dataset.slider)return;
+    state.selects[input.dataset.slider]=input.value;
+    input.parentElement.style.setProperty('--value',`${(input.value-input.min)*100/(input.max-input.min)}%`);
+    const text=input.nextElementSibling, suffix=text.textContent.replace(/^-?[0-9.]+/,'');
+    text.textContent=+(input.value*(Number(input.dataset.displayScale)||1)).toFixed(2)+suffix;
+  });
+  menu.append(popup); popupAnchor=anchor; currentPopup=popup;
+  anchor.setAttribute('aria-expanded','true');
 }
 function miscGeneralPanel() {
   let out='';
@@ -251,6 +290,7 @@ panels.addEventListener('change',e=>{
 });
 panels.addEventListener('input',e=>{if(e.target.dataset.slider){state.selects[e.target.dataset.slider]=e.target.value; e.target.parentElement.style.setProperty('--value',`${(e.target.value-e.target.min)*100/(e.target.max-e.target.min)}%`); const text=e.target.nextElementSibling;const suffix=text.textContent.replace(/^[0-9.]+/,'');text.textContent=+(e.target.value*(Number(e.target.dataset.displayScale)||1)).toFixed(2)+suffix}});
 panels.addEventListener('click',e=>{
+  const gear=e.target.closest('[data-view-gear]'); if(gear){openViewPopup(gear,gear.dataset.viewGear);return}
   const combo=e.target.closest('[data-open-combo]'); if(combo){openPopup(combo,'combo');return}
   const mb=e.target.closest('[data-multi-open]'); if(mb){openPopup(mb,'multi');return}
   const bind=e.target.closest('[data-bind]');if(bind){bind.textContent='[ ... ]';bind.classList.add('capturing');const id=shared(bind.dataset.bind);const capture=event=>{event.preventDefault();state.keys[id]=event.key==='Escape'?'-':event.key.toUpperCase().replace('CONTROL','CTRL').replace(' ','SPACE').slice(0,6);window.removeEventListener('keydown',capture,true);render()};window.addEventListener('keydown',capture,true)}
@@ -258,7 +298,7 @@ panels.addEventListener('click',e=>{
 panels.addEventListener('contextmenu',e=>{
   const bind=e.target.closest('[data-bind]');if(!bind)return;e.preventDefault();document.querySelector('.hotkey-menu')?.remove();const id=shared(bind.dataset.bind);const menu=document.createElement('div');menu.className='hotkey-menu';menu.style.left=`${Math.min(e.clientX,innerWidth-130)}px`;menu.style.top=`${Math.min(e.clientY,innerHeight-140)}px`;menu.innerHTML=['Always on','On hotkey','Toggle','Off hotkey'].map(v=>`<button class="${(state.modes[id]||'Always on')===v?'chosen':''}" data-mode="${v}">${v}</button>`).join('');document.body.append(menu);menu.onclick=ev=>{if(ev.target.dataset.mode)state.modes[id]=ev.target.dataset.mode;menu.remove()};
 });
-document.addEventListener('click',e=>{if(!e.target.closest('.option-popup, [data-multi-open], [data-open-combo]'))closePopup();if(!e.target.closest('.hotkey-menu')&&!e.target.closest('[data-bind]'))document.querySelector('.hotkey-menu')?.remove()});
+document.addEventListener('click',e=>{if(!e.target.closest('.option-popup, .view-settings-popup, [data-view-gear], [data-multi-open], [data-open-combo]'))closePopup();if(!e.target.closest('.hotkey-menu')&&!e.target.closest('[data-bind]'))document.querySelector('.hotkey-menu')?.remove()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePopup()});
 panels.addEventListener('scroll',closePopup,true);
 window.addEventListener('resize',closePopup);
