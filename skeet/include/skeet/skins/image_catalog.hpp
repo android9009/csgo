@@ -15,10 +15,17 @@ struct PaintPalette {
     std::array<std::optional<std::array<std::uint8_t, 4>>, 4> colors{};
 };
 // Display/localization tokens are deliberately not used as image paths.
+struct DecalKit {
+    std::string name, item_name, material;
+    bool patch = false;
+};
 struct ImageCatalog {
     std::map<std::uint32_t, std::string> items, paints;
     std::map<std::string, std::string> model_images;
     std::map<std::uint32_t, PaintPalette> palettes;
+    // Includes graffiti and other sticker-kit types: classification must be
+    // resolved before presenting it as an applicable weapon sticker.
+    std::map<std::uint32_t, DecalKit> decals;
 };
 inline bool valid_image_name(std::string_view name) noexcept {
     if (name.empty() || name.size() > 128) return false;
@@ -89,7 +96,8 @@ struct SchemaScanner {
 };
 inline void read_section(SchemaScanner& scanner, std::map<std::uint32_t, std::string>& out,
                          std::map<std::string, std::string>* model_images = nullptr,
-                         std::map<std::uint32_t, PaintPalette>* palettes = nullptr) {
+                         std::map<std::uint32_t, PaintPalette>* palettes = nullptr,
+                         std::map<std::uint32_t, DecalKit>* decals = nullptr) {
     for (;;) {
         const auto key = scanner.next();
         if (key.empty() || key == "}") return;
@@ -102,6 +110,7 @@ inline void read_section(SchemaScanner& scanner, std::map<std::uint32_t, std::st
         int depth = 1;
         std::string_view name, player_model, world_model, image;
         PaintPalette palette;
+        std::string_view item_name, sticker_material, patch_material;
         bool palette_present = false;
         while (depth > 0) {
             const auto token = scanner.next();
@@ -117,6 +126,9 @@ inline void read_section(SchemaScanner& scanner, std::map<std::uint32_t, std::st
                 else if (token == "model_player") player_model = field;
                 else if (token == "model_world") world_model = field;
                 else if (token == "image_inventory") image = field;
+                else if (decals && token == "item_name") item_name = field;
+                else if (decals && token == "sticker_material") sticker_material = field;
+                else if (decals && token == "patch_material") patch_material = field;
                 else if (palettes && token == "style") {
                     std::int32_t style = -1;
                     const auto p = std::from_chars(field.data(), field.data() + field.size(), style);
@@ -133,6 +145,14 @@ inline void read_section(SchemaScanner& scanner, std::map<std::uint32_t, std::st
         }
         if (valid_id && valid_image_name(name)) out.insert_or_assign(id, std::string(name));
         if (valid_id && palettes && palette_present) palettes->insert_or_assign(id, palette);
+        if (valid_id && id != 0 && decals && valid_image_name(name)) {
+            const auto material = patch_material.empty() ? sticker_material : patch_material;
+            // Names and material paths can later be used for lookup; reject
+            // unsafe paths, but never interpret localization tokens as paths.
+            if (valid_schema_path(material) && item_name.size() <= 256)
+                decals->insert_or_assign(id, DecalKit{std::string(name), std::string(item_name),
+                                                       std::string(material), !patch_material.empty()});
+        }
         if (valid_id && model_images) {
             const auto path = inventory_image_path(image);
             if (!path.empty()) for (auto model : {player_model, world_model})
@@ -148,11 +168,14 @@ inline ImageCatalog parse_image_catalog(std::string_view schema) {
     for (;;) {
         const auto token = scanner.next();
         if (token.empty()) break;
-        if (token != "items" && token != "paint_kits") continue;
+        if (token != "items" && token != "paint_kits" && token != "sticker_kits") continue;
         if (scanner.next() != "{") continue;
-        detail::read_section(scanner, token == "items" ? result.items : result.paints,
+        // Decals use their own ID namespace, never insert them into paints.
+        std::map<std::uint32_t, std::string> unused;
+        detail::read_section(scanner, token == "items" ? result.items : token == "paint_kits" ? result.paints : unused,
                              token == "items" ? &result.model_images : nullptr,
-                             token == "paint_kits" ? &result.palettes : nullptr);
+                             token == "paint_kits" ? &result.palettes : nullptr,
+                             token == "sticker_kits" ? &result.decals : nullptr);
     }
     return result;
 }

@@ -7,12 +7,23 @@ int main() {
           // do not confuse nested names for entries
           "items" { "7" { "nested" { "name" "incorrect" } "name" "weapon_ak47" }
                     "500" { "name" "weapon_bayonet" "model_player" "models/player/holiday/facemasks/facemask_hoxton.mdl" "image_inventory" "econ/masks/hoxton" } "9" { "name" "../bad" } }
+          "sticker_kits" { "1" { "name" "team_sticker" "item_name" "#Sticker_Name" "sticker_material" "team/logo" }
+                           "2" { "name" "agent_patch" "patch_material" "patches/agent" }
+                           "3" { "name" "bad" "sticker_material" "../evil" }
+                           "4" { "name" "nested" "extra" { "patch_material" "patches/no" } }
+                           "0" { "name" "default" "sticker_material" "default/default" } }
+          "sticker_kits" { "5" { "name" "spray_test" "sticker_material" "sprays/test" } }
           "paint_kits" { "180" { "name" "cu_fire_serpent" "style" "5" "color0" "7 5 6" "color1" "65 7 99 128" "color2" "256 10 2" "nested" { "name" "wrong" "color3" "1 2 3" } }
                          "181" { "name" "cu_next" } }
         }
     )schema");
     assert(data.items.at(7) == "weapon_ak47" && data.items.at(500) == "weapon_bayonet");
     assert(data.items.count(9) == 0 && data.paints.at(180) == "cu_fire_serpent");
+    assert(data.decals.size() == 3 && data.decals.at(1).material == "team/logo");
+    assert(!data.decals.at(1).patch && data.decals.at(1).item_name == "#Sticker_Name");
+    assert(data.decals.at(2).patch && data.decals.at(2).material == "patches/agent");
+    assert(data.decals.at(5).name == "spray_test" && !data.paints.contains(1));
+    assert(parse_image_catalog("\"sticker_kits\" { \"7\" { \"name\" \"unfinished\" \"sticker_material\" \"test/test\"").decals.empty());
     const auto& palette = data.palettes.at(180);
     assert(palette.style == 5 && palette.colors[0] && palette.colors[1]);
     assert((*palette.colors[0] == std::array<std::uint8_t, 4>{7,5,6,255}));
