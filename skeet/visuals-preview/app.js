@@ -113,7 +113,7 @@ function worldPanel(){
   return out+checkbox('Props',{color:true});
 }
 function effectsPanel(){
-  let out=select('Visual recoil adjustment',['Off','Remove shake','Remove all']);
+  let out=multi('Removals',removals)+select('Visual recoil adjustment',['Off','Remove shake','Remove all']);
   out+=slider('Transparent walls')+slider('Transparent props');
   out+=checkbox('Instant scope')+checkbox('Force third person (alive)',{bind:true})+checkbox('Force third person (dead)')+checkbox('Bullet tracers',{color:true})+checkbox('Bullet impacts');
   if(active('Bullet impacts')) out+=slider('Impact duration',4,1,20,'s');
@@ -122,7 +122,7 @@ function effectsPanel(){
   return out;
 }
 function otherPanel(){
-  let out=checkbox('Radar')+checkbox('Grenades',{color:true})+checkbox('Grenade trajectory',{color:true});
+  let out=checkbox('Radar reveal',{key:'Radar'})+checkbox('Grenades',{color:true})+checkbox('Grenade trajectory',{color:true});
   if(active('Grenade trajectory')) out+=checkbox('Grenade trajectory (hit)',{color:true});
   out+=checkbox('Grenade proximity warning');
   out+=checkbox('Inaccuracy overlay',{color:true})+checkbox('Recoil overlay')+checkbox('Crosshair')+checkbox('Penetration reticle');
@@ -165,7 +165,7 @@ function render() {
   panels.classList.toggle('world-layout', state.tab==='World');
   panels.classList.toggle('weapon-layout', state.tab==='Weapon');
   if(state.tab==='World') {
-    panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Removals',multi('Removals',removals),'removals')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;
+    panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;
   } else if(state.tab==='Weapon') {
     panels.innerHTML=`<div class="panel-column">${group('Weapon',weaponPanel(),'weapon')}${group('Grenades',grenadePanel(),'dropped-grenades')}</div><div class="panel-column">${group('C4',bombPanel(),'c4')}${group('Hostages',worldOtherPanel(),'world-items')}</div>`;
   } else {

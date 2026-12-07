@@ -375,7 +375,6 @@ struct RootVisualsTab final : Tab {
     EffectsMenu effects;
     Category local_preview;
     Category teammate_player;
-    Category removals_category;
     WorldItemPreview weapon_items;
     WorldItemPreview bomb_items;
     WorldItemPreview other_items;
@@ -404,7 +403,6 @@ struct RootVisualsTab final : Tab {
           effects(*this, b.configuration, b.identities, b.camera),
           local_preview(this, u"Player ESP (preview only)", {12, 12, 0, 24}, 8, false, b.identities),
           teammate_player(this, u"Player ESP", {12, 12, 0, 24}, 16, false, b.identities),
-          removals_category(this, u"Removals", {0, 12, 8, 5}, 1, false, b.identities),
           weapon_items(*this, b.identities, u"Weapon", menu_detail::value<BooleanConfig>(b.configuration, 0x72F77805u), menu_detail::value<HotkeyConfig>(b.configuration, 0x72F77801u)),
           bomb_items(*this, b.identities, u"C4", menu_detail::value<BooleanConfig>(b.configuration, 0xF2937E07u), menu_detail::value<HotkeyConfig>(b.configuration, 0x72F77803u)),
           other_items(*this, b.identities, u"Hostages", menu_detail::value<BooleanConfig>(b.configuration, 0x559F78DCu), menu_detail::value<HotkeyConfig>(b.configuration, 0x72F77804u)),
@@ -453,8 +451,8 @@ struct RootVisualsTab final : Tab {
         weather_choice = choice.get();
         models.category().elements.insert(models.category().elements.begin() + 3, choice.get());
         world_preview_controls.push_back(std::move(choice));
-        removals = std::make_unique<RemovalSelector>(removals_category, b.identities, effects);
-        removals_category.elements.push_back(removals.get());
+        removals = std::make_unique<RemovalSelector>(effects.category(), b.identities, effects);
+        effects.category().elements.insert(effects.category().elements.begin(), removals.get());
         using namespace skeet::esp;
         auto team_box_control = [&](std::uint32_t hash, std::u16string_view name) {
             auto control = std::make_unique<Checkbox>(&teammate_player, name,
@@ -620,7 +618,6 @@ struct RootVisualsTab final : Tab {
         categories.insert(categories.begin(), &selector_category);
         categories.push_back(&local_preview);
         categories.push_back(&teammate_player);
-        categories.push_back(&removals_category);
         select_group(0);
     }
     void layout_categories() override {
@@ -633,8 +630,7 @@ struct RootVisualsTab final : Tab {
         selector_category.row = 0; selector_category.row_span = -1;
         if (selector.selected == 4) {
             place(models.category(), 0, 0, 9);
-            place(removals_category, 0, 9, 5);
-            place(effects.category(), 0, 14, 10);
+            place(effects.category(), 0, 9, 15);
             place(other.category(), 12, 0, 24);
         } else if (selector.selected == 3) {
             place(weapon_items.category, 0, 0, 13);
@@ -700,7 +696,6 @@ struct RootVisualsTab final : Tab {
         grenade_items.category.set_visible(weapon);
         effects.category().name = u"Effects";
         effects.category().set_visible(world);
-        removals_category.set_visible(world);
         layout_categories();
         reflow_categories();
         if (menu_input) resize(menu_input->slider_metrics);

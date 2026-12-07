@@ -81,7 +81,7 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
         dependencies_[offset + 1] = {&second, &owner.tied};
         owner.tied.next = &dependencies_[offset];
     };
-    checkbox(0xD7CD1B0B, u"Radar");
+    checkbox(0xD7CD1B0B, u"Radar reveal").script_name = u"Radar";
     auto& dropped = add<MultiSelect>(category_, 0x6D3D6833, u"Dropped weapons",
                                      value<IntegerConfig>(settings, 0x6D3D6833), identities, false);
     dropped.add_option("Icon", 1);

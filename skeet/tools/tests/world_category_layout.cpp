@@ -12,11 +12,13 @@ int main() {
     MenuGeometry menu{{660,560},{7,10},{7,6}};
     CategoryGeometry selector{}; selector.column=0; selector.column_span=24;
     selector.row_span=-1; selector.fixed_height=55;
-    CategoryGeometry world{}, removals{}, effects{}, other{};
-    place(world,0,0,9); place(removals,0,9,5); place(effects,0,14,10); place(other,12,0,24);
-    std::array<CategoryGeometry*,5> world_nodes{&selector,&world,&removals,&effects,&other};
+    CategoryGeometry world{}, effects{}, other{};
+    place(world,0,0,9); place(effects,0,9,15); place(other,12,0,24);
+    std::array<CategoryGeometry*,4> world_nodes{&selector,&world,&effects,&other};
     layout_category_grid(menu,{75,10,world_nodes});
     assert(fits_baseline(other,20+9*18+5));
+    assert(effects.element.bounds.y >= world.element.bounds.y+world.element.bounds.height);
+    assert(fits_baseline(effects,20+9*18+5));
     assert(other.element.bounds.x >= world.element.bounds.x+world.element.bounds.width);
     CategoryGeometry weapon{}, grenades{}, c4{}, hostages{};
     place(weapon,0,0,13); place(grenades,0,13,11); place(c4,12,0,12); place(hostages,12,12,12);
