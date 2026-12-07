@@ -21,7 +21,7 @@ void dispatch_hud_frame(const engine::OwnerRegistry& callbacks, ui::RenderQueue&
     }
 }
 bool draw_composite_frame(const CompositeFrameContext& context) {
-    misc::tick_console_filter();
+    misc::tick_console_filter(context.engine);
     if (context.blocked)
         return false;
     auto* renderer = context.renderer;
