@@ -11,8 +11,7 @@ using namespace menu_detail;
 namespace {
 constexpr Requirement required[] = {
     {0xFC225A4F, ConfigType::integer}, {0xCA80F9ED, ConfigType::integer},
-    {0x7A5909EE, ConfigType::boolean}, {0xA7C81D9B, ConfigType::integer},
-    {0x2E314CE2, ConfigType::boolean}, {0x3D5DE026, ConfigType::boolean},
+    {0x3D5DE026, ConfigType::boolean},
     {0x3952AAA6, ConfigType::integer}, {0x0D634908, ConfigType::boolean},
     {0x30E0CFE7, ConfigType::boolean}, {0xD351D519, ConfigType::boolean},
     {0x141F80B7, ConfigType::boolean}, {0x9F6C4676, ConfigType::boolean},
@@ -69,13 +68,6 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
         source.tied.next = &dependencies_[index];
     };
     // Combat automation and grenade tools.
-    auto& knife = checkbox(0x7A5909EE, u"Knifebot");
-    auto& knife_mode = add<MultiSelect>(category_, 0xA7C81D9B, u"",
-                                        value<IntegerConfig>(settings, 0xA7C81D9B), identities);
-    knife_mode.add_option("Swing", 1);
-    knife_mode.add_option("Full stab", 2);
-    tie(0, knife, knife_mode);
-    checkbox(0x2E314CE2, u"Zeusbot");
     auto& automatic = checkbox(0x3D5DE026, u"Automatic weapons");
     tie(1, automatic, slider(0x3952AAA6, u"", 0, 200, 0x0073006D));
     checkbox(0x0D634908, u"Quick switch");

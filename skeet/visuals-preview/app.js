@@ -3,7 +3,7 @@
 const state = {
   section: 'Visuals', tab: 'Enemy', visualsTab: 'Enemy', miscTab: 'Main',
   data: {Enemy: {Enable: true}, Teammate: {Enable: true}, Local: {}, Weapon: {"Weapon enable": true}, World: {}, Misc: {"Auto-accept matchmaking": true}},
-  colors: {}, selects: {}, multiselects: {'Misc:multi:Knife mode':['Swing','Full stab'], 'Misc:multi:Air strafe direction':['View angles']}, keys: {}, modes: {},
+  colors: {}, selects: {}, multiselects: {'Misc:multi:Air strafe direction':['View angles']}, keys: {}, modes: {},
 };
 const panels = document.querySelector('#panels');
 const tabs = document.querySelector('#tabs');
@@ -166,9 +166,7 @@ function previewButton(label) {
   return `<div class="field action-field"><button type="button" class="action-button" title="Только превью">${esc(label)}</button></div>`;
 }
 function miscCombatPanel() {
-  let out=checkbox('Knifebot');
-  if(active('Knifebot')) out+=multi('',['Swing','Full stab'],'Knife mode');
-  out+=checkbox('Zeusbot')+checkbox('Automatic weapons');
+  let out=checkbox('Automatic weapons');
   if(active('Automatic weapons')) out+=slider('Weapon delay',0,0,200,'ms');
   out+=checkbox('Quick switch')+checkbox('Automatic grenade release',{bind:true});
   if(active('Automatic grenade release')) out+=slider('Minimum grenade damage',50,1,50,'');

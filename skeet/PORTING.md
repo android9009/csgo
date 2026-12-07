@@ -98,3 +98,8 @@ The existing Miscellaneous category retains its controls and config ownership;
 Main and General filter its rows, while Movement and Settings retain their
 own categories. Saved values, bindings and feature logic are unchanged. The
 browser preview mirrors these pages; action buttons only simulate the menu.
+
+Knifebot and Zeusbot controls and production command-owner registrations have
+been removed. Their legacy implementations remain in the source tree, but the
+production startup does not instantiate them or register their configuration,
+so saved configs cannot enable them. Other weapon and movement logic is unchanged.

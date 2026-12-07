@@ -9,7 +9,7 @@ struct ConfigName {
     std::u16string_view label;
 };
 // Recovered text/config identities. This does not reconstruct control construction.
-inline constexpr std::array<ConfigName, 172> config_names = {{
+inline constexpr std::array<ConfigName, 170> config_names = {{
     {0x23060EC5u, u"Enabled"},
     {0x65E86322u, u"Target selection"},
     {0x5B900854u, u"Target hitbox"},
@@ -143,8 +143,6 @@ inline constexpr std::array<ConfigName, 172> config_names = {{
     {0xC82CBD3Bu, u"Modulate harmless molotovs"},
     {0xFC225A4Fu, u"Override FOV"},
     {0xCA80F9EDu, u"Override zoom FOV"},
-    {0x7A5909EEu, u"Knifebot"},
-    {0x2E314CE2u, u"Zeusbot"},
     {0x3D5DE026u, u"Automatic weapons"},
     {0x0D634908u, u"Quick switch"},
     {0x30E0CFE7u, u"Reveal competitive ranks"},
@@ -183,7 +181,7 @@ inline constexpr std::array<ConfigName, 172> config_names = {{
     {0xB6218FECu, u"Model options"},
     {0x9AB5333Cu, u"Filter by weapon"},
 }};
-inline constexpr std::array<std::u16string_view, 396> text_catalog = {{
+inline constexpr std::array<std::u16string_view, 392> text_catalog = {{
     u"RAGE",
     u"Weapon type",
     u"Aimbot",
@@ -420,10 +418,6 @@ inline constexpr std::array<std::u16string_view, 396> text_catalog = {{
     u"Miscellaneous",
     u"Override FOV",
     u"Override zoom FOV",
-    u"Knifebot",
-    u"Swing",
-    u"Full stab",
-    u"Zeusbot",
     u"Automatic weapons",
     u"Quick switch",
     u"Reveal competitive ranks",
