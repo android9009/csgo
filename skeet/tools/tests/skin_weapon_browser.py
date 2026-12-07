@@ -7,7 +7,7 @@ cache = (root/'src/render/icon_cache.cpp').read_text()
 assert 'struct SkinWeaponBrowser final : Widget' in ui
 assert 'u"Knives"' in ui and '{512,7,u"Falchion Knife"}' in ui
 assert 'select(weapon, options[index])' in ui
-assert 'browser.menu.equip_browser_item(d,x<geometry.bounds.width/2 ? 2 : 3)' in ui
+assert 'browser.menu.equip_browser_item(d,team)' in ui
 assert 'browser.menu.update_equipped_browser_item(browser.draft)' in ui
 assert 'skins::browser_add(browser.inventory.value,d)' in ui
 assert 'descriptors.push_back(&skins->browser.inventory)' in ui
@@ -20,9 +20,18 @@ assert 'it->frame == skin_frame_' in cache and 'if (!load_budget) return false;'
 print('Skin browser, inventory config and knife equip wiring: OK')
 assert ': Widget(&category, u"", 14, true, ids)' in ui
 assert ': Widget(&owner,u"",14,true,ids)' in ui
-assert 'row * 5 + col' in ui and 'next < 8' in ui
+assert 'row * 5 + col' in ui and 'next < 11' in ui
 assert '0x10, std::max(1, right-left-px(6)), labels[i]' in ui
 assert 'categories[0]->set_visible(false)' in ui and 'categories[1]->set_visible(false)' in ui
 assert '0x10,std::max(1,bw-px(4)),label' in ui
 assert '0xffcccccc,0x80,0,text' in ui
 print('Browser and item inputs enabled; labels use normal font; legacy panels hidden')
+
+assert 'u"Gloves",u"Agents",u"Masks"' in ui
+assert 'catalog.glove_models()' in ui and 'catalog.agent_models(team)' in ui
+assert 'skins::browser_is_mask(item)' in ui and 'skins::browser_is_agent(item)' in ui
+assert 'skins::browser_agent_team(d.definition)==team' in ui
+assert 'browser.no_attributes(d.definition)' in ui
+for value in ['0x5101537E', '0x7439E8B5', '0x7CFD0011', '0xE13F61E0', '0xE5249CA0', '0x3A8EF907', '0x8191D9BC', '0x3EB3F20B', '0x6CAF4832', '0x191A5A61', '0x82097AD3', '0x588FC522', '0xF6D4D395', '0xDE88B6DC']:
+    assert value in menu, value
+print('Glove, team-specific agent and mask controls wired to existing configs')

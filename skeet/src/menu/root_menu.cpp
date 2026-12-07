@@ -1413,6 +1413,8 @@ struct SkinWeaponBrowser final : Widget {
     std::vector<Weapon> group_weapons() const {
         std::vector<Weapon> result;
         for (auto w : weapons) if (w.group == group) result.push_back(w);
+        if (group == 8) for (const auto& glove : catalog.glove_models())
+            if (glove.value <= 65535) result.push_back({std::uint16_t(glove.value), 8, glove.name.c_str()});
         return result;
     }
     std::vector<std::uint16_t> paints() const {
@@ -1424,8 +1426,33 @@ struct SkinWeaponBrowser final : Widget {
         for (const auto& item : inventory.value) if (item.definition > 0) result.push_back(item);
         return result;
     }
+    static constexpr std::u16string_view masks[]{u"Hoxton",u"Doll",u"Skull",u"Samurai",u"Clown",u"Wolf",u"Sheep",u"Gold bunny",u"Anaglyph",u"Japanese",u"Dallas",u"Pumpkin",u"Bloody sheep",u"Devil",u"Boar",u"Chains",u"Tiki",u"Bunny",u"Gold sheep",u"Zombie",u"Chicken",u"Gold skull"};
+    bool is_glove(int item) const {
+        for (const auto& glove : catalog.glove_models()) if (glove.value == std::uint32_t(item)) return true;
+        return false;
+    }
+    bool no_attributes(int item) const { return skins::browser_is_agent(item) || skins::browser_is_mask(item) || is_glove(item); }
+    std::vector<skins::BrowserItem> category_models() const {
+        std::vector<skins::BrowserItem> result;
+        if (group == 9) {
+            for (int team : {2, 3}) for (const auto& agent : catalog.agent_models(team))
+                if (agent.value < skins::browser_agent_ct_offset)
+                    result.push_back({skins::browser_agent_id(team, int(agent.value)),0,100,0,0});
+        } else if (group == 10) {
+            for (int i = 0; i < int(std::size(masks)); ++i)
+                result.push_back({skins::browser_mask_base+i,0,100,0,0});
+        }
+        return result;
+    }
     std::u16string item_name(int item) const {
         for (const auto& w : weapons) if (w.id == item) return w.name;
+        for (const auto& glove : catalog.glove_models()) if (glove.value == std::uint32_t(item)) return glove.name;
+        if (skins::browser_is_agent(item)) {
+            const auto team = skins::browser_agent_team(item);
+            const auto index = skins::browser_agent_index(item);
+            for (const auto& agent : catalog.agent_models(team)) if (agent.value == std::uint32_t(index)) return agent.name;
+        }
+        if (skins::browser_is_mask(item)) return std::u16string(masks[item-skins::browser_mask_base]);
         return u"Unknown item";
     }
     std::u16string paint_name(int paint) const {
@@ -1439,8 +1466,8 @@ struct SkinWeaponBrowser final : Widget {
     }
     void save_draft() { if (owned()) skins::browser_add(inventory.value, draft); }
     int row_height() const { return px(106); }
-    int header_height() const { return weapon ? px(72) : px(52); }
-    int count() const { return group == 0 ? int(owned_items().size()) : weapon ? int(paints().size()) : int(group_weapons().size()); }
+    int header_height() const { return weapon ? px(95) : px(75); }
+    int count() const { return group == 0 ? int(owned_items().size()) : group >= 9 ? int(category_models().size()) : weapon ? int(paints().size()) : int(group_weapons().size()); }
     int max_scroll() const {
         return std::max(0, ((count() + 2) / 3) * row_height() - std::max(0, geometry.bounds.height - header_height()));
     }
@@ -1454,11 +1481,11 @@ struct SkinWeaponBrowser final : Widget {
         held = false;
         if (!hit_test(p)) return true;
         const auto x = p.x - geometry.bounds.x, y = p.y - geometry.bounds.y;
-        if (y < px(46)) {
+        if (y < px(69)) {
             const auto col = std::min(4, x * 5 / std::max(1, geometry.bounds.width));
             const auto row = y / px(23);
             const auto next = row * 5 + col;
-            if (row < 2 && next < 8) { group = unsigned(next); weapon = 0; scroll = 0; }
+            if (row < 3 && next < 11) { group = unsigned(next); weapon = 0; scroll = 0; }
             return true;
         }
         if (weapon && y < header_height()) { weapon = 0; scroll = 0; return true; }
@@ -1468,6 +1495,9 @@ struct SkinWeaponBrowser final : Widget {
         if (group == 0) {
             const auto options = owned_items();
             if (index >= 0 && std::size_t(index) < options.size()) draft = options[index];
+        } else if (group >= 9) {
+            const auto options = category_models();
+            if (index >= 0 && std::size_t(index) < options.size()) select(options[index].definition, 0);
         } else if (weapon) {
             const auto options = paints();
             if (index >= 0 && std::size_t(index) < options.size()) select(weapon, options[index]);
@@ -1479,6 +1509,30 @@ struct SkinWeaponBrowser final : Widget {
     }
     void draw_image(RenderQueue& q, int x, int y, int width, int height, int item, int paint,
                     bool& budget) const {
+        if (skins::browser_is_agent(item)) {
+            const auto team = skins::browser_agent_team(item);
+            const auto index = skins::browser_agent_index(item);
+            const auto paths = catalog.agent_paths(team);
+            if (index < 0 || std::size_t(index) >= paths.size()) return;
+            const auto& model = paths[std::size_t(index)];
+            const auto slash = model.find_last_of('/'), dot = model.find_last_of('.');
+            if (slash == std::string::npos || dot == std::string::npos || dot <= slash + 1) return;
+            const auto stem = model.substr(slash + 1, dot - slash - 1);
+            if (!skins::valid_image_name(stem)) return;
+            CachedIcon image;
+            if (icons.load_skin_image("resource/flash/econ/characters/" + stem + ".png", budget, image) && image.width > 0 && image.height > 0) {
+                const auto s = std::min(float(std::max(1,width))/float(image.width), float(std::max(1,height))/float(image.height));
+                const int w=int(image.width*s), h=int(image.height*s);
+                q.texture({x+(width-w)/2,y+(height-h)/2,std::uint32_t(image.texture),0xffffffff,0,0,image.width,image.height,0,s});
+            }
+            return;
+        }
+        // Mask inventory artwork is not present in every CS:GO installation;
+        // retain its real name rather than showing a different model's image.
+        if (skins::browser_is_mask(item)) {
+            q.text(x+width/2, y+height/2, 0xff777777, 0x10, width, u"No image");
+            return;
+        }
         const auto& paths = catalog.image_catalog();
         auto item_name = paths.items.find(std::uint32_t(item));
         if (item_name == paths.items.end()) return;
@@ -1504,8 +1558,8 @@ struct SkinWeaponBrowser final : Widget {
     void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
         const auto b = geometry.bounds;
         const int x = origin.x + b.x, y = origin.y + b.y;
-        constexpr std::u16string_view labels[]{u"Inventory",u"Pistols",u"SMGs",u"Rifles",u"Snipers",u"Shotguns",u"MGs",u"Knives"};
-        for (int i=0; i<8; ++i) {
+        constexpr std::u16string_view labels[]{u"Inventory",u"Pistols",u"SMGs",u"Rifles",u"Snipers",u"Shotguns",u"MGs",u"Knives",u"Gloves",u"Agents",u"Masks"};
+        for (int i=0; i<11; ++i) {
             const int left = b.width * (i%5)/5, right = b.width * (i%5+1)/5;
             const int top = y + (i/5)*px(23);
             q.rectangle({x+left, top, right-left-px(3), px(20), 0xff202020});
@@ -1513,9 +1567,9 @@ struct SkinWeaponBrowser final : Widget {
             q.text(x+(left+right)/2, top+px(10), i == int(group) ? accent : 0xff999999,
                    0x10, std::max(1, right-left-px(6)), labels[i]);
         }
-        if (weapon) q.text(x+px(3), y+px(48), 0xffdddddd, 0, b.width-px(6), u"<  Back to weapons");
-        const auto all_weapons = group_weapons(); const auto all_paints = paints(); const auto all_owned = owned_items();
-        const int amount = group == 0 ? int(all_owned.size()) : weapon ? int(all_paints.size()) : int(all_weapons.size());
+        if (weapon) q.text(x+px(3), y+px(71), 0xffdddddd, 0, b.width-px(6), u"<  Back to weapons");
+        const auto all_weapons = group_weapons(); const auto all_paints = paints(); const auto all_owned = owned_items(); const auto all_models = category_models();
+        const int amount = group == 0 ? int(all_owned.size()) : group >= 9 ? int(all_models.size()) : weapon ? int(all_paints.size()) : int(all_weapons.size());
         const auto prior = q.get_bounds();
         q.set_bounds({x,y+header_height(),b.width,std::max(0,b.height-header_height())});
         bool budget = true;
@@ -1524,14 +1578,17 @@ struct SkinWeaponBrowser final : Widget {
             const int cy=y+header_height()+(i/3)*row_height()-scroll;
             if (cy+row_height() <= y+header_height() || cy >= y+b.height) continue;
             const int cw=right-left-px(4), ch=row_height()-px(5);
-            const int item = group==0 ? all_owned[i].definition : weapon ? weapon : all_weapons[i].id;
-            const int paint = group==0 ? all_owned[i].paint : weapon ? all_paints[i] : -1;
+            const int item = group==0 ? all_owned[i].definition : group>=9 ? all_models[i].definition : weapon ? weapon : all_weapons[i].id;
+            const int paint = group==0 ? all_owned[i].paint : group>=9 ? 0 : weapon ? all_paints[i] : -1;
             q.rectangle({x+left,cy,cw,ch,0xff1c1c1c});
             q.rectangle_outline({x+left,cy,cw,ch,paint >= 0 && draft.definition==item && draft.paint==paint ? accent : 0xff343434},1);
             draw_image(q,x+left+px(4),cy+px(3),cw-px(8),px(65),item,paint,budget);
-            const auto title=paint>=0 ? paint_name(paint) : item_name(item);
+            const bool direct = skins::browser_is_agent(item) || skins::browser_is_mask(item);
+            const auto title=paint>=0 && !direct ? paint_name(paint) : item_name(item);
             q.text(x+left+px(5),cy+ch-px(28),0xffdddddd,0,std::max(0,cw-px(10)),title);
-            auto subtitle = paint>=0 ? item_name(item) : std::u16string{};
+            auto subtitle = paint>=0 && !direct ? item_name(item) : std::u16string{};
+            if (skins::browser_is_agent(item)) subtitle = skins::browser_agent_team(item)==3 ? u"CT side" : u"T side";
+            else if (skins::browser_is_mask(item)) subtitle = u"Mask";
             if (paint<0) { const auto n=std::to_string(catalog.paintkits(std::uint16_t(item)).size())+" skins"; subtitle.assign(n.begin(),n.end()); }
             q.text(x+left+px(5),cy+ch-px(14),0xff888888,0,std::max(0,cw-px(10)),subtitle);
         }
@@ -1564,8 +1621,10 @@ struct SkinItemPanel final : Widget {
         if (m.message==0x200 && drag) { update_slider(x); return true; }
         if (m.message==0x201 && hit_test(p) && browser.draft.definition>0) {
             held=true;
-            if (y>=px(95) && y<px(113)) drag=1;
-            else if (y>=px(128) && y<px(146)) drag=2;
+            if (!browser.no_attributes(browser.draft.definition)) {
+                if (y>=px(95) && y<px(113)) drag=1;
+                else if (y>=px(128) && y<px(146)) drag=2;
+            }
             if (drag) update_slider(x);
             return true;
         }
@@ -1578,11 +1637,15 @@ struct SkinItemPanel final : Widget {
         }
         if (!hit_test(p)) return true;
         auto& d=browser.draft;
-        if (y>=px(152) && y<px(173)) {
+        if (!browser.no_attributes(d.definition) && y>=px(152) && y<px(173)) {
             d.stattrak=!d.stattrak; browser.save_draft();
             if (browser.owned()) browser.menu.update_equipped_browser_item(d);
         }
-        else if (y>=px(180) && y<px(203) && browser.owned()) browser.menu.equip_browser_item(d,x<geometry.bounds.width/2 ? 2 : 3);
+        else if (y>=px(180) && y<px(203) && browser.owned()) {
+            const auto team=x<geometry.bounds.width/2 ? 2 : 3;
+            if (!skins::browser_is_agent(d.definition) || skins::browser_agent_team(d.definition)==team)
+                browser.menu.equip_browser_item(d,team);
+        }
         else if (y>=px(210) && y<px(233)) {
             if (browser.owned()) skins::browser_remove(browser.inventory.value,d.definition,d.paint);
             else skins::browser_add(browser.inventory.value,d);
@@ -1595,8 +1658,9 @@ struct SkinItemPanel final : Widget {
         if (d.definition<=0) { q.text(x,y,0xff999999,0,w,u"Select a skin"); return; }
         q.rectangle({x,y,w,px(77),0xff202020}); q.rectangle_outline({x,y,w,px(77),0xff393939},1);
         bool budget=true; browser.draw_image(q,x+px(3),y+px(2),w-px(6),px(47),d.definition,d.paint,budget);
-        q.text(x+px(5),y+px(50),0xffeeeeee,0,w-px(10),browser.paint_name(d.paint));
-        q.text(x+px(5),y+px(63),0xff999999,0,w-px(10),browser.item_name(d.definition));
+        const bool direct = skins::browser_is_agent(d.definition) || skins::browser_is_mask(d.definition);
+        q.text(x+px(5),y+px(50),0xffeeeeee,0,w-px(10),direct ? browser.item_name(d.definition) : browser.paint_name(d.paint));
+        q.text(x+px(5),y+px(63),0xff999999,0,w-px(10),direct ? (skins::browser_is_agent(d.definition) ? (skins::browser_agent_team(d.definition)==3 ? u"CT side" : u"T side") : u"Mask") : browser.item_name(d.definition));
         const auto slider=[&](int yy,std::u16string_view label,int value,int max) {
             auto number=std::to_string(value); const std::u16string text(number.begin(),number.end());
             q.text(x+px(3),y+px(float(yy)),0xffcccccc,0,w,label);
@@ -1604,17 +1668,20 @@ struct SkinItemPanel final : Widget {
             q.rectangle({x+px(6),y+px(float(yy+16)),w-px(12),px(5),0xff353535});
             q.rectangle({x+px(6),y+px(float(yy+16)),(w-px(12))*value/max,px(5),accent});
         };
-        slider(82,u"Quality",std::clamp(d.quality,0,100),100);
-        slider(115,u"Seed",std::clamp(d.seed,0,1000),1000);
-        q.rectangle({x+px(3),y+px(154),px(9),px(9),d.stattrak ? accent : 0xff414141});
-        q.text(x+px(18),y+px(153),0xffcccccc,0,w-px(18),u"StatTrak");
+        if (!browser.no_attributes(d.definition)) {
+            slider(82,u"Quality",std::clamp(d.quality,0,100),100);
+            slider(115,u"Seed",std::clamp(d.seed,0,1000),1000);
+            q.rectangle({x+px(3),y+px(154),px(9),px(9),d.stattrak ? accent : 0xff414141});
+            q.text(x+px(18),y+px(153),0xffcccccc,0,w-px(18),u"StatTrak");
+        }
         const auto button=[&](int bx,int by,int bw,std::u16string_view label,bool active) {
             q.rectangle({bx,by,bw,px(22),0xff242424}); q.rectangle_outline({bx,by,bw,px(22),0xff101010},1);
             q.text(bx+bw/2,by+px(11),active?0xffdddddd:0xff666666,0x10,std::max(1,bw-px(4)),label);
         };
         const bool have=browser.owned();
-        button(x,y+px(180),w/2-px(2),u"Equip T",have);
-        button(x+w/2+px(2),y+px(180),w/2-px(2),u"Equip CT",have);
+        const auto side = skins::browser_agent_team(d.definition);
+        button(x,y+px(180),w/2-px(2),u"Equip T",have && (!side || side==2));
+        button(x+w/2+px(2),y+px(180),w/2-px(2),u"Equip CT",have && (!side || side==3));
         button(x,y+px(210),w,have?u"Remove":u"Add to inventory",true);
     }
 };

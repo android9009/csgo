@@ -266,10 +266,39 @@ void SkinsMenu::rebuild_skin_list() { // 0x434084F0
     skin_->config_loaded();
 }
 bool SkinsMenu::equip_browser_item(const skins::BrowserItem& item, std::int32_t team) {
-    if ((team != 2 && team != 3) || item.definition <= 0 || item.definition > 65535 ||
+    if ((team != 2 && team != 3) || item.definition <= 0 ||
         item.paint < 0 || item.paint > 65535 || !catalog_.available()) return false;
+    if (skins::browser_is_agent(item.definition)) {
+        if (skins::browser_agent_team(item.definition) != team || item.paint != 0) return false;
+        const auto index = skins::browser_agent_index(item.definition);
+        const auto options = catalog_.agent_models(team);
+        if (index < 0 || std::none_of(options.begin(), options.end(),
+            [&](const auto& option) { return option.value == std::uint32_t(index); })) return false;
+        *value<IntegerConfig>(settings_, team == 3 ? 0x8191D9BC : 0x3EB3F20B) = index;
+        *value<BooleanConfig>(settings_, team == 3 ? 0x6CAF4832 : 0x191A5A61) = 1;
+        refresh();
+        return true;
+    }
+    if (skins::browser_is_mask(item.definition)) {
+        if (item.paint != 0) return false;
+        *value<IntegerConfig>(settings_, team == 3 ? 0x82097AD3 : 0x588FC522) = item.definition - skins::browser_mask_base;
+        *value<BooleanConfig>(settings_, team == 3 ? 0xF6D4D395 : 0xDE88B6DC) = 1;
+        refresh();
+        return true;
+    }
+    if (item.definition > 65535) return false;
     const auto allowed = catalog_.paintkits(std::uint16_t(item.definition));
     if (std::find(allowed.begin(), allowed.end(), item.paint) == allowed.end()) return false;
+    const auto gloves = catalog_.glove_models();
+    const bool is_glove = std::any_of(gloves.begin(), gloves.end(),
+        [&](const auto& glove) { return glove.value == std::uint32_t(item.definition); });
+    if (is_glove) {
+        *value<IntegerConfig>(settings_, team == 3 ? 0x5101537E : 0x7439E8B5) = item.definition;
+        *value<IntegerConfig>(settings_, team == 3 ? 0x7CFD0011 : 0xE13F61E0) = item.paint;
+        *value<BooleanConfig>(settings_, team == 3 ? 0xE5249CA0 : 0x3A8EF907) = 1;
+        refresh();
+        return true;
+    }
     const auto slot = skins::weapon_config_slot(item.definition, team);
     if (slot < 0) return false;
     const bool knife = item.definition >= 500;
