@@ -1,3 +1,5 @@
+#include "skeet/misc/viewmodel_lua_override.hpp"
+#include "skeet/skins/browser_counters.hpp"
 #include "skeet/skins/browser_decals.hpp"
 #include "skeet/skins/sticker_runtime.hpp"
 #include "skeet/misc/console_filter.hpp"
@@ -933,6 +935,39 @@ struct ViewmodelBobConVars {
     ~ViewmodelBobConVars() { restore(); }
 };
 
+// Neutralize engine offsets while the separate XYZ hook supplies its offsets.
+// Lua setter writes are blocked separately while this mode is enabled.
+struct ViewmodelOffsetOverride {
+    struct Entry { void* var = nullptr; float previous = 0, applied = 0; };
+    std::array<Entry,3> entries{};
+    void apply(bool enabled) {
+        if (!enabled) { restore(); return; }
+        auto* vars=ViewmodelBobConVars{}.cvar();
+        if (!vars) return;
+        constexpr const char* names[]{"viewmodel_offset_x","viewmodel_offset_y","viewmodel_offset_z"};
+        for (int i=0;i<3;++i) {
+            auto& e=entries[i];
+            if (!e.var) {
+                auto* v=script::find_cvar(vars,names[i]);
+                if (!v || engine::invoke<bool>(v,1)) continue;
+                const float value=script::cvar_float(v);
+                if (!std::isfinite(value)) continue;
+                e.var=v; e.previous=value;
+            }
+            if (std::fabs(script::cvar_float(e.var))>0.0001f) engine::invoke<void>(e.var,15,0.f);
+            e.applied=script::cvar_float(e.var);
+        }
+    }
+    void restore() {
+        for (auto& e: entries) {
+            if (e.var && std::fabs(script::cvar_float(e.var)-e.applied)<0.0001f)
+                engine::invoke<void>(e.var,15,e.previous);
+            e={};
+        }
+    }
+    ~ViewmodelOffsetOverride() { restore(); }
+};
+
 struct ViewPopup {
     Category category;
     std::vector<std::unique_ptr<Widget>> owned;
@@ -975,7 +1010,8 @@ struct RootMiscTab final : Tab {
     std::array<std::unique_ptr<ViewGearRow>,3> gear;
     int open_popup = -1;
     HotkeyWidget* thirdperson_key = nullptr;
-    BooleanConfig vm_fov_enabled, vm_offsets_enabled, vm_rotation_enabled, vm_bob_enabled;
+    BooleanConfig vm_fov_enabled, vm_offsets_enabled, vm_rotation_enabled, vm_bob_enabled, vm_lua_override;
+    ViewmodelOffsetOverride vm_offset_override;
     std::array<IntegerConfig,6> vm_bob_values;
     ViewmodelBobConVars vm_bob_cvars;
     std::array<IntegerConfig,7> vm_values;
@@ -1085,6 +1121,7 @@ struct RootMiscTab final : Tab {
             };
             view.elements.push_back(gear[n].get());
         }
+        initialize_boolean_config(b.configuration.descriptors, vm_lua_override, 0x72F77D17u);
         initialize_boolean_config(b.configuration.descriptors, vm_fov_enabled, 0x72F77D01u);
         initialize_boolean_config(b.configuration.descriptors, vm_offsets_enabled, 0x72F77D02u);
         initialize_boolean_config(b.configuration.descriptors, vm_rotation_enabled, 0x72F77D0Au);
@@ -1095,6 +1132,10 @@ struct RootMiscTab final : Tab {
         for (unsigned i=0;i<7;++i)
             initialize_integer_config(b.configuration.descriptors, vm_values[i], 0x72F77D03u+i, i==0 ? 68 : 0);
         vm_fov_hook.install();
+        auto& lua_override=vm_popup.add_check(b.identities,u"Override Lua viewmodel",4);
+        lua_override.value=&vm_lua_override.value;
+        lua_override.callbacks.push_back({this,[](void* ctx,Widget&) { static_cast<RootMiscTab*>(ctx)->apply_viewmodel_cvars(); }});
+        misc::viewmodel_lua_override = {&vm_lua_override.value,&vm_offsets_enabled.value,&vm_fov_enabled.value,&vm_bob_enabled.value};
         auto& vf=vm_popup.add_check(b.identities,u"Viewmodel FOV",0);
         auto& vfs=vm_popup.add_slider(b.identities,u"Viewmodel FOV",0,0,120,68,0xb0);
         auto& changer=vm_popup.add_check(b.identities,u"Viewmodel changer",1);
@@ -1185,11 +1226,14 @@ struct RootMiscTab final : Tab {
         select_group(0);
     }
     void apply_viewmodel_cvars() {
+        vm_offset_override.apply(vm_lua_override.value && vm_offsets_enabled.value);
         vm_fov_hook.update(vm_fov_enabled.value != 0, vm_values[0].value);
         vm_bob_cvars.apply(vm_bob_enabled.value != 0, vm_bob_values);
     }
     ~RootMiscTab() override {
         misc::viewmodel_adjustment = {};
+        misc::viewmodel_lua_override = {};
+        vm_offset_override.restore();
         misc::thirdperson_distance = {};
         console_filter.reset();
         std::erase(miscellaneous.category().elements, console_filter_control.get());
@@ -1206,7 +1250,7 @@ struct RootMiscTab final : Tab {
                                   static_cast<ConfigLink*>(&vm_values[0]), static_cast<ConfigLink*>(&vm_values[1]),
                                   static_cast<ConfigLink*>(&vm_values[2]), static_cast<ConfigLink*>(&vm_values[3]),
                                   static_cast<ConfigLink*>(&vm_values[4]), static_cast<ConfigLink*>(&vm_values[5]),
-                                  static_cast<ConfigLink*>(&vm_values[6]), static_cast<ConfigLink*>(&vm_bob_enabled), static_cast<ConfigLink*>(&third_distance), static_cast<ConfigLink*>(&vm_rotation_enabled)}) {
+                                  static_cast<ConfigLink*>(&vm_values[6]), static_cast<ConfigLink*>(&vm_bob_enabled), static_cast<ConfigLink*>(&third_distance), static_cast<ConfigLink*>(&vm_rotation_enabled), static_cast<ConfigLink*>(&vm_lua_override)}) {
             if (link->previous && link->next) { link->previous->next=link->next; link->next->previous=link->previous; }
         }
     }
@@ -1388,6 +1432,8 @@ struct SkinWeaponBrowser final : Widget {
     IconCache& icons;
     ConfigValue<skins::BrowserInventory> inventory;
     ConfigValue<skins::BrowserDecals> decals;
+    ConfigValue<skins::BrowserCounters> counters;
+    int draft_counter = 0;
     int decal_slot = -1;
     int decal_scroll = 0;
     IntegerConfig inventory_migration;
@@ -1407,6 +1453,10 @@ struct SkinWeaponBrowser final : Widget {
                       skins::NativeCatalog& data, IconCache& cache, ConfigRegistries& config)
         : Widget(&category, u"", 14, true, ids), menu(owner), catalog(data), icons(cache), config(config) {
         geometry.horizontal_offset = 0; geometry.bounds = {0, 0, 100, 100}; script_skip = true;
+        counters.hash = skins::browser_counters_hash;
+        counters.type = ConfigType::integer_array;
+        counters.serialized_size = sizeof(counters.value);
+        append_config_link(config.descriptors, counters);
         decals.hash = skins::browser_decals_hash;
         decals.type = ConfigType::integer_array;
         decals.serialized_size = sizeof(decals.value);
@@ -1422,6 +1472,7 @@ struct SkinWeaponBrowser final : Widget {
         append_config_link(config.descriptors, team_loadout);
     }
     ~SkinWeaponBrowser() override {
+        if (counters.previous && counters.next) { counters.previous->next=counters.next; counters.next->previous=counters.previous; }
         if (decals.previous && decals.next) {
             decals.previous->next = decals.next; decals.next->previous = decals.previous;
         }
@@ -1537,6 +1588,8 @@ struct SkinWeaponBrowser final : Widget {
     bool owned() const { return skins::browser_find(inventory.value, draft.definition, draft.paint).has_value(); }
     void select(int item, int paint) {
         draft = {item, paint, 100, 0, 0};
+        const auto counter = skins::find_browser_counter(counters.value,item,paint);
+        draft_counter = counter ? std::clamp(counters.value[*counter].count,0,9999999) : 0;
         if (auto found = skins::browser_find(inventory.value, item, paint)) draft = inventory.value[*found];
     }
     void save_draft() { if (owned()) skins::browser_add(inventory.value, draft); }
@@ -1545,6 +1598,10 @@ struct SkinWeaponBrowser final : Widget {
         if (draft.definition < 500 && !weapon_allowed(draft.definition, selected_side)) return false;
         const bool already_owned = owned();
         if (!already_owned && !skins::browser_add(inventory.value, draft)) return false;
+        if (draft.stattrak && !skins::set_browser_counter(counters.value,draft.definition,draft.paint,draft_counter)) {
+            if (!already_owned) skins::browser_remove(inventory.value,draft.definition,draft.paint);
+            return false;
+        }
         if (!menu.equip_browser_item(draft, selected_side)) {
             if (!already_owned) skins::browser_remove(inventory.value, draft.definition, draft.paint);
             return false;
@@ -1635,7 +1692,7 @@ struct SkinWeaponBrowser final : Widget {
                            std::min(2, x * 3 / std::max(1, geometry.bounds.width));
         if (group == 0) {
             const auto options = owned_items();
-            if (index >= 0 && std::size_t(index) < options.size()) { draft = options[index]; choose_and_equip(); changed(); }
+            if (index >= 0 && std::size_t(index) < options.size()) { select(options[index].definition,options[index].paint); choose_and_equip(); changed(); }
         } else if (group >= 9) {
             const auto options = category_models();
             if (index >= 0 && std::size_t(index) < options.size()) { select(options[index].definition, 0); choose_and_equip(); changed(); }
@@ -1798,7 +1855,7 @@ struct SkinItemPanel final : Widget {
     int preview_height() const {
         const bool attributes = browser.draft.definition > 0 && !browser.no_attributes(browser.draft.definition);
         const int decal_space = browser.decal_count() ? 48 : 0;
-        return std::max(px(50), buttons_y() - preview_top() - px((attributes ? 101 : 8) + decal_space));
+        return std::max(px(50), buttons_y() - preview_top() - px((attributes ? (browser.draft.stattrak ? 134 : 101) : 8) + decal_space));
     }
     void dpi_changed(float s,const SliderMetrics& m) override { scale=s; resize(m); }
     void reset_input() override { held=false; drag=0; Widget::reset_input(); }
@@ -1808,6 +1865,10 @@ struct SkinItemPanel final : Widget {
         const int x=std::clamp(local_x-px(6),0,width);
         if (drag==1) d.quality=x*100/width;
         if (drag==2) d.seed=x*1000/width;
+        if (drag==3) {
+            browser.draft_counter=int(std::int64_t(x)*9999999/width);
+            if (browser.owned()) skins::set_browser_counter(browser.counters.value,d.definition,d.paint,browser.draft_counter);
+        }
         browser.save_draft();
     }
     bool mouse(const InputMessage& m,Point p) override {
@@ -1819,6 +1880,7 @@ struct SkinItemPanel final : Widget {
                 const int top = preview_top() + preview_height();
                 if (y>=top+px(18) && y<top+px(36)) drag=1;
                 else if (y>=top+px(51) && y<top+px(69)) drag=2;
+                else if (browser.draft.stattrak && y>=top+px(108) && y<top+px(128)) drag=3;
             }
             if (drag) update_slider(x);
             return true;
@@ -1842,12 +1904,14 @@ struct SkinItemPanel final : Widget {
         }
         if (!browser.no_attributes(d.definition) && y>=preview_top()+preview_height()+px(75) && y<preview_top()+preview_height()+px(96)) {
             d.stattrak=!d.stattrak; browser.save_draft();
+            if (d.stattrak && browser.owned()) skins::set_browser_counter(browser.counters.value,d.definition,d.paint,browser.draft_counter);
             if (browser.owned()) browser.menu.update_equipped_browser_item(d);
         }
         else if (y>=buttons_y() && y<buttons_y()+px(23) && browser.owned() &&
                  !browser.menu.browser_item_equipped(d, 2) && !browser.menu.browser_item_equipped(d, 3)) {
             skins::browser_remove(browser.inventory.value,d.definition,d.paint);
             skins::remove_browser_decals(browser.decals.value,d.definition,d.paint);
+            if (const auto found=skins::find_browser_counter(browser.counters.value,d.definition,d.paint)) browser.counters.value[*found]={};
         }
         return true;
     }
@@ -1876,13 +1940,14 @@ struct SkinItemPanel final : Widget {
             q.text(x+px(3),y+top+preview+yy,0xffcccccc,0,w,label);
             q.text(x+w-px(3),y+top+preview+yy,0xffcccccc,0x80,0,text);
             q.rectangle({x+px(6),y+top+preview+yy+px(16),w-px(12),px(5),0xff353535});
-            q.rectangle({x+px(6),y+top+preview+yy+px(16),(w-px(12))*value/max,px(5),accent});
+            q.rectangle({x+px(6),y+top+preview+yy+px(16),int(std::int64_t(w-px(12))*value/max),px(5),accent});
         };
         if (!browser.no_attributes(d.definition)) {
             slider(px(5),u"Quality",std::clamp(d.quality,0,100),100);
             slider(px(38),u"Seed",std::clamp(d.seed,0,1000),1000);
             q.rectangle({x+px(3),y+top+preview+px(77),px(9),px(9),d.stattrak ? accent : 0xff414141});
             q.text(x+px(18),y+top+preview+px(76),0xffcccccc,0,w-px(18),u"StatTrak");
+            if (d.stattrak) slider(px(94),u"Kills",std::clamp(browser.draft_counter,0,9999999),9999999);
         }
         const int decal_count = browser.decal_count();
         if (decal_count) {

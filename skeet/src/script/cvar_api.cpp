@@ -1,4 +1,5 @@
 #include "skeet/script/cvar_api.hpp"
+#include "skeet/misc/viewmodel_lua_override.hpp"
 #include "skeet/engine/interface_call.hpp"
 #include <algorithm>
 #include <bit>
@@ -101,6 +102,23 @@ void CvarModule::push_tagged_pointer(void* state, void* pointer) {
     api.settable(state, -3);
     api.settop(state, -2);
 }
+// Protect only the viewmodel features the user actually enabled. Other Lua
+// CVar calls remain untouched; commands/FFI outside this API are not blocked.
+bool viewmodel_lua_write_blocked(void* engine_cvar, void* variable) {
+    const auto& c = misc::viewmodel_lua_override;
+    if (!variable || !engine_cvar || !c.enabled || !*c.enabled) return false;
+    const auto matches = [&](const char* name) {
+        auto* candidate = find_cvar(engine_cvar, name);
+        return candidate && cvar_parent(candidate) == cvar_parent(variable);
+    };
+    if (c.position && *c.position && (matches("viewmodel_offset_x") || matches("viewmodel_offset_y") || matches("viewmodel_offset_z"))) return true;
+    if (c.fov && *c.fov && matches("viewmodel_fov")) return true;
+    if (c.bob && *c.bob)
+        for (const char* name : {"cl_bobamt_lat", "cl_bobamt_vert", "cl_bob_lower_amt", "cl_bobcycle", "cl_wpn_sway_scale", "cl_wpn_sway_interp"})
+            if (matches(name)) return true;
+    return false;
+}
+
 void* CvarModule::argument(void* state, int minimum) {
     const auto& api = *bridge_->api;
     if (api.gettop(state) < minimum)
@@ -144,7 +162,7 @@ int CvarModule::index(void* state) {
 }
 int CvarModule::set_string(void* state) {
     void* variable = argument(state, 2);
-    if (variable && !engine::invoke<bool>(variable, 1)) {
+    if (variable && !viewmodel_lua_write_blocked(engine_cvar_, variable) && !engine::invoke<bool>(variable, 1)) {
         if (const char* value = bridge_->api->checklstring(state, 2, nullptr))
             engine::invoke<void>(variable, 14, value);
     }
@@ -162,13 +180,13 @@ int CvarModule::get_string(void* state) {
 }
 int CvarModule::set_float(void* state) {
     void* variable = argument(state, 2);
-    if (variable && !engine::invoke<bool>(variable, 1))
+    if (variable && !viewmodel_lua_write_blocked(engine_cvar_, variable) && !engine::invoke<bool>(variable, 1))
         engine::invoke<void>(variable, 15, static_cast<float>(bridge_->api->tonumber(state, 2)));
     return 0;
 }
 int CvarModule::set_raw_float(void* state) {
     void* variable = argument(state, 2);
-    if (variable && !engine::invoke<bool>(variable, 1))
+    if (variable && !viewmodel_lua_write_blocked(engine_cvar_, variable) && !engine::invoke<bool>(variable, 1))
         set_cvar_raw_float(variable, static_cast<float>(bridge_->api->tonumber(state, 2)));
     return 0;
 }
@@ -181,14 +199,14 @@ int CvarModule::get_float(void* state) {
 }
 int CvarModule::set_int(void* state) {
     void* variable = argument(state, 2);
-    if (variable && !engine::invoke<bool>(variable, 1))
+    if (variable && !viewmodel_lua_write_blocked(engine_cvar_, variable) && !engine::invoke<bool>(variable, 1))
         engine::invoke<void>(variable, 16,
                              static_cast<std::int32_t>(bridge_->api->tointeger(state, 2)));
     return 0;
 }
 int CvarModule::set_raw_int(void* state) {
     void* variable = argument(state, 2);
-    if (variable && !engine::invoke<bool>(variable, 1))
+    if (variable && !viewmodel_lua_write_blocked(engine_cvar_, variable) && !engine::invoke<bool>(variable, 1))
         set_cvar_raw_int(variable, static_cast<std::int32_t>(bridge_->api->tointeger(state, 2)));
     return 0;
 }

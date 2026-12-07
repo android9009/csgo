@@ -54,6 +54,11 @@ std::int32_t NativeInventoryRuntime::stattrak_counter(void* item) {
 void NativeInventoryRuntime::process(void* local_player, std::uintptr_t incoming) {
     // Clearing on early exits prevents stale entity addresses affecting a later map.
     StickerTargets sticker_targets;
+    std::map<void*, AppliedCounter> next_counters;
+    struct PublishCounters {
+        std::map<void*, AppliedCounter>& current; std::map<void*, AppliedCounter>& next;
+        ~PublishCounters() { current.swap(next); }
+    } publish_counters{applied_counters_, next_counters};
     struct Publish {
         StickerRuntime& runtime; StickerTargets& targets;
         ~Publish() { runtime.update(std::move(targets)); }
@@ -146,13 +151,27 @@ void NativeInventoryRuntime::process(void* local_player, std::uintptr_t incoming
         assign(item, paintkit, skin.paintkit);
         assign(item, offset(0x43468DC8, 0x43467A44, 0x2A595D03), skin.seed);
         assign(item, offset(0x43468950, 0x43469200, 0x67FC28B7), quality_to_wear(skin.quality));
-        if (previous == skin.paintkit)
-            continue;
+        bool counter_changed = false;
         if (skin.stattrak) {
-            const auto count = stattrak_counter(item);
-            assign(item, offset(0x434682E8, 0x4346A6C8, 0xF2DC2C8A), count);
+            const auto* counters = find_browser_counters_config(bindings_.config_registry);
+            const auto index = counters ? find_browser_counter(*counters,definition,skin.paintkit) : std::nullopt;
+            if (index) {
+                const int count = std::clamp((*counters)[*index].count,0,9999999);
+                const auto old = applied_counters_.find(item);
+                counter_changed = old == applied_counters_.end() || old->second.definition != definition ||
+                                  old->second.paint != skin.paintkit || old->second.configured != count;
+                next_counters[item] = {definition,skin.paintkit,count};
+                if (counter_changed || previous != skin.paintkit)
+                    assign(item, offset(0x434682E8, 0x4346A6C8, 0xF2DC2C8A), count);
+            } else if (previous != skin.paintkit) {
+                assign(item, offset(0x434682E8, 0x4346A6C8, 0xF2DC2C8A), stattrak_counter(item));
+            }
+        } else if (applied_counters_.find(item) != applied_counters_.end()) {
+            assign(item, offset(0x434682E8, 0x4346A6C8, 0xF2DC2C8A), std::int32_t(-1));
+            counter_changed = true;
         }
-        refresh_.schedule_full_update(refresh_.current_time() + 0.25f);
+        if (previous != skin.paintkit || counter_changed)
+            refresh_.schedule_full_update(refresh_.current_time() + 0.25f);
     }
 }
 } // namespace skeet::skins

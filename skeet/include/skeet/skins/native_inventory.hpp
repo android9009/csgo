@@ -1,5 +1,7 @@
 #pragma once
 #include "skeet/skins/config.hpp"
+#include "skeet/skins/browser_counters.hpp"
+#include <map>
 #include "skeet/skins/team_loadout.hpp"
 #include "skeet/skins/apply.hpp"
 #include "skeet/skins/refresh.hpp"
@@ -33,5 +35,7 @@ private:
     CounterRandom& random_;
     WeaponRefresh& refresh_;
     StickerRuntime stickers_;
+    struct AppliedCounter { int definition, paint, configured; };
+    std::map<void*, AppliedCounter> applied_counters_;
 };
 } // namespace skeet::skins

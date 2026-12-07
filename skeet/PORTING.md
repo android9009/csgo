@@ -232,3 +232,14 @@ loading. External changes are respected and previous values conditionally
 restored on disable/unload. This is a mitigation, not a verified connection fix:
 the cause of the reported hang is unknown and in-game behavior has not been
 tested.
+
+Skin browser StatTrak: the optional counter slider is stored separately by
+model/paint to preserve the existing inventory and weapon-config layouts. The
+configured initial count is applied to local fallback weapons; normal in-game
+kill increments are not saved back to this slider across entity recreation.
+
+Viewmodel → Override Lua viewmodel blocks writes through this client's Lua CVar
+setter API for enabled viewmodel features. With XYZ enabled, engine offsets are
+neutralized and conditionally restored when override is disabled. Lua using
+console commands, FFI, other clients, or other viewmodel hooks is not covered.
+Both features require in-game verification.
