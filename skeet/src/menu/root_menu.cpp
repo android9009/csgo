@@ -798,6 +798,11 @@ struct RootMiscTab final : Tab {
         if (!boundary || first == settings.category().elements.end())
             throw std::logic_error("Settings split boundary is missing");
         const std::vector<Widget*> technical(first, settings.category().elements.end());
+        const auto lock_it = std::find_if(settings.category().elements.begin(), settings.category().elements.end(),
+                                           [](const Widget* w) { return w->name == u"Lock menu layout"; });
+        if (lock_it == settings.category().elements.end())
+            throw std::logic_error("Lock menu layout control is missing");
+        auto* lock_layout = *lock_it;
         auto* hide_obs = settings.find(0x643364E6u);
         auto* fps_warning = settings.find(0x740C32AEu);
         const auto unload_it = std::find_if(technical.begin(), technical.end(),
@@ -808,7 +813,7 @@ struct RootMiscTab final : Tab {
         for (auto* control : technical)
             if (control != hide_obs && control != fps_warning && control != unload)
                 move_with_alias(settings.category(), advanced_settings, control);
-        for (auto* control : {unload, fps_warning, hide_obs})
+        for (auto* control : {lock_layout, fps_warning, hide_obs})
             move_with_alias(settings.category(), menu_other, control);
         auto* rebuy = miscellaneous.find(0x6ED248E1u);
         if (!rebuy) throw std::logic_error("Rebuy fix control is missing");
