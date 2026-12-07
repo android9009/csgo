@@ -506,6 +506,7 @@ target_sources(skeet_core PRIVATE
   src/lagcomp/live_record_attachments.cpp
   src/misc/grenade_command.cpp
   src/misc/low_fps_runtime.cpp
+  src/misc/console_filter.cpp
   src/misc/network_console_handlers.cpp
   src/misc/network_fix.cpp
   src/misc/no_fall_damage.cpp

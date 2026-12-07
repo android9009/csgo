@@ -233,7 +233,7 @@ function miscGeneralPanel() {
   for(const label of ['Clan tag spammer']) out+=checkbox(label);
   out+=checkbox('Ping spike',{bind:true});
   if(active('Ping spike')) out+=slider('Ping spike amount',100,1,200,'ms');
-  out+=checkbox('Persistent kill feed')+checkbox('Disable sv_pure')+checkbox('Draw console output');
+  out+=checkbox('Persistent kill feed')+checkbox('Disable sv_pure')+checkbox('Console filter')+checkbox('Draw console output');
   return out+previewButton('Steal player name');
 }
 function matchmakingPanel() {

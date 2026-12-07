@@ -1,3 +1,4 @@
+#include "skeet/misc/console_filter.hpp"
 #include "skeet/misc/thirdperson_distance.hpp"
 #include "skeet/misc/viewmodel_adjustment.hpp"
 #include "skeet/misc/runtime.hpp"
@@ -981,6 +982,9 @@ struct RootMiscTab final : Tab {
     ViewmodelBobConVars vm_bob_cvars;
     std::array<IntegerConfig,7> vm_values;
     IntegerConfig third_distance;
+    BooleanConfig console_filter_enabled;
+    std::unique_ptr<misc::ConsoleFilter> console_filter;
+    std::unique_ptr<Checkbox> console_filter_control;
     ViewmodelFovHook vm_fov_hook;
     RootMiscTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"MISC", next, b.identities),
@@ -1031,6 +1035,17 @@ struct RootMiscTab final : Tab {
                 move_with_alias(settings.category(), advanced_settings, control);
         for (auto* control : {lock_layout, fps_warning, hide_obs})
             move_with_alias(settings.category(), menu_other, control);
+        initialize_boolean_config(b.configuration.descriptors, console_filter_enabled, 0x72F77F10u);
+        console_filter = std::make_unique<misc::ConsoleFilter>(console_filter_enabled.value);
+        console_filter_control = std::make_unique<Checkbox>(&miscellaneous.category(), u"Console filter",
+                                                            &console_filter_enabled.value, b.identities);
+        console_filter_control->callbacks.push_back({this, [](void* context, Widget&) {
+            static_cast<RootMiscTab*>(context)->console_filter->update(true);
+        }});
+        auto& misc_elements = miscellaneous.category().elements;
+        const auto console_output = std::find(misc_elements.begin(), misc_elements.end(), miscellaneous.find(0x52EADF91u));
+        if (console_output == misc_elements.end()) throw std::logic_error("Console output control is missing");
+        misc_elements.insert(console_output, console_filter_control.get());
         auto* rebuy = miscellaneous.find(0x6ED248E1u);
         if (!rebuy) throw std::logic_error("Rebuy fix control is missing");
         move_with_alias(miscellaneous.category(), advanced_settings, rebuy);
@@ -1178,6 +1193,12 @@ struct RootMiscTab final : Tab {
     ~RootMiscTab() override {
         misc::viewmodel_adjustment = {};
         misc::thirdperson_distance = {};
+        console_filter.reset();
+        std::erase(miscellaneous.category().elements, console_filter_control.get());
+        if (console_filter_enabled.previous && console_filter_enabled.next) {
+            console_filter_enabled.previous->next = console_filter_enabled.next;
+            console_filter_enabled.next->previous = console_filter_enabled.previous;
+        }
         vm_fov_enabled.value=0;
         vm_bob_enabled.value=0;
         apply_viewmodel_cvars();
@@ -1298,7 +1319,7 @@ struct RootMiscTab final : Tab {
         for (auto* control : miscellaneous.category().elements) {
             if (control == boundary) general = true;
             // Lua owns visibility of its dynamically appended widgets.
-            const auto built_in = std::any_of(miscellaneous.controls().begin(), miscellaneous.controls().end(),
+            const auto built_in = control == console_filter_control.get() || std::any_of(miscellaneous.controls().begin(), miscellaneous.controls().end(),
                 [control](const BoundControl& binding) { return binding.widget == control; });
             if (built_in) {
                 const bool moved_log = control == miscellaneous.find(0x5086BCF5u) ||

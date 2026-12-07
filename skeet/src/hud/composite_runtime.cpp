@@ -1,3 +1,4 @@
+#include "skeet/misc/console_filter.hpp"
 #include "skeet/hud/composite_runtime.hpp"
 #include "skeet/engine/interface_call.hpp"
 #include "skeet/menu_window.hpp"
@@ -20,6 +21,7 @@ void dispatch_hud_frame(const engine::OwnerRegistry& callbacks, ui::RenderQueue&
     }
 }
 bool draw_composite_frame(const CompositeFrameContext& context) {
+    misc::tick_console_filter();
     if (context.blocked)
         return false;
     auto* renderer = context.renderer;

@@ -224,3 +224,11 @@ Custom bob / sway exposes the six named ConVars through ICvar and the float
 setter; saved values are restored on disable/unload unless changed externally.
 The engine may clamp them or ignore some values; this is not a verified landing
 bob or ladder-specific implementation. Runtime behavior is not tested in game.
+
+Console filter: MISC → General → Console filter uses the Kamidere-style
+`con_filter_enable` raw integer 1 and `con_filter_text` `[gamesense]`, refreshed
+once per second from the composite render path. It applies to the game console,
+not only cheat logs: messages without the matching prefix may be hidden. Disabling
+or unloading conditionally restores the previous values if they have not been
+changed externally. Normal and error cheat log messages are emitted as one
+prefixed console call while filtering is active. Not tested in game.

@@ -1,3 +1,4 @@
+#include "skeet/misc/console_filter.hpp"
 #include "skeet/misc/logs.hpp"
 #include "skeet/misc/config.hpp"
 #include "skeet/engine/interface_call.hpp"
@@ -79,10 +80,13 @@ void ErrorLog::vformat(const char* format, std::va_list arguments) {
     message[length + 1] = '\0';
     using Print = void (*)(void*, const std::uint32_t*, const char*, ...);
     const std::uint32_t prefix_color = 0xFF1DE6B5, text_color = 0xFF2828FF;
-    reinterpret_cast<Print>((*static_cast<void***>(cvar))[25])(cvar, &prefix_color, "%s",
-                                                               "[gamesense] ");
-    reinterpret_cast<Print>((*static_cast<void***>(cvar))[25])(cvar, &text_color, "%s",
-                                                               message.data());
+    if (console_filter_active())
+        reinterpret_cast<Print>((*static_cast<void***>(cvar))[25])(cvar, &text_color,
+                                                                  "[gamesense] %s", message.data());
+    else {
+        reinterpret_cast<Print>((*static_cast<void***>(cvar))[25])(cvar, &prefix_color, "%s", "[gamesense] ");
+        reinterpret_cast<Print>((*static_cast<void***>(cvar))[25])(cvar, &text_color, "%s", message.data());
+    }
     if (auto* hud = *hud_slot)
         hud->append(message.data(), text_color);
     const auto delta = *current_time - last_sound;
@@ -106,6 +110,11 @@ void print_console(const NormalLog& log, const char* status, std::uint32_t color
         return;
     message[std::size_t(count)] = '\n';
     auto* const* table = *static_cast<void***>(log.cvar);
+    if (status && console_filter_active()) {
+        using ColorPrint = void (*)(void*, const std::uint32_t*, const char*, ...);
+        reinterpret_cast<ColorPrint>(table[25])(log.cvar, &color, "[gamesense] %s%s", status, message.data());
+        return;
+    }
     if (status) {
         using ColorPrint = void (*)(void*, const std::uint32_t*, const char*, ...);
         reinterpret_cast<ColorPrint>(table[25])(log.cvar, &color, "%s", status);
@@ -151,9 +160,12 @@ void NormalLog::vformat(const char* format, std::va_list arguments) {
     using ColorPrint = void (*)(void*, const std::uint32_t*, const char*, ...);
     using Print = void (*)(void*, const char*, ...);
     const std::uint32_t prefix_color = 0xFF1DE6B5;
-    reinterpret_cast<ColorPrint>((*static_cast<void***>(cvar))[25])(cvar, &prefix_color, "%s",
-                                                                    "[gamesense] ");
-    reinterpret_cast<Print>((*static_cast<void***>(cvar))[26])(cvar, "%s", message.data());
+    if (console_filter_active())
+        reinterpret_cast<Print>((*static_cast<void***>(cvar))[26])(cvar, "[gamesense] %s", message.data());
+    else {
+        reinterpret_cast<ColorPrint>((*static_cast<void***>(cvar))[25])(cvar, &prefix_color, "%s", "[gamesense] ");
+        reinterpret_cast<Print>((*static_cast<void***>(cvar))[26])(cvar, "%s", message.data());
+    }
     if (script && script::has_output(*script)) {
         message[length] = '\0';
         script::dispatch_output(*script, std::string_view(message.data(), length), 0xFFFFFFFFu);
