@@ -112,8 +112,10 @@ void NativeCatalog::initialize(ui::SkinsMenu& menu) {
         return;
     directory += u"\\csgo\\scripts\\items\\items_game.txt";
     auto contents = files_.read_file(directory);
-    if (contents && !contents->empty())
+    if (contents && !contents->empty()) {
+        image_catalog_ = parse_image_catalog(*contents);
         parse_weapon_icons(*contents);
+    }
 }
 void NativeCatalog::parse_weapon_icons(std::string_view text) {
     constexpr std::string_view opening = "\t\t\"weapon_icons\"\r\n\t\t{\r\n";

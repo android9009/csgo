@@ -1,5 +1,6 @@
 #pragma once
 #include "skeet/skins/catalog.hpp"
+#include "skeet/skins/image_catalog.hpp"
 #include <map>
 #include <vector>
 
@@ -45,6 +46,8 @@ public:
     }
     std::span<const CatalogChoice> agent_models(std::int32_t team) override;
     std::span<const std::string> agent_paths(std::int32_t team) const;
+    // Raw schema names for loading the installed game's inventory images.
+    const ImageCatalog& image_catalog() const noexcept { return image_catalog_; }
     // Native parser slice 0x433CD830..0x433CDB2B, also usable on captured data.
     void parse_weapon_icons(std::string_view text);
 
@@ -55,6 +58,7 @@ private:
     std::vector<CatalogChoice> gloves_, agents_t_, agents_ct_;
     std::vector<std::string> paths_t_, paths_ct_;
     std::map<std::uint16_t, std::vector<std::uint16_t>> paintkits_;
+    ImageCatalog image_catalog_;
     std::uint32_t maximum_ = 0;
     bool native_agents_consumed_ = false;
 };
