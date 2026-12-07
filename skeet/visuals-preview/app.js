@@ -194,14 +194,14 @@ function settingsPanel() {
   let out=bindRow('Menu key');
   out+=`<div class="control"><label>Menu color</label><span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared('Menu color')] || '#a7ce27')}"></span><input type="color" data-color="Menu color" aria-label="Цвет Menu color" value="${attr(state.colors[shared('Menu color')] || '#a7ce27')}"></span></div>`;
   out+=select('DPI scale',['100%','125%','150%','175%','200%']);
-  return out+checkbox('Lock menu layout')+previewButton('Reset menu layout');
+  return out+checkbox('Lock menu layout')+previewButton('Reset menu layout')+previewButton('Unload')+checkbox('Low FPS warning')+checkbox('Hide from OBS');
 }
 function advancedSettingsPanel() {
   let out='';
-  for(const label of ['Anti-untrusted','Unlock hidden cvars','Allow custom game events','Hide from OBS','Low FPS warning','Multithreading']) out+=checkbox(label);
+  for(const label of ['Anti-untrusted','Unlock hidden cvars','Allow custom game events','Multithreading']) out+=checkbox(label);
   out+=slider('sv_maxunlag2',200,200,1000,'ms')+slider('sv_maxusrcmdprocessticks2',16,4,62,'')+slider('sv_clockcorrection_msecs2',30,0,1000,'ms');
   for(const label of ['sv_maxusrcmdprocessticks_holdaim','Rebuy fix','Fix viewmodel lag','Fix networking','Fix animations','Faster grenade toss']) out+=checkbox(label);
-  return out+previewButton('Unload');
+  return out;
 }
 function render() {
   closePopup();

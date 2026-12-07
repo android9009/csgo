@@ -797,7 +797,20 @@ struct RootMiscTab final : Tab {
         if (!boundary || first == settings.category().elements.end())
             throw std::logic_error("Settings split boundary is missing");
         const std::vector<Widget*> technical(first, settings.category().elements.end());
-        for (auto* control : technical) move_with_alias(settings.category(), control);
+        auto* hide_obs = settings.find(0x643364E6u);
+        auto* fps_warning = settings.find(0x740C32AEu);
+        const auto unload_it = std::find_if(technical.begin(), technical.end(),
+                                            [](const Widget* w) { return w->name == u"Unload"; });
+        if (!hide_obs || !fps_warning || unload_it == technical.end())
+            throw std::logic_error("Menu settings controls are missing");
+        auto* unload = *unload_it;
+        for (auto* control : technical)
+            if (control != hide_obs && control != fps_warning && control != unload)
+                move_with_alias(settings.category(), control);
+        for (auto* control : {unload, fps_warning, hide_obs}) {
+            std::erase(settings.category().elements, control);
+            settings.category().elements.push_back(control);
+        }
         auto* rebuy = miscellaneous.find(0x6ED248E1u);
         if (!rebuy) throw std::logic_error("Rebuy fix control is missing");
         move_with_alias(miscellaneous.category(), rebuy);

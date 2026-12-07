@@ -104,6 +104,6 @@ production startup does not instantiate them or register their configuration,
 so saved configs cannot enable them. Other weapon and movement logic is unchanged.
 
 MISC General follows the original relative order of its remaining controls.
-Settings has menu-only controls on the left and Other settings on the right,
-including Rebuy fix. Moved controls retain their original config descriptors
+Settings has menu controls, Unload, Low FPS warning and Hide from OBS on the
+left and Other settings on the right, including Rebuy fix. Moved controls retain their original config descriptors
 and callbacks; named script references have aliases in their old categories.
