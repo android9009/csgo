@@ -6,14 +6,14 @@ int main() {
     MenuGeometry menu{{660,560},{7,10},{7,6}};
     CategoryGeometry selector{};
     selector.column=0; selector.column_span=24; selector.row_span=-1; selector.fixed_height=55;
-    CategoryGeometry misc{}, movement{}, settings{};
-    for(auto* c : {&misc,&movement,&settings}) {
+    CategoryGeometry misc{}, movement{}, settings{}, advanced{};
+    for(auto* c : {&misc,&movement,&settings,&advanced}) {
         c->column=0; c->column_span=12; c->row=0; c->row_span=24;
     }
-    movement.column = 12;
-    std::array<CategoryGeometry*,4> categories{&selector,&misc,&movement,&settings};
+    movement.column = advanced.column = 12;
+    std::array<CategoryGeometry*,5> categories{&selector,&misc,&movement,&settings,&advanced};
     layout_category_grid(menu,{75,10,categories});
-    for(auto* c : {&misc,&movement,&settings}) {
+    for(auto* c : {&misc,&movement,&settings,&advanced}) {
         assert(c->element.bounds.y >= selector.element.bounds.y + selector.element.bounds.height);
         assert(c->element.bounds.height > 300 && c->element.bounds.width > 180);
         assert(c->element.bounds.width < selector.element.bounds.width);
@@ -21,4 +21,6 @@ int main() {
     assert(movement.element.bounds.x >= misc.element.bounds.x + misc.element.bounds.width);
     assert(misc.element.bounds.y == movement.element.bounds.y);
     assert(misc.element.bounds.y == settings.element.bounds.y);
+    assert(advanced.element.bounds.x >= settings.element.bounds.x + settings.element.bounds.width);
+    assert(advanced.element.bounds.y == settings.element.bounds.y);
 }

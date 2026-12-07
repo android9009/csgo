@@ -768,16 +768,44 @@ struct RootMiscTab final : Tab {
     MiscellaneousMenu miscellaneous;
     MovementMenu movement;
     SettingsMenu settings;
+    Category advanced_settings;
     RootMiscTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"MISC", next, b.identities),
           bindings(b), selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
           selector(selector_category, b.identities),
           miscellaneous(*this, b.configuration, b.identities, b.miscellaneous),
           movement(*this, b.configuration, b.identities),
-          settings(*this, b.configuration, b.identities, b.settings_values, b.settings_runtime) {
+          settings(*this, b.configuration, b.identities, b.settings_values, b.settings_runtime),
+          advanced_settings(this, u"Other settings", {12, 12, 0, 24}, 20, false, b.identities) {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
         selector_category.elements.push_back(&selector);
+        // Move existing controls, not their settings or callbacks. Retain named
+        // script references as aliases in their original categories.
+        auto move_with_alias = [&](Category& source, Widget* control) {
+            const auto label = control->script_name.empty() ? control->name : control->script_name;
+            const auto kind = control->kind;
+            std::erase(source.elements, control);
+            if (!label.empty() && (kind == 3 || kind == 4 || kind == 5 || kind == 6 ||
+                                   kind == 9 || kind == 12 || kind == 13))
+                source.add_script_stub(label, kind, true, b.identities, control);
+            control->parent = &advanced_settings;
+            advanced_settings.elements.push_back(control);
+        };
+        auto* boundary = settings.find(0x851E6ABEu);
+        const auto first = std::find(settings.category().elements.begin(), settings.category().elements.end(), boundary);
+        if (!boundary || first == settings.category().elements.end())
+            throw std::logic_error("Settings split boundary is missing");
+        const std::vector<Widget*> technical(first, settings.category().elements.end());
+        for (auto* control : technical) move_with_alias(settings.category(), control);
+        auto* rebuy = miscellaneous.find(0x6ED248E1u);
+        if (!rebuy) throw std::logic_error("Rebuy fix control is missing");
+        move_with_alias(miscellaneous.category(), rebuy);
+        const auto end = std::find_if(advanced_settings.elements.begin(), advanced_settings.elements.end(),
+                                      [](const Widget* w) { return w->name == u"Fix viewmodel lag"; });
+        advanced_settings.elements.insert(end, rebuy);
+        advanced_settings.elements.pop_back();
+        categories.push_back(&advanced_settings);
         categories.insert(categories.begin(), &selector_category);
         selector.callback_context = this;
         selector.changed = [](void* context, unsigned group) {
@@ -788,12 +816,13 @@ struct RootMiscTab final : Tab {
     void layout_categories() override {
         selector_category.column = 0; selector_category.column_span = 24;
         selector_category.row = 0; selector_category.row_span = -1;
-        for (auto* category : {&miscellaneous.category(), &movement.category(), &settings.category()}) {
+        for (auto* category : {&miscellaneous.category(), &movement.category(), &settings.category(), &advanced_settings}) {
             category->column = 0; category->column_span = 12;
             category->row = 0; category->row_span = 24;
             category->movable = category->resizable = false;
         }
         movement.category().column = 12;
+        advanced_settings.column = 12;
         Tab::layout_categories();
     }
     void select_group(unsigned group) {
@@ -801,9 +830,9 @@ struct RootMiscTab final : Tab {
         selector.selected = group < 3 ? group : 0;
         // The Miscellaneous controls stay in their original category for script
         // lookup and config ownership. The existing construction order has the
-        // combat tools before Reveal competitive ranks and the remaining tools after it.
+        // main tools before Override FOV and the remaining tools after it.
         bool general = false;
-        auto* boundary = miscellaneous.find(0x30E0CFE7u);
+        auto* boundary = miscellaneous.find(0xFC225A4Fu);
         if (!boundary) throw std::logic_error("Misc section boundary is missing");
         for (auto* control : miscellaneous.category().elements) {
             if (control == boundary) general = true;
@@ -818,6 +847,7 @@ struct RootMiscTab final : Tab {
         miscellaneous.category().set_visible(selector.selected < 2);
         movement.category().set_visible(selector.selected == 0);
         settings.category().set_visible(selector.selected == 2);
+        advanced_settings.set_visible(selector.selected == 2);
         selector_category.default_fixed_height = 55;
         selector_category.fixed_height = round_layout_coordinate(55 * selector.current_scale);
         layout_categories();

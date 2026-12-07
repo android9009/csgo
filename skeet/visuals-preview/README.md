@@ -16,3 +16,6 @@ selectors. Slider tracks and value placement follow the recovered game widget;
 values only affect the preview. MISC action buttons are visual-only and do not execute game actions.
 
 MISC uses Main, General and Settings selector pages, with Movement on the right of Main.
+
+On Settings, menu controls are on the left; fixes and advanced controls are on
+the right, including Rebuy fix.

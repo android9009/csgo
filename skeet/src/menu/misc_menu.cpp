@@ -78,32 +78,30 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
     add<Label>(category_, 0, u"Last second defuse", identities);
     key(0x473CC2DE);
 
-    // Matchmaking, information and logging.
+    // Original General order, excluding controls moved to Main and Settings.
+    slider(0xFC225A4F, u"Override FOV", 1, 135, 0xB0);
+    slider(0xCA80F9ED, u"Override zoom FOV", 0, 100, 0x25);
     checkbox(0x30E0CFE7, u"Reveal competitive ranks");
     checkbox(0xD351D519, u"Reveal Overwatch players");
     checkbox(0x141F80B7, u"Auto-accept matchmaking")
         .callbacks.push_back({this, auto_accept_changed});
-    checkbox(0x6ED248E1, u"Rebuy fix");
+    checkbox(0x9F6C4676, u"Clan tag spammer");
     checkbox(0x5086BCF5, u"Log weapon purchases");
     checkbox(0x0CE14F5A, u"Log damage dealt");
-    checkbox(0x245CEDB5, u"Persistent kill feed");
-    checkbox(0x52EADF91, u"Draw console output");
-    add<Button>(category_, 0, u"Dump MM wins", Point{158, 28},
-                WidgetCallback{this, dump_matchmaking_wins}, identities);
-    checkbox(0x9F6C4676, u"Clan tag spammer");
-    add<Button>(category_, 0, u"Steal player name", Point{158, 28},
-                WidgetCallback{this, steal_player_name}, identities);
-
-    // Camera, networking and client utilities.
-    slider(0xFC225A4F, u"Override FOV", 1, 135, 0xB0);
-    slider(0xCA80F9ED, u"Override zoom FOV", 0, 100, 0x25);
-    add<Label>(category_, 0, u"Free look", identities);
-    key(0x77D31850);
     auto& ping = checkbox(0x916F47DA, u"Ping spike");
     ping.callbacks.push_back({this, ping_spike_changed});
     key(0x3C4135FF);
     tie(3, ping, slider(0xC5290E81, u"", 1, 200, 0x0073006D));
+    add<Label>(category_, 0, u"Free look", identities);
+    key(0x77D31850);
+    checkbox(0x245CEDB5, u"Persistent kill feed");
     checkbox(0x177AB88C, u"Disable sv_pure");
+    checkbox(0x6ED248E1, u"Rebuy fix");
+    checkbox(0x52EADF91, u"Draw console output");
+    add<Button>(category_, 0, u"Steal player name", Point{158, 28},
+                WidgetCallback{this, steal_player_name}, identities);
+    add<Button>(category_, 0, u"Dump MM wins", Point{158, 28},
+                WidgetCallback{this, dump_matchmaking_wins}, identities);
 }
 MiscellaneousMenu::~MiscellaneousMenu() {
     std::erase(tab_.categories, &category_);

@@ -173,13 +173,12 @@ function miscCombatPanel() {
   return out+checkbox('Super toss')+bindRow('Last second defuse');
 }
 function miscGeneralPanel() {
-  let out='';
-  for(const label of ['Reveal competitive ranks','Reveal Overwatch players','Auto-accept matchmaking','Rebuy fix','Log weapon purchases','Log damage dealt','Persistent kill feed','Draw console output']) out+=checkbox(label);
-  out+=previewButton('Dump MM wins')+checkbox('Clan tag spammer')+previewButton('Steal player name');
-  out+=slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%')+bindRow('Free look');
+  let out=slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%');
+  for(const label of ['Reveal competitive ranks','Reveal Overwatch players','Auto-accept matchmaking','Clan tag spammer','Log weapon purchases','Log damage dealt']) out+=checkbox(label);
   out+=checkbox('Ping spike',{bind:true});
   if(active('Ping spike')) out+=slider('Ping spike amount',100,1,200,'ms');
-  return out+checkbox('Disable sv_pure');
+  out+=bindRow('Free look')+checkbox('Persistent kill feed')+checkbox('Disable sv_pure')+checkbox('Draw console output');
+  return out+previewButton('Steal player name')+previewButton('Dump MM wins');
 }
 function movementPanel() {
   let out=checkbox('Bunny hop')+checkbox('Easy strafe')+checkbox('Air strafe');
@@ -195,10 +194,13 @@ function settingsPanel() {
   let out=bindRow('Menu key');
   out+=`<div class="control"><label>Menu color</label><span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared('Menu color')] || '#a7ce27')}"></span><input type="color" data-color="Menu color" aria-label="Цвет Menu color" value="${attr(state.colors[shared('Menu color')] || '#a7ce27')}"></span></div>`;
   out+=select('DPI scale',['100%','125%','150%','175%','200%']);
-  out+=checkbox('Lock menu layout')+previewButton('Reset menu layout');
+  return out+checkbox('Lock menu layout')+previewButton('Reset menu layout');
+}
+function advancedSettingsPanel() {
+  let out='';
   for(const label of ['Anti-untrusted','Unlock hidden cvars','Allow custom game events','Hide from OBS','Low FPS warning','Multithreading']) out+=checkbox(label);
   out+=slider('sv_maxunlag2',200,200,1000,'ms')+slider('sv_maxusrcmdprocessticks2',16,4,62,'')+slider('sv_clockcorrection_msecs2',30,0,1000,'ms');
-  for(const label of ['sv_maxusrcmdprocessticks_holdaim','Fix viewmodel lag','Fix networking','Fix animations','Faster grenade toss']) out+=checkbox(label);
+  for(const label of ['sv_maxusrcmdprocessticks_holdaim','Rebuy fix','Fix viewmodel lag','Fix networking','Fix animations','Faster grenade toss']) out+=checkbox(label);
   return out+previewButton('Unload');
 }
 function render() {
@@ -216,9 +218,10 @@ function render() {
   if(state.section==='Misc') {
     if(state.miscTab==='Main') {
       panels.innerHTML=`<div class="panel-column">${group('Miscellaneous',miscCombatPanel(),'misc-page')}</div><div class="panel-column">${group('Movement',movementPanel(),'misc-page')}</div>`;
+    } else if(state.miscTab==='General') {
+      panels.innerHTML=`<div class="panel-column">${group('Miscellaneous',miscGeneralPanel(),'misc-page')}</div><div class="panel-column"></div>`;
     } else {
-      const [title,renderPage]=state.miscTab==='General'?['Miscellaneous',miscGeneralPanel]:['Settings',settingsPanel];
-      panels.innerHTML=`<div class="panel-column">${group(title,renderPage(),'misc-page')}</div><div class="panel-column"></div>`;
+      panels.innerHTML=`<div class="panel-column">${group('Settings',settingsPanel(),'misc-page')}</div><div class="panel-column">${group('Other settings',advancedSettingsPanel(),'misc-page')}</div>`;
     }
   } else if(state.tab==='World') {
     panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;

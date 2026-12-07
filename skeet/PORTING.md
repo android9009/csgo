@@ -94,12 +94,16 @@ pose and its existing color; Ragdolls use their own visible material and color.
 These rendering changes have not been verified in game.
 
 MISC has a Select tab bar with Main, General and Settings pages; Movement is on the right of Main.
-The existing Miscellaneous category retains its controls and config ownership;
-Main and General filter its rows, while Movement and Settings retain their
-own categories. Saved values, bindings and feature logic are unchanged. The
+Main and General filter the remaining Miscellaneous rows; Movement has its
+own category. Saved descriptors, bindings and feature logic are unchanged. The
 browser preview mirrors these pages; action buttons only simulate the menu.
 
 Knifebot and Zeusbot controls and production command-owner registrations have
 been removed. Their legacy implementations remain in the source tree, but the
 production startup does not instantiate them or register their configuration,
 so saved configs cannot enable them. Other weapon and movement logic is unchanged.
+
+MISC General follows the original relative order of its remaining controls.
+Settings has menu-only controls on the left and Other settings on the right,
+including Rebuy fix. Moved controls retain their original config descriptors
+and callbacks; named script references have aliases in their old categories.

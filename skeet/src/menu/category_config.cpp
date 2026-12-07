@@ -18,6 +18,10 @@ std::uint32_t lookup_hash(std::u16string_view name) noexcept {
     return category_name_hash(name.size() < 64 ? name : std::u16string_view{});
 }
 const void* widget_value(const Widget& widget) {
+    // Script aliases are base Widget objects, not instances of their advertised
+    // kind. Follow their real target before accessing a typed value.
+    if (widget.script_stub)
+        return widget.script_target ? widget_value(*widget.script_target) : nullptr;
     switch (widget.kind) {
     case 3:
         return static_cast<const Checkbox&>(widget).value;
@@ -80,6 +84,8 @@ std::vector<ConfigDescriptor*> collect_category_config(Category& category,
                                                        ConfigLink& registry) { // 0x433E8D40
     std::vector<ConfigDescriptor*> descriptors;
     for (auto* widget : std::span(category.elements)) {
+        if (widget->script_stub && !widget->script_target)
+            continue;
         switch (widget->kind) {
         case 0:
         case 1:
