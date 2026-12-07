@@ -13,23 +13,12 @@ void log_shot_fire(const ShotLogSettings& settings, misc::NormalLog& output,
     const auto& point = candidate.primary;
     const auto& record = evaluation.record.header;
     const auto used = evaluation.rebuild_usage;
-    const char* prefix = used.animation.matrices
-        ? (used.extrapolated_pose ? "yes anim | yes extrap " : "yes anim | no extrap ")
-        : (used.extrapolated_pose ? "no anim | yes extrap " : "no anim | no extrap ");
-    constexpr std::uint32_t green = 0xFF60DC55u;
-    if (!settings.detailed.value) {
-        if (used.extrapolated_pose)
-            output.console_prefixed(prefix, green, "#%d +%dt", id, evaluation.extrapolation_ticks);
-        else {
-            const auto status = evaluation.forecast_status;
-            const char* detail = status == PoseForecastStatus::rejected ? " (forecast rejected)"
-                               : status == PoseForecastStatus::submitted ? " (history selected)" : "";
-            output.console_prefixed(prefix, green, "#%d%s", id, detail);
-        }
+    // Per-shot animation/extrapolation status was unconditional console spam.
+    // Keep optional detailed diagnostics and all feedback/resolver processing.
+    if (!settings.detailed.value)
         return;
-    }
     const auto policy = evaluation.settings.scan_policy();
-    output.console_prefixed(prefix, green,
+    output.console_format(
         "[rage] FIRE "
         "id=%d cmd=%d target=%u hp=%d record_tick=%d selected_tick=%d cmd_tick=%d "
         "hitbox=%d group=%d point=(%.2f,%.2f,%.2f) damage=%d/min%d hc=%.2f%%/min%.2f%% "
@@ -61,13 +50,8 @@ void log_shot_result(const ShotLogSettings& settings, misc::NormalLog& output,
                      const ShotRecordView& shot, bool hit, std::uint32_t reason,
                      std::int32_t target, std::int32_t group, std::int32_t damage) {
     const auto event = shot.script_shot();
-    if (!settings.detailed.value) {
-        if (hit)
-            output.console_format("#%d HIT %d dmg", event.id, damage);
-        else
-            output.console_format("#%d %s", event.id, reason == 5 ? "UNCONFIRMED" : "MISS");
+    if (!settings.detailed.value)
         return;
-    }
     // Choke reconciliation can change words[3]; words[1] is the firing command.
     const auto command = std::bit_cast<std::int32_t>(shot.record.words[1]);
     const auto& record = shot.record.state.record.header;

@@ -44,7 +44,11 @@ inline void apply_legit_air_strafe(UserCommand& command, std::int16_t mouse_x,
                                    float maximum_move) noexcept {
     if (!mouse_x)
         return;
-    command.buttons &= ~(move_left_button | move_right_button);
+    // With W/S held the engine normalizes diagonal input, weakening the
+    // requested A/D strafe. Keep forward movement when not turning, but use
+    // a pure lateral command for the tick in which the mouse actually moves.
+    command.forward_move = 0.0f;
+    command.buttons &= ~(forward_button | back_button | move_left_button | move_right_button);
     if (mouse_x < 0) {
         command.buttons |= move_left_button;
         command.side_move = -maximum_move;
