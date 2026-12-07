@@ -2,6 +2,7 @@
 #include "skeet/skins/widget_setters.hpp"
 #include "skeet/skins/catalog_sort.hpp"
 #include "skeet/skins/models.hpp"
+#include "skeet/skins/team_loadout.hpp"
 #include "config_binding.hpp"
 #include <algorithm>
 #include <stdexcept>
@@ -130,10 +131,15 @@ void SkinsMenu::refresh() {
 }
 void SkinsMenu::select_weapon(std::int32_t item, std::int32_t team) {
     selected_weapon_ = item;
+    if (team == 2 || team == 3) selected_weapon_team_ = team;
+    else team = selected_weapon_team_;
     const auto slot = skins::weapon_config_slot(item, team);
     if (slot < 0)
         return;
-    auto& r = static_cast<skins::WeaponSkinsConfig&>(descriptor(settings_, 0xB6218FEC)).value[slot];
+    auto& legacy = static_cast<skins::WeaponSkinsConfig&>(descriptor(settings_, 0xB6218FEC));
+    auto* teams = skins::find_team_weapon_config(settings_.descriptors);
+    auto& r = const_cast<skins::WeaponSkin&>(skins::effective_weapon_skin(
+        legacy, teams ? &teams->value : nullptr, item, team, slot));
     enabled_->value = &r.enabled;
     enabled_->config_loaded();
     stattrak_->value = &r.stattrak;
@@ -283,8 +289,24 @@ bool SkinsMenu::browser_item_equipped(const skins::BrowserItem& item, std::int32
         const auto* model = skins::knife_model(*value<IntegerConfig>(settings_, ct ? 0xB3C4B6CA : 0xE0BDA969));
         if (!*value<BooleanConfig>(settings_, ct ? 0xD4F2A320 : 0xD347BC87) || !model || model->definition != item.definition) return false;
     }
-    const auto& record = static_cast<skins::WeaponSkinsConfig&>(descriptor(settings_, 0xB6218FEC)).value[slot];
+    const auto& legacy = static_cast<skins::WeaponSkinsConfig&>(descriptor(settings_, 0xB6218FEC));
+    const auto* teams = skins::find_team_weapon_config(settings_.descriptors);
+    const auto& record = skins::effective_weapon_skin(legacy, teams ? &teams->value : nullptr, item.definition, team, slot);
     return record.enabled && record.paintkit == item.paint;
+}
+std::optional<skins::BrowserItem> SkinsMenu::equipped_browser_weapon(std::int32_t item, std::int32_t team) const {
+    const int slot = skins::weapon_config_slot(item, team);
+    if (slot < 0) return {};
+    if (item >= 500) {
+        const bool ct = team == 3;
+        const auto* model = skins::knife_model(*value<IntegerConfig>(settings_, ct ? 0xB3C4B6CA : 0xE0BDA969));
+        if (!*value<BooleanConfig>(settings_, ct ? 0xD4F2A320 : 0xD347BC87) || !model || model->definition != item) return {};
+    }
+    const auto& legacy = static_cast<skins::WeaponSkinsConfig&>(descriptor(settings_, 0xB6218FEC));
+    const auto* teams = skins::find_team_weapon_config(settings_.descriptors);
+    const auto& record = skins::effective_weapon_skin(legacy, teams ? &teams->value : nullptr, item, team, slot);
+    if (!record.enabled || record.paintkit < 0 || record.paintkit > 65535) return {};
+    return skins::BrowserItem{item, record.paintkit, record.quality, record.seed, record.stattrak};
 }
 bool SkinsMenu::equip_browser_item(const skins::BrowserItem& item, std::int32_t team) {
     if ((team != 2 && team != 3) || item.definition <= 0 ||
@@ -331,6 +353,16 @@ bool SkinsMenu::equip_browser_item(const skins::BrowserItem& item, std::int32_t 
         if (model < 0) return false;
     }
     auto& records = static_cast<skins::WeaponSkinsConfig&>(descriptor(settings_, 0xB6218FEC)).value;
+    if (skins::team_weapon_supported(item.definition, team)) {
+        auto* teams = skins::find_team_weapon_config(settings_.descriptors);
+        if (!teams) return false;
+        auto& record = teams->value[skins::team_weapon_index(item.definition, team)];
+        record = {1, std::uint8_t(item.stattrak != 0), 1, std::clamp(item.quality, 0, 100),
+                  std::clamp(item.seed, 0, 1000), item.paint};
+        if (selected_weapon_ == item.definition && selected_weapon_team_ == team) select_weapon(item.definition, team);
+        refresh();
+        return true;
+    }
     auto& record = records[std::size_t(slot)];
     record.paintkit = item.paint;
     record.quality = std::clamp(item.quality, 0, 100);
@@ -357,7 +389,10 @@ void SkinsMenu::update_equipped_browser_item(const skins::BrowserItem& item) {
     for (const auto team : {2, 3}) {
         const auto slot = skins::weapon_config_slot(item.definition, team);
         if (slot < 0) continue;
-        auto& record = records[std::size_t(slot)];
+        auto* teams = skins::find_team_weapon_config(settings_.descriptors);
+        auto* override_record = skins::team_weapon_supported(item.definition, team) && teams
+            ? &teams->value[skins::team_weapon_index(item.definition, team)] : nullptr;
+        auto& record = override_record && override_record->reserved == 1 ? *override_record : records[std::size_t(slot)];
         if (!record.enabled || record.paintkit != item.paint) continue;
         if (item.definition >= 500) {
             const auto selection = *value<IntegerConfig>(settings_, team == 3 ? 0xB3C4B6CA : 0xE0BDA969);
@@ -371,7 +406,7 @@ void SkinsMenu::update_equipped_browser_item(const skins::BrowserItem& item) {
         changed = true;
     }
     if (changed) {
-        if (selected_weapon_ == item.definition) select_weapon(item.definition, selected_team_);
+        if (selected_weapon_ == item.definition) select_weapon(item.definition, selected_weapon_team_);
         refresh();
     }
 }
@@ -402,8 +437,11 @@ void SkinsMenu::filter_changed(void* p, Widget&) {
 void SkinsMenu::enabled_changed(void* p, Widget&) {
     auto& s = *static_cast<SkinsMenu*>(p);
     auto& a = static_cast<skins::WeaponSkinsConfig&>(descriptor(s.settings_, 0xB6218FEC)).value;
-    if (skins::synchronize_enabled(a, s.enabled_bits_))
-        s.refresh();
+    const bool legacy_changed = skins::synchronize_enabled(a, s.enabled_bits_);
+    auto* teams = skins::find_team_weapon_config(s.settings_.descriptors);
+    const bool team_override = teams && skins::team_weapon_supported(s.selected_weapon_, s.selected_weapon_team_) &&
+        teams->value[skins::team_weapon_index(s.selected_weapon_, s.selected_weapon_team_)].reserved == 1;
+    if (legacy_changed || team_override) s.refresh();
 }
 void SkinsMenu::paint_changed(void* p, Widget&) {
     auto& s = *static_cast<SkinsMenu*>(p);

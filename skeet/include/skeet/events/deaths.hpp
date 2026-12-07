@@ -35,6 +35,7 @@ struct DeathWeaponIcons {
 struct StatTrakDeath {
     // The menu, configuration loader and death event share descriptor B6218FEC.
     const skins::WeaponSkinsConfig& weapons;
+    ConfigLink* config_registry = nullptr;
     void player_death(GameEventReader&, const DeathBindings&,
                       const WeaponDeathOffsets&); // 43336CC1
 };

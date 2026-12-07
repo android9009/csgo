@@ -40,14 +40,14 @@ public:
                             InventoryOwnerBindings shared)
         : memory(lifecycle.memory), bindings(shared),
           command(shared.menu, shared.refresh, shared.offsets, shared.classification),
-          stattrak{shared.weapons}, death_listener{stattrak, shared.death, shared.death_offsets} {
+          stattrak{shared.weapons, &registry.descriptors}, death_listener{stattrak, shared.death, shared.death_offsets} {
         lifecycle.append(this); //434902E7 /433676A0; primary table still null
         commands.append(command_receiver, &command); //434902EF /43345EBC
         // The runtime retains the owner's later resolver capture cell.
         inventory.emplace(bindings.weapons,
                           NativeInventoryBindings{bindings.engine_client, resolver,
                                                   bindings.counter_rows, bindings.counters,
-                                                  bindings.offsets},
+                                                  bindings.offsets, &registry.descriptors},
                           bindings.random, bindings.refresh);
         updates.append_inventory(entity_receiver, *inventory); //434902F7 /4333BF32
         vtable = lifecycle_table.data(); //434902FC

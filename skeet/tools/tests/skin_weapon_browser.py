@@ -7,9 +7,9 @@ cache = (root/'src/render/icon_cache.cpp').read_text()
 assert 'struct SkinWeaponBrowser final : Widget' in ui
 assert 'u"Knives"' in ui and '{512,7,u"Falchion Knife"}' in ui
 assert 'select(weapon, options[index])' in ui
-assert 'browser.menu.equip_browser_item(d,team)' in ui
+assert 'menu.equip_browser_item(draft, selected_side)' in ui
 assert 'browser.menu.update_equipped_browser_item(browser.draft)' in ui
-assert 'skins::browser_add(browser.inventory.value,d)' in ui
+assert 'skins::browser_add(inventory.value, draft)' in ui
 assert 'descriptors.push_back(&skins->browser.inventory)' in ui
 assert 'ConfigType::integer_array' in ui and 'append_config_link(config.descriptors, inventory)' in ui
 assert 'const auto slot = skins::weapon_config_slot(item.definition, team)' in menu
@@ -28,9 +28,9 @@ assert '0xffcccccc,0x80,0,text' in ui
 print('Browser and item inputs enabled; labels use normal font; legacy panels hidden')
 
 assert 'u"Gloves",u"Agents"' in ui and 'u"Gloves",u"Agents",u"Masks"' not in ui
-assert 'catalog.glove_models()' in ui and 'catalog.agent_models(team)' in ui
+assert 'catalog.glove_models()' in ui and 'catalog.agent_models(selected_side)' in ui
 assert 'skins::browser_is_mask(item)' in ui and 'skins::browser_is_agent(item)' in ui
-assert 'skins::browser_agent_team(d.definition)==team' in ui
+assert 'skins::browser_agent_team(draft.definition) != selected_side' in ui
 assert 'browser.no_attributes(d.definition)' in ui
 for value in ['0x5101537E', '0x7439E8B5', '0x7CFD0011', '0xE13F61E0', '0xE5249CA0', '0x3A8EF907', '0x8191D9BC', '0x3EB3F20B', '0x6CAF4832', '0x191A5A61', '0x82097AD3', '0x588FC522', '0xF6D4D395', '0xDE88B6DC']:
     assert value in menu, value
@@ -44,14 +44,18 @@ assert 'item_category(this,u"Item",{15,9,0,24}' in ui
 assert 'preview_height()' in ui and 'buttons_y()' in ui and 'browser.group == 9 ? px(230) : 0' in ui
 assert 'y>=buttons_y()' in ui and 'y+buttons_y()' in ui
 assert 'const bool show = browser.group == 9' in ui
-assert 'skins::browser_agent_team(browser.draft.definition)' in ui
+assert 'const int team = browser.selected_side' in ui
 assert 'mask_model.value = reinterpret_cast<std::uint32_t*>' in ui
 assert 'item.definition > 0 && !skins::browser_is_mask(item.definition)' in ui
 assert '0xF6D4D395 : 0xDE88B6DC' in ui and '0x82097AD3 : 0x588FC522' in ui
 print('Glove model thumbnails, agent image paths and team-specific mask changer wired')
-assert 'browser.menu.browser_item_equipped(d, 2)' in ui
-assert 'browser.menu.browser_item_equipped(d, 3)' in ui
-assert 'equipped_t ? u"Equipped T"' in ui and 'equipped_ct ? u"Equipped CT"' in ui
+assert 'browser.menu.browser_item_equipped(d,2)' in ui
+assert 'browser.menu.browser_item_equipped(d,3)' in ui
+assert 'browser.select_side(x < geometry.bounds.width/2 ? 2 : 3)' in ui
+assert 'u"Equip T"' not in ui and 'u"Equip CT"' not in ui
+assert 'menu.equipped_browser_weapon(item, selected_side)' in ui
+assert 'weapon_allowed(w.id, selected_side)' in ui
+assert 'descriptors.push_back(&skins->browser.team_loadout)' in ui
 assert 'equipped ? accent' in ui
 assert 'inventory_migration' in ui and '0x72F78021u' in ui
 assert 'browser.migrate_legacy_inventory();' in ui

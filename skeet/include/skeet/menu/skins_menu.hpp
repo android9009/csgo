@@ -21,6 +21,7 @@ public:
     bool choose_paintkit(std::uint16_t item, std::uint16_t paint);
     bool equip_browser_item(const skins::BrowserItem& item, std::int32_t team);
     bool browser_item_equipped(const skins::BrowserItem& item, std::int32_t team) const;
+    std::optional<skins::BrowserItem> equipped_browser_weapon(std::int32_t item, std::int32_t team) const;
     void update_equipped_browser_item(const skins::BrowserItem& item);
     std::int32_t selected_paintkit() const noexcept;
     void initialize_schema_options();
@@ -34,6 +35,7 @@ public:
     std::int32_t selected_team() const noexcept {
         return selected_team_;
     }
+    std::int32_t selected_weapon_team() const noexcept { return selected_weapon_team_; }
 
 private:
     static void team_changed(void*, Widget&);
@@ -54,7 +56,7 @@ private:
     skins::Refresh& refresh_;
     Category models_;
     std::unique_ptr<Category> weapon_;
-    std::int32_t selected_weapon_ = 0, selected_team_ = 3;
+    std::int32_t selected_weapon_ = 0, selected_team_ = 3, selected_weapon_team_ = 3;
     std::array<std::uint32_t, 32> enabled_bits_{};
     std::uint8_t knife_state_ = 0, glove_state_ = 0, mask_state_ = 0;
     Slider *team_ = nullptr, *weapon_selector_ = nullptr, *quality_ = nullptr, *seed_ = nullptr;

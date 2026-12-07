@@ -26,6 +26,7 @@
 #include "skeet/misc/settings_runtime.hpp"
 #include "skeet/skins/native_catalog.hpp"
 #include "skeet/skins/models.hpp"
+#include "skeet/skins/team_loadout.hpp"
 #include "skeet/script/owner.hpp"
 #include "skeet/script/cvar_api.hpp"
 #include <cmath>
@@ -1385,9 +1386,11 @@ struct SkinWeaponBrowser final : Widget {
     IconCache& icons;
     ConfigValue<skins::BrowserInventory> inventory;
     IntegerConfig inventory_migration;
+    skins::TeamWeaponConfig team_loadout;
     ConfigRegistries& config;
     skins::BrowserItem draft{};
     unsigned group = 1;
+    int selected_side = 2;
     std::uint16_t weapon = 0;
     int scroll = 0;
     float scale = 1.f;
@@ -1404,8 +1407,16 @@ struct SkinWeaponBrowser final : Widget {
         inventory.serialized_size = sizeof(inventory.value);
         append_config_link(config.descriptors, inventory);
         initialize_integer_config(config.descriptors, inventory_migration, 0x72F78021u, 0);
+        team_loadout.hash = skins::team_loadout_hash;
+        team_loadout.type = ConfigType::integer_array;
+        team_loadout.serialized_size = sizeof(team_loadout.value);
+        append_config_link(config.descriptors, team_loadout);
     }
     ~SkinWeaponBrowser() override {
+        if (team_loadout.previous && team_loadout.next) {
+            team_loadout.previous->next = team_loadout.next;
+            team_loadout.next->previous = team_loadout.previous;
+        }
         if (inventory_migration.previous && inventory_migration.next) {
             inventory_migration.previous->next = inventory_migration.next;
             inventory_migration.next->previous = inventory_migration.previous;
@@ -1458,9 +1469,16 @@ struct SkinWeaponBrowser final : Widget {
     }
     void dpi_changed(float factor, const SliderMetrics& metrics) override { scale = factor; resize(metrics); }
     void reset_input() override { held = false; Widget::reset_input(); }
+    static bool weapon_allowed(int id, int team) {
+        switch (id) {
+            case 4: case 7: case 11: case 13: case 17: case 29: case 30: case 39: return team == 2;
+            case 3: case 8: case 10: case 16: case 27: case 32: case 34: case 38: case 60: case 61: return team == 3;
+            default: return true;
+        }
+    }
     std::vector<Weapon> group_weapons() const {
         std::vector<Weapon> result;
-        for (auto w : weapons) if (w.group == group) result.push_back(w);
+        for (auto w : weapons) if (w.group == group && weapon_allowed(w.id, selected_side)) result.push_back(w);
         if (group == 8) for (const auto& glove : catalog.glove_models())
             if (glove.value <= 65535) result.push_back({std::uint16_t(glove.value), 8, glove.name.c_str()});
         return result;
@@ -1483,9 +1501,9 @@ struct SkinWeaponBrowser final : Widget {
     std::vector<skins::BrowserItem> category_models() const {
         std::vector<skins::BrowserItem> result;
         if (group == 9) {
-            for (int team : {2, 3}) for (const auto& agent : catalog.agent_models(team))
+            for (const auto& agent : catalog.agent_models(selected_side))
                 if (agent.value < skins::browser_agent_ct_offset)
-                    result.push_back({skins::browser_agent_id(team, int(agent.value)),0,100,0,0});
+                    result.push_back({skins::browser_agent_id(selected_side, int(agent.value)),0,100,0,0});
         }
         return result;
     }
@@ -1510,6 +1528,22 @@ struct SkinWeaponBrowser final : Widget {
         if (auto found = skins::browser_find(inventory.value, item, paint)) draft = inventory.value[*found];
     }
     void save_draft() { if (owned()) skins::browser_add(inventory.value, draft); }
+    bool choose_and_equip() {
+        if (skins::browser_is_agent(draft.definition) && skins::browser_agent_team(draft.definition) != selected_side) return false;
+        if (draft.definition < 500 && !weapon_allowed(draft.definition, selected_side)) return false;
+        const bool already_owned = owned();
+        if (!already_owned && !skins::browser_add(inventory.value, draft)) return false;
+        if (!menu.equip_browser_item(draft, selected_side)) {
+            if (!already_owned) skins::browser_remove(inventory.value, draft.definition, draft.paint);
+            return false;
+        }
+        return true;
+    }
+    void select_side(int side) {
+        if (side == selected_side) return;
+        selected_side = side; weapon = 0; scroll = 0; draft = {};
+        changed();
+    }
     int row_height() const { return px(106); }
     int header_height() const { return weapon ? px(72) : px(52); }
     int count() const { return group == 0 ? int(owned_items().size()) : group >= 9 ? int(category_models().size()) : weapon ? int(paints().size()) : int(group_weapons().size()); }
@@ -1539,13 +1573,13 @@ struct SkinWeaponBrowser final : Widget {
                            std::min(2, x * 3 / std::max(1, geometry.bounds.width));
         if (group == 0) {
             const auto options = owned_items();
-            if (index >= 0 && std::size_t(index) < options.size()) { draft = options[index]; changed(); }
+            if (index >= 0 && std::size_t(index) < options.size()) { draft = options[index]; choose_and_equip(); changed(); }
         } else if (group >= 9) {
             const auto options = category_models();
-            if (index >= 0 && std::size_t(index) < options.size()) { select(options[index].definition, 0); changed(); }
+            if (index >= 0 && std::size_t(index) < options.size()) { select(options[index].definition, 0); choose_and_equip(); changed(); }
         } else if (weapon) {
             const auto options = paints();
-            if (index >= 0 && std::size_t(index) < options.size()) select(weapon, options[index]);
+            if (index >= 0 && std::size_t(index) < options.size()) { select(weapon, options[index]); choose_and_equip(); }
         } else {
             const auto options = group_weapons();
             if (index >= 0 && std::size_t(index) < options.size()) { weapon = options[index].id; scroll = 0; }
@@ -1639,14 +1673,18 @@ struct SkinWeaponBrowser final : Widget {
             const int paint = group==0 ? all_owned[i].paint : group>=9 ? 0 : weapon ? all_paints[i] : -1;
             q.rectangle({x+left,cy,cw,ch,0xff1c1c1c});
             q.rectangle_outline({x+left,cy,cw,ch,paint >= 0 && draft.definition==item && draft.paint==paint ? accent : 0xff343434},1);
-            draw_image(q,x+left+px(4),cy+px(3),cw-px(8),px(65),item,paint,budget);
+            const auto equipped = paint < 0 && !is_glove(item) ? menu.equipped_browser_weapon(item, selected_side) : std::nullopt;
+            draw_image(q,x+left+px(4),cy+px(3),cw-px(8),px(65),item,equipped ? equipped->paint : paint,budget);
             const bool direct = skins::browser_is_agent(item) || skins::browser_is_mask(item);
             const auto title=paint>=0 && !direct ? paint_name(paint) : item_name(item);
             q.text(x+left+px(5),cy+ch-px(28),0xffdddddd,0,std::max(0,cw-px(10)),title);
             auto subtitle = paint>=0 && !direct ? item_name(item) : std::u16string{};
             if (skins::browser_is_agent(item)) subtitle = skins::browser_agent_team(item)==3 ? u"CT side" : u"T side";
             else if (skins::browser_is_mask(item)) subtitle = u"Mask";
-            if (paint<0) { const auto n=std::to_string(catalog.paintkits(std::uint16_t(item)).size())+" skins"; subtitle.assign(n.begin(),n.end()); }
+            if (paint<0) {
+                if (equipped) subtitle = paint_name(equipped->paint);
+                else { const auto n=std::to_string(catalog.paintkits(std::uint16_t(item)).size())+" skins"; subtitle.assign(n.begin(),n.end()); }
+            }
             q.text(x+left+px(5),cy+ch-px(14),0xff888888,0,std::max(0,cw-px(10)),subtitle);
         }
         q.set_bounds(prior);
@@ -1670,10 +1708,11 @@ struct SkinItemPanel final : Widget {
         geometry.bounds.height = std::max(px(245), parent->geometry.bounds.height - px(45) - reserve);
     }
     void resize(const SliderMetrics&) override { resize_panel(); }
-    int buttons_y() const { return geometry.bounds.height - px(53); }
+    int preview_top() const { return px(29); }
+    int buttons_y() const { return geometry.bounds.height - px(23); }
     int preview_height() const {
         const bool attributes = browser.draft.definition > 0 && !browser.no_attributes(browser.draft.definition);
-        return std::max(px(77), buttons_y() - px(attributes ? 101 : 8));
+        return std::max(px(77), buttons_y() - preview_top() - px(attributes ? 101 : 8));
     }
     void dpi_changed(float s,const SliderMetrics& m) override { scale=s; resize(m); }
     void reset_input() override { held=false; drag=0; Widget::reset_input(); }
@@ -1688,10 +1727,10 @@ struct SkinItemPanel final : Widget {
     bool mouse(const InputMessage& m,Point p) override {
         const int x=p.x-geometry.bounds.x,y=p.y-geometry.bounds.y;
         if (m.message==0x200 && drag) { update_slider(x); return true; }
-        if (m.message==0x201 && hit_test(p) && browser.draft.definition>0) {
+        if (m.message==0x201 && hit_test(p)) {
             held=true;
-            if (!browser.no_attributes(browser.draft.definition)) {
-                const int top = preview_height();
+            if (browser.draft.definition > 0 && !browser.no_attributes(browser.draft.definition)) {
+                const int top = preview_top() + preview_height();
                 if (y>=top+px(18) && y<top+px(36)) drag=1;
                 else if (y>=top+px(51) && y<top+px(69)) drag=2;
             }
@@ -1706,56 +1745,59 @@ struct SkinItemPanel final : Widget {
             return true;
         }
         if (!hit_test(p)) return true;
+        if (y < px(22)) { browser.select_side(x < geometry.bounds.width/2 ? 2 : 3); return true; }
         auto& d=browser.draft;
-        if (!browser.no_attributes(d.definition) && y>=preview_height()+px(75) && y<preview_height()+px(96)) {
+        if (d.definition <= 0) return true;
+        if (!browser.no_attributes(d.definition) && y>=preview_top()+preview_height()+px(75) && y<preview_top()+preview_height()+px(96)) {
             d.stattrak=!d.stattrak; browser.save_draft();
             if (browser.owned()) browser.menu.update_equipped_browser_item(d);
         }
-        else if (y>=buttons_y() && y<buttons_y()+px(23) && browser.owned()) {
-            const auto team=x<geometry.bounds.width/2 ? 2 : 3;
-            if (!skins::browser_is_agent(d.definition) || skins::browser_agent_team(d.definition)==team)
-                browser.menu.equip_browser_item(d,team);
-        }
-        else if (y>=buttons_y()+px(30) && y<buttons_y()+px(53)) {
-            if (browser.owned()) skins::browser_remove(browser.inventory.value,d.definition,d.paint);
-            else skins::browser_add(browser.inventory.value,d);
+        else if (y>=buttons_y() && y<buttons_y()+px(23) && browser.owned() &&
+                 !browser.menu.browser_item_equipped(d, 2) && !browser.menu.browser_item_equipped(d, 3)) {
+            skins::browser_remove(browser.inventory.value,d.definition,d.paint);
         }
         return true;
     }
     void draw(RenderQueue& q,Point origin,std::uint32_t accent) const override {
         const int x=origin.x+geometry.bounds.x,y=origin.y+geometry.bounds.y,w=geometry.bounds.width;
         const auto& d=browser.draft;
-        if (d.definition<=0) { q.text(x,y,0xff999999,0,w,u"Select a skin"); return; }
-        const int preview = preview_height();
-        q.rectangle({x,y,w,preview,0xff202020}); q.rectangle_outline({x,y,w,preview,0xff393939},1);
-        bool budget=true; browser.draw_image(q,x+px(3),y+px(2),w-px(6),std::max(1,preview-px(32)),d.definition,d.paint,budget);
+        for (int side : {2, 3}) {
+            const int bx = x + (side == 3 ? w/2+px(2) : 0), bw = w/2-px(2);
+            q.rectangle({bx,y,bw,px(22),0xff242424});
+            q.rectangle_outline({bx,y,bw,px(22),side == browser.selected_side ? accent : 0xff101010},1);
+            q.text(bx+bw/2,y+px(11),side == browser.selected_side ? accent : 0xff999999,0x10,bw,side == 2 ? u"T" : u"CT");
+        }
+        if (d.definition<=0) { q.text(x,y+preview_top(),0xff999999,0,w,u"Select a skin"); return; }
+        const int preview = preview_height(), top = preview_top();
+        q.rectangle({x,y+top,w,preview,0xff202020}); q.rectangle_outline({x,y+top,w,preview,0xff393939},1);
+        bool budget=true; browser.draw_image(q,x+px(3),y+top+px(2),w-px(6),std::max(1,preview-px(32)),d.definition,d.paint,budget);
         const bool direct = skins::browser_is_agent(d.definition) || skins::browser_is_mask(d.definition);
-        q.text(x+px(5),y+preview-px(27),0xffeeeeee,0,w-px(10),direct ? browser.item_name(d.definition) : browser.paint_name(d.paint));
-        q.text(x+px(5),y+preview-px(14),0xff999999,0,w-px(10),direct ? (skins::browser_is_agent(d.definition) ? (skins::browser_agent_team(d.definition)==3 ? u"CT side" : u"T side") : u"Mask") : browser.item_name(d.definition));
+        q.text(x+px(5),y+top+preview-px(27),0xffeeeeee,0,w-px(10),direct ? browser.item_name(d.definition) : browser.paint_name(d.paint));
+        const bool unavailable = (skins::browser_is_agent(d.definition) && skins::browser_agent_team(d.definition) != browser.selected_side) ||
+            (d.definition < 500 && !browser.weapon_allowed(d.definition, browser.selected_side));
+        const std::u16string subtitle = unavailable ? (browser.selected_side == 3 ? u"Unavailable for CT" : u"Unavailable for T") :
+            direct ? (skins::browser_is_agent(d.definition) ? (skins::browser_agent_team(d.definition)==3 ? u"CT side" : u"T side") : u"Mask") : browser.item_name(d.definition);
+        q.text(x+px(5),y+top+preview-px(14),0xff999999,0,w-px(10),subtitle);
         const auto slider=[&](int yy,std::u16string_view label,int value,int max) {
             auto number=std::to_string(value); const std::u16string text(number.begin(),number.end());
-            q.text(x+px(3),y+preview+yy,0xffcccccc,0,w,label);
-            q.text(x+w-px(3),y+preview+yy,0xffcccccc,0x80,0,text);
-            q.rectangle({x+px(6),y+preview+yy+px(16),w-px(12),px(5),0xff353535});
-            q.rectangle({x+px(6),y+preview+yy+px(16),(w-px(12))*value/max,px(5),accent});
+            q.text(x+px(3),y+top+preview+yy,0xffcccccc,0,w,label);
+            q.text(x+w-px(3),y+top+preview+yy,0xffcccccc,0x80,0,text);
+            q.rectangle({x+px(6),y+top+preview+yy+px(16),w-px(12),px(5),0xff353535});
+            q.rectangle({x+px(6),y+top+preview+yy+px(16),(w-px(12))*value/max,px(5),accent});
         };
         if (!browser.no_attributes(d.definition)) {
             slider(px(5),u"Quality",std::clamp(d.quality,0,100),100);
             slider(px(38),u"Seed",std::clamp(d.seed,0,1000),1000);
-            q.rectangle({x+px(3),y+preview+px(77),px(9),px(9),d.stattrak ? accent : 0xff414141});
-            q.text(x+px(18),y+preview+px(76),0xffcccccc,0,w-px(18),u"StatTrak");
+            q.rectangle({x+px(3),y+top+preview+px(77),px(9),px(9),d.stattrak ? accent : 0xff414141});
+            q.text(x+px(18),y+top+preview+px(76),0xffcccccc,0,w-px(18),u"StatTrak");
         }
         const auto button=[&](int bx,int by,int bw,std::u16string_view label,bool active, bool equipped = false) {
             q.rectangle({bx,by,bw,px(22),0xff242424}); q.rectangle_outline({bx,by,bw,px(22),equipped ? accent : 0xff101010},1);
             q.text(bx+bw/2,by+px(11),equipped ? accent : active ? 0xffdddddd : 0xff666666,0x10,std::max(1,bw-px(4)),label);
         };
         const bool have=browser.owned();
-        const auto side = skins::browser_agent_team(d.definition);
-        const bool equipped_t = browser.menu.browser_item_equipped(d, 2);
-        const bool equipped_ct = browser.menu.browser_item_equipped(d, 3);
-        button(x,y+buttons_y(),w/2-px(2),equipped_t ? u"Equipped T" : u"Equip T",have && (!side || side==2),equipped_t);
-        button(x+w/2+px(2),y+buttons_y(),w/2-px(2),equipped_ct ? u"Equipped CT" : u"Equip CT",have && (!side || side==3),equipped_ct);
-        button(x,y+buttons_y()+px(30),w,have?u"Remove":u"Add to inventory",true);
+        const bool equipped = browser.menu.browser_item_equipped(d,2) || browser.menu.browser_item_equipped(d,3);
+        button(x,y+buttons_y(),w,equipped ? u"Equipped" : have ? u"Remove from inventory" : u"Not in inventory",have && !equipped,equipped);
     }
 };
 struct RootSkinsTab final : Tab {
@@ -1807,9 +1849,7 @@ struct RootSkinsTab final : Tab {
             item_category.reflow();
             return;
         }
-        const int side = skins::browser_is_agent(browser.draft.definition)
-            ? skins::browser_agent_team(browser.draft.definition) : menu.selected_team();
-        const int team = side == 2 ? 2 : 3;
+        const int team = browser.selected_side;
         if (mask_team != team) {
             mask_model.reset_input();
             mask_team = team;
@@ -1835,6 +1875,7 @@ struct RootSkinsTab final : Tab {
     }
     void config_loaded() override {
         Tab::config_loaded();
+        menu.select_weapon(menu.selected_weapon(), menu.selected_weapon_team());
         browser.migrate_legacy_inventory();
         sync_mask();
     }
@@ -1936,6 +1977,7 @@ struct RootMenu::Data {
             skins->menu.append_team_config(descriptors);
             descriptors.push_back(&skins->browser.inventory);
             descriptors.push_back(&skins->browser.inventory_migration);
+            descriptors.push_back(&skins->browser.team_loadout);
         }
         for (const auto& record : script_ui.records)
             if (record.widget && record.configuration && owning_tab(record.widget) == &tab)

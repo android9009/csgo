@@ -1,5 +1,6 @@
 #pragma once
 #include "skeet/skins/config.hpp"
+#include "skeet/skins/team_loadout.hpp"
 #include "skeet/skins/apply.hpp"
 #include "skeet/skins/refresh.hpp"
 #include "skeet/engine/offset_storage.hpp"
@@ -13,6 +14,7 @@ struct NativeInventoryBindings {
     const std::byte* const& counter_rows; // live 43467EF4, first row +4
     const std::int32_t* const& counters; // live 434670C4
     const engine::NativeOffsetGlobals& offsets;
+    ConfigLink* config_registry = nullptr;
 };
 
 // Concrete entity-update receiver for 4347030C slot1. The incoming engine

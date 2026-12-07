@@ -54,8 +54,11 @@ std::int32_t NativeInventoryRuntime::stattrak_counter(void* item) {
 void NativeInventoryRuntime::process(void* local_player, std::uintptr_t incoming) {
     if (!local_player)
         return;
+    const auto* team_config = bindings_.config_registry ? find_team_weapon_config(*bindings_.config_registry) : nullptr;
     if (std::none_of(settings_.value.begin(), settings_.value.end(),
-                     [](const WeaponSkin& value) { return value.enabled != 0; }))
+                     [](const WeaponSkin& value) { return value.enabled != 0; }) &&
+        (!team_config || std::none_of(team_config->value.begin(), team_config->value.end(),
+                     [](const WeaponSkin& value) { return value.reserved == 1 && value.enabled != 0; })))
         return;
     const auto& globals = bindings_.offsets;
     const auto offset = [&](std::uint32_t pointer, std::uint32_t mask, std::uint32_t key) {
@@ -103,13 +106,12 @@ void NativeInventoryRuntime::process(void* local_player, std::uintptr_t incoming
         }
         const auto definition =
             field<std::uint16_t>(item, offset(0x4346908C, 0x43468BA0, 0x5C9F0FBB));
-        std::int32_t team = -1;
-        if (std::uint32_t(definition) - 500u < 26u)
-            team = field<std::int32_t>(local_player, offset(0x434688B0, 0x4346A518, 0x8B5586F6));
+        const auto team = field<std::int32_t>(local_player, offset(0x434688B0, 0x4346A518, 0x8B5586F6));
         const auto slot = weapon_config_slot(definition, team);
         if (slot < 0)
             continue;
-        const auto& skin = settings_.value[std::size_t(slot)];
+        const auto& skin = effective_weapon_skin(settings_, team_config ? &team_config->value : nullptr,
+                                                 definition, team, slot);
         if (!skin.enabled)
             continue;
         assign(item, offset(0x43468C1C, 0x43468F28, 0x3C5CCD57), std::int32_t(-1));
