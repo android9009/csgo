@@ -7,12 +7,21 @@ int main() {
           // do not confuse nested names for entries
           "items" { "7" { "nested" { "name" "incorrect" } "name" "weapon_ak47" }
                     "500" { "name" "weapon_bayonet" "model_player" "models/player/holiday/facemasks/facemask_hoxton.mdl" "image_inventory" "econ/masks/hoxton" } "9" { "name" "../bad" } }
-          "paint_kits" { "180" { "name" "cu_fire_serpent" "nested" { "name" "wrong" } }
+          "paint_kits" { "180" { "name" "cu_fire_serpent" "style" "5" "color0" "7 5 6" "color1" "65 7 99 128" "color2" "256 10 2" "nested" { "name" "wrong" "color3" "1 2 3" } }
                          "181" { "name" "cu_next" } }
         }
     )schema");
     assert(data.items.at(7) == "weapon_ak47" && data.items.at(500) == "weapon_bayonet");
     assert(data.items.count(9) == 0 && data.paints.at(180) == "cu_fire_serpent");
+    const auto& palette = data.palettes.at(180);
+    assert(palette.style == 5 && palette.colors[0] && palette.colors[1]);
+    assert((*palette.colors[0] == std::array<std::uint8_t, 4>{7,5,6,255}));
+    assert((*palette.colors[1] == std::array<std::uint8_t, 4>{65,7,99,128}));
+    assert(!palette.colors[2] && !palette.colors[3]);
+    assert(!data.palettes.contains(181));
+    assert(!parse_paint_color("1 2") && !parse_paint_color("-1 2 3") && !parse_paint_color("1 2 3 4 5"));
+    assert(!parse_paint_color("1 2 3oops") && !parse_paint_color("1 2 999999999999999999999"));
+    assert((parse_paint_color("  1\t2 3  ") == std::array<std::uint8_t,4>{1,2,3,255}));
     assert(data.model_images.at("models/player/holiday/facemasks/facemask_hoxton.mdl") == "resource/flash/econ/masks/hoxton.png");
     assert(inventory_image_path("econ/../evil").empty());
     assert(inventory_image_path("http://evil").empty());

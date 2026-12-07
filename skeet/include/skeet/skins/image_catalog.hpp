@@ -1,16 +1,24 @@
 #pragma once
+#include <array>
 #include <charconv>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 
 namespace skeet::skins {
-// Extract only the item and paint internal names needed for CS:GO inventory
-// image paths. Display/localization tokens are deliberately not used as paths.
+// Palette metadata describes the schema, not an applied material override.
+// Some paint styles use a pre-painted texture and may not honor these colors.
+struct PaintPalette {
+    std::int32_t style = -1;
+    std::array<std::optional<std::array<std::uint8_t, 4>>, 4> colors{};
+};
+// Display/localization tokens are deliberately not used as image paths.
 struct ImageCatalog {
     std::map<std::uint32_t, std::string> items, paints;
     std::map<std::string, std::string> model_images;
+    std::map<std::uint32_t, PaintPalette> palettes;
 };
 inline bool valid_image_name(std::string_view name) noexcept {
     if (name.empty() || name.size() > 128) return false;
@@ -29,6 +37,25 @@ inline std::string inventory_image_path(std::string_view path) {
     std::string result = "resource/flash/" + std::string(path);
     if (!path.ends_with(".png")) result += ".png";
     return result;
+}
+// The schema accepts three RGB components or four RGBA components.
+// Reject malformed entries rather than guessing or silently clamping them.
+inline std::optional<std::array<std::uint8_t, 4>> parse_paint_color(std::string_view text) noexcept {
+    std::array<std::uint8_t, 4> result{0, 0, 0, 255};
+    unsigned count = 0;
+    while (!text.empty()) {
+        while (!text.empty() && static_cast<unsigned char>(text.front()) <= ' ') text.remove_prefix(1);
+        if (text.empty()) break;
+        if (count == result.size()) return {};
+        unsigned value = 0;
+        const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+        if (parsed.ec != std::errc{} || parsed.ptr == text.data() || value > 255) return {};
+        const auto consumed = std::size_t(parsed.ptr - text.data());
+        if (consumed < text.size() && static_cast<unsigned char>(text[consumed]) > ' ') return {};
+        result[count++] = static_cast<std::uint8_t>(value);
+        text.remove_prefix(consumed);
+    }
+    return count >= 3 ? std::optional{result} : std::nullopt;
 }
 namespace detail {
 struct SchemaScanner {
@@ -61,7 +88,8 @@ struct SchemaScanner {
     }
 };
 inline void read_section(SchemaScanner& scanner, std::map<std::uint32_t, std::string>& out,
-                         std::map<std::string, std::string>* model_images = nullptr) {
+                         std::map<std::string, std::string>* model_images = nullptr,
+                         std::map<std::uint32_t, PaintPalette>* palettes = nullptr) {
     for (;;) {
         const auto key = scanner.next();
         if (key.empty() || key == "}") return;
@@ -73,6 +101,8 @@ inline void read_section(SchemaScanner& scanner, std::map<std::uint32_t, std::st
         const bool valid_id = parsed.ec == std::errc{} && parsed.ptr == key.data() + key.size();
         int depth = 1;
         std::string_view name, player_model, world_model, image;
+        PaintPalette palette;
+        bool palette_present = false;
         while (depth > 0) {
             const auto token = scanner.next();
             if (token.empty()) return; // malformed block must not publish partial entry
@@ -87,9 +117,22 @@ inline void read_section(SchemaScanner& scanner, std::map<std::uint32_t, std::st
                 else if (token == "model_player") player_model = field;
                 else if (token == "model_world") world_model = field;
                 else if (token == "image_inventory") image = field;
+                else if (palettes && token == "style") {
+                    std::int32_t style = -1;
+                    const auto p = std::from_chars(field.data(), field.data() + field.size(), style);
+                    if (p.ec == std::errc{} && p.ptr == field.data() + field.size() && style >= 0) {
+                        palette.style = style;
+                        palette_present = true;
+                    }
+                } else if (palettes && token.size() == 6 && token.substr(0, 5) == "color" && token[5] >= '0' && token[5] <= '3') {
+                    const auto index = std::size_t(token[5] - '0');
+                    palette.colors[index] = parse_paint_color(field);
+                    palette_present = true;
+                }
             }
         }
         if (valid_id && valid_image_name(name)) out.insert_or_assign(id, std::string(name));
+        if (valid_id && palettes && palette_present) palettes->insert_or_assign(id, palette);
         if (valid_id && model_images) {
             const auto path = inventory_image_path(image);
             if (!path.empty()) for (auto model : {player_model, world_model})
@@ -108,7 +151,8 @@ inline ImageCatalog parse_image_catalog(std::string_view schema) {
         if (token != "items" && token != "paint_kits") continue;
         if (scanner.next() != "{") continue;
         detail::read_section(scanner, token == "items" ? result.items : result.paints,
-                             token == "items" ? &result.model_images : nullptr);
+                             token == "items" ? &result.model_images : nullptr,
+                             token == "paint_kits" ? &result.palettes : nullptr);
     }
     return result;
 }
