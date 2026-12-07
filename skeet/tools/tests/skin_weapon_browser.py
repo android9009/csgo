@@ -87,3 +87,14 @@ assert 'u"Remove",have)' in ui
 assert 'browser.owned() && browser.menu.remove_equipped_browser_item(d)' in ui
 assert 'skins::disable_team_weapon' in menu
 print('Remove unequips matching items on both sides and is available when owned')
+
+inventory=(root/'src/skins/native_inventory.cpp').read_text()
+pre=dispatch.index('skins::prepare_local_weapon_stickers(pre_local)')
+original=dispatch.index('metadata->original_table[64]')
+post=dispatch.index('skins::prepare_local_weapon_stickers(local)')
+assert pre < original < post
+prepare=inventory.split('void NativeInventoryRuntime::prepare_stickers',1)[1].split('std::int32_t NativeInventoryRuntime::stattrak_counter',1)[0]
+assert 'i < 64' in prepare and 'bindings_.resolver, 4, handle' in prepare
+assert 'find_browser_decals' in prepare and 'effective_weapon_skin' in prepare
+assert 'StickerTargets' not in inventory.split('void NativeInventoryRuntime::process',1)[1]
+print('Local sticker targets published before and after engine update, not from delta entries')

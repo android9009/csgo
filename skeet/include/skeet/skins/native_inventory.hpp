@@ -28,6 +28,8 @@ class NativeInventoryRuntime {
 public:
     NativeInventoryRuntime(const WeaponSkinsConfig& settings, NativeInventoryBindings bindings,
                            CounterRandom& random, WeaponRefresh& refresh);
+    ~NativeInventoryRuntime();
+    void prepare_stickers(void* local_player);
     void process(void* local_player, std::uintptr_t incoming); // complete 4339D6B2
 private:
     std::int32_t stattrak_counter(void* item);
@@ -39,4 +41,6 @@ private:
     struct AppliedCounter { int definition, paint, team, configured; };
     std::map<void*, AppliedCounter> applied_counters_;
 };
+// Rebuild the local weapon target set independently of packet delta contents.
+void prepare_local_weapon_stickers(void* local_player);
 } // namespace skeet::skins

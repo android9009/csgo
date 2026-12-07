@@ -6,6 +6,7 @@
 
 namespace skeet::skins {
 namespace {
+NativeInventoryRuntime* active_inventory = nullptr;
 template <class T> T field(const void* object, std::ptrdiff_t offset) {
     T value;
     std::memcpy(&value, static_cast<const std::byte*>(object) + offset, sizeof(value));
@@ -28,7 +29,64 @@ bool local_identity(void* const& engine_client, Identity& value) {
 NativeInventoryRuntime::NativeInventoryRuntime(const WeaponSkinsConfig& settings,
                                                NativeInventoryBindings bindings,
                                                CounterRandom& random, WeaponRefresh& refresh)
-    : settings_(settings), bindings_(bindings), random_(random), refresh_(refresh) {}
+    : settings_(settings), bindings_(bindings), random_(random), refresh_(refresh) {
+    active_inventory = this;
+}
+NativeInventoryRuntime::~NativeInventoryRuntime() {
+    if (active_inventory == this) active_inventory = nullptr;
+}
+void prepare_local_weapon_stickers(void* local_player) {
+    if (active_inventory) active_inventory->prepare_stickers(local_player);
+}
+void NativeInventoryRuntime::prepare_stickers(void* local_player) {
+    StickerTargets targets;
+    struct Publish {
+        StickerRuntime& runtime; StickerTargets& targets;
+        ~Publish() { runtime.update(std::move(targets)); }
+    } publish{stickers_, targets};
+    if (!local_player || !bindings_.engine_client || !bindings_.resolver) return;
+    const auto* decals = find_browser_decals_config(bindings_.config_registry);
+    if (!decals) return;
+    const auto& globals = bindings_.offsets;
+    const auto offset = [&](std::uint32_t pointer, std::uint32_t mask, std::uint32_t key) {
+        return std::ptrdiff_t(*globals.pointers.at(pointer) ^ globals.keys.at(mask) ^ key);
+    };
+    if (field<std::uint8_t>(local_player, offset(0x43468E78, 0x434684E4, 0x9D920E35)) != 0) return;
+    const int team = field<std::int32_t>(local_player, offset(0x434688B0, 0x4346A518, 0x8B5586F6));
+    if (team != 2 && team != 3) return;
+    const auto weapons_offset = offset(0x434685D4, 0x43467AF4, 0xFC3297F7);
+    const auto item_offset = offset(0x43467150, 0x43469220, 0x587376B7);
+    const auto definition_offset = offset(0x4346908C, 0x43468BA0, 0x5C9F0FBB);
+    if (weapons_offset <= 0 || weapons_offset >= 0x10000 || item_offset <= 0 ||
+        item_offset >= 0x10000 || definition_offset != item_offset + 0x1EA) return;
+    const auto* teams = bindings_.config_registry ? find_team_weapon_config(*bindings_.config_registry) : nullptr;
+    Identity identity{};
+    const bool identity_valid = local_identity(bindings_.engine_client, identity) && (identity.low || identity.high);
+    const auto local_index = std::uint32_t(engine::invoke<std::int32_t>(bindings_.engine_client, 12));
+    // The supplied client's m_hMyWeapons receive property contains 64 handles.
+    // Rebuild from the player's current inventory, not the packet's delta list.
+    for (int i = 0; i < 64; ++i) {
+        const auto handle = field<std::uint32_t>(local_player, weapons_offset + i * 4);
+        if (handle == 0xffffffffu) continue;
+        auto* item = static_cast<std::byte*>(engine::invoke<void*>(bindings_.resolver, 4, handle));
+        if (!item || !engine::invoke<bool>(item, 166)) continue;
+        const auto low = field<std::uint32_t>(item, offset(0x43469248, 0x4346798C, 0x3C1D8AA6));
+        const auto high = field<std::uint32_t>(item, offset(0x43468390, 0x434683E4, 0xA1493792));
+        if (!identity_valid || low != identity.low || high != identity.high) {
+            if (low != 0 || field<std::uint32_t>(item, offset(0x43468E5C, 0x43469334, 0x05FB21BA)) != 0) continue;
+            const auto previous_owner = field<std::uint32_t>(item, offset(0x4346A868, 0x43468998, 0x4A3412EC));
+            if (previous_owner == 0xffffffffu || std::uint32_t(std::uint16_t(previous_owner)) != local_index) continue;
+        }
+        const auto definition = field<std::uint16_t>(item, definition_offset);
+        if (definition == 0 || definition >= 500) continue;
+        const int slot = weapon_config_slot(definition, team);
+        if (slot < 0) continue;
+        const auto& skin = effective_weapon_skin(settings_, teams ? &teams->value : nullptr, definition, team, slot);
+        if (!skin.enabled) continue;
+        if (const auto found = find_browser_decals(*decals, definition, skin.paintkit))
+            targets.emplace(item + item_offset + 0xC, (*decals)[*found].kits);
+    }
+}
 std::int32_t NativeInventoryRuntime::stattrak_counter(void* item) {
     if (bindings_.counter_rows && bindings_.counters) {
         const auto* name = engine::invoke<const char*>(item, 143);
@@ -52,17 +110,11 @@ std::int32_t NativeInventoryRuntime::stattrak_counter(void* item) {
     return random_.random_integer(1, 10000);
 }
 void NativeInventoryRuntime::process(void* local_player, std::uintptr_t incoming) {
-    // Clearing on early exits prevents stale entity addresses affecting a later map.
-    StickerTargets sticker_targets;
     std::map<void*, AppliedCounter> next_counters;
     struct PublishCounters {
         std::map<void*, AppliedCounter>& current; std::map<void*, AppliedCounter>& next;
         ~PublishCounters() { current.swap(next); }
     } publish_counters{applied_counters_, next_counters};
-    struct Publish {
-        StickerRuntime& runtime; StickerTargets& targets;
-        ~Publish() { runtime.update(std::move(targets)); }
-    } publish{stickers_, sticker_targets};
     if (!local_player || !incoming)
         return;
     const auto* team_config = bindings_.config_registry ? find_team_weapon_config(*bindings_.config_registry) : nullptr;
@@ -133,21 +185,6 @@ void NativeInventoryRuntime::process(void* local_player, std::uintptr_t incoming
             assign(item, offset(0x4346A358, 0x43468B78, 0x1136BA97), account.low);
         const auto paintkit = offset(0x4346A8A8, 0x43468568, 0xC6D22EE2);
         const auto previous = field<std::int32_t>(item, paintkit);
-        if (definition < 500) {
-            const auto* decals = find_browser_decals_config(bindings_.config_registry);
-            if (decals) if (const auto found = find_browser_decals(*decals, definition, skin.paintkit)) {
-                const auto item_offset = offset(0x43467150, 0x43469220, 0x587376B7);
-                // The inspected client's GetStaticData reads definition at
-                // C_EconItemView+0x1EA. Require the independently resolved
-                // netvars to agree before deriving its interface address.
-                if (item_offset > 0 && item_offset < 0x10000 && definition_offset == item_offset + 0x1EA) {
-                    auto* wrapper = item + item_offset + 0xC;
-                    // Only the inspected client vtable is patched; other item
-                    // layouts remain untouched and never enter the lookup.
-                    sticker_targets.emplace(wrapper, (*decals)[*found].kits);
-                }
-            }
-        }
         assign(item, paintkit, skin.paintkit);
         assign(item, offset(0x43468DC8, 0x43467A44, 0x2A595D03), skin.seed);
         assign(item, offset(0x43468950, 0x43469200, 0x67FC28B7), quality_to_wear(skin.quality));
