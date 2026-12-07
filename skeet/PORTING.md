@@ -225,13 +225,10 @@ setter; saved values are restored on disable/unload unless changed externally.
 The engine may clamp them or ignore some values; this is not a verified landing
 bob or ladder-specific implementation. Runtime behavior is not tested in game.
 
-Console filter: MISC → General → Console filter uses the engine's normal ConVar
-setters for `con_filter_enable` and `con_filter_text` (`[gamesense]`); it no
-longer writes encoded values directly. Before each sign-on transition it restores
-its own changes and waits until sign-on has completed and the game reports an
-active session before applying them again. The filter applies to the game console,
-not only cheat logs: messages without the matching prefix may be hidden. Disabling
-or unloading conditionally restores the previous values if they have not been
-changed externally. Normal and error cheat log messages are emitted as one
-prefixed console call while filtering is active. The connection behavior has not
-been tested in game.
+Console filter: MISC → General → Console filter uses normal engine ConVar
+setters for `con_filter_enable` and `con_filter_text` (`[gamesense]`), without
+raw writes to encoded fields. Filtering remains active during connection and
+loading. External changes are respected and previous values conditionally
+restored on disable/unload. This is a mitigation, not a verified connection fix:
+the cause of the reported hang is unknown and in-game behavior has not been
+tested.

@@ -1,5 +1,4 @@
 #include "skeet/network/client_state_hook_bindings.hpp"
-#include "skeet/misc/console_filter.hpp"
 #include "skeet/engine/unload.hpp"
 #include "skeet/script/cvar_api.hpp"
 #include <cstring>
@@ -52,9 +51,6 @@ std::int32_t tick_rate(const ClientStateHooksBindings& b) {
 }
 bool ClientStateHooksRuntime::slot47(void* object, std::int32_t state, std::uintptr_t second,
                                      std::uintptr_t third) {
-    // The console filter must be inactive before the engine handles any
-    // connection or map transition, not merely on a later HUD frame.
-    misc::console_filter_before_signon();
     auto& b = bindings;
     b.transition_status = 0;
     if (script::cvar_int(b.convar_43469238) != 0)
@@ -79,7 +75,6 @@ bool ClientStateHooksRuntime::slot47(void* object, std::int32_t state, std::uint
     const auto result = reinterpret_cast<
         engine::MemberFunction<bool, std::int32_t, std::uintptr_t, std::uintptr_t>>(
         metadata->original_table[47])(object, state, second, third);
-    misc::console_filter_after_signon(state, result);
     if (state == 6) {
         client::reset_startup_acknowledgements(b.acknowledgements);
         client::reset_command_state(b.command_reset);

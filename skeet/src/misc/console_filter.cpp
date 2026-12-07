@@ -42,23 +42,8 @@ void ConsoleFilter::restore() {
     enable_var_ = text_var_ = nullptr;
     old_enable_.clear(); old_text_.clear(); next_update_ = 0;
 }
-void ConsoleFilter::before_signon() {
-    gate_.before_signon();
-    in_game_ = false;
-    restore();
-}
-void ConsoleFilter::after_signon(int state, bool succeeded) noexcept {
-    gate_.after_signon(state, succeeded);
-    // A new connection may retry after an external override or a refused setter.
-    if (state == 6 && succeeded) relinquished_ = false;
-}
-void ConsoleFilter::tick(void* engine) {
-    in_game_ = engine && engine::invoke<bool>(engine, 26);
-    update();
-}
 void ConsoleFilter::update(bool force) {
     if (!enabled_) { restore(); relinquished_ = false; return; }
-    if (!gate_.allows(in_game_)) { restore(); return; }
     if (active_ && (!GetModuleHandleA("vstdlib.dll") || !GetModuleHandleA("engine.dll"))) {
         active_ = false; enable_var_ = text_var_ = nullptr; old_enable_.clear(); old_text_.clear();
     }
@@ -91,10 +76,6 @@ void ConsoleFilter::update(bool force) {
         restore(); relinquished_ = true;
     }
 }
-void tick_console_filter(void* engine) { if (current) current->tick(engine); }
-void console_filter_before_signon() { if (current) current->before_signon(); }
-void console_filter_after_signon(int state, bool succeeded) noexcept {
-    if (current) current->after_signon(state, succeeded);
-}
+void tick_console_filter() { if (current) current->update(); }
 bool console_filter_active() noexcept { return current && current->active(); }
 }
