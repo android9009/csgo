@@ -57,6 +57,9 @@ MovementMenu::MovementMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
         return add<HotkeyWidget>(category_, hash, value<HotkeyConfig>(settings, hash), true,
                                  identities);
     };
+    // Easy strafe was removed from gameplay. Keep a neutral legacy reference so
+    // scripts that temporarily disable it can still initialize safely.
+    category_.add_script_stub(u"Easy strafe", 3, true, identities);
     checkbox(0xFE3FDAAB, u"Bunny hop");
     auto& air_strafe = checkbox(0xF2EB89E9, u"Air strafe");
     direction_ = &add<AirOptions>(category_, 0x6F6ACC9B,
@@ -66,8 +69,11 @@ MovementMenu::MovementMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     // Keep the original descriptors in tab/category config collection.
     auto& old_direction = add<MultiSelect>(category_, 0x6F6ACC9B, u"", value<IntegerConfig>(settings, 0x6F6ACC9B), identities, false);
     old_direction.script_skip = true; old_direction.set_visible(false);
-    auto& old_collision = checkbox(0x3095C574, u"");
-    old_collision.script_skip = true; old_collision.set_visible(false);
+    auto& old_collision = checkbox(0x3095C574, u"Avoid collisions");
+    old_collision.set_visible(false);
+    old_collision.callbacks.push_back({direction_, [](void* context, Widget&) {
+        static_cast<AirOptions*>(context)->config_loaded();
+    }});
     smoothing_ = &add<Slider>(category_, 0xC94C5F0B, u"Air strafe smoothing", 0, 100,
                     value<IntegerConfig>(settings, 0xC94C5F0B), true, 0x25u, 1.0f, identities);
     smoothing_->set_visible(false);

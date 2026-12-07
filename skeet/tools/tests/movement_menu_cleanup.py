@@ -6,7 +6,9 @@ combat = (root/'src/misc/automatic_weapons.cpp').read_text()
 misc_menu = (root/'src/menu/misc_menu.cpp').read_text()
 config = (root/'src/misc/config.cpp').read_text()
 for name in ('Easy strafe', 'Z-Hop', 'Pre-speed'):
-    assert name not in menu and name not in preview
+    assert name not in preview
+assert 'add_script_stub(u"Easy strafe", 3, true, identities)' in menu
+assert 'checkbox(0x3095C574, u"Avoid collisions")' in menu
 assert 'u"Options"' in menu and 'add_option("Avoid collisions", 4)' in menu
 assert '*self.collision = (self.bits & 4) != 0' in menu
 assert 'owner.config.easy_strafe.value, infinite_duck' not in (root/'src/movement/command_phase_one.cpp').read_text()

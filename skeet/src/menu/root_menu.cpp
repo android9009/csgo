@@ -674,8 +674,11 @@ struct RootVisualsTab final : Tab {
         selector_category.default_fixed_height = 55;
         selector_category.fixed_height = round_layout_coordinate(55 * selector.current_scale);
         models.select_visual_group(selector.selected >= 3 ? 3 : selector.selected);
-        for (auto* control : other.category().elements) control->set_visible(true);
-        other.category().config_loaded();
+        for (const auto& binding : other.controls()) {
+            binding.widget->set_visible(true);
+            binding.widget->config_loaded();
+            if (binding.widget->kind != 9) binding.widget->value_changed();
+        }
         // Keep legacy settings in config collection, but never show their rows.
         for (auto hash : {0xF2937E07u, 0x2ADA481Bu, 0x559F78DCu, 0xA6B878A8u}) {
             auto* control = other.find(hash);
@@ -1209,6 +1212,11 @@ struct RootMiscTab final : Tab {
     void layout_popup() {
         if (open_popup<0 || !menu_input) return;
         auto& c=popup().category; const float scale=menu_input->scale;
+        // Slider text is cached; refresh it from its actual backing value even
+        // when a config or script changed the value without dragging the slider.
+        for (auto* control : c.elements)
+            if (!control->script_stub && control->kind == 5)
+                static_cast<Slider*>(control)->update_value_text();
         const int width=std::min(round_layout_coordinate(260*scale), menu_geometry.size.x);
         const int maximum_height=std::max(1, menu_geometry.size.y-round_layout_coordinate(10*scale));
         c.padding=round_layout_coordinate(12*scale);
@@ -1311,6 +1319,7 @@ struct RootMiscTab final : Tab {
     void config_loaded() override {
         Tab::config_loaded();
         vm_popup.category.config_loaded();
+        fov_popup.category.config_loaded();
         vm_popup.sync();
         third_popup.category.config_loaded();
         third_popup.sync();

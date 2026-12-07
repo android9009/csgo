@@ -80,10 +80,16 @@ int UiModule::parse_target(void* state, Target& target) { // 0x4341E5EF
     if (!append_argument(value))
         return api.argerror(state, 2, "invalid argument");
     for (auto* category : target.tab->categories)
-        if (equal_menu_name(category->name, target.label.data())) {
+        if (!category->script_name.empty() && equal_menu_name(category->script_name, target.label.data())) {
             target.category = category;
             break;
         }
+    if (!target.category)
+        for (auto* category : target.tab->categories)
+            if (equal_menu_name(category->name, target.label.data())) {
+                target.category = category;
+                break;
+            }
     if (!target.category)
         return api.argerror(state, 2, "invalid argument");
     value = api.checklstring(state, 3, nullptr);

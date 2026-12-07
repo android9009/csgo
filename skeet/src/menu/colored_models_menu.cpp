@@ -85,6 +85,8 @@ ColoredModelsMenu::ColoredModelsMenu(Tab& tab, ConfigRegistries& settings,
                          value<IntegerConfig>(settings, 0x3EA36C3A), identities, false);
     transparency.add_option("Grenade", 1);
     transparency.add_option("Scoped", 2);
+    local.perspective = &transparency;
+    enabled_changed(&local, *local.primary);
     auto& fake = group(3, u"Local player fake", 0x96DB2E1C, 0xA98CEAE8, 0x3FC208C1, 0xF50A4300);
     enabled_changed(&fake, *fake.primary); // 0x433AB16B
     auto& on_shot = group(4, u"On shot", 0x5E0E2558, 0xC2DBF0A4, 0x17C5B91A, 0x8B122392);

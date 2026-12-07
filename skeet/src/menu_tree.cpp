@@ -62,6 +62,7 @@ Category::Category(Widget* owner, std::u16string_view label, GridPosition positi
     : Widget(owner, label, 7, false, identities), column(position.column),
       column_span(position.column_span), row(position.row), row_span(position.row_span),
       resizable(allow_resize), movable(position.row_span != -1) {
+    script_name = label; // Stable Lua category identity, independent of display renames.
     geometry.horizontal_offset = 0;
     text_flags = 9;
     if (reserve_elements)

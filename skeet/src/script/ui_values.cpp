@@ -177,6 +177,14 @@ int UiValues::set_visible(void* state) {
     bool previous = false;
     if (record->widget) {
         const auto requested = bridge_.api->toboolean(state, 2) != 0;
+        if (record->widget->script_stub) {
+            if (auto* target = record->widget->script_target) {
+                previous = target->visible;
+                target->set_visible(requested);
+            }
+            bridge_.api->pushboolean(state, previous);
+            return 1;
+        }
         if (record->widget->kind == 9 && handle && bindings_.records[handle - 1].widget &&
             bindings_.records[handle - 1].widget->kind == 8)
             bindings_.records[handle - 1].widget->set_visible(requested);
@@ -217,6 +225,9 @@ void UiValues::stub_value(void* state, ui::Widget& widget) {
     // цвет — как непрозрачный чёрный, ключ — как «не назначен».
     const auto& api = *bridge_.api;
     switch (widget.kind) {
+    case 3:
+        api.pushboolean(state, false);
+        break;
     case 4:
         api.pushlstring(state, "", 0);
         break;
