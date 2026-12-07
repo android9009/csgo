@@ -265,6 +265,27 @@ void SkinsMenu::rebuild_skin_list() { // 0x434084F0
     skin_->set_options(&entries);
     skin_->config_loaded();
 }
+bool SkinsMenu::browser_item_equipped(const skins::BrowserItem& item, std::int32_t team) const {
+    if ((team != 2 && team != 3) || item.definition <= 0) return false;
+    const bool ct = team == 3;
+    if (skins::browser_is_agent(item.definition))
+        return skins::browser_agent_team(item.definition) == team && item.paint == 0 &&
+            *value<BooleanConfig>(settings_, ct ? 0x6CAF4832 : 0x191A5A61) &&
+            *value<IntegerConfig>(settings_, ct ? 0x8191D9BC : 0x3EB3F20B) == skins::browser_agent_index(item.definition);
+    if (skins::browser_is_mask(item.definition)) return false;
+    for (const auto& glove : catalog_.glove_models()) if (glove.value == std::uint32_t(item.definition))
+        return *value<BooleanConfig>(settings_, ct ? 0xE5249CA0 : 0x3A8EF907) &&
+            *value<IntegerConfig>(settings_, ct ? 0x5101537E : 0x7439E8B5) == item.definition &&
+            *value<IntegerConfig>(settings_, ct ? 0x7CFD0011 : 0xE13F61E0) == item.paint;
+    const int slot = skins::weapon_config_slot(item.definition, team);
+    if (slot < 0) return false;
+    if (item.definition >= 500) {
+        const auto* model = skins::knife_model(*value<IntegerConfig>(settings_, ct ? 0xB3C4B6CA : 0xE0BDA969));
+        if (!*value<BooleanConfig>(settings_, ct ? 0xD4F2A320 : 0xD347BC87) || !model || model->definition != item.definition) return false;
+    }
+    const auto& record = static_cast<skins::WeaponSkinsConfig&>(descriptor(settings_, 0xB6218FEC)).value[slot];
+    return record.enabled && record.paintkit == item.paint;
+}
 bool SkinsMenu::equip_browser_item(const skins::BrowserItem& item, std::int32_t team) {
     if ((team != 2 && team != 3) || item.definition <= 0 ||
         item.paint < 0 || item.paint > 65535 || !catalog_.available()) return false;

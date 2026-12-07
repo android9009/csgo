@@ -48,6 +48,11 @@ inline std::optional<std::size_t> browser_add(BrowserInventory& items, BrowserIt
     items[*slot] = item;
     return slot;
 }
+// Legacy imports must not replace attributes already saved in the new inventory.
+inline bool browser_import_missing(BrowserInventory& items, BrowserItem item) noexcept {
+    if (browser_find(items, item.definition, item.paint)) return true;
+    return browser_add(items, item).has_value();
+}
 inline bool browser_remove(BrowserInventory& items, std::int32_t definition, std::int32_t paint) noexcept {
     auto slot = browser_find(items, definition, paint);
     if (!slot) return false;

@@ -45,3 +45,17 @@ assert 'mask_model.value = reinterpret_cast<std::uint32_t*>' in ui
 assert 'item.definition > 0 && !skins::browser_is_mask(item.definition)' in ui
 assert '0xF6D4D395 : 0xDE88B6DC' in ui and '0x82097AD3 : 0x588FC522' in ui
 print('Glove model thumbnails, agent image paths and team-specific mask changer wired')
+assert 'browser.menu.browser_item_equipped(d, 2)' in ui
+assert 'browser.menu.browser_item_equipped(d, 3)' in ui
+assert 'equipped_t ? u"Equipped T"' in ui and 'equipped_ct ? u"Equipped CT"' in ui
+assert 'equipped ? accent' in ui
+assert 'inventory_migration' in ui and '0x72F78021u' in ui
+assert 'browser.migrate_legacy_inventory();' in ui
+assert 'skins::browser_import_missing(inventory.value, item)' in ui
+assert 'record.quality, record.seed, record.stattrak' in ui
+assert 'records[ct ? 42 : 59]' in ui
+assert 'browser_agent_id(team,index)' in ui
+assert 'const auto slot = skins::weapon_config_slot(item.definition, team)' in menu
+assert 'record.enabled && record.paintkit == item.paint' in menu
+assert 'model->definition != item.definition' in menu
+print('Equipped side indicators and one-time non-destructive legacy import wired')

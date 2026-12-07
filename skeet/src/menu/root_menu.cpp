@@ -25,6 +25,7 @@
 #include "skeet/menu/config_menu.hpp"
 #include "skeet/misc/settings_runtime.hpp"
 #include "skeet/skins/native_catalog.hpp"
+#include "skeet/skins/models.hpp"
 #include "skeet/script/owner.hpp"
 #include "skeet/script/cvar_api.hpp"
 #include <cmath>
@@ -1383,6 +1384,8 @@ struct SkinWeaponBrowser final : Widget {
     skins::NativeCatalog& catalog;
     IconCache& icons;
     ConfigValue<skins::BrowserInventory> inventory;
+    IntegerConfig inventory_migration;
+    ConfigRegistries& config;
     skins::BrowserItem draft{};
     unsigned group = 1;
     std::uint16_t weapon = 0;
@@ -1394,17 +1397,59 @@ struct SkinWeaponBrowser final : Widget {
     void changed() { if (on_selection_changed) on_selection_changed(change_context); }
     SkinWeaponBrowser(Category& category, WidgetIdentities& ids, SkinsMenu& owner,
                       skins::NativeCatalog& data, IconCache& cache, ConfigRegistries& config)
-        : Widget(&category, u"", 14, true, ids), menu(owner), catalog(data), icons(cache) {
+        : Widget(&category, u"", 14, true, ids), menu(owner), catalog(data), icons(cache), config(config) {
         geometry.horizontal_offset = 0; geometry.bounds = {0, 0, 100, 100}; script_skip = true;
         inventory.hash = 0x72F78020u;
         inventory.type = ConfigType::integer_array;
         inventory.serialized_size = sizeof(inventory.value);
         append_config_link(config.descriptors, inventory);
+        initialize_integer_config(config.descriptors, inventory_migration, 0x72F78021u, 0);
     }
     ~SkinWeaponBrowser() override {
+        if (inventory_migration.previous && inventory_migration.next) {
+            inventory_migration.previous->next = inventory_migration.next;
+            inventory_migration.next->previous = inventory_migration.previous;
+        }
         if (inventory.previous && inventory.next) {
             inventory.previous->next = inventory.next; inventory.next->previous = inventory.previous;
         }
+    }
+    // One-time per config: import the old active selections without overwriting
+    // existing browser entries or touching the native skin settings.
+    void migrate_legacy_inventory() {
+        if (inventory_migration.value != 0 || !catalog.available()) return;
+        auto add_missing = [&](skins::BrowserItem item) {
+            skins::browser_import_missing(inventory.value, item);
+        };
+        auto& records = static_cast<skins::WeaponSkinsConfig&>(menu_detail::descriptor(config, 0xB6218FEC)).value;
+        for (const auto& weapon : weapons) {
+            if (weapon.group >= 7) continue;
+            const auto& record = records[weapon.id];
+            if (record.enabled && record.paintkit >= 0 && record.paintkit <= 65535)
+                add_missing({weapon.id, record.paintkit, record.quality, record.seed, record.stattrak});
+        }
+        for (const int team : {2, 3}) {
+            const bool ct = team == 3;
+            const auto enabled = [&](std::uint32_t t, std::uint32_t c) { return *menu_detail::value<BooleanConfig>(config, ct ? c : t) != 0; };
+            const auto number = [&](std::uint32_t t, std::uint32_t c) { return *menu_detail::value<IntegerConfig>(config, ct ? c : t); };
+            if (enabled(0xD347BC87, 0xD4F2A320)) {
+                const auto* model = skins::knife_model(number(0xE0BDA969, 0xB3C4B6CA));
+                const auto& record = records[ct ? 42 : 59];
+                if (model && record.enabled && record.paintkit >= 0 && record.paintkit <= 65535)
+                    add_missing({model->definition,record.paintkit,record.quality,record.seed,record.stattrak});
+            }
+            if (enabled(0x3A8EF907, 0xE5249CA0)) {
+                const int definition = number(0x7439E8B5, 0x5101537E), paint = number(0xE13F61E0, 0x7CFD0011);
+                if (definition > 0 && definition <= 65535 && paint >= 0 && paint <= 65535)
+                    add_missing({definition,paint,100,0,0});
+            }
+            if (enabled(0x191A5A61, 0x6CAF4832)) {
+                const int index = number(0x3EB3F20B, 0x8191D9BC);
+                if (index >= 0 && index < skins::browser_agent_ct_offset)
+                    add_missing({skins::browser_agent_id(team,index),0,100,0,0});
+            }
+        }
+        inventory_migration.value = 1;
     }
     int px(float n) const { return std::max(1, round_layout_coordinate(n * scale)); }
     void resize(const SliderMetrics&) override {
@@ -1686,14 +1731,16 @@ struct SkinItemPanel final : Widget {
             q.rectangle({x+px(3),y+px(154),px(9),px(9),d.stattrak ? accent : 0xff414141});
             q.text(x+px(18),y+px(153),0xffcccccc,0,w-px(18),u"StatTrak");
         }
-        const auto button=[&](int bx,int by,int bw,std::u16string_view label,bool active) {
-            q.rectangle({bx,by,bw,px(22),0xff242424}); q.rectangle_outline({bx,by,bw,px(22),0xff101010},1);
-            q.text(bx+bw/2,by+px(11),active?0xffdddddd:0xff666666,0x10,std::max(1,bw-px(4)),label);
+        const auto button=[&](int bx,int by,int bw,std::u16string_view label,bool active, bool equipped = false) {
+            q.rectangle({bx,by,bw,px(22),0xff242424}); q.rectangle_outline({bx,by,bw,px(22),equipped ? accent : 0xff101010},1);
+            q.text(bx+bw/2,by+px(11),equipped ? accent : active ? 0xffdddddd : 0xff666666,0x10,std::max(1,bw-px(4)),label);
         };
         const bool have=browser.owned();
         const auto side = skins::browser_agent_team(d.definition);
-        button(x,y+px(180),w/2-px(2),u"Equip T",have && (!side || side==2));
-        button(x+w/2+px(2),y+px(180),w/2-px(2),u"Equip CT",have && (!side || side==3));
+        const bool equipped_t = browser.menu.browser_item_equipped(d, 2);
+        const bool equipped_ct = browser.menu.browser_item_equipped(d, 3);
+        button(x,y+px(180),w/2-px(2),equipped_t ? u"Equipped T" : u"Equip T",have && (!side || side==2),equipped_t);
+        button(x+w/2+px(2),y+px(180),w/2-px(2),equipped_ct ? u"Equipped CT" : u"Equip CT",have && (!side || side==3),equipped_ct);
         button(x,y+px(210),w,have?u"Remove":u"Add to inventory",true);
     }
 };
@@ -1763,10 +1810,18 @@ struct RootSkinsTab final : Tab {
         Tab::resize(metrics); browser.resize(metrics); browser_category.reflow(); item_category.reflow(); mask_category.reflow();
     }
     void draw(RenderQueue& q,Point p,std::uint32_t accent) const override {
-        if (navigation && navigation->active_tab==identity) browser.icons.begin_skin_image_frame();
+        if (navigation && navigation->active_tab==identity) {
+            const_cast<SkinWeaponBrowser&>(browser).migrate_legacy_inventory();
+            browser.icons.begin_skin_image_frame();
+        }
         Tab::draw(q,p,accent);
     }
-    void activate() override { menu.activate(); sync_mask(); }
+    void config_loaded() override {
+        Tab::config_loaded();
+        browser.migrate_legacy_inventory();
+        sync_mask();
+    }
+    void activate() override { menu.activate(); browser.migrate_legacy_inventory(); sync_mask(); }
 };
 struct RootPlayersTab final : Tab {
     PlayersMenu menu;
@@ -1863,6 +1918,7 @@ struct RootMenu::Data {
         } else if (&tab == skins) {
             skins->menu.append_team_config(descriptors);
             descriptors.push_back(&skins->browser.inventory);
+            descriptors.push_back(&skins->browser.inventory_migration);
         }
         for (const auto& record : script_ui.records)
             if (record.widget && record.configuration && owning_tab(record.widget) == &tab)

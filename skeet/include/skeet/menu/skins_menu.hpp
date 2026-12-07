@@ -20,6 +20,7 @@ public:
     void rebuild_skin_list();
     bool choose_paintkit(std::uint16_t item, std::uint16_t paint);
     bool equip_browser_item(const skins::BrowserItem& item, std::int32_t team);
+    bool browser_item_equipped(const skins::BrowserItem& item, std::int32_t team) const;
     void update_equipped_browser_item(const skins::BrowserItem& item);
     std::int32_t selected_paintkit() const noexcept;
     void initialize_schema_options();
