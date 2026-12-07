@@ -48,6 +48,7 @@ struct WorldEspConfig {
     ColorConfig grenade_dropped_icon_color, grenade_dropped_text_color, grenade_dropped_glow_color, grenade_dropped_distance_color;
     BooleanConfig hostage_box, hostage_text, hostage_distance;
     ColorConfig hostage_box_color, hostage_text_color, hostage_distance_color;
+    BooleanConfig watermark; // independent, saved HUD window option
 };
 constexpr bool is_dropped_grenade(std::uint16_t id) noexcept { return id >= 43 && id <= 48; }
 inline std::uint32_t dropped_grenade_options(const WorldEspConfig& c) noexcept {

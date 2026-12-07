@@ -56,6 +56,7 @@ void initialize_extra_weapon_colors(ConfigLink& registry, WorldEspConfig& c) noe
 void initialize_world_esp_config(ConfigLink& registry, WorldEspConfig& c) noexcept {
     initialize_boolean_config(registry, c.radar, 0xD7CD1B0Bu);
     initialize_boolean_config(registry, c.spectators, 0x38623779u);
+    initialize_boolean_config(registry, c.watermark, 0x72F77F01u);
     initialize_integer_config(registry, c.dropped_weapons, 0x6D3D6833u, 0);
     initialize_color_config(registry, c.dropped_weapon_color, 0xA10DC407u, 0xC8FFFFFFu);
     initialize_extra_weapon_colors(registry, c);

@@ -17,6 +17,7 @@ struct SimpleHudOwnersContext {
     misc::PingSpikeChannelRuntime& ping_channel; //canonical4347A500 history
     const esp::IndicatorLayout& indicator_layout;
     const esp::ScreenOverlayConfig& overlays;
+    const BooleanConfig& watermark;
     void* const& entity_list; //4346A890
     void* const& cvar; //4346A87C, loaded again for the second lookup
     const engine::NativeOffsetStorage& offsets;

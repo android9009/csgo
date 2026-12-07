@@ -85,6 +85,15 @@ void* allocate(std::size_t size) { //complete43387448, exact native size
 }
 void SIMPLE_HUD draw_ping(void*, ui::RenderQueue* queue, void* local, std::int32_t* cursor) {
     const auto& context = *process_context;
+    if (context.watermark.value && !context.suspended) {
+        const auto size = queue->screen();
+        if (size.x >= 160 && size.y >= 40) {
+            const int x = size.x - 130;
+            queue->outlined_rectangle({x, 10, 120, 22, 0xe61b1b1bu}, 0xff080808u, 1);
+            queue->rectangle({x + 1, 11, 118, 2, 0xff83b62cu});
+            queue->text(x + 8, 16, 0xffffffffu, 0, 104, u"skeet");
+        }
+    }
     if (!(std::uint32_t(context.feature_indicators.value) & 4u))
         return;
     if (field<std::uint8_t>(local, offset(0x43468e78, 0x434684e4, 0x9d920e35)))

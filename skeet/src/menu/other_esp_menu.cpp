@@ -6,7 +6,7 @@ namespace skeet::ui {
 using namespace menu_detail;
 namespace {
 constexpr Requirement other_esp_settings[] = {
-    {0xD7CD1B0B, ConfigType::boolean}, {0x25B4B670, ConfigType::boolean},
+    {0x72F77F01, ConfigType::boolean}, {0xD7CD1B0B, ConfigType::boolean}, {0x25B4B670, ConfigType::boolean},
     {0xEDF6C582, ConfigType::boolean}, {0x78A1B150, ConfigType::boolean},
     {0xAD37A2EB, ConfigType::boolean}, {0xF2937E07, ConfigType::boolean},
     {0xDC4C1BB9, ConfigType::boolean}, {0x85BDA341, ConfigType::boolean},
@@ -40,9 +40,10 @@ struct IndicatorToggle final : Checkbox {
 struct IndicatorWindows final : MultiSelect {
     IndicatorToggle& toggle;
     std::uint8_t* spectators;
+    std::uint8_t* watermark;
     IndicatorWindows(Widget* owner, IndicatorToggle& group, std::uint8_t* value,
-                     WidgetIdentities& ids)
-        : MultiSelect(owner, u"Windows", &group.windows, ids, false), toggle(group), spectators(value) {
+                     std::uint8_t* watermark_value, WidgetIdentities& ids)
+        : MultiSelect(owner, u"Windows", &group.windows, ids, false), toggle(group), spectators(value), watermark(watermark_value) {
         script_skip = true;
         add_option("Spectators", 1);
         add_option("Hotkeys", 2);
@@ -52,10 +53,13 @@ struct IndicatorWindows final : MultiSelect {
     void config_loaded() override {
         if (*spectators) toggle.windows |= 1;
         else toggle.windows &= ~std::uint32_t(1);
+        if (*watermark) toggle.windows |= 4;
+        else toggle.windows &= ~std::uint32_t(4);
         MultiSelect::config_loaded();
     }
     void value_changed() override {
         *spectators = (toggle.windows & 1) != 0;
+        *watermark = (toggle.windows & 4) != 0;
         MultiSelect::value_changed();
     }
 };
@@ -110,7 +114,7 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
 
     auto& group = add<IndicatorToggle>(category_, 0, identities);
     auto& windows = add<IndicatorWindows>(category_, 0, group,
-        value<BooleanConfig>(settings, 0x38623779), identities);
+        value<BooleanConfig>(settings, 0x38623779), value<BooleanConfig>(settings, 0x72F77F01), identities);
     auto& indicators =
         add<MultiSelect>(category_, 0x59A226C2, u"Feature indicators",
                          value<IntegerConfig>(settings, 0x59A226C2), identities, false);

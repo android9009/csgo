@@ -46,8 +46,8 @@ longer read those fields. Old config records for the removed options are ignored
 
 World / Other ESP shows Windows and Feature indicators multiselects directly
 under the Indicators checkbox. Shared ESP and its dependent controls are in
-Enemy / Player ESP. These grouping controls and
-the Hotkeys/Watermark window selections are UI-only and not saved; hiding a
+Enemy / Other ESP. These grouping controls and
+the Hotkeys window selection are UI-only and not saved; hiding a
 control does not disable existing rendering. Windows / Spectators maps to the
 existing saved Spectators setting, while Feature indicators keeps its original
 saved bitmask and all existing options.
@@ -130,3 +130,8 @@ layout have not been verified in the game.
 In Enemy, Teammate and Local, Player ESP is left and Colored models is
 right. Enemy additionally has Other ESP below Colored models, containing
 the original Shared ESP settings and hotkey.
+
+World / Other ESP / Windows / Watermark is now a saved setting and draws a
+minimal skeet label through the existing HUD render callback while a local
+player is available. This does not require new offsets. It has not been
+verified in game. Hotkeys remains UI-only.

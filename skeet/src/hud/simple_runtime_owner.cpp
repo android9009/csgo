@@ -47,6 +47,7 @@ SimpleHudRuntimeOwner::SimpleHudRuntimeOwner(client::ClientRuntimeStorage& stora
                hooks.channel(),
                visual.indicators(),
                configuration.other_esp_settings().overlays,
+               configuration.other_esp_settings().world.watermark,
                storage.data().native_cell<void*>(0x4346A890u),
                storage.data().native_cell<void*>(0x4346A87Cu),
                storage.offsets(),

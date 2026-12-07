@@ -89,6 +89,7 @@ void EspOwnerRuntime::initialize_configuration() {
     boolean(p.teammates, 0x45D9D2ACu);
     boolean(w.radar, 0xD7CD1B0Bu);
     boolean(w.spectators, 0x38623779u);
+    boolean(w.watermark, 0x72F77F01u);
     integer(w.dropped_weapons, 0x6D3D6833u, 0);
     color(w.dropped_weapon_color, 0xA10DC407u, 0xC8FFFFFFu);
     initialize_extra_weapon_colors(r, w);
