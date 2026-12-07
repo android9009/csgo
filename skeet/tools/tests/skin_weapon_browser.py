@@ -38,7 +38,11 @@ print('Glove, team-specific agent and mask controls wired to existing configs')
 assert 'resource/flash/econ/characters/customplayer_' in ui
 assert 'paint < 0 && is_glove(item)' in ui
 assert 'catalog.paintkits(std::uint16_t(item))' in ui
-assert 'Category mask_category;' in ui and 'mask_enabled.tied.next = &mask_dependency' in ui
+assert 'Category mask_category;' not in ui and 'mask_enabled.tied.next = &mask_dependency' in ui
+assert 'item_category.elements.push_back(&mask_enabled)' in ui and 'item_category.elements.push_back(&mask_model)' in ui
+assert 'item_category(this,u"Item",{15,9,0,24}' in ui
+assert 'preview_height()' in ui and 'buttons_y()' in ui and 'browser.group == 9 ? px(230) : 0' in ui
+assert 'y>=buttons_y()' in ui and 'y+buttons_y()' in ui
 assert 'const bool show = browser.group == 9' in ui
 assert 'skins::browser_agent_team(browser.draft.definition)' in ui
 assert 'mask_model.value = reinterpret_cast<std::uint32_t*>' in ui

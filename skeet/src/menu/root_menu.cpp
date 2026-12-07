@@ -1662,7 +1662,19 @@ struct SkinItemPanel final : Widget {
     SkinItemPanel(Category& owner, WidgetIdentities& ids, SkinWeaponBrowser& source)
         : Widget(&owner,u"",14,true,ids), browser(source) { geometry.bounds={0,0,100,245}; geometry.horizontal_offset=0; script_skip=true; }
     int px(float n) const { return std::max(1,round_layout_coordinate(n*scale)); }
-    void resize(const SliderMetrics&) override { geometry.bounds.width=std::max(20,parent->geometry.bounds.width-px(40)); geometry.bounds.height=px(245); }
+    void resize_panel() {
+        geometry.bounds.width = std::max(20, parent->geometry.bounds.width - px(40));
+        // Leave room below the mask selector for its eight-row popup; otherwise
+        // it would open outside the menu and its lower options could not be clicked.
+        const int reserve = browser.group == 9 ? px(230) : 0;
+        geometry.bounds.height = std::max(px(245), parent->geometry.bounds.height - px(45) - reserve);
+    }
+    void resize(const SliderMetrics&) override { resize_panel(); }
+    int buttons_y() const { return geometry.bounds.height - px(53); }
+    int preview_height() const {
+        const bool attributes = browser.draft.definition > 0 && !browser.no_attributes(browser.draft.definition);
+        return std::max(px(77), buttons_y() - px(attributes ? 101 : 8));
+    }
     void dpi_changed(float s,const SliderMetrics& m) override { scale=s; resize(m); }
     void reset_input() override { held=false; drag=0; Widget::reset_input(); }
     void update_slider(int local_x) {
@@ -1679,8 +1691,9 @@ struct SkinItemPanel final : Widget {
         if (m.message==0x201 && hit_test(p) && browser.draft.definition>0) {
             held=true;
             if (!browser.no_attributes(browser.draft.definition)) {
-                if (y>=px(95) && y<px(113)) drag=1;
-                else if (y>=px(128) && y<px(146)) drag=2;
+                const int top = preview_height();
+                if (y>=top+px(18) && y<top+px(36)) drag=1;
+                else if (y>=top+px(51) && y<top+px(69)) drag=2;
             }
             if (drag) update_slider(x);
             return true;
@@ -1694,16 +1707,16 @@ struct SkinItemPanel final : Widget {
         }
         if (!hit_test(p)) return true;
         auto& d=browser.draft;
-        if (!browser.no_attributes(d.definition) && y>=px(152) && y<px(173)) {
+        if (!browser.no_attributes(d.definition) && y>=preview_height()+px(75) && y<preview_height()+px(96)) {
             d.stattrak=!d.stattrak; browser.save_draft();
             if (browser.owned()) browser.menu.update_equipped_browser_item(d);
         }
-        else if (y>=px(180) && y<px(203) && browser.owned()) {
+        else if (y>=buttons_y() && y<buttons_y()+px(23) && browser.owned()) {
             const auto team=x<geometry.bounds.width/2 ? 2 : 3;
             if (!skins::browser_is_agent(d.definition) || skins::browser_agent_team(d.definition)==team)
                 browser.menu.equip_browser_item(d,team);
         }
-        else if (y>=px(210) && y<px(233)) {
+        else if (y>=buttons_y()+px(30) && y<buttons_y()+px(53)) {
             if (browser.owned()) skins::browser_remove(browser.inventory.value,d.definition,d.paint);
             else skins::browser_add(browser.inventory.value,d);
         }
@@ -1713,23 +1726,24 @@ struct SkinItemPanel final : Widget {
         const int x=origin.x+geometry.bounds.x,y=origin.y+geometry.bounds.y,w=geometry.bounds.width;
         const auto& d=browser.draft;
         if (d.definition<=0) { q.text(x,y,0xff999999,0,w,u"Select a skin"); return; }
-        q.rectangle({x,y,w,px(77),0xff202020}); q.rectangle_outline({x,y,w,px(77),0xff393939},1);
-        bool budget=true; browser.draw_image(q,x+px(3),y+px(2),w-px(6),px(47),d.definition,d.paint,budget);
+        const int preview = preview_height();
+        q.rectangle({x,y,w,preview,0xff202020}); q.rectangle_outline({x,y,w,preview,0xff393939},1);
+        bool budget=true; browser.draw_image(q,x+px(3),y+px(2),w-px(6),std::max(1,preview-px(32)),d.definition,d.paint,budget);
         const bool direct = skins::browser_is_agent(d.definition) || skins::browser_is_mask(d.definition);
-        q.text(x+px(5),y+px(50),0xffeeeeee,0,w-px(10),direct ? browser.item_name(d.definition) : browser.paint_name(d.paint));
-        q.text(x+px(5),y+px(63),0xff999999,0,w-px(10),direct ? (skins::browser_is_agent(d.definition) ? (skins::browser_agent_team(d.definition)==3 ? u"CT side" : u"T side") : u"Mask") : browser.item_name(d.definition));
+        q.text(x+px(5),y+preview-px(27),0xffeeeeee,0,w-px(10),direct ? browser.item_name(d.definition) : browser.paint_name(d.paint));
+        q.text(x+px(5),y+preview-px(14),0xff999999,0,w-px(10),direct ? (skins::browser_is_agent(d.definition) ? (skins::browser_agent_team(d.definition)==3 ? u"CT side" : u"T side") : u"Mask") : browser.item_name(d.definition));
         const auto slider=[&](int yy,std::u16string_view label,int value,int max) {
             auto number=std::to_string(value); const std::u16string text(number.begin(),number.end());
-            q.text(x+px(3),y+px(float(yy)),0xffcccccc,0,w,label);
-            q.text(x+w-px(3),y+px(float(yy)),0xffcccccc,0x80,0,text);
-            q.rectangle({x+px(6),y+px(float(yy+16)),w-px(12),px(5),0xff353535});
-            q.rectangle({x+px(6),y+px(float(yy+16)),(w-px(12))*value/max,px(5),accent});
+            q.text(x+px(3),y+preview+yy,0xffcccccc,0,w,label);
+            q.text(x+w-px(3),y+preview+yy,0xffcccccc,0x80,0,text);
+            q.rectangle({x+px(6),y+preview+yy+px(16),w-px(12),px(5),0xff353535});
+            q.rectangle({x+px(6),y+preview+yy+px(16),(w-px(12))*value/max,px(5),accent});
         };
         if (!browser.no_attributes(d.definition)) {
-            slider(82,u"Quality",std::clamp(d.quality,0,100),100);
-            slider(115,u"Seed",std::clamp(d.seed,0,1000),1000);
-            q.rectangle({x+px(3),y+px(154),px(9),px(9),d.stattrak ? accent : 0xff414141});
-            q.text(x+px(18),y+px(153),0xffcccccc,0,w-px(18),u"StatTrak");
+            slider(px(5),u"Quality",std::clamp(d.quality,0,100),100);
+            slider(px(38),u"Seed",std::clamp(d.seed,0,1000),1000);
+            q.rectangle({x+px(3),y+preview+px(77),px(9),px(9),d.stattrak ? accent : 0xff414141});
+            q.text(x+px(18),y+preview+px(76),0xffcccccc,0,w-px(18),u"StatTrak");
         }
         const auto button=[&](int bx,int by,int bw,std::u16string_view label,bool active, bool equipped = false) {
             q.rectangle({bx,by,bw,px(22),0xff242424}); q.rectangle_outline({bx,by,bw,px(22),equipped ? accent : 0xff101010},1);
@@ -1739,9 +1753,9 @@ struct SkinItemPanel final : Widget {
         const auto side = skins::browser_agent_team(d.definition);
         const bool equipped_t = browser.menu.browser_item_equipped(d, 2);
         const bool equipped_ct = browser.menu.browser_item_equipped(d, 3);
-        button(x,y+px(180),w/2-px(2),equipped_t ? u"Equipped T" : u"Equip T",have && (!side || side==2),equipped_t);
-        button(x+w/2+px(2),y+px(180),w/2-px(2),equipped_ct ? u"Equipped CT" : u"Equip CT",have && (!side || side==3),equipped_ct);
-        button(x,y+px(210),w,have?u"Remove":u"Add to inventory",true);
+        button(x,y+buttons_y(),w/2-px(2),equipped_t ? u"Equipped T" : u"Equip T",have && (!side || side==2),equipped_t);
+        button(x+w/2+px(2),y+buttons_y(),w/2-px(2),equipped_ct ? u"Equipped CT" : u"Equip CT",have && (!side || side==3),equipped_ct);
+        button(x,y+buttons_y()+px(30),w,have?u"Remove":u"Add to inventory",true);
     }
 };
 struct RootSkinsTab final : Tab {
@@ -1750,7 +1764,6 @@ struct RootSkinsTab final : Tab {
     SkinWeaponBrowser browser;
     Category item_category;
     SkinItemPanel item_panel;
-    Category mask_category;
     Checkbox mask_enabled;
     ComboBox mask_model;
     VisibilityLink mask_dependency;
@@ -1761,11 +1774,10 @@ struct RootSkinsTab final : Tab {
           menu(*this, b.configuration, b.identities, b.skins_catalog, b.skins_refresh),
           browser_category(this,u"Inventory",{0,15,0,24},1,false,b.identities),
           browser(browser_category,b.identities,menu,b.skins_catalog,b.icons,b.configuration),
-          item_category(this,u"Item",{15,9,0,13},1,false,b.identities),
+          item_category(this,u"Item",{15,9,0,24},3,false,b.identities),
           item_panel(item_category,b.identities,browser),
-          mask_category(this,u"Mask changer",{15,9,13,11},2,false,b.identities),
-          mask_enabled(&mask_category,u"Mask changer",menu_detail::value<BooleanConfig>(b.configuration,0xDE88B6DC),b.identities),
-          mask_model(&mask_category,u"",menu_detail::value<IntegerConfig>(b.configuration,0x588FC522),false,b.identities),
+          mask_enabled(&item_category,u"Mask changer",menu_detail::value<BooleanConfig>(b.configuration,0xDE88B6DC),b.identities),
+          mask_model(&item_category,u"",menu_detail::value<IntegerConfig>(b.configuration,0x588FC522),false,b.identities),
           config(b.configuration) {
         auto categories = menu.categories();
         // Keep the legacy categories and their widgets for configs/Lua and
@@ -1774,8 +1786,8 @@ struct RootSkinsTab final : Tab {
         categories[1]->set_visible(false);
         browser_category.elements.push_back(&browser); item_category.elements.push_back(&item_panel);
         this->categories.push_back(&browser_category); this->categories.push_back(&item_category);
-        mask_category.elements.push_back(&mask_enabled); mask_category.elements.push_back(&mask_model);
-        mask_category.script_skip = mask_enabled.script_skip = mask_model.script_skip = true;
+        item_category.elements.push_back(&mask_enabled); item_category.elements.push_back(&mask_model);
+        mask_enabled.script_skip = mask_model.script_skip = true;
         std::vector<ComboBoxOption> options;
         for (std::uint32_t i = 0; i < std::size(SkinWeaponBrowser::masks); ++i)
             if (i != 2) options.push_back({std::u16string(SkinWeaponBrowser::masks[i]), i});
@@ -1784,13 +1796,17 @@ struct RootSkinsTab final : Tab {
         mask_enabled.tied.next = &mask_dependency;
         browser.change_context = this;
         browser.on_selection_changed = [](void* ctx) { static_cast<RootSkinsTab*>(ctx)->sync_mask(); };
-        this->categories.push_back(&mask_category);
         sync_mask();
     }
     void sync_mask() {
         const bool show = browser.group == 9;
-        mask_category.set_visible(show);
-        if (!show) return;
+        mask_enabled.set_visible(show);
+        if (!show) {
+            mask_model.set_visible(false);
+            item_panel.resize_panel();
+            item_category.reflow();
+            return;
+        }
         const int side = skins::browser_is_agent(browser.draft.definition)
             ? skins::browser_agent_team(browser.draft.definition) : menu.selected_team();
         const int team = side == 2 ? 2 : 3;
@@ -1803,11 +1819,12 @@ struct RootSkinsTab final : Tab {
         }
         mask_enabled.config_loaded();
         mask_model.config_loaded();
-        mask_category.reflow();
+        item_panel.resize_panel();
+        item_category.reflow();
     }
-    ~RootSkinsTab() override { std::erase(categories,&browser_category); std::erase(categories,&item_category); std::erase(categories,&mask_category); }
+    ~RootSkinsTab() override { std::erase(categories,&browser_category); std::erase(categories,&item_category); }
     void resize(const SliderMetrics& metrics) override {
-        Tab::resize(metrics); browser.resize(metrics); browser_category.reflow(); item_category.reflow(); mask_category.reflow();
+        Tab::resize(metrics); browser.resize(metrics); browser_category.reflow(); item_category.reflow();
     }
     void draw(RenderQueue& q,Point p,std::uint32_t accent) const override {
         if (navigation && navigation->active_tab==identity) {
