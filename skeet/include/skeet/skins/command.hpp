@@ -30,6 +30,7 @@ public:
     void phase4(const client::CommandFrame&, void* local_player); // complete 43344A6C
     std::int16_t previous_weapon = 0; // native owner +18 / phase receiver +10
 private:
+    std::int32_t previous_rage_group_ = -1;
     ui::RootMenu* const& menu_; // live 43476924, reread across widget callbacks
     WeaponRefresh& refresh_;
     const engine::NativeOffsetGlobals& offsets_;

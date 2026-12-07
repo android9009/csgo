@@ -38,8 +38,18 @@ void CommandRuntime::phase4(const client::CommandFrame& frame, void* local_playe
     if (!local_player)
         return;
     const auto definition = frame.weapon_id_d8;
-    if (static_cast<std::int32_t>(previous_weapon) == definition)
+    if (static_cast<std::int32_t>(previous_weapon) == definition) {
+        // A group's Enabled checkbox can change without a weapon switch.
+        // Do not force the selector every tick: users may edit another group.
+        auto& selector = menu_->rage_weapon_menu().selector();
+        const auto group = weapon_rage_group(definition, selector, classification_);
+        if (group != previous_rage_group_) {
+            previous_rage_group_ = group;
+            if (group >= 0)
+                selector.set_value(static_cast<std::uint32_t>(group));
+        }
         return;
+    }
     const auto team_offset = std::ptrdiff_t(*offsets_.pointers.at(0x434688B0) ^
                                             offsets_.keys.at(0x4346A518) ^ 0x8B5586F6u);
     std::int32_t team;
@@ -53,7 +63,9 @@ void CommandRuntime::phase4(const client::CommandFrame& frame, void* local_playe
     const auto kind = std::bit_cast<std::int8_t>(frame.weapon_kind_124);
     if (static_cast<std::uint32_t>(std::int32_t(kind) - 1) <= 5u)
         sync_legit_weapon_kind(kind, menu->legit_menu().weapon_selector());
-    sync_rage_weapon_group(frame.weapon_id_d8, menu_->rage_weapon_menu().selector(),
-                           classification_);
+    auto& selector = menu_->rage_weapon_menu().selector();
+    previous_rage_group_ = weapon_rage_group(definition, selector, classification_);
+    if (previous_rage_group_ >= 0)
+        selector.set_value(static_cast<std::uint32_t>(previous_rage_group_));
 }
 } // namespace skeet::skins

@@ -1,4 +1,5 @@
 #include "skeet/menu/rage_clipboard.hpp"
+#include "skeet/menu/category_config.hpp"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -49,13 +50,21 @@ void switch_group(void* raw, bool force) {
 }
 void copy_group(void* raw, std::uint32_t group) {
     auto& context = *static_cast<RageWeaponClipboardContext*>(raw);
-    write_rage_clipboard(context.state.groups[group]->value, *context.clipboard);
+    if (group == context.state.last_group) {
+        ConfigBytes current;
+        if (save_category_config(context.state.window, context.state.registry, "rage", "aimbot",
+                                 current, context.state.baseline_a.bytes(), context.state.baseline_b.bytes())) {
+            write_config_clipboard(current, *context.clipboard, 0);
+            return;
+        }
+    }
+    write_config_clipboard(context.state.groups[group]->value, *context.clipboard, 0);
 }
 bool paste_group(void* raw, std::uint32_t group) {
     auto& context = *static_cast<RageWeaponClipboardContext*>(raw);
     ConfigBytes value;
-    read_rage_clipboard(value, *context.clipboard);
-    if (value.empty())
+    read_config_clipboard(value, *context.clipboard);
+    if (!valid_config_stream(value))
         return false;
     context.state.groups[group]->value = std::move(value);
     return true;
@@ -66,45 +75,31 @@ RageClipboardApi& system_rage_clipboard() noexcept {
                                 close,   available, get_data, wire,     size,     unlock};
     return api;
 }
-void write_rage_clipboard(std::span<const std::byte> value, RageClipboardApi& api) { // 0x4335C6C2
-    if (value.empty())
-        return;
-    const auto encoded = encode_config_export(value);
-    if (encoded.empty() || !api.open(api.context, 0))
-        return;
-    if (api.empty(api.context)) {
-        const auto memory = api.allocate(api.context, 0, encoded.size() + 1);
-        if (memory) {
-            std::memcpy(reinterpret_cast<void*>(memory), encoded.c_str(), encoded.size() + 1);
-            if (!api.set_data(api.context, 1, memory))
-                api.free(api.context, memory);
-        }
-    }
-    api.close(api.context);
+void write_rage_clipboard(std::span<const std::byte> value, RageClipboardApi& api) {
+    write_config_clipboard(value, api, 0);
 }
 namespace {
-void read_clipboard(ConfigBytes& destination, RageClipboardApi& api, bool native_pointer) {
+void read_clipboard(ConfigBytes& destination, RageClipboardApi& api) {
     if (!api.available(api.context, 1) || !api.open(api.context, 0))
         return;
     if (const auto memory = api.get_data(api.context, 1)) {
         if (const auto text = api.wire(api.context, memory)) {
-            const auto handle = native_pointer ? reinterpret_cast<std::uintptr_t>(text) : memory;
-            const auto capacity = api.size(api.context, handle);
+            const auto capacity = api.size(api.context, memory);
             std::size_t length = 0;
             while (length < capacity && text[length])
                 ++length;
             destination = decode_config_export(std::string_view(text, length));
-            api.unlock(api.context, handle);
+            api.unlock(api.context, memory);
         }
     }
     api.close(api.context);
 }
 }
 void read_rage_clipboard(ConfigBytes& destination, RageClipboardApi& api) { // 0x43394985
-    read_clipboard(destination, api, true);
+    read_clipboard(destination, api);
 }
 void read_config_clipboard(ConfigBytes& destination, RageClipboardApi& api) {
-    read_clipboard(destination, api, false);
+    read_clipboard(destination, api);
 }
 void write_config_clipboard(std::span<const std::byte> value, RageClipboardApi& api,
                             std::uintptr_t window) {

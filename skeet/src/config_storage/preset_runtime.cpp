@@ -81,9 +81,8 @@ void PresetRuntime::flush_active_weapon_group() { // 433EC9A4
     if (selected >= state.groups.size())
         return;
     ConfigBytes changes;
-    ui::save_category_config(window_, state.registry, "rage", "aimbot", changes,
-                             state.baseline_a.bytes(), state.baseline_b.bytes());
-    if (changes.size() > 12)
+    if (ui::save_category_config(window_, state.registry, "rage", "aimbot", changes,
+                                 state.baseline_a.bytes(), state.baseline_b.bytes()))
         state.groups[selected]->value = std::move(changes);
 }
 void PresetRuntime::after_baseline_load() { // 433AB1C2 -> 4337EABC
