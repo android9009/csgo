@@ -1,6 +1,6 @@
-# VISUALS preview
+# VISUALS / MISC preview
 
-A browser-only approximation of the current in-game VISUALS menu. Open
+A browser-only approximation of the current in-game VISUALS and MISC menus. Open
 `index.html` or run `python3 -m http.server 4173 --bind 0.0.0.0` in this
 directory. Controls are local to the page and reset on refresh; this does not
 connect to the game or modify any configuration. Local ESP is a menu preview.
@@ -13,4 +13,4 @@ rasterization and behavior can differ from the game.
 
 Comboboxes and multiselects open in-page popups rather than native mobile
 selectors. Slider tracks and value placement follow the recovered game widget;
-values only affect the preview.
+values only affect the preview. MISC action buttons are visual-only and do not execute game actions.

@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Skeet — Visuals preview</title>
-  <link rel="stylesheet" href="style.css?v=13">
+  <title>Skeet — Menu preview</title>
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <div class="page">
-    <main class="menu" aria-label="Skeet visuals menu">
+    <main class="menu" aria-label="Skeet menu">
       <div class="rainbow"></div>
       <nav class="sidebar" aria-label="Разделы меню">
         <button title="Rage" disabled aria-label="Rage"><span class="tab-icon icon-rage"></span></button>
         <button title="Anti-aim" disabled aria-label="Anti-aim"><span class="tab-icon icon-antiaim"></span></button>
         <button title="Legit" disabled aria-label="Legit"><span class="tab-icon icon-legit"></span></button>
-        <button title="Visuals" class="active" aria-label="Visuals"><span class="tab-icon icon-visuals"></span></button>
-        <button title="Misc" disabled aria-label="Misc"><span class="tab-icon icon-misc"></span></button>
+        <button type="button" data-section="Visuals" title="Visuals" class="active" aria-label="Visuals"><span class="tab-icon icon-visuals"></span></button>
+        <button type="button" data-section="Misc" title="Misc" aria-label="Misc"><span class="tab-icon icon-misc"></span></button>
         <button title="Skins" disabled aria-label="Skins"><span class="tab-icon icon-skins"></span></button>
         <button title="Players" disabled aria-label="Players"><span class="tab-icon icon-players"></span></button>
         <button title="Config" disabled aria-label="Config"><span class="tab-icon icon-config"></span></button>
@@ -27,6 +27,6 @@
       </div>
     </main>
   </div>
-  <script src="app.js?v=24"></script>
+  <script src="app.js?v=25"></script>
 </body>
 </html>

@@ -1,9 +1,9 @@
 /* Browser-only model of the VISUALS layout in src/menu/root_menu.cpp.
    No values are sent to or read from the game. */
 const state = {
-  tab: 'Enemy',
-  data: {Enemy: {Enable: true}, Teammate: {Enable: true}, Local: {}, Weapon: {"Weapon enable": true}, World: {}},
-  colors: {}, selects: {}, multiselects: {}, keys: {}, modes: {},
+  section: 'Visuals', tab: 'Enemy', visualsTab: 'Enemy',
+  data: {Enemy: {Enable: true}, Teammate: {Enable: true}, Local: {}, Weapon: {"Weapon enable": true}, World: {}, Misc: {"Auto-accept matchmaking": true}},
+  colors: {}, selects: {}, multiselects: {'Misc:multi:Knife mode':['Swing','Full stab'], 'Misc:multi:Air strafe direction':['View angles']}, keys: {}, modes: {},
 };
 const panels = document.querySelector('#panels');
 const tabs = document.querySelector('#tabs');
@@ -16,7 +16,7 @@ const shared = key => key === 'Night mode' ? 'night' : `${state.tab}:${key}`;
 const colorDefaults = {'Player':'#96c83c','Player behind wall':'#3c78b4','Teammate':'#323232','Teammate behind wall':'#ffffff','Bounding box':'#ffffff','Health bar':'#78e150','Name':'#ffffff','Weapon icon':'#ffffff','Ammo':'#508cc8','Glow':'#b43c78','Skeleton':'#ffffaa','Visualize sounds':'#fa3f3f','Line of sight':'#ff0000','Visualize aimbot':'#0052e5','Visualize aimbot (safe point)':'#ff0000','Night mode':'#2b292e','Backtrack':'#323232','Props':'#ffffff'};
 function checkbox(label, options={}) {
   const key=options.key || label;
-  const color=options.color && active(key) ? `<span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared(key)] || colorDefaults[label] || '#ffffff')}"></span><input type="color" data-color="${attr(key)}" aria-label="Цвет ${attr(label)}" value="${attr(state.colors[shared(key)] || colorDefaults[label] || '#ffffff')}"></span>` : '';
+  const color=options.color && (options.alwaysColor || active(key)) ? `<span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared(key)] || colorDefaults[label] || '#ffffff')}"></span><input type="color" data-color="${attr(key)}" aria-label="Цвет ${attr(label)}" value="${attr(state.colors[shared(key)] || colorDefaults[label] || '#ffffff')}"></span>` : '';
   const binding=options.bind ? `<button class="bind" data-bind="${attr(key)}" title="ЛКМ — назначить клавишу, ПКМ — выбрать режим">[${esc(state.keys[shared(key)] || '-')} ]</button>` : '';
   return `<div class="control"><input class="check" id="${attr(state.tab+'-'+key)}" type="checkbox" data-check="${attr(key)}" ${active(key)?'checked':''}><label for="${attr(state.tab+'-'+key)}">${esc(label)}</label>${binding}${color}</div>`;
 }
@@ -24,10 +24,10 @@ function select(label, options, key=label, fallback=options[0]) {
   const id=shared('select:'+key), current=state.selects[id] ?? fallback;
   return `<div class="field">${label?`<label>${esc(label)}</label>`:''}<div class="menu-select"><button type="button" class="select-button" data-open-combo="${attr(id)}" aria-label="${attr(label || key)}" aria-haspopup="listbox" aria-expanded="false">${esc(current)}</button>${options.map(o=>`<span hidden data-combo-value="${attr(o)}"></span>`).join('')}</div></div>`;
 }
-function slider(label, value=100, min=1, max=100, suffix='%') {
+function slider(label, value=100, min=1, max=100, suffix='%', displayScale=1) {
   const id=shared('slider:'+label), current=state.selects[id] ?? value;
   const percent=(current-min)*100/(max-min);
-  return `<div class="field slider-field"><label>${esc(label)}</label><div class="slider-line" style="--value:${percent}%"><div class="slider-track"><div class="slider-fill"></div></div><input class="range" type="range" min="${min}" max="${max}" value="${current}" data-slider="${attr(id)}" aria-label="${attr(label)}"><span class="slider-value">${current}${esc(suffix)}</span></div></div>`;
+  return `<div class="field slider-field"><label>${esc(label)}</label><div class="slider-line" style="--value:${percent}%"><div class="slider-track"><div class="slider-fill"></div></div><input class="range" type="range" min="${min}" max="${max}" value="${current}" data-slider="${attr(id)}" data-display-scale="${displayScale}" aria-label="${attr(label)}"><span class="slider-value">${+(current*displayScale).toFixed(2)}${esc(suffix)}</span></div></div>`;
 }
 function multi(label, options, key=label, colorKey=null) {
   const id=shared('multi:'+key), chosen=state.multiselects[id] || [], summary=chosen.length ? chosen.join(', ') : '-';
@@ -158,13 +158,61 @@ function grenadePanel() {
   return checkbox('Enable',{key:'Grenades enable',bind:true})+espOptions('Grenades',['Icon','Text','Glow','Distance'])+
     itemChams('Grenades visible','Chams visible')+itemChams('Grenades behind wall','Chams behind wall');
 }
+// Browser-only MISC controls mirror the native categories and dependencies.
+function bindRow(label) {
+  return `<div class="control"><label>${esc(label)}</label><button class="bind" data-bind="${attr(label)}" title="ЛКМ — назначить клавишу, ПКМ — выбрать режим">[${esc(state.keys[shared(label)] || '-')} ]</button></div>`;
+}
+function previewButton(label) {
+  return `<div class="field action-field"><button type="button" class="action-button" title="Только превью">${esc(label)}</button></div>`;
+}
+function miscPanel() {
+  let out=checkbox('Knifebot');
+  if(active('Knifebot')) out+=multi('',['Swing','Full stab'],'Knife mode');
+  out+=checkbox('Zeusbot')+checkbox('Automatic weapons');
+  if(active('Automatic weapons')) out+=slider('Weapon delay',0,0,200,'ms');
+  out+=checkbox('Quick switch')+checkbox('Automatic grenade release',{bind:true});
+  if(active('Automatic grenade release')) out+=slider('Minimum grenade damage',50,1,50,'');
+  out+=checkbox('Super toss')+bindRow('Last second defuse');
+  for(const label of ['Reveal competitive ranks','Reveal Overwatch players','Auto-accept matchmaking','Rebuy fix','Log weapon purchases','Log damage dealt','Persistent kill feed','Draw console output']) out+=checkbox(label);
+  out+=previewButton('Dump MM wins')+checkbox('Clan tag spammer')+previewButton('Steal player name');
+  out+=slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%')+bindRow('Free look');
+  out+=checkbox('Ping spike',{bind:true});
+  if(active('Ping spike')) out+=slider('Ping spike amount',100,1,200,'ms');
+  return out+checkbox('Disable sv_pure');
+}
+function movementPanel() {
+  let out=checkbox('Bunny hop')+checkbox('Easy strafe')+checkbox('Air strafe');
+  if(active('Air strafe')) {
+    out+=multi('Air strafe direction',['View angles','Movement keys'])+slider('Air strafe smoothing',70,0,100,'%')+checkbox('Avoid collisions')+checkbox('Z-Hop',{bind:true});
+    if(active('Z-Hop')) out+=slider('Z-Hop first',175,100,300,'',0.1)+slider('Z-Hop second',200,100,500,'',0.1);
+    out+=checkbox('Pre-speed',{bind:true});
+  }
+  out+=checkbox('Standalone quick stop')+checkbox('Fast walk')+checkbox('Infinite duck')+checkbox('No fall damage',{color:true,alwaysColor:true});
+  out+=select('Air duck',['Off','On','Spam','Fake','On land'])+checkbox('Blockbot',{bind:true})+checkbox('Jump at edge',{bind:true});
+  return out;
+}
+function settingsPanel() {
+  let out=bindRow('Menu key');
+  out+=`<div class="control"><label>Menu color</label><span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared('Menu color')] || '#a7ce27')}"></span><input type="color" data-color="Menu color" aria-label="Цвет Menu color" value="${attr(state.colors[shared('Menu color')] || '#a7ce27')}"></span></div>`;
+  out+=select('DPI scale',['100%','125%','150%','175%','200%']);
+  out+=checkbox('Lock menu layout')+previewButton('Reset menu layout');
+  for(const label of ['Anti-untrusted','Unlock hidden cvars','Allow custom game events','Hide from OBS','Low FPS warning','Multithreading']) out+=checkbox(label);
+  out+=slider('sv_maxunlag2',200,200,1000,'ms')+slider('sv_maxusrcmdprocessticks2',16,4,62,'')+slider('sv_clockcorrection_msecs2',30,0,1000,'ms');
+  for(const label of ['sv_maxusrcmdprocessticks_holdaim','Fix viewmodel lag','Fix networking','Fix animations','Faster grenade toss']) out+=checkbox(label);
+  return out+previewButton('Unload');
+}
 function render() {
   closePopup();
   const scrolls=[...panels.querySelectorAll('.controls')].map(x=>x.scrollTop);
+  document.querySelector('.selector').hidden = state.section === 'Misc';
+  document.querySelectorAll('[data-section]').forEach(button=>button.classList.toggle('active',button.dataset.section===state.section));
   tabs.innerHTML=['Enemy','Teammate','Local','Weapon','World'].map(name=>`<button type="button" role="tab" data-tab="${name}" aria-selected="${state.tab===name}" class="${state.tab===name?'selected':''}">${name}</button>`).join('');
+  panels.classList.toggle('misc-layout', state.section==='Misc');
   panels.classList.toggle('world-layout', state.tab==='World');
   panels.classList.toggle('weapon-layout', state.tab==='Weapon');
-  if(state.tab==='World') {
+  if(state.section==='Misc') {
+    panels.innerHTML=`<div class="panel-column">${group('Miscellaneous',miscPanel(),'miscellaneous')}</div><div class="panel-column">${group('Movement',movementPanel(),'movement')}${group('Settings',settingsPanel(),'settings')}</div>`;
+  } else if(state.tab==='World') {
     panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;
   } else if(state.tab==='Weapon') {
     panels.innerHTML=`<div class="panel-column">${group('Weapon',weaponPanel(),'weapon')}${group('Grenades',grenadePanel(),'dropped-grenades')}</div><div class="panel-column">${group('C4',bombPanel(),'c4')}${group('Hostages',worldOtherPanel(),'world-items')}</div>`;
@@ -174,13 +222,14 @@ function render() {
   }
   [...panels.querySelectorAll('.controls')].forEach((x,i)=>{x.scrollTop=scrolls[i]||0});
 }
-tabs.addEventListener('click',e=>{const btn=e.target.closest('[data-tab]');if(btn){state.tab=btn.dataset.tab;panels.innerHTML='';render()}});
+tabs.addEventListener('click',e=>{const btn=e.target.closest('[data-tab]');if(btn){state.tab=btn.dataset.tab;state.visualsTab=state.tab;panels.innerHTML='';render()}});
+document.querySelector('.sidebar').addEventListener('click',e=>{const button=e.target.closest('[data-section]');if(!button || button.dataset.section===state.section)return;state.section=button.dataset.section;state.tab=state.section==='Misc'?'Misc':state.visualsTab;panels.innerHTML='';render()});
 panels.addEventListener('change',e=>{
   const el=e.target;
   if(el.dataset.check){state.data[state.tab][el.dataset.check]=el.checked;render()}
   else if(el.dataset.color){state.colors[shared(el.dataset.color)]=el.value;el.previousElementSibling.style.background=el.value}
 });
-panels.addEventListener('input',e=>{if(e.target.dataset.slider){state.selects[e.target.dataset.slider]=e.target.value; e.target.parentElement.style.setProperty('--value',`${(e.target.value-e.target.min)*100/(e.target.max-e.target.min)}%`); const text=e.target.nextElementSibling;const suffix=text.textContent.replace(/^[0-9]+/,'');text.textContent=e.target.value+suffix}});
+panels.addEventListener('input',e=>{if(e.target.dataset.slider){state.selects[e.target.dataset.slider]=e.target.value; e.target.parentElement.style.setProperty('--value',`${(e.target.value-e.target.min)*100/(e.target.max-e.target.min)}%`); const text=e.target.nextElementSibling;const suffix=text.textContent.replace(/^[0-9.]+/,'');text.textContent=+(e.target.value*(Number(e.target.dataset.displayScale)||1)).toFixed(2)+suffix}});
 panels.addEventListener('click',e=>{
   const combo=e.target.closest('[data-open-combo]'); if(combo){openPopup(combo,'combo');return}
   const mb=e.target.closest('[data-multi-open]'); if(mb){openPopup(mb,'multi');return}

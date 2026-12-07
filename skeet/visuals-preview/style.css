@@ -86,3 +86,11 @@ body.touch-dpi .field .select-button { font-size:12px; }
 
 .field-heading { display:flex; align-items:center; justify-content:space-between; }
 .field-heading .color-wrap { margin-bottom:5px; }
+
+/* MISC uses the native two-column layout; long groups scroll independently. */
+.selector[hidden] { display:none; }
+.sidebar button[data-section] { cursor:pointer; }
+.misc-layout .group.miscellaneous { height:100%; }
+.misc-layout .group.movement, .misc-layout .group.settings { flex:1 1 0; }
+.action-button { width:100%; height:27px; background:linear-gradient(#2b2b2b,#202020); border:1px solid #090909; color:#c8c8c8; font:11px Verdana; cursor:pointer; }
+.action-button:active { background:#333; }

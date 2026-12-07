@@ -34,10 +34,8 @@ MovementMenu::MovementMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
         return add<HotkeyWidget>(category_, hash, value<HotkeyConfig>(settings, hash), true,
                                  identities);
     };
-    checkbox(0x4CD278CA, u"Standalone quick stop");
-    checkbox(0xD0CA5B87, u"Infinite duck").color = 0xBB82F0F0;
-    checkbox(0xDB2172A1, u"Easy strafe");
     checkbox(0xFE3FDAAB, u"Bunny hop");
+    checkbox(0xDB2172A1, u"Easy strafe");
     auto& air_strafe = checkbox(0xF2EB89E9, u"Air strafe");
     direction_ = &add<MultiSelect>(category_, 0x6F6ACC9B, u"Air strafe direction",
                                    value<IntegerConfig>(settings, 0x6F6ACC9B), identities);
@@ -66,6 +64,9 @@ MovementMenu::MovementMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     pre_speed_->set_visible(false);
     pre_speed_key_ = &hotkey(0x712C1936);
     pre_speed_key_->set_visible(false);
+    checkbox(0x4CD278CA, u"Standalone quick stop");
+    checkbox(0xB5E64AD1, u"Fast walk");
+    checkbox(0xD0CA5B87, u"Infinite duck").color = 0xBB82F0F0;
     checkbox(0x8E38F1F3, u"No fall damage");
     add<ColorPicker>(category_, 0x6E4E5CC7, value<ColorConfig>(settings, 0x6E4E5CC7), identities);
     auto& air_duck = add<ComboBox>(category_, 0x5B1A5C7F, u"Air duck",
@@ -75,7 +76,6 @@ MovementMenu::MovementMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     hotkey(0xE2FFCCF0);
     checkbox(0x8C13C109, u"Jump at edge");
     hotkey(0x5BBB224E);
-    checkbox(0xB5E64AD1, u"Fast walk");
     air_strafe.callbacks.push_back({this, air_strafe_changed}); // 0x4336E86C
     z_hop_->callbacks.push_back({this, z_hop_changed}); // 0x433AFC9F
 }

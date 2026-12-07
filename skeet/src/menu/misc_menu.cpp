@@ -46,8 +46,7 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
     storage_.reserve(32);
     bindings_.reserve(32);
     tab.categories.push_back(&category_);
-    // FOV-строки и Free look переехали в VISUALS → Effects; в MISC они
-    // остаются только как имена для скриптов.
+    // Retain legacy script lookup aliases for camera controls.
     category_.add_script_stub(u"Override FOV", 5, true, identities);
     category_.add_script_stub(u"Override zoom FOV", 5, true, identities);
     category_.add_script_stub(u"Free look", 9, true, identities);
@@ -69,8 +68,7 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
         dependencies_[index] = {&target, &source.tied};
         source.tied.next = &dependencies_[index];
     };
-    slider(0xFC225A4F, u"Override FOV", 1, 135, 0xB0);
-    slider(0xCA80F9ED, u"Override zoom FOV", 0, 100, 0x25);
+    // Combat automation and grenade tools.
     auto& knife = checkbox(0x7A5909EE, u"Knifebot");
     auto& knife_mode = add<MultiSelect>(category_, 0xA7C81D9B, u"",
                                         value<IntegerConfig>(settings, 0xA7C81D9B), identities);
@@ -81,33 +79,39 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
     auto& automatic = checkbox(0x3D5DE026, u"Automatic weapons");
     tie(1, automatic, slider(0x3952AAA6, u"", 0, 200, 0x0073006D));
     checkbox(0x0D634908, u"Quick switch");
-    checkbox(0x30E0CFE7, u"Reveal competitive ranks");
-    checkbox(0xD351D519, u"Reveal Overwatch players");
-    checkbox(0x141F80B7, u"Auto-accept matchmaking")
-        .callbacks.push_back({this, auto_accept_changed});
-    checkbox(0x9F6C4676, u"Clan tag spammer");
-    checkbox(0x5086BCF5, u"Log weapon purchases");
-    checkbox(0x0CE14F5A, u"Log damage dealt");
     auto& grenade = checkbox(0x969EEF1F, u"Automatic grenade release");
     key(0xDB791DB8);
     tie(2, grenade, slider(0x510F682D, u"Minimum grenade damage", 1, 50, 0));
     checkbox(0x37A61386, u"Super toss");
+    add<Label>(category_, 0, u"Last second defuse", identities);
+    key(0x473CC2DE);
+
+    // Matchmaking, information and logging.
+    checkbox(0x30E0CFE7, u"Reveal competitive ranks");
+    checkbox(0xD351D519, u"Reveal Overwatch players");
+    checkbox(0x141F80B7, u"Auto-accept matchmaking")
+        .callbacks.push_back({this, auto_accept_changed});
+    checkbox(0x6ED248E1, u"Rebuy fix");
+    checkbox(0x5086BCF5, u"Log weapon purchases");
+    checkbox(0x0CE14F5A, u"Log damage dealt");
+    checkbox(0x245CEDB5, u"Persistent kill feed");
+    checkbox(0x52EADF91, u"Draw console output");
+    add<Button>(category_, 0, u"Dump MM wins", Point{158, 28},
+                WidgetCallback{this, dump_matchmaking_wins}, identities);
+    checkbox(0x9F6C4676, u"Clan tag spammer");
+    add<Button>(category_, 0, u"Steal player name", Point{158, 28},
+                WidgetCallback{this, steal_player_name}, identities);
+
+    // Camera, networking and client utilities.
+    slider(0xFC225A4F, u"Override FOV", 1, 135, 0xB0);
+    slider(0xCA80F9ED, u"Override zoom FOV", 0, 100, 0x25);
+    add<Label>(category_, 0, u"Free look", identities);
+    key(0x77D31850);
     auto& ping = checkbox(0x916F47DA, u"Ping spike");
     ping.callbacks.push_back({this, ping_spike_changed});
     key(0x3C4135FF);
     tie(3, ping, slider(0xC5290E81, u"", 1, 200, 0x0073006D));
-    add<Label>(category_, 0, u"Free look", identities);
-    key(0x77D31850);
-    checkbox(0x245CEDB5, u"Persistent kill feed");
-    add<Label>(category_, 0, u"Last second defuse", identities);
-    key(0x473CC2DE);
     checkbox(0x177AB88C, u"Disable sv_pure");
-    checkbox(0x6ED248E1, u"Rebuy fix");
-    checkbox(0x52EADF91, u"Draw console output");
-    add<Button>(category_, 0, u"Steal player name", Point{158, 28},
-                WidgetCallback{this, steal_player_name}, identities);
-    add<Button>(category_, 0, u"Dump MM wins", Point{158, 28},
-                WidgetCallback{this, dump_matchmaking_wins}, identities);
 }
 MiscellaneousMenu::~MiscellaneousMenu() {
     std::erase(tab_.categories, &category_);

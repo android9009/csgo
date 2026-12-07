@@ -92,3 +92,9 @@ Backtrack and Enemy/Teammate Ragdolls expose saved material and color controls
 connected to their model rendering. Backtrack uses the existing shadow/history
 pose and its existing color; Ragdolls use their own visible material and color.
 These rendering changes have not been verified in game.
+
+MISC retains its existing Miscellaneous, Movement and Settings categories and
+saved controls. Their display order groups combat/grenade tools, matchmaking
+and logs, camera/network utilities, movement options, and menu/advanced
+settings. No feature logic was changed. The browser preview now includes a
+switchable MISC page; its controls and action buttons only simulate the menu.
