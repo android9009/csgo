@@ -165,7 +165,7 @@ function render() {
   panels.classList.toggle('world-layout', state.tab==='World');
   panels.classList.toggle('weapon-layout', state.tab==='Weapon');
   if(state.tab==='World') {
-    panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;
+    panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Visual settings',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;
   } else if(state.tab==='Weapon') {
     panels.innerHTML=`<div class="panel-column">${group('Weapon',weaponPanel(),'weapon')}${group('Grenades',grenadePanel(),'dropped-grenades')}</div><div class="panel-column">${group('C4',bombPanel(),'c4')}${group('Hostages',worldOtherPanel(),'world-items')}</div>`;
   } else {
