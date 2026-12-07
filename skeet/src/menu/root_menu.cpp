@@ -694,7 +694,7 @@ struct RootVisualsTab final : Tab {
         bomb_items.category.set_visible(weapon);
         other_items.category.set_visible(weapon);
         grenade_items.category.set_visible(weapon);
-        effects.category().name = u"Visual settings";
+        effects.category().name = u"Effects";
         effects.category().set_visible(world);
         layout_categories();
         reflow_categories();

@@ -74,7 +74,7 @@ from CBaseGrenade, and the player health vtable slot is not verified for CHostag
 Grenades Enable and its dropped-grenade Icon, Text, Glow and Distance controls
 are saved. None of these changes have been verified in game.
 
-World and Weapon each use two columns. Radar is labeled Radar reveal; Removals is a multiselect within the Visual settings category (formerly Effects). Weapon / Grenades is for dropped
+World and Weapon each use two columns. Radar is labeled Radar reveal; Removals is a multiselect within the Effects category. Weapon / Grenades is for dropped
 grenades and provides Icon, Text, Glow and Distance plus visible/behind-wall
 colored-model controls. ESP and grenade chams options are saved.
 World / Other ESP's existing grenade-projectile feature is unchanged. Scrollbars remain available
