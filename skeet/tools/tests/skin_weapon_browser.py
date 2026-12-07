@@ -18,3 +18,11 @@ assert '*value<BooleanConfig>(settings_, team == 3 ? 0xD4F2A320 : 0xD347BC87) = 
 assert 'skin_png_dimensions' in cache and '8u * 1024u * 1024u' in cache
 assert 'it->frame == skin_frame_' in cache and 'if (!load_budget) return false;' in cache
 print('Skin browser, inventory config and knife equip wiring: OK')
+assert ': Widget(&category, u"", 14, true, ids)' in ui
+assert ': Widget(&owner,u"",14,true,ids)' in ui
+assert 'row * 5 + col' in ui and 'next < 8' in ui
+assert '0x10, std::max(1, right-left-px(6)), labels[i]' in ui
+assert 'categories[0]->set_visible(false)' in ui and 'categories[1]->set_visible(false)' in ui
+assert '0x10,std::max(1,bw-px(4)),label' in ui
+assert '0xffcccccc,0x80,0,text' in ui
+print('Browser and item inputs enabled; labels use normal font; legacy panels hidden')

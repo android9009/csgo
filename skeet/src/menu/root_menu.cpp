@@ -1391,7 +1391,7 @@ struct SkinWeaponBrowser final : Widget {
     bool held = false;
     SkinWeaponBrowser(Category& category, WidgetIdentities& ids, SkinsMenu& owner,
                       skins::NativeCatalog& data, IconCache& cache, ConfigRegistries& config)
-        : Widget(&category, u"", 14, false, ids), menu(owner), catalog(data), icons(cache) {
+        : Widget(&category, u"", 14, true, ids), menu(owner), catalog(data), icons(cache) {
         geometry.horizontal_offset = 0; geometry.bounds = {0, 0, 100, 100}; script_skip = true;
         inventory.hash = 0x72F78020u;
         inventory.type = ConfigType::integer_array;
@@ -1455,9 +1455,10 @@ struct SkinWeaponBrowser final : Widget {
         if (!hit_test(p)) return true;
         const auto x = p.x - geometry.bounds.x, y = p.y - geometry.bounds.y;
         if (y < px(46)) {
-            const auto col = std::min(3, x * 4 / std::max(1, geometry.bounds.width));
+            const auto col = std::min(4, x * 5 / std::max(1, geometry.bounds.width));
             const auto row = y / px(23);
-            if (row < 2) { group = unsigned(row * 4 + col); weapon = 0; scroll = 0; }
+            const auto next = row * 5 + col;
+            if (row < 2 && next < 8) { group = unsigned(next); weapon = 0; scroll = 0; }
             return true;
         }
         if (weapon && y < header_height()) { weapon = 0; scroll = 0; return true; }
@@ -1505,11 +1506,12 @@ struct SkinWeaponBrowser final : Widget {
         const int x = origin.x + b.x, y = origin.y + b.y;
         constexpr std::u16string_view labels[]{u"Inventory",u"Pistols",u"SMGs",u"Rifles",u"Snipers",u"Shotguns",u"MGs",u"Knives"};
         for (int i=0; i<8; ++i) {
-            const int left = b.width * (i%4)/4, right = b.width * (i%4+1)/4;
-            const int top = y + (i/4)*px(23);
+            const int left = b.width * (i%5)/5, right = b.width * (i%5+1)/5;
+            const int top = y + (i/5)*px(23);
             q.rectangle({x+left, top, right-left-px(3), px(20), 0xff202020});
             q.rectangle_outline({x+left, top, right-left-px(3), px(20), 0xff090909}, 1);
-            q.text(x+(left+right)/2, top+px(10), i == int(group) ? accent : 0xff999999, 0x12, 0, labels[i]);
+            q.text(x+(left+right)/2, top+px(10), i == int(group) ? accent : 0xff999999,
+                   0x10, std::max(1, right-left-px(6)), labels[i]);
         }
         if (weapon) q.text(x+px(3), y+px(48), 0xffdddddd, 0, b.width-px(6), u"<  Back to weapons");
         const auto all_weapons = group_weapons(); const auto all_paints = paints(); const auto all_owned = owned_items();
@@ -1544,7 +1546,7 @@ struct SkinItemPanel final : Widget {
     int drag = 0;
     bool held = false;
     SkinItemPanel(Category& owner, WidgetIdentities& ids, SkinWeaponBrowser& source)
-        : Widget(&owner,u"",14,false,ids), browser(source) { geometry.bounds={0,0,100,245}; geometry.horizontal_offset=0; script_skip=true; }
+        : Widget(&owner,u"",14,true,ids), browser(source) { geometry.bounds={0,0,100,245}; geometry.horizontal_offset=0; script_skip=true; }
     int px(float n) const { return std::max(1,round_layout_coordinate(n*scale)); }
     void resize(const SliderMetrics&) override { geometry.bounds.width=std::max(20,parent->geometry.bounds.width-px(40)); geometry.bounds.height=px(245); }
     void dpi_changed(float s,const SliderMetrics& m) override { scale=s; resize(m); }
@@ -1598,7 +1600,7 @@ struct SkinItemPanel final : Widget {
         const auto slider=[&](int yy,std::u16string_view label,int value,int max) {
             auto number=std::to_string(value); const std::u16string text(number.begin(),number.end());
             q.text(x+px(3),y+px(float(yy)),0xffcccccc,0,w,label);
-            q.text(x+w-px(3),y+px(float(yy)),0xffcccccc,2,0,text);
+            q.text(x+w-px(3),y+px(float(yy)),0xffcccccc,0x80,0,text);
             q.rectangle({x+px(6),y+px(float(yy+16)),w-px(12),px(5),0xff353535});
             q.rectangle({x+px(6),y+px(float(yy+16)),(w-px(12))*value/max,px(5),accent});
         };
@@ -1608,7 +1610,7 @@ struct SkinItemPanel final : Widget {
         q.text(x+px(18),y+px(153),0xffcccccc,0,w-px(18),u"StatTrak");
         const auto button=[&](int bx,int by,int bw,std::u16string_view label,bool active) {
             q.rectangle({bx,by,bw,px(22),0xff242424}); q.rectangle_outline({bx,by,bw,px(22),0xff101010},1);
-            q.text(bx+bw/2,by+px(11),active?0xffdddddd:0xff666666,0x12,0,label);
+            q.text(bx+bw/2,by+px(11),active?0xffdddddd:0xff666666,0x10,std::max(1,bw-px(4)),label);
         };
         const bool have=browser.owned();
         button(x,y+px(180),w/2-px(2),u"Equip T",have);
@@ -1627,11 +1629,13 @@ struct RootSkinsTab final : Tab {
           menu(*this, b.configuration, b.identities, b.skins_catalog, b.skins_refresh),
           browser_category(this,u"Inventory",{0,15,0,24},1,false,b.identities),
           browser(browser_category,b.identities,menu,b.skins_catalog,b.icons,b.configuration),
-          item_category(this,u"Item",{15,9,0,10},1,false,b.identities),
+          item_category(this,u"Item",{15,9,0,13},1,false,b.identities),
           item_panel(item_category,b.identities,browser) {
         auto categories = menu.categories();
-        categories[0]->column=15; categories[0]->column_span=9; categories[0]->row=18; categories[0]->row_span=6;
-        categories[1]->column=15; categories[1]->column_span=9; categories[1]->row=10; categories[1]->row_span=8;
+        // Keep the legacy categories and their widgets for configs/Lua and
+        // runtime bindings, but do not display their old controls in SKINS.
+        categories[0]->set_visible(false);
+        categories[1]->set_visible(false);
         browser_category.elements.push_back(&browser); item_category.elements.push_back(&item_panel);
         this->categories.push_back(&browser_category); this->categories.push_back(&item_category);
     }
