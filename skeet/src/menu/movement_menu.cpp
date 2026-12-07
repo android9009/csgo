@@ -65,10 +65,8 @@ MovementMenu::MovementMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     pre_speed_key_ = &hotkey(0x712C1936);
     pre_speed_key_->set_visible(false);
     checkbox(0x4CD278CA, u"Standalone quick stop");
-    checkbox(0xB5E64AD1, u"Fast walk");
     checkbox(0xD0CA5B87, u"Infinite duck").color = 0xBB82F0F0;
     checkbox(0x8E38F1F3, u"No fall damage");
-    add<ColorPicker>(category_, 0x6E4E5CC7, value<ColorConfig>(settings, 0x6E4E5CC7), identities);
     checkbox(0xB2CDBB7D, u"Blockbot");
     hotkey(0xE2FFCCF0);
     checkbox(0x8C13C109, u"Jump at edge");

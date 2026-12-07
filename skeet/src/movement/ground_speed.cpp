@@ -26,12 +26,7 @@ void process_ground_speed_tail(const GroundSpeedTailSettings& settings,
                                 ceiling - wave, false);
     }
 
-    // This gate reads the command after the preceding regulator has run.
-    if (settings.fast_walk && !(command.buttons & duck_button) &&
-        (command.buttons & speed_button)) {
-        regulate_movement_speed(physics, command, velocity, command_angles, movement_angles, 134.0f,
-                                true);
-    }
+
 }
 
 } // namespace skeet

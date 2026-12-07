@@ -116,3 +116,7 @@ and saved descriptors are reused; named legacy script references retain aliases.
 General groups FOV, zoom FOV and Free look in View, with the remaining
 Miscellaneous controls below and Matchmaking on the right. The existing
 settings and callbacks are retained.
+
+Fast walk is removed from the Movement UI and execution paths; its legacy
+config descriptor remains for compatibility. No fall damage retains its stored
+indicator color, but the color picker is no longer exposed in the menu.

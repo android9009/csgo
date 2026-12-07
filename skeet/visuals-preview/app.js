@@ -239,7 +239,7 @@ function movementPanel() {
     if(active('Z-Hop')) out+=slider('Z-Hop first',175,100,300,'',0.1)+slider('Z-Hop second',200,100,500,'',0.1);
     out+=checkbox('Pre-speed',{bind:true});
   }
-  out+=checkbox('Standalone quick stop')+checkbox('Fast walk')+checkbox('Infinite duck')+checkbox('No fall damage',{color:true,alwaysColor:true});
+  out+=checkbox('Standalone quick stop')+checkbox('Infinite duck')+checkbox('No fall damage');
   return out+checkbox('Blockbot',{bind:true})+checkbox('Jump at edge',{bind:true})+select('Air duck',['Off','On','Spam','Fake','On land']);
 }
 function settingsPanel() {

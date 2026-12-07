@@ -85,10 +85,8 @@ void process_live_ground_speed_tail(const MovementCommandOwner& owner, void* pla
         regulate_live_movement_speed(player, command.movement, movement_command_velocity(player, b),
                                      command.angles, angles, ceiling - wave, false, b);
     }
-    if (owner.config.fast_walk.value && !(command.movement.buttons & duck_button) &&
-        (command.movement.buttons & speed_button))
-        regulate_live_movement_speed(player, command.movement, movement_command_velocity(player, b),
-                                     command.angles, angles, 134.0f, true, b);
+    // Fast walk was removed; retain its config descriptor for old configs.
+    (void)owner;
 }
 
 } // namespace skeet
