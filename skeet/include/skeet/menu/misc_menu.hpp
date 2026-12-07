@@ -29,7 +29,7 @@ private:
     Tab& tab_;
     Category category_;
     misc::Runtime& runtime_;
-    std::array<VisibilityLink, 4> dependencies_{};
+    std::array<VisibilityLink, 5> dependencies_{};
 };
 
 // These settings alias native global cells. Multithreading is the value of

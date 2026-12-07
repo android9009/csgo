@@ -73,7 +73,7 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
     checkbox(0x0D634908, u"Quick switch");
     checkbox(0x37A61386, u"Super toss");
     auto& grenade = checkbox(0x969EEF1F, u"Automatic grenade release");
-    key(0xDB791DB8);
+    tie(4, grenade, key(0xDB791DB8));
     tie(2, grenade, slider(0x510F682D, u"Minimum grenade damage", 1, 50, 0));
     auto& defuse = checkbox(0x72F77C02, u"Last second defuse");
     tie(0, defuse, key(0x473CC2DE));

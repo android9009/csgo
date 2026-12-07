@@ -674,8 +674,10 @@ struct RootVisualsTab final : Tab {
         selector_category.default_fixed_height = 55;
         selector_category.fixed_height = round_layout_coordinate(55 * selector.current_scale);
         models.select_visual_group(selector.selected >= 3 ? 3 : selector.selected);
+        // Restore base visibility first, then run dependency callbacks. Doing
+        // this in one pass re-showed children after their parent hid them.
+        for (const auto& binding : other.controls()) binding.widget->set_visible(true);
         for (const auto& binding : other.controls()) {
-            binding.widget->set_visible(true);
             binding.widget->config_loaded();
             if (binding.widget->kind != 9) binding.widget->value_changed();
         }
@@ -1295,13 +1297,18 @@ struct RootMiscTab final : Tab {
         if (!boundary) throw std::logic_error("Misc section boundary is missing");
         for (auto* control : miscellaneous.category().elements) {
             if (control == boundary) general = true;
-            control->set_visible(!control->script_stub && selector.selected < 2 &&
-                                 general == (selector.selected == 1));
+            // Lua owns visibility of its dynamically appended widgets.
+            const auto built_in = std::any_of(miscellaneous.controls().begin(), miscellaneous.controls().end(),
+                [control](const BoundControl& binding) { return binding.widget == control; });
+            if (built_in)
+                control->set_visible(selector.selected < 2 && general == (selector.selected == 1));
         }
-        // Reapply tied slider/multiselect visibility without firing feature callbacks.
-        for (auto* control : miscellaneous.category().elements)
-            if (control->visible && control->kind == 3)
+        // Reapply built-in dependencies, without changing Lua widget visibility.
+        for (const auto& binding : miscellaneous.controls()) {
+            auto* control = binding.widget;
+            if (control->parent == &miscellaneous.category() && control->visible && control->kind == 3)
                 static_cast<Checkbox*>(control)->config_loaded();
+        }
         miscellaneous.category().scroll.position = 0;
         miscellaneous.category().set_visible(selector.selected < 2);
         movement.category().set_visible(selector.selected == 0);

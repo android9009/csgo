@@ -15,7 +15,10 @@ assert 'script_name = label' in tree and 'equal_menu_name(category->script_name'
 assert 'add_script_stub(u"Easy strafe", 3, true, identities)' in movement
 assert 'checkbox(0x3095C574, u"Avoid collisions")' in movement
 assert 'static_cast<AirOptions*>(context)->config_loaded()' in movement
-assert 'for (const auto& binding : other.controls())' in menu
+assert 'for (const auto& binding : other.controls()) binding.widget->set_visible(true);' in menu
+assert 'Lua owns visibility of its dynamically appended widgets' in menu
+assert 'tie(4, grenade, key(0xDB791DB8))' in (r/'src/menu/misc_menu.cpp').read_text()
+assert "checkbox('Automatic grenade release',{bind:active('Automatic grenade release')})" in preview
 assert 'case 3:\n        api.pushboolean(state, false);' in (r/'src/script/ui_values.cpp').read_text()
 assert '[jitter]' not in logs and 'note_unconfirmed_miss' in logs and 'note_hit()' in logs
 print('Transparency dependency, popup text, Lua compatibility aliases, silent jitter feedback OK')
