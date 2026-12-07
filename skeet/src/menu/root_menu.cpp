@@ -25,7 +25,6 @@
 #include "skeet/menu/config_menu.hpp"
 #include "skeet/misc/settings_runtime.hpp"
 #include "skeet/skins/native_catalog.hpp"
-#include "skeet/skins/masks.hpp"
 #include "skeet/script/owner.hpp"
 #include "skeet/script/cvar_api.hpp"
 #include <cmath>
@@ -1390,6 +1389,9 @@ struct SkinWeaponBrowser final : Widget {
     int scroll = 0;
     float scale = 1.f;
     bool held = false;
+    void* change_context = nullptr;
+    void (*on_selection_changed)(void*) = nullptr;
+    void changed() { if (on_selection_changed) on_selection_changed(change_context); }
     SkinWeaponBrowser(Category& category, WidgetIdentities& ids, SkinsMenu& owner,
                       skins::NativeCatalog& data, IconCache& cache, ConfigRegistries& config)
         : Widget(&category, u"", 14, true, ids), menu(owner), catalog(data), icons(cache) {
@@ -1424,7 +1426,7 @@ struct SkinWeaponBrowser final : Widget {
     }
     std::vector<skins::BrowserItem> owned_items() const {
         std::vector<skins::BrowserItem> result;
-        for (const auto& item : inventory.value) if (item.definition > 0) result.push_back(item);
+        for (const auto& item : inventory.value) if (item.definition > 0 && !skins::browser_is_mask(item.definition)) result.push_back(item);
         return result;
     }
     static constexpr std::u16string_view masks[]{u"Hoxton",u"Doll",u"Skull",u"Samurai",u"Clown",u"Wolf",u"Sheep",u"Gold bunny",u"Anaglyph",u"Japanese",u"Dallas",u"Pumpkin",u"Bloody sheep",u"Devil",u"Boar",u"Chains",u"Tiki",u"Bunny",u"Gold sheep",u"Zombie",u"Chicken",u"Gold skull"};
@@ -1439,9 +1441,6 @@ struct SkinWeaponBrowser final : Widget {
             for (int team : {2, 3}) for (const auto& agent : catalog.agent_models(team))
                 if (agent.value < skins::browser_agent_ct_offset)
                     result.push_back({skins::browser_agent_id(team, int(agent.value)),0,100,0,0});
-        } else if (group == 10) {
-            for (int i = 0; i < int(std::size(masks)); ++i)
-                result.push_back({skins::browser_mask_base+i,0,100,0,0});
         }
         return result;
     }
@@ -1467,7 +1466,7 @@ struct SkinWeaponBrowser final : Widget {
     }
     void save_draft() { if (owned()) skins::browser_add(inventory.value, draft); }
     int row_height() const { return px(106); }
-    int header_height() const { return weapon ? px(95) : px(75); }
+    int header_height() const { return weapon ? px(72) : px(52); }
     int count() const { return group == 0 ? int(owned_items().size()) : group >= 9 ? int(category_models().size()) : weapon ? int(paints().size()) : int(group_weapons().size()); }
     int max_scroll() const {
         return std::max(0, ((count() + 2) / 3) * row_height() - std::max(0, geometry.bounds.height - header_height()));
@@ -1482,11 +1481,11 @@ struct SkinWeaponBrowser final : Widget {
         held = false;
         if (!hit_test(p)) return true;
         const auto x = p.x - geometry.bounds.x, y = p.y - geometry.bounds.y;
-        if (y < px(69)) {
+        if (y < px(46)) {
             const auto col = std::min(4, x * 5 / std::max(1, geometry.bounds.width));
             const auto row = y / px(23);
             const auto next = row * 5 + col;
-            if (row < 3 && next < 11) { group = unsigned(next); weapon = 0; scroll = 0; }
+            if (row < 2 && next < 10) { group = unsigned(next); weapon = 0; scroll = 0; changed(); }
             return true;
         }
         if (weapon && y < header_height()) { weapon = 0; scroll = 0; return true; }
@@ -1495,10 +1494,10 @@ struct SkinWeaponBrowser final : Widget {
                            std::min(2, x * 3 / std::max(1, geometry.bounds.width));
         if (group == 0) {
             const auto options = owned_items();
-            if (index >= 0 && std::size_t(index) < options.size()) draft = options[index];
+            if (index >= 0 && std::size_t(index) < options.size()) { draft = options[index]; changed(); }
         } else if (group >= 9) {
             const auto options = category_models();
-            if (index >= 0 && std::size_t(index) < options.size()) select(options[index].definition, 0);
+            if (index >= 0 && std::size_t(index) < options.size()) { select(options[index].definition, 0); changed(); }
         } else if (weapon) {
             const auto options = paints();
             if (index >= 0 && std::size_t(index) < options.size()) select(weapon, options[index]);
@@ -1531,19 +1530,6 @@ struct SkinWeaponBrowser final : Widget {
                 const int w=int(image.width*s), h=int(image.height*s);
                 q.texture({x+(width-w)/2,y+(height-h)/2,std::uint32_t(image.texture),0xffffffff,0,0,image.width,image.height,0,s});
             }
-            return;
-        }
-        if (skins::browser_is_mask(item)) {
-            const auto models = skins::mask_model_paths();
-            const auto model = models[std::size_t(item - skins::browser_mask_base)];
-            const auto& images = catalog.image_catalog().model_images;
-            auto mapped = images.find(std::string(model));
-            CachedIcon image;
-            if (mapped != images.end() && icons.load_skin_image(mapped->second, budget, image) && image.width > 0 && image.height > 0) {
-                const auto s = std::min(float(std::max(1,width))/float(image.width), float(std::max(1,height))/float(image.height));
-                const int w=int(image.width*s), h=int(image.height*s);
-                q.texture({x+(width-w)/2,y+(height-h)/2,std::uint32_t(image.texture),0xffffffff,0,0,image.width,image.height,0,s});
-            } else q.text(x+width/2, y+height/2, 0xff777777, 0x10, width, u"No image");
             return;
         }
         const auto& paths = catalog.image_catalog();
@@ -1584,8 +1570,8 @@ struct SkinWeaponBrowser final : Widget {
     void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
         const auto b = geometry.bounds;
         const int x = origin.x + b.x, y = origin.y + b.y;
-        constexpr std::u16string_view labels[]{u"Inventory",u"Pistols",u"SMGs",u"Rifles",u"Snipers",u"Shotguns",u"MGs",u"Knives",u"Gloves",u"Agents",u"Masks"};
-        for (int i=0; i<11; ++i) {
+        constexpr std::u16string_view labels[]{u"Inventory",u"Pistols",u"SMGs",u"Rifles",u"Snipers",u"Shotguns",u"MGs",u"Knives",u"Gloves",u"Agents"};
+        for (int i=0; i<10; ++i) {
             const int left = b.width * (i%5)/5, right = b.width * (i%5+1)/5;
             const int top = y + (i/5)*px(23);
             q.rectangle({x+left, top, right-left-px(3), px(20), 0xff202020});
@@ -1593,7 +1579,7 @@ struct SkinWeaponBrowser final : Widget {
             q.text(x+(left+right)/2, top+px(10), i == int(group) ? accent : 0xff999999,
                    0x10, std::max(1, right-left-px(6)), labels[i]);
         }
-        if (weapon) q.text(x+px(3), y+px(71), 0xffdddddd, 0, b.width-px(6), u"<  Back to weapons");
+        if (weapon) q.text(x+px(3), y+px(48), 0xffdddddd, 0, b.width-px(6), u"<  Back to weapons");
         const auto all_weapons = group_weapons(); const auto all_paints = paints(); const auto all_owned = owned_items(); const auto all_models = category_models();
         const int amount = group == 0 ? int(all_owned.size()) : group >= 9 ? int(all_models.size()) : weapon ? int(all_paints.size()) : int(all_weapons.size());
         const auto prior = q.get_bounds();
@@ -1717,13 +1703,23 @@ struct RootSkinsTab final : Tab {
     SkinWeaponBrowser browser;
     Category item_category;
     SkinItemPanel item_panel;
+    Category mask_category;
+    Checkbox mask_enabled;
+    ComboBox mask_model;
+    VisibilityLink mask_dependency;
+    ConfigRegistries& config;
+    int mask_team = 0;
     RootSkinsTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"SKINS", next, b.identities),
           menu(*this, b.configuration, b.identities, b.skins_catalog, b.skins_refresh),
           browser_category(this,u"Inventory",{0,15,0,24},1,false,b.identities),
           browser(browser_category,b.identities,menu,b.skins_catalog,b.icons,b.configuration),
           item_category(this,u"Item",{15,9,0,13},1,false,b.identities),
-          item_panel(item_category,b.identities,browser) {
+          item_panel(item_category,b.identities,browser),
+          mask_category(this,u"Mask changer",{15,9,13,11},2,false,b.identities),
+          mask_enabled(&mask_category,u"Mask changer",menu_detail::value<BooleanConfig>(b.configuration,0xDE88B6DC),b.identities),
+          mask_model(&mask_category,u"",menu_detail::value<IntegerConfig>(b.configuration,0x588FC522),false,b.identities),
+          config(b.configuration) {
         auto categories = menu.categories();
         // Keep the legacy categories and their widgets for configs/Lua and
         // runtime bindings, but do not display their old controls in SKINS.
@@ -1731,16 +1727,46 @@ struct RootSkinsTab final : Tab {
         categories[1]->set_visible(false);
         browser_category.elements.push_back(&browser); item_category.elements.push_back(&item_panel);
         this->categories.push_back(&browser_category); this->categories.push_back(&item_category);
+        mask_category.elements.push_back(&mask_enabled); mask_category.elements.push_back(&mask_model);
+        mask_category.script_skip = mask_enabled.script_skip = mask_model.script_skip = true;
+        std::vector<ComboBoxOption> options;
+        for (std::uint32_t i = 0; i < std::size(SkinWeaponBrowser::masks); ++i)
+            if (i != 2) options.push_back({std::u16string(SkinWeaponBrowser::masks[i]), i});
+        mask_model.set_options(std::move(options));
+        mask_dependency = {&mask_model, &mask_enabled.tied};
+        mask_enabled.tied.next = &mask_dependency;
+        browser.change_context = this;
+        browser.on_selection_changed = [](void* ctx) { static_cast<RootSkinsTab*>(ctx)->sync_mask(); };
+        this->categories.push_back(&mask_category);
+        sync_mask();
     }
-    ~RootSkinsTab() override { std::erase(categories,&browser_category); std::erase(categories,&item_category); }
+    void sync_mask() {
+        const bool show = browser.group == 9;
+        mask_category.set_visible(show);
+        if (!show) return;
+        const int side = skins::browser_is_agent(browser.draft.definition)
+            ? skins::browser_agent_team(browser.draft.definition) : menu.selected_team();
+        const int team = side == 2 ? 2 : 3;
+        if (mask_team != team) {
+            mask_model.reset_input();
+            mask_team = team;
+            mask_enabled.value = menu_detail::value<BooleanConfig>(config,team == 3 ? 0xF6D4D395 : 0xDE88B6DC);
+            mask_model.value = reinterpret_cast<std::uint32_t*>(menu_detail::value<IntegerConfig>(config,team == 3 ? 0x82097AD3 : 0x588FC522));
+            mask_enabled.name = team == 3 ? u"Mask changer (CT)" : u"Mask changer (T)";
+        }
+        mask_enabled.config_loaded();
+        mask_model.config_loaded();
+        mask_category.reflow();
+    }
+    ~RootSkinsTab() override { std::erase(categories,&browser_category); std::erase(categories,&item_category); std::erase(categories,&mask_category); }
     void resize(const SliderMetrics& metrics) override {
-        Tab::resize(metrics); browser.resize(metrics); browser_category.reflow(); item_category.reflow();
+        Tab::resize(metrics); browser.resize(metrics); browser_category.reflow(); item_category.reflow(); mask_category.reflow();
     }
     void draw(RenderQueue& q,Point p,std::uint32_t accent) const override {
         if (navigation && navigation->active_tab==identity) browser.icons.begin_skin_image_frame();
         Tab::draw(q,p,accent);
     }
-    void activate() override { menu.activate(); }
+    void activate() override { menu.activate(); sync_mask(); }
 };
 struct RootPlayersTab final : Tab {
     PlayersMenu menu;

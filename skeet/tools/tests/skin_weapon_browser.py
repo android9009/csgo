@@ -20,14 +20,14 @@ assert 'it->frame == skin_frame_' in cache and 'if (!load_budget) return false;'
 print('Skin browser, inventory config and knife equip wiring: OK')
 assert ': Widget(&category, u"", 14, true, ids)' in ui
 assert ': Widget(&owner,u"",14,true,ids)' in ui
-assert 'row * 5 + col' in ui and 'next < 11' in ui
+assert 'row * 5 + col' in ui and 'next < 10' in ui
 assert '0x10, std::max(1, right-left-px(6)), labels[i]' in ui
 assert 'categories[0]->set_visible(false)' in ui and 'categories[1]->set_visible(false)' in ui
 assert '0x10,std::max(1,bw-px(4)),label' in ui
 assert '0xffcccccc,0x80,0,text' in ui
 print('Browser and item inputs enabled; labels use normal font; legacy panels hidden')
 
-assert 'u"Gloves",u"Agents",u"Masks"' in ui
+assert 'u"Gloves",u"Agents"' in ui and 'u"Gloves",u"Agents",u"Masks"' not in ui
 assert 'catalog.glove_models()' in ui and 'catalog.agent_models(team)' in ui
 assert 'skins::browser_is_mask(item)' in ui and 'skins::browser_is_agent(item)' in ui
 assert 'skins::browser_agent_team(d.definition)==team' in ui
@@ -38,5 +38,10 @@ print('Glove, team-specific agent and mask controls wired to existing configs')
 assert 'resource/flash/econ/characters/customplayer_' in ui
 assert 'paint < 0 && is_glove(item)' in ui
 assert 'catalog.paintkits(std::uint16_t(item))' in ui
-assert 'skins::mask_model_paths()' in ui and 'catalog.image_catalog().model_images' in ui
-print('Glove model thumbnails, agent image paths and optional schema mask images wired')
+assert 'Category mask_category;' in ui and 'mask_enabled.tied.next = &mask_dependency' in ui
+assert 'const bool show = browser.group == 9' in ui
+assert 'skins::browser_agent_team(browser.draft.definition)' in ui
+assert 'mask_model.value = reinterpret_cast<std::uint32_t*>' in ui
+assert 'item.definition > 0 && !skins::browser_is_mask(item.definition)' in ui
+assert '0xF6D4D395 : 0xDE88B6DC' in ui and '0x82097AD3 : 0x588FC522' in ui
+print('Glove model thumbnails, agent image paths and team-specific mask changer wired')
