@@ -71,10 +71,10 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
     auto& automatic = checkbox(0x3D5DE026, u"Automatic weapons");
     tie(1, automatic, slider(0x3952AAA6, u"", 0, 200, 0x0073006D));
     checkbox(0x0D634908, u"Quick switch");
+    checkbox(0x37A61386, u"Super toss");
     auto& grenade = checkbox(0x969EEF1F, u"Automatic grenade release");
     key(0xDB791DB8);
     tie(2, grenade, slider(0x510F682D, u"Minimum grenade damage", 1, 50, 0));
-    checkbox(0x37A61386, u"Super toss");
     add<Label>(category_, 0, u"Last second defuse", identities);
     key(0x473CC2DE);
 

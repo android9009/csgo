@@ -168,9 +168,9 @@ function previewButton(label) {
 function miscCombatPanel() {
   let out=checkbox('Automatic weapons');
   if(active('Automatic weapons')) out+=slider('Weapon delay',0,0,200,'ms');
-  out+=checkbox('Quick switch')+checkbox('Automatic grenade release',{bind:true});
+  out+=checkbox('Quick switch')+checkbox('Super toss')+checkbox('Automatic grenade release',{bind:true});
   if(active('Automatic grenade release')) out+=slider('Minimum grenade damage',50,1,50,'');
-  return out+checkbox('Super toss')+bindRow('Last second defuse');
+  return out+bindRow('Last second defuse');
 }
 function viewGearRow(name, id) {
   return `<div class="control view-gear-row"><label>${esc(name)}</label><button type="button" class="view-gear" data-view-gear="${attr(id)}" aria-label="${attr(name)} settings" aria-expanded="false">⚙</button></div>`;
