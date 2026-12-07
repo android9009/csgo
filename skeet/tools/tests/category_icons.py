@@ -13,7 +13,7 @@ assert 'draw_category_icons(q, origin, geometry.bounds, current_scale, icon_atla
 assert 'draw_category_icons(q, origin, geometry.bounds, current_scale, icon_atlas, 3, 5, selected)' in source
 assert 'data_->visuals->selector.icon_atlas = data_->assets.category_atlas' in source
 assert 'data_->misc->selector.icon_atlas = data_->assets.category_atlas' in source
-assert 'aria-label="${name}"' in preview and 'category-icons.svg#${name.toLowerCase()}' in preview
+assert 'aria-label="${name}"' in preview and 'category-icons.svg?v=2#${name.toLowerCase()}' in preview
 sprite = ET.parse(root/'visuals-preview/category-icons.svg').getroot()
 assert [x.get('id') for x in sprite] == ['enemy','teammate','local','weapon','world','main','general','settings']
 atlas = (root/'src/render/category_atlas.inc').read_text()

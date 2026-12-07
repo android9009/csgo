@@ -118,4 +118,4 @@ body.touch-dpi .field .select-button { font-size:12px; }
 .tabs button:hover { color:#bbb; }
 .tabs button.selected { color:#fff; }
 .tabs button:focus-visible { outline:1px solid #aaa; outline-offset:-2px; }
-.tabs button svg { width:21px; height:21px; fill:currentColor; }
+.tabs button svg { width:23px; height:23px; fill:currentColor; }

@@ -271,7 +271,7 @@ function render() {
   document.querySelectorAll('[data-section]').forEach(button=>button.classList.toggle('active',button.dataset.section===state.section));
   const choices=state.section==='Misc'?['Main','General','Settings']:['Enemy','Teammate','Local','Weapon','World'];
   const selected=state.section==='Misc'?state.miscTab:state.tab;
-  tabs.innerHTML=choices.map(name=>`<button type="button" role="tab" aria-label="${name}" title="${name}" data-tab="${name}" aria-selected="${selected===name}" class="${selected===name?'selected':''}"><svg aria-hidden="true" viewBox="0 0 48 48"><use href="category-icons.svg#${name.toLowerCase()}"></use></svg></button>`).join('');
+  tabs.innerHTML=choices.map(name=>`<button type="button" role="tab" aria-label="${name}" title="${name}" data-tab="${name}" aria-selected="${selected===name}" class="${selected===name?'selected':''}"><svg aria-hidden="true" viewBox="0 0 48 48"><use href="category-icons.svg?v=2#${name.toLowerCase()}"></use></svg></button>`).join('');
   panels.classList.toggle('misc-layout', state.section==='Misc');
   panels.classList.toggle('world-layout', state.tab==='World');
   panels.classList.toggle('weapon-layout', state.tab==='Weapon');

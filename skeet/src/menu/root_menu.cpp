@@ -124,7 +124,7 @@ struct RootLegitTab final : Tab {
 // Atlas cells are 48px; display size and hit areas scale with the menu DPI.
 void draw_category_icons(RenderQueue& q, Point origin, const Rectangle& b, float scale,
                          std::uint32_t atlas, unsigned count, unsigned first, unsigned selected) {
-    const auto icon_size = std::max(1, round_layout_coordinate(21.0f * scale));
+    const auto icon_size = std::max(1, round_layout_coordinate(23.0f * scale));
     for (unsigned i = 0; i < count; ++i) {
         const auto left = b.width * int(i) / int(count);
         const auto right = b.width * int(i + 1) / int(count);

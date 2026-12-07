@@ -1,34 +1,41 @@
 #!/usr/bin/env python3
-"""Generate the preview SVG sprite and the anti-aliased native category atlas.
-Requires @resvg/resvg-js and Pillow for regeneration, not for building/running.
+"""Generate the native atlas and SVG sprite from the attributed source icons.
+Requires Pillow and @resvg/resvg-js only when regenerating.
 """
 from pathlib import Path
 import io
 import subprocess
+import xml.etree.ElementTree as ET
 from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
-# Original 48px icons, monochrome so the renderer can tint selected/inactive.
-icons = {
-'enemy': '''<circle cx="18" cy="11" r="6"/><path d="M7 32c0-8 4-13 11-13s11 5 11 13v2H7z"/><circle cx="34" cy="32" r="7" fill="none" stroke="currentColor" stroke-width="3"/><path d="M30 28l8 8" fill="none" stroke="currentColor" stroke-width="3"/>''',
- 'teammate': '''<circle cx="18" cy="11" r="6"/><path d="M7 32c0-8 4-13 11-13s11 5 11 13v2H7z"/><path d="M34 25v14M27 32h14" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>''',
- 'local': '''<circle cx="24" cy="11" r="6.5"/><path d="M10 36c0-9 5-15 14-15s14 6 14 15v3H10z"/>''',
- 'weapon': '''<path d="M5 16h24l4 4h8v5H29l-2 4h-4l-1 10h-6l1-10h-4l-2-5H5z"/><path d="M8 13h12v3H8zM32 17h7v3h-7z"/>''',
- 'world': '''<circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="3.4"/><path d="M8 24h32M24 7c-6 4-8 10-8 17s2 13 8 17M24 7c6 4 8 10 8 17s-2 13-8 17M12 14c7 3 17 3 24 0M12 34c7-3 17-3 24 0" fill="none" stroke="currentColor" stroke-width="2.5"/>''',
- 'main': '''<circle cx="24" cy="24" r="14" fill="none" stroke="currentColor" stroke-width="3.5"/><circle cx="24" cy="24" r="4"/><path d="M24 3v9M24 36v9M3 24h9M36 24h9" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>''',
- 'general': '''<path d="M8 12h32M8 24h32M8 36h32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="17" cy="12" r="5"/><circle cx="31" cy="24" r="5"/><circle cx="20" cy="36" r="5"/>''',
- 'settings': '''<mask id="gear-hole"><rect width="48" height="48" fill="white"/><circle cx="24" cy="24" r="7" fill="black"/></mask><path mask="url(#gear-hole)" d="M20 4h8l1.2 5.1 3.5 1.5 4.5-2.7 5.6 5.6-2.7 4.5 1.5 3.5L46 23v7l-5.1 1.2-1.5 3.5 2.7 4.5-5.6 5.6-4.5-2.7-3.5 1.5L28 48h-8l-1.2-5.1-3.5-1.5-4.5 2.7-5.6-5.6 2.7-4.5-1.5-3.5L2 30v-7l5.1-1.2 1.5-3.5-2.7-4.5 5.6-5.6 4.5 2.7 3.5-1.5z" transform="translate(2 1) scale(.91)"/>'''
-}
-svg_start = '<svg xmlns="http://www.w3.org/2000/svg">'
-sprite = svg_start + ''.join(f'<symbol id="{name}" viewBox="0 0 48 48">{shapes}</symbol>' for name, shapes in icons.items()) + '</svg>\n'
+icons = ['enemy', 'teammate', 'local', 'weapon', 'world', 'main', 'general', 'settings']
+ns = '{http://www.w3.org/2000/svg}'
+symbols = []
+for name in icons:
+    svg = ET.parse(root / 'assets/category-icons' / (name + '.svg')).getroot()
+    children = list(svg)
+    if name == 'weapon':
+        # game-icons.net's default background is not part of the icon.
+        children = children[1:]
+        children[0].set('fill', 'currentColor')
+    children_xml = ''.join(ET.tostring(child, encoding='unicode') for child in children)
+    style = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"' if name != 'weapon' else 'fill="currentColor"'
+    symbols.append((name, svg.get('viewBox'), style, children_xml))
+sprite = '<svg xmlns="http://www.w3.org/2000/svg">' + ''.join(
+    f'<symbol id="{name}" viewBox="{viewbox}" {style}>{content}</symbol>'
+    for name, viewbox, style, content in symbols) + '</svg>\n'
 (root/'visuals-preview/category-icons.svg').write_text(sprite)
-atlas = '<svg xmlns="http://www.w3.org/2000/svg" width="384" height="48" viewBox="0 0 384 48">' + ''.join(f'<g transform="translate({i*48} 0)" fill="white" color="white">{shapes}</g>' for i, shapes in enumerate(icons.values())) + '</svg>'
-# rasterize at 4x before reducing to retain smooth edges at game DPI
+# Render each icon into a 48px atlas cell, supersampled for smooth edges.
+groups = []
+for i, (name, viewbox, style, content) in enumerate(symbols):
+    size = 512 if name == 'weapon' else 24
+    groups.append(f'<g transform="translate({i*48} 0) scale({48/size})" color="white" {style}>{content}</g>')
+atlas = '<svg xmlns="http://www.w3.org/2000/svg" width="384" height="48" viewBox="0 0 384 48">' + ''.join(groups) + '</svg>'
 png = subprocess.run(['node', '-e', "const {Resvg}=require('@resvg/resvg-js');let s='';process.stdin.on('data',x=>s+=x);process.stdin.on('end',()=>process.stdout.write(new Resvg(s,{fitTo:{mode:'width',value:1536}}).render().asPng()));"], input=atlas.encode(), stdout=subprocess.PIPE, check=True).stdout
 image = Image.open(io.BytesIO(png)).convert('RGBA').resize((384, 48), Image.Resampling.LANCZOS)
-rgba = image.tobytes()
-alpha = rgba[3::4]
-assert max(alpha) == 255 and sum(1 for a in alpha if 0<a<255)>100
-lines = [', '.join(f'0x{v:02x}' for v in alpha[i:i+24]) for i in range(0,len(alpha),24)]
+alpha = image.tobytes()[3::4]
+assert max(alpha) == 255 and sum(1 for a in alpha if 0 < a < 255) > 100
+lines = [', '.join(f'0x{v:02x}' for v in alpha[i:i+24]) for i in range(0, len(alpha), 24)]
 (root/'src/render/category_atlas.inc').write_text('// Generated by tools/generate_category_icons.py\nstatic constexpr unsigned char category_atlas_alpha[384 * 48] = {\n    ' + ',\n    '.join(lines) + '\n};\n')
 print('Generated SVG sprite and 384x48 alpha atlas')
