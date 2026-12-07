@@ -1,4 +1,5 @@
 #include "skeet/skins/browser_decals.hpp"
+#include "skeet/skins/sticker_runtime.hpp"
 #include "skeet/misc/console_filter.hpp"
 #include "skeet/misc/thirdperson_distance.hpp"
 #include "skeet/misc/viewmodel_adjustment.hpp"
@@ -1406,7 +1407,7 @@ struct SkinWeaponBrowser final : Widget {
                       skins::NativeCatalog& data, IconCache& cache, ConfigRegistries& config)
         : Widget(&category, u"", 14, true, ids), menu(owner), catalog(data), icons(cache), config(config) {
         geometry.horizontal_offset = 0; geometry.bounds = {0, 0, 100, 100}; script_skip = true;
-        decals.hash = 0x72F78023u;
+        decals.hash = skins::browser_decals_hash;
         decals.type = ConfigType::integer_array;
         decals.serialized_size = sizeof(decals.value);
         append_config_link(config.descriptors, decals);
@@ -1614,8 +1615,9 @@ struct SkinWeaponBrowser final : Widget {
                               std::min(2, x * 3 / std::max(1, geometry.bounds.width));
             const auto options = decal_options();
             if (y >= px(30) && index >= 0 && std::size_t(index) <= options.size()) {
-                skins::set_browser_decal(decals.value, draft.definition, draft.paint, std::size_t(decal_slot),
-                                         index == 0 ? 0 : options[std::size_t(index - 1)]);
+                if (skins::set_browser_decal(decals.value, draft.definition, draft.paint, std::size_t(decal_slot),
+                                             index == 0 ? 0 : options[std::size_t(index - 1)]))
+                    menu.refresh_browser_decals();
                 decal_slot = -1;
             }
             return true;
@@ -1711,7 +1713,7 @@ struct SkinWeaponBrowser final : Widget {
         const int x = origin.x + b.x, y = origin.y + b.y;
         if (decal_slot >= 0) {
             q.text(x+px(3),y+px(5),0xffdddddd,0,b.width-px(6),
-                   skins::browser_is_agent(draft.definition) ? u"<  Patches (preview only)" : u"<  Stickers (preview only)");
+                   skins::browser_is_agent(draft.definition) ? u"<  Patches (experimental)" : u"<  Stickers (experimental)");
             const auto options = decal_options();
             const auto prior = q.get_bounds();
             q.set_bounds({x,y+px(30),b.width,std::max(0,b.height-px(30))});
@@ -1884,7 +1886,7 @@ struct SkinItemPanel final : Widget {
         }
         const int decal_count = browser.decal_count();
         if (decal_count) {
-            q.text(x+px(2),y+buttons_y()-px(48),0xff999999,0,w-px(4),u"Preview only");
+            q.text(x+px(2),y+buttons_y()-px(48),0xff999999,0,w-px(4),u"Experimental");
             bool image_budget = true;
             for (int i=0;i<decal_count;++i) {
                 const int left=w*i/decal_count, right=w*(i+1)/decal_count;

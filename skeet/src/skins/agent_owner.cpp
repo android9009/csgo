@@ -34,7 +34,7 @@ struct AgentOwner {
         const auto& receive = bindings.receiver.receive_bindings();
         const NativeAgentBindings context{receive.engine_client,   bindings.entity_list,
                                           capture.original_model,  capture.original_handle,
-                                          bindings.support_models, bindings.offsets};
+                                          bindings.support_models, bindings.offsets, &registry.descriptors};
         // NativeAgentRuntime's mandatory constructor append is deliberately
         // delayed until after the primary owner, preserving 4347DAB7 ordering.
         runtime.emplace(bindings.settings, bindings.catalog, context, bindings.models,

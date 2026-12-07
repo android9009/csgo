@@ -52,7 +52,13 @@ std::int32_t NativeInventoryRuntime::stattrak_counter(void* item) {
     return random_.random_integer(1, 10000);
 }
 void NativeInventoryRuntime::process(void* local_player, std::uintptr_t incoming) {
-    if (!local_player)
+    // Clearing on early exits prevents stale entity addresses affecting a later map.
+    StickerTargets sticker_targets;
+    struct Publish {
+        StickerRuntime& runtime; StickerTargets& targets;
+        ~Publish() { runtime.update(std::move(targets)); }
+    } publish{stickers_, sticker_targets};
+    if (!local_player || !incoming)
         return;
     const auto* team_config = bindings_.config_registry ? find_team_weapon_config(*bindings_.config_registry) : nullptr;
     if (std::none_of(settings_.value.begin(), settings_.value.end(),
@@ -104,8 +110,8 @@ void NativeInventoryRuntime::process(void* local_player, std::uintptr_t incoming
                 std::uint32_t(engine::invoke<std::int32_t>(bindings_.engine_client, 12)))
                 continue;
         }
-        const auto definition =
-            field<std::uint16_t>(item, offset(0x4346908C, 0x43468BA0, 0x5C9F0FBB));
+        const auto definition_offset = offset(0x4346908C, 0x43468BA0, 0x5C9F0FBB);
+        const auto definition = field<std::uint16_t>(item, definition_offset);
         const auto team = field<std::int32_t>(local_player, offset(0x434688B0, 0x4346A518, 0x8B5586F6));
         const auto slot = weapon_config_slot(definition, team);
         if (slot < 0)
@@ -122,6 +128,21 @@ void NativeInventoryRuntime::process(void* local_player, std::uintptr_t incoming
             assign(item, offset(0x4346A358, 0x43468B78, 0x1136BA97), account.low);
         const auto paintkit = offset(0x4346A8A8, 0x43468568, 0xC6D22EE2);
         const auto previous = field<std::int32_t>(item, paintkit);
+        if (definition < 500) {
+            const auto* decals = find_browser_decals_config(bindings_.config_registry);
+            if (decals) if (const auto found = find_browser_decals(*decals, definition, skin.paintkit)) {
+                const auto item_offset = offset(0x43467150, 0x43469220, 0x587376B7);
+                // The inspected client's GetStaticData reads definition at
+                // C_EconItemView+0x1EA. Require the independently resolved
+                // netvars to agree before deriving its interface address.
+                if (item_offset > 0 && item_offset < 0x10000 && definition_offset == item_offset + 0x1EA) {
+                    auto* wrapper = item + item_offset + 0xC;
+                    // Only the inspected client vtable is patched; other item
+                    // layouts remain untouched and never enter the lookup.
+                    sticker_targets.emplace(wrapper, (*decals)[*found].kits);
+                }
+            }
+        }
         assign(item, paintkit, skin.paintkit);
         assign(item, offset(0x43468DC8, 0x43467A44, 0x2A595D03), skin.seed);
         assign(item, offset(0x43468950, 0x43469200, 0x67FC28B7), quality_to_wear(skin.quality));

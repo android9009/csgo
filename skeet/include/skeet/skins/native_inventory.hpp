@@ -3,6 +3,7 @@
 #include "skeet/skins/team_loadout.hpp"
 #include "skeet/skins/apply.hpp"
 #include "skeet/skins/refresh.hpp"
+#include "skeet/skins/sticker_runtime.hpp"
 #include "skeet/engine/offset_storage.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -31,5 +32,6 @@ private:
     NativeInventoryBindings bindings_;
     CounterRandom& random_;
     WeaponRefresh& refresh_;
+    StickerRuntime stickers_;
 };
 } // namespace skeet::skins

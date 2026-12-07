@@ -590,6 +590,7 @@ target_sources(skeet_core PRIVATE
   src/script/command_owner.cpp
   src/skins/command.cpp
   src/skins/native_inventory.cpp
+  src/skins/sticker_runtime.cpp
   src/skins/refresh.cpp
   src/animation/fix_animation_backup.cpp
   src/animation/fix_animations.cpp
