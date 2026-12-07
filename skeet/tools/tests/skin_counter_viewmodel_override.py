@@ -10,6 +10,6 @@ for method in ('set_string', 'set_float', 'set_raw_float', 'set_int', 'set_raw_i
     body=lua.split('int CvarModule::'+method+'(void* state)',1)[1].split('\n}',1)[0]
     assert 'viewmodel_lua_write_blocked(engine_cvar_, variable)' in body
 assert 'if (d.stattrak) slider(px(94),u"Kills"' in menu
-assert 'std::int64_t(x)*9999999/width' in menu
+assert 'std::int64_t(x)*skins::browser_stattrak_max/width' in menu
 assert 'find_browser_counters_config' in runtime and 'old->second.configured != count' in runtime
 print('Counter slider and Lua override wiring OK')

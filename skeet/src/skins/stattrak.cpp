@@ -1,4 +1,5 @@
 #include "skeet/skins/stattrak.hpp"
+#include "skeet/skins/browser_counters.hpp"
 
 namespace skeet::skins {
 void player_death(const WeaponSkinsConfig& settings, events::GameEventReader& event,
@@ -22,10 +23,10 @@ void player_death(const WeaponSkinsConfig& settings, events::GameEventReader& ev
     const auto& record = settings.value[slot];
     if (!record.enabled || !record.stattrak)
         return;
-    ++weapon->counter;
+    weapon->counter = increment_stattrak(weapon->counter);
     for (auto& attribute : weapon->attributes)
         if (attribute.id == 80) {
-            ++attribute.value;
+            attribute.value = increment_stattrak(attribute.value);
             break;
         }
 }

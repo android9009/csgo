@@ -1589,7 +1589,7 @@ struct SkinWeaponBrowser final : Widget {
     void select(int item, int paint) {
         draft = {item, paint, 100, 0, 0};
         const auto counter = skins::find_browser_counter(counters.value,item,paint);
-        draft_counter = counter ? std::clamp(counters.value[*counter].count,0,9999999) : 0;
+        draft_counter = counter ? std::clamp(counters.value[*counter].count,0,skins::browser_stattrak_max) : 0;
         if (auto found = skins::browser_find(inventory.value, item, paint)) draft = inventory.value[*found];
     }
     void save_draft() { if (owned()) skins::browser_add(inventory.value, draft); }
@@ -1866,7 +1866,7 @@ struct SkinItemPanel final : Widget {
         if (drag==1) d.quality=x*100/width;
         if (drag==2) d.seed=x*1000/width;
         if (drag==3) {
-            browser.draft_counter=int(std::int64_t(x)*9999999/width);
+            browser.draft_counter=int(std::int64_t(x)*skins::browser_stattrak_max/width);
             if (browser.owned()) skins::set_browser_counter(browser.counters.value,d.definition,d.paint,browser.draft_counter);
         }
         browser.save_draft();
@@ -1947,7 +1947,7 @@ struct SkinItemPanel final : Widget {
             slider(px(38),u"Seed",std::clamp(d.seed,0,1000),1000);
             q.rectangle({x+px(3),y+top+preview+px(77),px(9),px(9),d.stattrak ? accent : 0xff414141});
             q.text(x+px(18),y+top+preview+px(76),0xffcccccc,0,w-px(18),u"StatTrak");
-            if (d.stattrak) slider(px(94),u"Kills",std::clamp(browser.draft_counter,0,9999999),9999999);
+            if (d.stattrak) slider(px(94),u"Kills",std::clamp(browser.draft_counter,0,skins::browser_stattrak_max),skins::browser_stattrak_max);
         }
         const int decal_count = browser.decal_count();
         if (decal_count) {

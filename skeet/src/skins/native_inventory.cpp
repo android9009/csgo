@@ -156,7 +156,7 @@ void NativeInventoryRuntime::process(void* local_player, std::uintptr_t incoming
             const auto* counters = find_browser_counters_config(bindings_.config_registry);
             const auto index = counters ? find_browser_counter(*counters,definition,skin.paintkit) : std::nullopt;
             if (index) {
-                const int count = std::clamp((*counters)[*index].count,0,9999999);
+                const int count = std::clamp((*counters)[*index].count,0,browser_stattrak_max);
                 const auto old = applied_counters_.find(item);
                 counter_changed = old == applied_counters_.end() || old->second.definition != definition ||
                                   old->second.paint != skin.paintkit || old->second.configured != count;

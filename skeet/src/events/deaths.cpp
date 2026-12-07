@@ -1,4 +1,5 @@
 #include "skeet/skins/team_loadout.hpp"
+#include "skeet/skins/browser_counters.hpp"
 #include "skeet/events/deaths.hpp"
 #include "skeet/engine/interface_call.hpp"
 #include <bit>
@@ -121,14 +122,14 @@ void StatTrakDeath::player_death(GameEventReader& event, const DeathBindings& bi
                                                          int(original_definition), local_team, int(definition));
     if (!settings.enabled || !settings.stattrak)
         return;
-    assign(item, offsets.stattrak, field<std::uint32_t>(item, offsets.stattrak) + 1);
+    assign(item, offsets.stattrak, skins::increment_stattrak(field<std::uint32_t>(item, offsets.stattrak)));
     const auto count = field<std::int32_t>(item, offsets.attributes + 0x10);
     if (count <= 0)
         return;
     auto attribute = field<std::byte*>(item, offsets.attributes + 4);
     for (std::int32_t entry = 0; entry < count; ++entry, attribute += 0x18)
         if (field<std::uint32_t>(attribute, 4) == 80) {
-            assign(attribute, 8, field<std::uint32_t>(attribute, 8) + 1);
+            assign(attribute, 8, skins::increment_stattrak(field<std::uint32_t>(attribute, 8)));
             return;
         }
 }
