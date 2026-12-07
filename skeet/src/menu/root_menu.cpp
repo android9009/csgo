@@ -710,7 +710,7 @@ struct RootVisualsTab final : Tab {
         select_group(selector.selected);
     }
 };
-// Four non-config navigation buttons, matching the VISUALS selector.
+// Three non-config navigation buttons, matching the VISUALS selector.
 struct MiscGroupSelector final : Widget {
     unsigned selected = 0;
     bool held = false;
@@ -741,7 +741,7 @@ struct MiscGroupSelector final : Widget {
             if (hit_test(cursor) && changed) {
                 const auto x = cursor.x - geometry.bounds.x;
                 const auto width = std::max(1, geometry.bounds.width);
-                selected = std::min(3u, unsigned((std::int64_t(x) * 4) / width));
+                selected = std::min(2u, unsigned((std::int64_t(x) * 3) / width));
                 changed(callback_context, selected);
             }
             return true;
@@ -749,10 +749,10 @@ struct MiscGroupSelector final : Widget {
         return false;
     }
     void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
-        constexpr std::u16string_view names[]{u"Main", u"General", u"Movement", u"Settings"};
+        constexpr std::u16string_view names[]{u"Main", u"General", u"Settings"};
         const auto& b = geometry.bounds;
-        for (unsigned i = 0; i < 4; ++i) {
-            const auto left = b.width * int(i) / 4, right = b.width * int(i + 1) / 4;
+        for (unsigned i = 0; i < 3; ++i) {
+            const auto left = b.width * int(i) / 3, right = b.width * int(i + 1) / 3;
             const int x = origin.x + b.x + left, y = origin.y + b.y;
             q.rectangle({x, y, right - left - 2, b.height, i == selected ? 0xff303030u : 0xff202020u});
             q.rectangle_outline({x, y, right - left - 2, b.height, 0xff0c0c0cu}, 1);
@@ -793,11 +793,12 @@ struct RootMiscTab final : Tab {
             category->row = 0; category->row_span = 24;
             category->movable = category->resizable = false;
         }
+        movement.category().column = 12;
         Tab::layout_categories();
     }
     void select_group(unsigned group) {
         focus_widget(nullptr);
-        selector.selected = group < 4 ? group : 0;
+        selector.selected = group < 3 ? group : 0;
         // The Miscellaneous controls stay in their original category for script
         // lookup and config ownership. The existing construction order has the
         // combat tools before Reveal competitive ranks and the remaining tools after it.
@@ -815,8 +816,8 @@ struct RootMiscTab final : Tab {
                 static_cast<Checkbox*>(control)->config_loaded();
         miscellaneous.category().scroll.position = 0;
         miscellaneous.category().set_visible(selector.selected < 2);
-        movement.category().set_visible(selector.selected == 2);
-        settings.category().set_visible(selector.selected == 3);
+        movement.category().set_visible(selector.selected == 0);
+        settings.category().set_visible(selector.selected == 2);
         selector_category.default_fixed_height = 55;
         selector_category.fixed_height = round_layout_coordinate(55 * selector.current_scale);
         layout_categories();

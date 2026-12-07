@@ -10,6 +10,7 @@ int main() {
     for(auto* c : {&misc,&movement,&settings}) {
         c->column=0; c->column_span=12; c->row=0; c->row_span=24;
     }
+    movement.column = 12;
     std::array<CategoryGeometry*,4> categories{&selector,&misc,&movement,&settings};
     layout_category_grid(menu,{75,10,categories});
     for(auto* c : {&misc,&movement,&settings}) {
@@ -17,6 +18,7 @@ int main() {
         assert(c->element.bounds.height > 300 && c->element.bounds.width > 180);
         assert(c->element.bounds.width < selector.element.bounds.width);
     }
-    assert(misc.element.bounds.x == movement.element.bounds.x);
+    assert(movement.element.bounds.x >= misc.element.bounds.x + misc.element.bounds.width);
+    assert(misc.element.bounds.y == movement.element.bounds.y);
     assert(misc.element.bounds.y == settings.element.bounds.y);
 }
