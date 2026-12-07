@@ -7,6 +7,10 @@ int main() {
           // do not confuse nested names for entries
           "items" { "7" { "nested" { "name" "incorrect" } "name" "weapon_ak47" }
                     "500" { "name" "weapon_bayonet" "model_player" "models/player/holiday/facemasks/facemask_hoxton.mdl" "image_inventory" "econ/masks/hoxton" } "9" { "name" "../bad" } }
+          "attributes" { "113" { "name" "sticker slot 0 id" "attribute_class" "sticker_slot_id" "stored_as_integer" "1" }
+                         "114" { "name" "sticker slot 0 wear" "attribute_class" "sticker_slot_wear" "stored_as_integer" "0" }
+                         "115" { "name" "sticker slot 0 scale" "attribute_class" "sticker_slot_scale" "stored_as_integer" "1" }
+                         "116" { "name" "sticker slot 6 rotation" "attribute_class" "sticker_slot_rotation" "stored_as_integer" "0" } }
           "sticker_kits" { "1" { "name" "team_sticker" "item_name" "#Sticker_Name" "sticker_material" "team/logo" }
                            "2" { "name" "agent_patch" "patch_material" "patches/agent" }
                            "3" { "name" "bad" "sticker_material" "../evil" }
@@ -19,6 +23,8 @@ int main() {
     )schema");
     assert(data.items.at(7) == "weapon_ak47" && data.items.at(500) == "weapon_bayonet");
     assert(data.items.count(9) == 0 && data.paints.at(180) == "cu_fire_serpent");
+    assert(data.sticker_attributes.slots[0][0] == 113 && data.sticker_attributes.slots[0][1] == 114);
+    assert(data.sticker_attributes.slots[0][2] == 0 && data.sticker_attributes.slots[5][3] == 0);
     assert(data.decals.size() == 3 && data.decals.at(1).material == "team/logo");
     assert(!data.decals.at(1).patch && data.decals.at(1).item_name == "#Sticker_Name");
     assert(data.decals.at(2).patch && data.decals.at(2).material == "patches/agent");
