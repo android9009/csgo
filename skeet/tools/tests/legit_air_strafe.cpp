@@ -2,6 +2,23 @@
 #include <cassert>
 using namespace skeet;
 int main() {
+    StationaryJumpGuard guard;
+    UserCommand jump{0, 0, 0, jump_button};
+    assert(guard.update(true, {0, 0, 0}, jump));
+    jump.buttons = 0;
+    assert(guard.update(false, {0, 0, 200}, jump));
+    jump.buttons = forward_button;
+    assert(!guard.update(false, {0, 0, 200}, jump));
+    jump.buttons = 0;
+    assert(!guard.update(false, {30, 0, 100}, jump));
+    jump.buttons = jump_button;
+    assert(!guard.update(true, {20, 0, 0}, jump));
+    assert(!guard.update(false, {20, 0, 200}, jump));
+    assert(guard.update(true, {1, 0, 0}, jump));
+    jump.buttons = 0;
+    assert(!guard.update(true, {0, 0, 0}, jump));
+    jump.buttons = jump_button | move_left_button;
+    assert(!guard.update(true, {0, 0, 0}, jump));
     assert(use_legit_air_strafe(legit_air_strafe_bit));
     assert(!use_legit_air_strafe(legit_air_strafe_bit | 1));
     assert(!use_legit_air_strafe(legit_air_strafe_bit | 2));

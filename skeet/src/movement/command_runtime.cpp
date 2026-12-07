@@ -12,6 +12,9 @@ namespace {
 void process(MovementCommandOwner& owner, void* player, void* weapon, client::Command& command,
              MovementAngleView angles, std::uint8_t& send_packet, MovementFeedback& feedback,
              const MovementCommandBindings& bindings) {
+    const bool stationary_jump = owner.stationary_jump.update(
+        (movement_command_player_flags(player, bindings) & on_ground) != 0,
+        movement_command_velocity(player, bindings), command.movement);
     const auto history = begin_movement_command(
         feedback, command.movement, owner.duck_peek.original_buttons, bindings.scheduler_flags);
     process_live_duck_peek(owner, player, weapon, command.movement, send_packet, bindings);
@@ -41,7 +44,8 @@ void process(MovementCommandOwner& owner, void* player, void* weapon, client::Co
                                               bindings.scheduler_flags, command.movement, angles);
     if (gate.continuation == PlayerAirGateContinuation::complete)
         return;
-    if (gate.continuation == PlayerAirGateContinuation::air_solver && gate.air_strafe_enabled) {
+    if (gate.continuation == PlayerAirGateContinuation::air_solver && gate.air_strafe_enabled &&
+        !stationary_jump) {
         const auto direction = std::uint32_t(owner.config.air_strafe_direction.value);
         std::uint8_t water;
         std::memcpy(&water, static_cast<const std::byte*>(player) +

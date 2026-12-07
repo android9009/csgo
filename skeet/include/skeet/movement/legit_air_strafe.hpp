@@ -12,6 +12,24 @@ inline constexpr std::uint32_t air_strafe_direction_bits = 3u;
 inline constexpr std::uint32_t wasd_buttons =
     forward_button | back_button | move_left_button | move_right_button;
 
+// Remember a jump that began at rest until landing or deliberate movement.
+// This is separate from the stop-on-release option and does not fake input.
+struct StationaryJumpGuard {
+    bool suppress_strafe = false;
+    bool update(bool grounded, MovementVector velocity, const UserCommand& command) noexcept {
+        const bool moving_input = (command.buttons & wasd_buttons) ||
+                                  command.forward_move != 0.0f || command.side_move != 0.0f;
+        if (grounded) {
+            const float speed_squared = velocity.x * velocity.x + velocity.y * velocity.y;
+            suppress_strafe = (command.buttons & jump_button) && !moving_input &&
+                              std::isfinite(speed_squared) && speed_squared <= 25.0f;
+        } else if (moving_input) {
+            suppress_strafe = false;
+        }
+        return suppress_strafe;
+    }
+};
+
 // Stop supersedes view angles, while movement-key steering remains available.
 inline bool use_legit_air_strafe(std::uint32_t direction) noexcept {
     const auto active_rage = direction & ((direction & stop_air_strafe_bit) ? 2u : 3u);

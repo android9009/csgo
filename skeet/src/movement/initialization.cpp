@@ -8,6 +8,7 @@ void initialize_movement_state(MovementCommandOwner& state, ConfigRegistries& re
     state.air_accelerate = air_accelerate;
     state.jump_speed_cap = jump_speed_cap;
     initialize_movement_config(registry, state.config);
+    state.stationary_jump = {};
     state.previous_buttons_1e0 = 0;
     state.suppressed_buttons_1e4 = 0;
     state.feedback.primary_heading = (std::numeric_limits<float>::max)();
@@ -48,6 +49,7 @@ void reset_movement_state(MovementCommandOwner& state) noexcept {
     state.feedback.secondary_heading = (std::numeric_limits<float>::max)();
     state.callback_flags_1dc = 0;
     state.feedback.was_grounded = 1;
+    state.stationary_jump = {};
     state.previous_buttons_1e0 = 0;
     state.suppressed_buttons_1e4 = 0;
     reset_quick_peek_state(state.quick_peek);
