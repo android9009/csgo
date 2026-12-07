@@ -52,7 +52,12 @@ def main():
             for match in re.finditer(regex, data[raw:raw+length], re.DOTALL):
                 found.append((section, va + match.start()))
         print(name + ':', len(found), 'match(es)', ', '.join(f'{sec}:RVA=0x{rva:x}' for sec,rva in found))
-    print('Signatures alone do not verify ABI, calling context, or safety.')
+    print('Candidate ConVar names (strings only, not verified behavior):')
+    for name in ('viewmodel_fov', 'viewmodel_offset_x', 'viewmodel_offset_y',
+                 'viewmodel_offset_z', 'cl_bob_lower_amt', 'cl_bobamt_lat',
+                 'cl_bobamt_vert', 'cl_bobcycle', 'cl_wpn_sway_scale', 'cl_wpn_sway_interp'):
+        print(' ', name + ':', data.count(name.encode('ascii') + b'\0'))
+    print('Signatures and strings alone do not verify ABI, calling context, or safety.')
 
 if __name__ == '__main__':
     main()

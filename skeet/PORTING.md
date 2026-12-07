@@ -144,3 +144,14 @@ original; Bobbing/Lower weapon/Ladder bob are not yet reverse-engineered.
 Local Player ESP is still preview-only: the live player preparation path
 explicitly rejects the current view player. No new player/viewmodel hooks
 are enabled by the audit.
+
+Additional comparison: Osiris commit 74cf600e28ca866f0fdbd3e736299a77899e8dbe
+(2023-09-21) uses the Windows ClientMode slot 35 for viewmodel FOV and its
+Visuals.cpp uses the existing input interface for thirdperson. NullHooks commit
+535351569ca599cadd21a286d88098b6dc057a46 excludes the local or spectated
+player from player ESP; it is not a ready-made Local ESP implementation.
+The supplied client contains the names viewmodel_fov, viewmodel_offset_x/y/z,
+cl_bob_lower_amt, cl_bobamt_lat/vert, cl_bobcycle and cl_wpn_sway_scale/interp;
+string presence alone does not prove their flags, range, ownership, or effects.
+Source references: https://github.com/danielkrupinski/Osiris/blob/74cf600e28ca866f0fdbd3e736299a77899e8dbe/Source/Hooks/ClientModeHooks.h
+and https://github.com/NullHooks/NullHooks/blob/535351569ca599cadd21a286d88098b6dc057a46/src/core/features/visuals/player_esp.cpp
