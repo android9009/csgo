@@ -12,6 +12,8 @@ struct WindowSettings {
     const std::uint32_t* hit_color = nullptr;
     const std::uint32_t* miss_color = nullptr;
     const std::uint32_t* purchase_color = nullptr;
+    const std::uint32_t* indicator_color = nullptr;
+    const std::uint32_t* indicator_low_color = nullptr;
 };
 inline WindowSettings window_settings;
 }

@@ -137,8 +137,11 @@ active-hotkeys panel for supported built-in hotkeys, and timed hit, miss, and
 purchase notifications. These are inspired by the supplied scripts rather than
 exact ports: hotkey dragging, animation and Lua-created hotkeys are not yet
 supported. FPS is measured from HUD frames; username is the in-game player name.
-Fake peek was added to Feature indicators. These paths have not been tested in
-game. Local-only skin recoloring is not implemented: the supplied script writes
+Feature indicators include Fake peek, local desync and fake lag, plus optional
+circles and high/low colors. They use local pose parameter 11 and a five-command
+choke history, respectively. The source Lua lists Resolver override but never
+draws it, so no resolver override indicator is inferred. These paths have not
+been tested in game. Local-only skin recoloring is not implemented: the supplied script writes
 shared paint-kit palettes and can affect other players, so it is not safe to use
 for the requested per-player behavior without a verified isolated material path.
 

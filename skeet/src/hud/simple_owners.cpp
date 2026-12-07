@@ -1,6 +1,7 @@
 #include "skeet/hud/simple_owners.hpp"
 #include "skeet/hud/window_settings.hpp"
 #include "skeet/hud/notifications.hpp"
+#include "skeet/hud/extra_indicators.hpp"
 #include "skeet/text_metrics.hpp"
 #include "skeet/engine/interface_call.hpp"
 #define WIN32_LEAN_AND_MEAN
@@ -205,9 +206,61 @@ void draw_extra_windows(ui::RenderQueue& q, const SimpleHudOwnersContext& c) {
         q.text(x+width-8,y+26+i*19,0xffaaaaaau,0x80,0,rows[i].mode);
     }
 }
+void draw_extra_indicators(ui::RenderQueue& queue, void* local, std::int32_t& cursor,
+                           const SimpleHudOwnersContext& context) {
+    auto& sample=extra_indicator_state;
+    if (field<std::uint8_t>(local, offset(0x43468e78,0x434684e4,0x9d920e35))) {
+        sample.reset(); return;
+    }
+    auto* registry=window_settings.descriptors;
+    if (!registry || !sample.valid) return;
+    const auto config=[&](std::uint32_t hash, ConfigType type) -> ConfigDescriptor* {
+        auto* link=find_config(*registry,hash);
+        if (!link) return nullptr;
+        auto* result=static_cast<ConfigDescriptor*>(link);
+        return result->type==type ? result : nullptr;
+    };
+    const auto enabled=[&](std::uint32_t hash) {
+        auto* d=config(hash,ConfigType::boolean);
+        return d && static_cast<BooleanConfig*>(d)->value;
+    };
+    const auto integer=[&](std::uint32_t hash) {
+        auto* d=config(hash,ConfigType::integer);
+        return d ? static_cast<IntegerConfig*>(d)->value : 0;
+    };
+    const auto& input=context.ping_channel.feature.keys;
+    const auto active=[&](std::uint32_t hash) {
+        auto* d=config(hash,ConfigType::hotkey);
+        if (!d) return false;
+        const auto& b=static_cast<HotkeyConfig*>(d)->value.binding;
+        if (b.mode!=HotkeyMode::always && b.mode!=HotkeyMode::toggle &&
+            b.mode!=HotkeyMode::hold && b.mode!=HotkeyMode::inverse_hold) return false;
+        if ((b.mode==HotkeyMode::hold || b.mode==HotkeyMode::inverse_hold) &&
+            (b.packed>>2)/32>=input.words.size()) return false;
+        return hotkey_active(b,input);
+    };
+    const auto high=window_settings.indicator_color ? *window_settings.indicator_color : 0xff3cc896u;
+    const auto low=window_settings.indicator_low_color ? *window_settings.indicator_low_color : 0xff0000ffu;
+    const auto mask=std::uint32_t(context.feature_indicators.value);
+    if ((mask&1024u) && enabled(0x96C0EF29u) && integer(0x4D6D88C6u)!=0) {
+        const auto fraction=std::clamp(sample.desync/57.f,0.f,1.f);
+        esp::draw_indicator(context.scripts,queue,cursor,"FAKE",indicator_gradient(low,high,fraction),
+                            context.indicator_layout,-1,(mask&4096u) ? fraction : -1.f);
+    }
+    if ((mask&2048u) && enabled(0xF9BBEC7Bu) && active(0x27D21BD4u)) {
+        const auto limit=std::clamp(integer(0xF17FEF11u),1,15);
+        const auto fraction=std::clamp(float(sample.choked[0])/float(limit),0.f,1.f);
+        char text[80]{};
+        if (mask&8192u) std::snprintf(text,sizeof text,"FL");
+        else std::snprintf(text,sizeof text,"FL %d - %d - %d - %d - %d",sample.choked[0],sample.choked[1],sample.choked[2],sample.choked[3],sample.choked[4]);
+        esp::draw_indicator(context.scripts,queue,cursor,text,indicator_gradient(low,high,fraction),
+                            context.indicator_layout,-1,(mask&8192u) ? fraction : -1.f);
+    }
+}
 void SIMPLE_HUD draw_ping(void*, ui::RenderQueue* queue, void* local, std::int32_t* cursor) {
     const auto& context = *process_context;
     draw_extra_windows(*queue, context);
+    draw_extra_indicators(*queue, local, *cursor, context);
     if ((std::uint32_t(context.feature_indicators.value) & 128u) && window_settings.descriptors &&
         !field<std::uint8_t>(local, offset(0x43468e78, 0x434684e4, 0x9d920e35))) {
         auto* enabled=find_config(*window_settings.descriptors,0x8494FC0Du);

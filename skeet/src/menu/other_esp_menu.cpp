@@ -34,6 +34,7 @@ struct IndicatorToggle final : Checkbox {
     Checkbox* logs_saved_control = nullptr;
     Widget *watermark_color_label=nullptr, *watermark_color=nullptr;
     std::array<Widget*,6> log_color_controls{};
+    std::array<Widget*,4> feature_color_controls{};
     IndicatorToggle(Widget* owner, WidgetIdentities& ids)
         : Checkbox(owner, u"Indicators", &enabled_state, ids) { script_skip = true; }
     void update_visibility() {
@@ -46,6 +47,7 @@ struct IndicatorToggle final : Checkbox {
         if (watermark_color_label) watermark_color_label->set_visible(enabled_state && (windows & 4));
         if (watermark_color) watermark_color->set_visible(enabled_state && (windows & 4));
         for (auto* widget : log_color_controls) if (widget) widget->set_visible(enabled_state && (windows & 8));
+        for (auto* widget : feature_color_controls) if (widget) widget->set_visible(enabled_state != 0);
     }
     void config_loaded() override { Checkbox::config_loaded(); update_visibility(); }
     void value_changed() override { Checkbox::value_changed(); update_visibility(); }
@@ -124,9 +126,11 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     initialize_color_config(settings.descriptors, hit_color_, 0x72F77F07u, 0xff2bca9fu);
     initialize_color_config(settings.descriptors, miss_color_, 0x72F77F08u, 0xff5050ffu);
     initialize_color_config(settings.descriptors, purchase_color_, 0x72F77F09u, 0xff2bca9fu);
+    initialize_color_config(settings.descriptors, indicator_color_, 0x72F77F0Au, 0xff3cc896u);
+    initialize_color_config(settings.descriptors, indicator_low_color_, 0x72F77F0Bu, 0xff0000ffu);
     hud::window_settings = {&hotkeys_window_.value, &logs_window_.value, &misses_log_.value,
         &watermark_options_.value, &settings.descriptors, &watermark_color_.value,
-        &hit_color_.value, &miss_color_.value, &purchase_color_.value};
+        &hit_color_.value, &miss_color_.value, &purchase_color_.value, &indicator_color_.value, &indicator_low_color_.value};
     initialize_integer_config(settings.descriptors, watermark_options_, 0x72F77F03u, 0);
     storage_.reserve(std::size(other_esp_settings) + 1);
     bindings_.reserve(std::size(other_esp_settings) + 1);
@@ -188,6 +192,15 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     indicators.add_option("Fake peek", 128);
     indicators.add_option("Minimum damage override", 256);
     indicators.add_option("Hitchance override", 512);
+    indicators.add_option("Local desync", 1024);
+    indicators.add_option("Fake lag", 2048);
+    indicators.add_option("Desync circle", 4096);
+    indicators.add_option("Fake lag circle", 8192);
+    group.feature_color_controls = {
+        &add<Label>(category_, 0, u"Indicator color", identities),
+        &add<ColorPicker>(category_, 0x72F77F0Au, &indicator_color_.value, identities),
+        &add<Label>(category_, 0, u"Indicator low color", identities),
+        &add<ColorPicker>(category_, 0x72F77F0Bu, &indicator_low_color_.value, identities)};
     auto& watermark = add<MultiSelect>(category_, 0x72F77F03u, u"Watermark options",
                                        &watermark_options_.value, identities, false);
     watermark.script_skip = true;
@@ -224,7 +237,7 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
 }
 OtherEspMenu::~OtherEspMenu() {
     hud::window_settings = {};
-    for (ConfigLink* link : {static_cast<ConfigLink*>(&logs_window_), static_cast<ConfigLink*>(&watermark_options_), static_cast<ConfigLink*>(&hotkeys_window_), static_cast<ConfigLink*>(&misses_log_), static_cast<ConfigLink*>(&watermark_color_), static_cast<ConfigLink*>(&hit_color_), static_cast<ConfigLink*>(&miss_color_), static_cast<ConfigLink*>(&purchase_color_)})
+    for (ConfigLink* link : {static_cast<ConfigLink*>(&logs_window_), static_cast<ConfigLink*>(&watermark_options_), static_cast<ConfigLink*>(&hotkeys_window_), static_cast<ConfigLink*>(&misses_log_), static_cast<ConfigLink*>(&watermark_color_), static_cast<ConfigLink*>(&hit_color_), static_cast<ConfigLink*>(&miss_color_), static_cast<ConfigLink*>(&purchase_color_), static_cast<ConfigLink*>(&indicator_color_), static_cast<ConfigLink*>(&indicator_low_color_)})
         if (link->previous && link->next) { link->previous->next = link->next; link->next->previous = link->previous; }
     std::erase(tab_.categories, &category_);
 }

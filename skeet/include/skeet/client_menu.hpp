@@ -127,7 +127,7 @@ private:
     std::array<VisibilityLink, 4> dependencies_{};
     BooleanConfig logs_window_, hotkeys_window_, misses_log_;
     IntegerConfig watermark_options_;
-    ColorConfig watermark_color_, hit_color_, miss_color_, purchase_color_;
+    ColorConfig watermark_color_, hit_color_, miss_color_, purchase_color_, indicator_color_, indicator_low_color_;
 };
 
 // VISUALS / Colored models, 0x434897F6..0x4348A2C7. All eight material

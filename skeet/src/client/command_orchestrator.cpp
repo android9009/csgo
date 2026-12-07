@@ -1,4 +1,5 @@
 #include "skeet/client/command_orchestrator.hpp"
+#include "skeet/hud/extra_indicators.hpp"
 #include "skeet/client/command_capture_runtime_owner.hpp"
 #include "skeet/client/target_refresh_runtime_owner.hpp"
 #include "skeet/client/prediction_history_owner.hpp"
@@ -133,6 +134,12 @@ std::uint8_t run_accepted_command_pipeline(const CommandAcceptedBindings& bindin
     const auto& globals = bindings.globals;
     globals.scheduler_flags |= 0x20u;
     catch_up_command_packet(engine_send, *(&engine_send + 1), bindings.catchup);
+    // Capture read-only HUD data without changing command/network behavior.
+    const auto pose_offset=bindings.eye.offsets.common.pose_parameters;
+    if (player && globals.choked && pose_offset > 0 && pose_offset < 0x10000) {
+        const auto pose=field<float>(player,pose_offset+11*sizeof(float));
+        hud::extra_indicator_state.record(command.number,*globals.choked,command.movement.buttons,pose);
+    }
     if (bindings.free_look) {
         const CommandAngleBindings view{globals.engine_client, globals.prediction,
                                         bindings.view_angles.environment};
