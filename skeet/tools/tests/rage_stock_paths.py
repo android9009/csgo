@@ -14,9 +14,18 @@ for name, expected in files.items():
 runtime = (root / 'src/rage/runtime_owner.cpp').read_text()
 assert 'global.extrapolate.value' not in runtime
 assert 'global.extrapolate_ticks.value' not in runtime
-assert 'false, // retain native extrapolation' in runtime
+assert 'rebuild_pose' not in runtime
 menu = (root / 'src/menu/rage_other_menu.cpp').read_text()
 assert 'u"Extrapolate"' not in menu and 'u"Ticks"' not in menu
 assert 'full_seed_hitchance' not in (root / 'src/rage/final_target_context.cpp').read_text()
 assert not (root / 'src/rage/shot_quality.cpp').exists()
 print('Stock recovered RAGE scan, hitchance and record candidate paths verified')
+
+for name in ('src/movement/extrapolation_model.cpp', 'include/skeet/movement/extrapolation_model.hpp',
+             'src/rage/damage_model.cpp', 'include/skeet/rage/damage_model.hpp',
+             'include/skeet/rage/experimental_validation.hpp'):
+    assert not (root / name).exists(), name
+for name in ('src/movement/extrapolation.cpp', 'src/lagcomp/history_selection_live.cpp',
+             'src/lagcomp/extrapolated_record.cpp'):
+    assert 'rebuild_pose' not in (root / name).read_text(), name
+assert 'CompleteSpread' not in (root / 'include/skeet/rage/spread.hpp').read_text()

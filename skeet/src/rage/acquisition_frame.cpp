@@ -84,8 +84,7 @@ ScanContext refresh_scanner(const ScanContext& seed, PreambleState& state,
             seed.update_attachments,
             seed.teammate_convars,
             seed.trace_filter_vtable,
-            seed.trace_entities,
-            seed.damage_context};
+            seed.trace_entities};
 }
 ScanContext refresh_projected_scanner(const ScanContext& seed, const client::CommandFrame& frame,
                                       const lagcomp::EntityPreparationContext& preparation) {
@@ -113,8 +112,7 @@ ScanContext refresh_projected_scanner(const ScanContext& seed, const client::Com
             seed.update_attachments,
             seed.teammate_convars,
             seed.trace_filter_vtable,
-            seed.trace_entities,
-            seed.damage_context};
+            seed.trace_entities};
 }
 BodyAimProbeContext refresh_projected_body(const BodyAimProbeContext& seed,
                                            const ScanContext& scanner,
@@ -160,16 +158,13 @@ AcquisitionBranchFrameBindings::AcquisitionBranchFrameBindings(
       extrapolation{
           records_seed.extrapolation.players,     extrapolation_preparation,
           records_seed.extrapolation.attachments, records_seed.extrapolation.bones,
-          records_seed.extrapolation.movement,    records_seed.extrapolation.prediction_limit,
-          records_seed.extrapolation.rebuild_pose, records_seed.extrapolation.pose_ticks},
+          records_seed.extrapolation.movement,    records_seed.extrapolation.prediction_limit},
       history_extrapolation{records_seed.history.extrapolation.players,
                             history_preparation,
                             records_seed.history.extrapolation.attachments,
                             records_seed.history.extrapolation.bones,
                             records_seed.history.extrapolation.movement,
-                            records_seed.history.extrapolation.prediction_limit,
-                            records_seed.history.extrapolation.rebuild_pose,
-                            records_seed.history.extrapolation.pose_ticks},
+                            records_seed.history.extrapolation.prediction_limit},
       history{history_extrapolation,
               records_seed.history.alternative,
               records_seed.history.rotation,
@@ -177,8 +172,7 @@ AcquisitionBranchFrameBindings::AcquisitionBranchFrameBindings(
               clock,
               records_seed.history.interpolation,
               records_seed.history.maximum_unlag_ms,
-              records_seed.history.jitter_fix,
-              records_seed.history.pose_ticks},
+              records_seed.history.jitter_fix},
       preparation{targeting,
                   preparation_seed.global,
                   preparation_seed.weapon_settings,

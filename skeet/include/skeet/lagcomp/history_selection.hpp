@@ -22,10 +22,6 @@ struct HistorySelectionBindings {
     float interpolation; // actual43476928
     std::int32_t maximum_unlag_ms; // actual43468230
     bool jitter_fix = false;
-    std::int32_t pose_ticks = 4; // чекбокс Extrapolate → слайдер тиков
-    bool use_captured_endpoint_pose() const noexcept {
-        return extrapolation.rebuild_pose;
-    }
 };
 // Complete4336C53B for a valid nonzero player networkable index. selected_source, if requested,
 // mirrors destination.field_00 without truncating the portable source pointer.

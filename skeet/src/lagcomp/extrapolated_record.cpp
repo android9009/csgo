@@ -6,7 +6,6 @@
 #include "skeet/lagcomp/record_validity.hpp"
 #include "skeet/client/command_orchestrator.hpp"
 #include "skeet/movement/extrapolation.hpp"
-#include "skeet/movement/extrapolation_model.hpp"
 #include "skeet/animation/record_pose_scope.hpp"
 #include "skeet/resolver_runtime/build_validation.hpp"
 #include <bit>
@@ -82,28 +81,8 @@ RecordCaptureResult prepare_extrapolated_record(client::CommandFrame& frame, voi
 RecordCaptureResult prepare_extrapolated_record(client::CommandFrame& frame, void* player,
                                                 LagRecord& destination,
                                                 const ExtrapolatedRecordBindings& bindings,
-                                                const client::CommandBudgetBindings& budget,
-                                                bool rebuild_pose) {
+                                                const client::CommandBudgetBindings& budget) {
     auto captured = capture_extrapolation_source<true>(frame, player, destination, bindings);
-    if (rebuild_pose) {
-        if (captured.changed)
-            return captured;
-        const auto& entity = bindings.preparation.entity;
-        const auto receive_tick = sample_receive_tick(entity.engine, entity.receive_interval);
-        const auto ticks = pose_receive_age(receive_tick, destination.header.receive_tick,
-                                            entity.receive_interval, entity.interval,
-                                            bindings.pose_ticks);
-        if (!ticks) {
-            captured.changed = -1;
-            return captured;
-        }
-        captured.ticks = *ticks;
-        if (captured.ticks > 0 && captured.ticks > client::query_command_budget(budget)) {
-            captured.ticks = 0;
-            captured.changed = -1;
-        }
-        return captured;
-    }
     captured.ticks =
         estimate_missing_ticks(history_timeline(captured.owner),
                                missing_tick_timing(captured, player, bindings, 0), budget);
@@ -131,16 +110,8 @@ void build_extrapolated_record_matrices(LagRecord& record,
 
 void build_extrapolated_record_matrices(void* player, LagRecord& record,
                                         const animation::BoneRuntime& bones,
-                                        std::span<Matrix3x4, 256> scratch, bool strict, float interval) {
+                                        std::span<Matrix3x4, 256> scratch) {
     record.header.flags &= ~4U;
-    if (strict) {
-        const auto count = animation::build_captured_hitbox_matrices(
-            player, record, bones, scratch, record.matrices, 0x300u,
-            float(record.header.simulation_tick) * interval);
-        if (resolver_runtime::complete_hitbox_matrices(count, record.matrices))
-            record.header.flags = (record.header.flags & ~0x20u) | 4u;
-        return;
-    }
     const animation::BoneRequest request{{0.0f, record.header.animation_yaw, 0.0f},
                                          record.header.origin,
                                          0.0f,
@@ -224,21 +195,13 @@ namespace {
 bool finish_live_record_capture(const RecordCaptureResult& captured, void* player,
                                 LagRecord& destination, std::uint32_t& output_flags,
                                 const ExtrapolatedRecordBindings& bindings,
-                                const animation::BoneRuntime& bones, bool rebuild_pose) {
+                                const animation::BoneRuntime& bones) {
     if (captured.changed < 0)
         return false;
     if (captured.changed > 0) {
-        if (!rebuild_pose || captured.ticks > 0)
-            output_flags |= 0x20u;
-        if (rebuild_pose)
-            destination.header.field_00 = 0;
-        build_extrapolated_record_matrices(player, destination, bones,
-                                           bindings.attachments.scratch, rebuild_pose,
-                                           bindings.preparation.entity.interval);
-        if (rebuild_pose) {
-            if (!(destination.header.flags & 4u))
-                return false;
-        } else if (!(output_flags & 0x40u)) {
+        output_flags |= 0x20u;
+        build_extrapolated_record_matrices(player, destination, bones, bindings.attachments.scratch);
+        if (!(output_flags & 0x40u)) {
             const auto input = capture_record_hypothesis_input(
                 player, captured.owner, destination, bindings.preparation.entity);
             resolver_runtime::build_hypotheses(destination, input, player, bones);
@@ -247,8 +210,8 @@ bool finish_live_record_capture(const RecordCaptureResult& captured, void* playe
     auto preparation = bindings.preparation;
     preparation.current_timing = &captured.timing;
     refresh_record_attachments(bindings.players, player, destination, preparation,
-                               bindings.attachments, bones, rebuild_pose && captured.changed > 0);
-    return !rebuild_pose || captured.changed == 0 || record_geometry_valid(destination);
+                               bindings.attachments, bones);
+    return true;
 }
 }
 
@@ -263,24 +226,19 @@ bool capture_extrapolated_record(client::CommandFrame& frame, void* player, LagR
         *usage = {};
     if (predicted_ticks)
         *predicted_ticks = 0;
-    const bool rebuild_pose = bool(bindings.rebuild_pose);
-    auto captured = prepare_extrapolated_record(frame, player, destination, bindings, budget,
-                                               rebuild_pose);
+    auto captured = prepare_extrapolated_record(frame, player, destination, bindings, budget);
     const auto rebuilt_animation = captured.changed == 0 ? captured.owner.animation_rebuilt(0)
                                                           : AnimationRebuildUsage{};
     const auto source_tick = destination.header.simulation_tick;
     if (captured.ticks > 0)
         captured.changed = extrapolate_lag_record(player, captured.owner, destination,
-                                                  captured.ticks, bindings.movement, movement,
-                                                  rebuild_pose);
-    if (!finish_live_record_capture(captured, player, destination, output_flags, bindings, bones,
-                                    rebuild_pose))
+                                                  captured.ticks, bindings.movement, movement);
+    if (!finish_live_record_capture(captured, player, destination, output_flags, bindings, bones))
         return false;
     if (predicted_ticks && captured.changed > 0)
         *predicted_ticks = destination.header.simulation_tick - source_tick;
     if (usage)
-        *usage = {rebuilt_animation, rebuild_pose && captured.changed > 0 &&
-                                    destination.header.simulation_tick > source_tick};
+        *usage = {rebuilt_animation};
     return true;
 }
 

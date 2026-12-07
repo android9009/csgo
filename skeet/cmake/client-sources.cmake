@@ -73,7 +73,6 @@ target_sources(skeet_core PRIVATE
   src/rage_policy.cpp
   src/rage_selection.cpp
   src/rage_damage.cpp
-  src/rage/damage_model.cpp
   src/rage_geometry.cpp
   src/rage_hitchance.cpp
   src/rage_shot.cpp
@@ -299,7 +298,6 @@ target_sources(skeet_core PRIVATE
   src/movement/command_state.cpp
   src/movement/extrapolation.cpp
   src/movement/extrapolation_command.cpp
-  src/movement/extrapolation_model.cpp
   src/movement/prediction_local.cpp
   src/movement/prediction_origin.cpp
   src/movement/simulation_collision.cpp

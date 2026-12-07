@@ -1,5 +1,4 @@
 #include "skeet/rage/runtime_owner.hpp"
-#include "skeet/rage/damage_model.hpp"
 #include "skeet/rage/post_firing.hpp"
 #include "skeet/rage/final_target_context.hpp"
 #include "skeet/rage/shot_publication.hpp"
@@ -169,7 +168,6 @@ struct RuntimeOwner::Data final : CommandSource {
     InputBitmap input;
     ui::SettingsMenuValues menu;
     PreambleState state_{};
-    DamageRulesCache damage_rules;
     AcquisitionStorage acquisition_{};
     std::int32_t shot_index_ = 0;
     esp::HitboxHighlightState highlight_{};
@@ -309,7 +307,6 @@ struct RuntimeOwner::Data::Frame {
     TargetPreparationBindings target_preparation;
     RecordCandidateBindings candidates;
     std::array<RageSpreadSample, 32> samples;
-    ExperimentalDamageContext damage_context;
     ScanContext scanner;
     BodyAimProbeContext body_probe;
     TargetPredictionBindings prediction;
@@ -421,12 +418,9 @@ RuntimeOwner::Data::Frame::Frame(Data& d, client::CommandFrame& frame, void* pla
                              d.storage.data().native_cell<float*>(0x4346A338u),
                              d.storage.data().native_cell<std::uint8_t*>(0x43467B24u),
                              d.history.entity_runtime().set_absolute_angles,
-                             d.storage.data().native_cell<void*>(0x43467204u),
-                             0},
+                             d.storage.data().native_cell<void*>(0x43467204u)},
       extrapolation{d.history.players().cache(), preparation, attachments, d.animation.bones(),
-                    movement_extrapolation, std::nullopt,
-                    false, // retain native extrapolation; never enable experimental pose prediction
-                    0},
+                    movement_extrapolation, std::nullopt},
       alternative{d.history.entity_runtime().offsets,
                   {std::uint32_t(field(d.storage, 0x36375C23u)),
                    std::uint32_t(field(d.storage, 0x4E66BB34u)),
@@ -468,8 +462,7 @@ RuntimeOwner::Data::Frame::Frame(Data& d, client::CommandFrame& frame, void* pla
               pointed<float>(d.storage, 0x43467EB8u),
               selection_globals.interpolation,
               d.menu.maximum_unlag,
-              true,
-              0},
+              true},
       preamble{
           d.configuration.rage_settings().global,
           d.configuration.rage_settings().aimbot,
@@ -516,16 +509,8 @@ RuntimeOwner::Data::Frame::Frame(Data& d, client::CommandFrame& frame, void* pla
                  selection_globals.interpolation,
                  d.menu.maximum_unlag,
                  std::nullopt,
-                 &d.capture_owner.budget(),
-                 false,
-                 0},
+                 &d.capture_owner.budget()},
       samples(hitchance_spread_samples(d.state_.spread)),
-      damage_context(d.damage_rules.capture(
-          false,
-          d.storage.data().native_cell<void*>(0x4346A87Cu),
-          reinterpret_cast<const void*>(std::uintptr_t(frame.weapon_data_address)),
-          field(d.storage, 0xEAA57C2Cu),
-          0)),
       scanner{d.scene.queries().ballistics(),
               targeting,
               BallisticEntity(reinterpret_cast<std::uintptr_t>(player)),
@@ -554,7 +539,7 @@ RuntimeOwner::Data::Frame::Frame(Data& d, client::CommandFrame& frame, void* pla
               {d.engine.variables.at(0x43467C3Cu), d.engine.variables.at(0x43467084u),
                d.engine.variables.at(0x43468C90u), d.history.teammates_are_enemies()},
               d.storage.data().native_cell<void**>(0x43475B90u),
-              trace_entities, &damage_context},
+              trace_entities},
       body_probe{d.scene.queries().movement(),
                  scanner.ballistics,
                  scanner.source,

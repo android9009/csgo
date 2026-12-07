@@ -31,8 +31,6 @@ struct MovementExtrapolationBindings {
     std::uint8_t* animation_reset; //optional43467B24
     lagcomp::SetAbsoluteVector set_absolute_angles; //optional434688C8
     void* allocator; //actual43467204 interface, Free virtual slot5
-    // Слайдер "Extrapolate → Ticks" (0..16).
-    std::int32_t pose_ticks = 4;
 };
 struct MovementExtrapolationLiveBindings {
     const MovementCaptureInput& capture;
@@ -48,6 +46,6 @@ std::int32_t extrapolate_lag_record(void* player, client::PlayerState&, lagcomp:
 // their native sites. Frozen semantic snapshots above are not consumed.
 std::int32_t extrapolate_lag_record(void* player, client::PlayerState&, lagcomp::LagRecord&,
                                     std::int32_t ticks, const MovementExtrapolationBindings&,
-                                    const MovementExtrapolationLiveBindings&, bool rebuild_pose = false);
+                                    const MovementExtrapolationLiveBindings&);
 
 } // namespace skeet

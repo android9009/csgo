@@ -18,8 +18,6 @@ struct RecordCandidateBindings {
     std::int32_t maximum_unlag_ms; // global43468230
     std::optional<std::int32_t> prediction_limit; // explicit decoded fixture input only
     const client::CommandBudgetBindings* live_budget = nullptr;
-    bool rebuild_pose = false;
-    std::int32_t pose_ticks = 4;
 };
 
 // Complete433AEBA8. Appends simulation ticks to the existing output, retaining

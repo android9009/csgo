@@ -25,8 +25,6 @@ struct ExtrapolatedRecordBindings {
     animation::BoneSourceReference<resolver_runtime::HypothesisBuildContext> bones;
     const MovementExtrapolationBindings& movement;
     std::optional<std::int32_t> prediction_limit; // decoded fixture result; absent in live entry
-    bool rebuild_pose = false; // чекбокс Extrapolate
-    std::int32_t pose_ticks = 4; // слайдер тиков (0..16)
 };
 
 // Complete4339C8E2. Unlike the hypothesis builder's80300 mask, this entry
@@ -36,8 +34,7 @@ void build_extrapolated_record_matrices(LagRecord&, resolver_runtime::Hypothesis
                                         std::span<Matrix3x4, 256> scratch);
 // Live4339C8E2 entry. The model/set is read from this player after the build.
 void build_extrapolated_record_matrices(void* player, LagRecord&, const animation::BoneRuntime&,
-                                        std::span<Matrix3x4, 256> scratch, bool strict = false,
-                                        float interval = 0.0f);
+                                        std::span<Matrix3x4, 256> scratch);
 
 // Concrete input projection for433FAC08. The original valid-player contract
 // requires its animation state for the ensuing hypothesis computation.

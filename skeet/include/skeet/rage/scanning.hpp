@@ -18,7 +18,6 @@ inline std::int32_t effective_minimum_damage(std::int32_t minimum_damage,
                                              std::int32_t health) noexcept {
     return health > 0 && health < minimum_damage ? health : minimum_damage;
 }
-struct ExperimentalDamageContext;
 
 // Per-record settings copied by433543BF into evaluation+BC..E3. Fields unused
 // by the scanner stay with the scheduler's canonical evaluation owner.
@@ -76,7 +75,6 @@ struct ScanContext {
     // The43470404 rejection predicate is recovered source, per-call storage.
     void* const* trace_filter_vtable;
     const anti_aim::TargetTraceEntities& trace_entities;
-    const ExperimentalDamageContext* damage_context = nullptr;
 };
 struct ScanRequest {
     void* target_player;

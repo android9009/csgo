@@ -32,7 +32,6 @@ struct AcquisitionTargetSettings {
     ScanPolicy scan_policy() const noexcept;
     void scan_policy(const ScanPolicy&) noexcept;
 };
-enum class PoseForecastStatus : std::uint8_t { no_request, rejected, submitted };
 struct AcquisitionEvaluation {
     // One physical native0x1190-byte owner. Its unwritten prefix/EC padding
     // remains incoming storage; record is an alias of native.record.
@@ -48,7 +47,6 @@ struct AcquisitionEvaluation {
     std::uint32_t ballistic_evaluations = 0; // native candidate+E8
     bool extrapolated = false;
     lagcomp::RebuildUsage rebuild_usage{};
-    PoseForecastStatus forecast_status = PoseForecastStatus::no_request;
     std::int32_t extrapolation_ticks = 0;
     std::uint32_t target_handle = UINT32_MAX;
 };
