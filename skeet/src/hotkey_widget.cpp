@@ -195,6 +195,8 @@ void HotkeyWidget::value_changed() { // 0x433B1ED1
 }
 void HotkeyWidget::reset_input() { // 0x4336B82D
     hovered = false;
+    capturing = false;
+    held = false;
     if (popup)
         popup->reset_input();
 }

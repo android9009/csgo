@@ -298,7 +298,7 @@ bool window_mouse_move(MenuWindow& window, WindowMessage& message) { // 0x4339E9
 }
 std::span<const WindowMessageHandler> native_window_handlers() noexcept {
     // Registrations in 0x4348580B..0x43485994; all entries use the native message identity.
-    static const std::array<WindowMessageHandler, 9> handlers{{{0x100, window_key_down},
+    static const std::array<WindowMessageHandler, 11> handlers{{{0x100, window_key_down},
                                                                {0x101, window_key_up},
                                                                {0x102, window_character},
                                                                {0x200, window_mouse_move},
@@ -306,7 +306,9 @@ std::span<const WindowMessageHandler> native_window_handlers() noexcept {
                                                                {0x202, window_left_up},
                                                                {0x204, window_right_down},
                                                                {0x205, window_right_up},
-                                                               {0x20a, window_wheel}}};
+                                                               {0x20a, window_wheel},
+                                                               {0x207, window_character}, // middle mouse bind
+                                                               {0x20b, window_character}}}; // side mouse bind
     return handlers;
 }
 }

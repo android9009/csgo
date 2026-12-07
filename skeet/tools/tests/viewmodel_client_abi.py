@@ -25,3 +25,11 @@ assert text(0x342107, 1) == b'\xe8'
 rel = struct.unpack('<i', text(0x342108, 4))[0]
 assert 0x34210c + rel == 0x1b7f80
 print('October predicted viewmodel slot 250 and forwarding ABI verified')
+
+# Primary ClientModeCSNormal table, the non-hooked FOV virtual and size.
+assert rdata_u32(0xc0497c) == base + 0xd61d9c
+assert rdata_u32(0xc04980 + 35 * 4) == base + 0x278bd0
+assert text(0x278bd0, 6) == bytes.fromhex('55 8b ec 8b 4d 04')
+assert all(base + 0x1000 <= rdata_u32(0xc04980 + i*4) < base + 0xb39409 for i in range(59))
+assert not (base + 0x1000 <= rdata_u32(0xc04980 + 59*4) < base + 0xb39409)
+print('October ClientMode GetViewModelFOV slot 35 and 59-entry table verified')

@@ -1,6 +1,10 @@
 #include "skeet/misc/viewmodel_adjustment.hpp"
 #include "skeet/misc/runtime.hpp"
-#include "skeet/script/cvar_api.hpp"
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <atomic>
+#include <cstring>
 #include "skeet/engine/interface_call.hpp"
 #include "skeet/esp/local_esp_config.hpp"
 #include "skeet/menu/root_menu.hpp"
@@ -807,29 +811,76 @@ struct ViewGearRow final : Widget {
         const auto b=geometry.bounds;
         const int x=origin.x+b.x, y=origin.y+b.y;
         q.text(x,y,0xc8ffffffu,0, b.width, name);
-        // Compact eight-tooth silhouette with a transparent centre. Unlike the
-        // previous square/cross, this scales at the actual DPI (not rounded to
-        // an integer first), and does not rely on the font having a gear glyph.
-        constexpr const char* pixels[] = {
-            "....###....", "..#.###.#..", ".#########.", ".###...###.",
-            "####...####", "###.....###", "####...####", ".###...###.",
-            ".#########.", "..#.###.#..", "....###...."};
-        const int left=x+b.width-round_layout_coordinate(16*scale);
-        const int top=y+round_layout_coordinate(1*scale);
-        for (int row=0; row<11; ++row) {
-            for (int column=0; column<11;) {
-                if (pixels[row][column] == '.') { ++column; continue; }
-                const int start=column;
-                while (column<11 && pixels[row][column] == '#') ++column;
-                const int x1=round_layout_coordinate(start*scale), x2=round_layout_coordinate(column*scale);
-                const int y1=round_layout_coordinate(row*scale), y2=round_layout_coordinate((row+1)*scale);
-                if (x2>x1 && y2>y1)
-                    q.rectangle({left+x1,top+y1,x2-x1,y2-y1,0xffa3a3a3u});
-            }
-        }
+        // Circular vector ring with eight short teeth. Uses subpixel-scaled
+        // circle geometry instead of a low-resolution bitmap or font fallback.
+        const int cx=x+b.width-round_layout_coordinate(10*scale);
+        const int cy=y+round_layout_coordinate(7*scale);
+        constexpr std::uint32_t tint=0xffa3a3a3u;
+        q.circle_outline({cx,cy,tint,3.7f*scale,0,1.0f,std::max(0.8f,1.0f*scale)});
+        constexpr float dirs[][2]={{1,0},{0.7071f,0.7071f},{0,1},{-0.7071f,0.7071f},
+                                    {-1,0},{-0.7071f,-0.7071f},{0,-1},{0.7071f,-0.7071f}};
+        for (const auto& d:dirs)
+            q.line({cx+round_layout_coordinate(d[0]*3.4f*scale),
+                    cy+round_layout_coordinate(d[1]*3.4f*scale),
+                    cx+round_layout_coordinate(d[0]*5.3f*scale),
+                    cy+round_layout_coordinate(d[1]*5.3f*scale),tint});
         (void)accent;
     }
 };
+// October 2023 ClientModeCSNormal::GetViewModelFOV, slot 35. The verified
+// object owns 59 virtual entries; clone its table rather than patching shared
+// read-only client memory. The table storage survives until this DLL unloads.
+struct ViewmodelFovHook {
+    inline static std::array<void*,60> table{}; // RTTI COL plus 59 entries
+    inline static std::atomic<unsigned> requested{0};
+    inline static engine::MemberFunction<float> original = nullptr;
+    void*** receiver = nullptr;
+    void** original_table = nullptr;
+    static float __fastcall get_fov(void* object, void*) {
+        const auto state=requested.load(std::memory_order_acquire);
+        if (state & 0x100u) return float(state & 0xffu);
+        return original(object);
+    }
+    void install() noexcept {
+        auto* base=reinterpret_cast<std::byte*>(GetModuleHandleW(L"client.dll"));
+        if (!base) return;
+        const auto* dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew != 0x150) return;
+        const auto* nt=reinterpret_cast<const IMAGE_NT_HEADERS32*>(base+dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.Machine != IMAGE_FILE_MACHINE_I386 ||
+            nt->FileHeader.TimeDateStamp != 0x65272025u || nt->OptionalHeader.SizeOfImage != 0x5509000u ||
+            nt->OptionalHeader.CheckSum != 0xFA635Fu) return;
+        auto* expected=reinterpret_cast<void**>(base+0xC04980);
+        auto*** mode=reinterpret_cast<void***>(base+0x525E110);
+        if (*mode != expected || expected[35] != base+0x278BD0 ||
+            expected[-1] != base+0xD61D9C ||
+            std::memcmp(base+0x278BD0, "\x55\x8b\xec\x8b\x4d\x04", 6) != 0) return;
+        for (unsigned i=0;i<59;++i) {
+            const auto address=reinterpret_cast<std::uintptr_t>(expected[i]);
+            const auto start=reinterpret_cast<std::uintptr_t>(base);
+            if (address < start+0x1000 || address >= start+0xB39409) return;
+        }
+        std::memcpy(table.data(), expected-1, sizeof(void*)*60);
+        original=reinterpret_cast<engine::MemberFunction<float>>(expected[35]);
+        table[36]=reinterpret_cast<void*>(&get_fov);
+        requested.store(0,std::memory_order_release);
+        if (InterlockedCompareExchangePointer(reinterpret_cast<void* volatile*>(mode),
+                                              table.data()+1, expected) == expected) {
+            receiver=mode; original_table=expected;
+        }
+    }
+    void update(bool enabled, int value) noexcept {
+        requested.store(enabled ? 0x100u | unsigned(std::clamp(value,0,120)) : 0u,
+                        std::memory_order_release);
+    }
+    ~ViewmodelFovHook() {
+        requested.store(0,std::memory_order_release);
+        if (receiver)
+            InterlockedCompareExchangePointer(reinterpret_cast<void* volatile*>(receiver),
+                                              original_table, table.data()+1);
+    }
+};
+
 struct ViewPopup {
     Category category;
     std::vector<std::unique_ptr<Widget>> owned;
@@ -871,11 +922,10 @@ struct RootMiscTab final : Tab {
     ViewPopup vm_popup, fov_popup, third_popup;
     std::array<std::unique_ptr<ViewGearRow>,3> gear;
     int open_popup = -1;
+    HotkeyWidget* thirdperson_key = nullptr;
     BooleanConfig vm_fov_enabled, vm_offsets_enabled, vm_rotation_enabled;
     std::array<IntegerConfig,7> vm_values;
-    std::array<void*,1> vm_cvars{};
-    std::array<float,1> vm_previous{};
-    std::array<bool,1> vm_active{};
+    ViewmodelFovHook vm_fov_hook;
     RootMiscTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"MISC", next, b.identities),
           bindings(b), selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
@@ -971,8 +1021,9 @@ struct RootMiscTab final : Tab {
         initialize_boolean_config(b.configuration.descriptors, vm_rotation_enabled, 0x72F77D0Au);
         for (unsigned i=0;i<7;++i)
             initialize_integer_config(b.configuration.descriptors, vm_values[i], 0x72F77D03u+i, i==0 ? 68 : 0);
+        vm_fov_hook.install();
         auto& vf=vm_popup.add_check(b.identities,u"Viewmodel FOV",0);
-        auto& vfs=vm_popup.add_slider(b.identities,u"Viewmodel FOV",0,54,68,68,0xb0);
+        auto& vfs=vm_popup.add_slider(b.identities,u"Viewmodel FOV",0,0,120,68,0xb0);
         auto& changer=vm_popup.add_check(b.identities,u"Viewmodel changer",1);
         auto& x=vm_popup.add_slider(b.identities,u"X",1,-100,100,0,0,0.1f);
         auto& y=vm_popup.add_slider(b.identities,u"Y",2,-100,100,0,0,0.1f);
@@ -1012,6 +1063,8 @@ struct RootMiscTab final : Tab {
         auto key=std::make_unique<HotkeyWidget>(&third_popup.category,
             menu_detail::value<HotkeyConfig>(b.configuration, 0x3685FCE3u), true, b.identities);
         key->script_skip=true;
+        key->geometry.horizontal_offset = 0;
+        thirdperson_key = key.get();
         third_popup.category.elements.push_back(key.get());
         third_popup.owned.push_back(std::move(key));
         auto& distance=third_popup.add_slider(b.identities,u"Distance",0,0,150,100);
@@ -1042,16 +1095,7 @@ struct RootMiscTab final : Tab {
         select_group(0);
     }
     void apply_viewmodel_cvars() {
-        auto* cvar=bindings.miscellaneous.interfaces.cvar;
-        if (!cvar) return;
-        if (!vm_cvars[0]) vm_cvars[0]=script::find_cvar(cvar,"viewmodel_fov");
-        auto* var=vm_cvars[0]; if (!var) return;
-        if (vm_fov_enabled.value) {
-            if (!vm_active[0]) { vm_previous[0]=script::cvar_float(var); vm_active[0]=true; }
-            engine::invoke<void>(var,15,float(std::clamp(vm_values[0].value,54,68)));
-        } else if (vm_active[0]) {
-            engine::invoke<void>(var,15,vm_previous[0]); vm_active[0]=false;
-        }
+        vm_fov_hook.update(vm_fov_enabled.value != 0, vm_values[0].value);
     }
     ~RootMiscTab() override {
         misc::viewmodel_adjustment = {};
@@ -1113,7 +1157,16 @@ struct RootMiscTab final : Tab {
     bool mouse(const InputMessage& message, Point cursor) override {
         if(navigation && navigation->active_tab==identity && selector.selected==1 && open_popup>=0) {
             auto& c=popup().category;
-            if(c.mouse(message,cursor)) return true;
+            if (open_popup == 2 && thirdperson_key && thirdperson_key->capturing &&
+                (message.message == 0x201 || message.message == 0x204))
+                return thirdperson_key->keyboard(message);
+            if(c.mouse(message,cursor)) {
+                // Popup categories are intentionally outside the tab's category
+                // grid, so they have no FocusPath. Focus the tab itself to route
+                // subsequent key messages to RootMiscTab::keyboard.
+                focus_widget(this);
+                return true;
+            }
             if(message.message==0x201 && !c.hit_test(cursor)) {
                 const auto& b=gear[open_popup]->geometry.bounds;
                 const auto& v=view.geometry.bounds;

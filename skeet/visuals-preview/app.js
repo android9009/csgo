@@ -91,7 +91,7 @@ function modelGroup(name, behind=false, duration=false, displayName=name) {
 function group(title, content, classes='full') {return `<fieldset class="group ${classes}"><legend>${esc(title)}</legend><div class="controls">${content}</div></fieldset>`}
 function enemyModels(){return modelGroup('Player',true)+modelGroup('On shot',false,true)+modelGroup('Backtrack')+modelGroup('Ragdolls')+checkbox('Disable model occlusion')}
 function teamModels(){return modelGroup('Teammate',true)+modelGroup('Ragdolls')+checkbox('Disable model occlusion')}
-function localModels(){return modelGroup('Local player')+multi('Local player transparency',['Grenade','Scoped'])+modelGroup('Local player fake')+modelGroup('Hands')+modelGroup('Weapon viewmodel')+multi('Weapon viewmodel in',['First person','Third person'])}
+function localModels(){return modelGroup('Local player')+multi('Local player transparency',['Grenade','Scoped'])+modelGroup('Local player fake')+modelGroup('Hands')+modelGroup('Weapon viewmodel')+(active('Weapon viewmodel')?multi('Weapon viewmodel in',['First person','Third person']):'')}
 function espFields() {
   let result=checkbox('Enable',{bind:true});
   if(state.tab==='Enemy') result+=checkbox('Dormant');
@@ -189,7 +189,7 @@ function viewPopupContents(kind) {
     return out+checkbox('Thirdperson on death')+checkbox('Avoid collision');
   }
   let out=checkbox('Viewmodel FOV');
-  if(active('Viewmodel FOV')) out+=slider('Viewmodel FOV',68,54,68,'°');
+  if(active('Viewmodel FOV')) out+=slider('Viewmodel FOV',68,0,120,'°');
   out+=checkbox('Viewmodel changer');
   if(active('Viewmodel changer')) out+=slider('X',0,-100,100,'',0.1)+slider('Y',0,-100,100,'',0.1)+slider('Z',0,-100,100,'',0.1);
   out+=checkbox('Roll');

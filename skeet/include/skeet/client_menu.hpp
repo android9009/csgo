@@ -150,6 +150,7 @@ private:
         ComboBox* material = nullptr;
         ColorPicker* secondary_color = nullptr;
         Slider* duration = nullptr;
+        MultiSelect* perspective = nullptr;
     };
     static bool active(const MaterialGroup& group) noexcept;
     static void enabled_changed(void* context, Widget& source);

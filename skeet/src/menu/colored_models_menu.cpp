@@ -102,6 +102,8 @@ ColoredModelsMenu::ColoredModelsMenu(Tab& tab, ConfigRegistries& settings,
                                            value<IntegerConfig>(settings, 0x72F77C01), identities, false);
     perspectives.add_option("First person", 1);
     perspectives.add_option("Third person", 2);
+    viewmodel.perspective = &perspectives;
+    enabled_changed(&viewmodel, *viewmodel.primary);
     auto& weapons = group(7, u"Weapons", 0x92EBAD93, 0x83BE3FA7, 0x118A8443, 0x6D66C717);
     enabled_changed(&weapons, *weapons.primary); // 0x433A121B
     checkbox(0x8E0781AE, u"Disable model occlusion");
@@ -174,6 +176,8 @@ void ColoredModelsMenu::enabled_changed(void* context, Widget& source) {
     const auto enabled = active(group);
     group.material->set_visible(enabled);
     material_changed(context, source);
+    if (group.perspective)
+        group.perspective->set_visible(enabled);
     if (group.duration)
         group.duration->set_visible(enabled); // 0x433CE8EF..0x433CE8FC
 }
