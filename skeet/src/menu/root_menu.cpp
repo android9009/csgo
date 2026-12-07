@@ -749,7 +749,7 @@ struct MiscGroupSelector final : Widget {
         return false;
     }
     void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
-        constexpr std::u16string_view names[]{u"Combat", u"General", u"Movement", u"Settings"};
+        constexpr std::u16string_view names[]{u"Main", u"General", u"Movement", u"Settings"};
         const auto& b = geometry.bounds;
         for (unsigned i = 0; i < 4; ++i) {
             const auto left = b.width * int(i) / 4, right = b.width * int(i + 1) / 4;

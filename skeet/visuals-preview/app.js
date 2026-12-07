@@ -1,7 +1,7 @@
 /* Browser-only model of the VISUALS layout in src/menu/root_menu.cpp.
    No values are sent to or read from the game. */
 const state = {
-  section: 'Visuals', tab: 'Enemy', visualsTab: 'Enemy', miscTab: 'Combat',
+  section: 'Visuals', tab: 'Enemy', visualsTab: 'Enemy', miscTab: 'Main',
   data: {Enemy: {Enable: true}, Teammate: {Enable: true}, Local: {}, Weapon: {"Weapon enable": true}, World: {}, Misc: {"Auto-accept matchmaking": true}},
   colors: {}, selects: {}, multiselects: {'Misc:multi:Knife mode':['Swing','Full stab'], 'Misc:multi:Air strafe direction':['View angles']}, keys: {}, modes: {},
 };
@@ -209,14 +209,14 @@ function render() {
   document.querySelector('.selector').hidden = false;
   tabs.classList.toggle('misc-tabs', state.section==='Misc');
   document.querySelectorAll('[data-section]').forEach(button=>button.classList.toggle('active',button.dataset.section===state.section));
-  const choices=state.section==='Misc'?['Combat','General','Movement','Settings']:['Enemy','Teammate','Local','Weapon','World'];
+  const choices=state.section==='Misc'?['Main','General','Movement','Settings']:['Enemy','Teammate','Local','Weapon','World'];
   const selected=state.section==='Misc'?state.miscTab:state.tab;
   tabs.innerHTML=choices.map(name=>`<button type="button" role="tab" data-tab="${name}" aria-selected="${selected===name}" class="${selected===name?'selected':''}">${name}</button>`).join('');
   panels.classList.toggle('misc-layout', state.section==='Misc');
   panels.classList.toggle('world-layout', state.tab==='World');
   panels.classList.toggle('weapon-layout', state.tab==='Weapon');
   if(state.section==='Misc') {
-    const pages={Combat:['Miscellaneous',miscCombatPanel],General:['Miscellaneous',miscGeneralPanel],Movement:['Movement',movementPanel],Settings:['Settings',settingsPanel]};
+    const pages={Main:['Miscellaneous',miscCombatPanel],General:['Miscellaneous',miscGeneralPanel],Movement:['Movement',movementPanel],Settings:['Settings',settingsPanel]};
     const [title,renderPage]=pages[state.miscTab];
     panels.innerHTML=`<div class="panel-column">${group(title,renderPage(),'misc-page')}</div><div class="panel-column"></div>`;
   } else if(state.tab==='World') {

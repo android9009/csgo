@@ -93,8 +93,8 @@ connected to their model rendering. Backtrack uses the existing shadow/history
 pose and its existing color; Ragdolls use their own visible material and color.
 These rendering changes have not been verified in game.
 
-MISC has a Select tab bar with Combat, General, Movement and Settings pages.
+MISC has a Select tab bar with Main, General, Movement and Settings pages.
 The existing Miscellaneous category retains its controls and config ownership;
-Combat and General filter its rows, while Movement and Settings retain their
+Main and General filter its rows, while Movement and Settings retain their
 own categories. Saved values, bindings and feature logic are unchanged. The
 browser preview mirrors these pages; action buttons only simulate the menu.
