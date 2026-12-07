@@ -34,4 +34,10 @@ assert data[raw(0x6e2a49):raw(0x6e2a49)+3] == b'\xc2\x0c\x00'
 assert data[raw(0x7158b4):raw(0x7158b4)+7] == b'\x0f\xb7\x8b\xea\x01\x00\x00'
 assert data[raw(0x3d786f):raw(0x3d786f)+7] == b'\xc7\x45\xf0\xc4\x19\x01\x00'
 assert data[raw(0x3e0cb3):raw(0x3e0cb3)+6] == b'\x8d\xb3\xc4\x19\x01\x00'
+# A client routine receives a player secondary interface at player+0xC.
+# It compares the five actual patch indices starting at player+0x119C4
+# with cached values and calls the cosmetic rebuild when they change.
+assert data[raw(0x3e2570):raw(0x3e2576)] == b'\x8b\x47\xf8\x8d\x4f\xf8'
+assert data[raw(0x3e2587):raw(0x3e258d)] == b'\x8b\x87\xb8\x19\x01\x00'
+assert data[raw(0x3e2691):raw(0x3e269c)] == b'\x51\x6a\x26\x8d\x4f\xf4\xe8\x04\xe6\xff\xff'
 print('Legacy client sticker vtable and player patch array: ABI checks OK')

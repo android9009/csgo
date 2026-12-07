@@ -10,6 +10,7 @@
 
 namespace skeet::skins {
 namespace {
+NativeAgentRuntime* active_patch_runtime = nullptr;
 template <class T> T field(const void* object, std::ptrdiff_t offset) {
     T value;
     std::memcpy(&value, static_cast<const std::byte*>(object) + offset, sizeof(value));
@@ -27,6 +28,26 @@ NativeAgentRuntime::NativeAgentRuntime(const Settings& settings, NativeCatalog& 
     : settings_(settings), catalog_(catalog), bindings_(bindings), models_(models),
       tables_(tables) {
     observers.append(*this); // 4347DAB7: secondary receiver registered through 4337EFD9.
+    active_patch_runtime = this;
+}
+NativeAgentRuntime::~NativeAgentRuntime() {
+    if (active_patch_runtime == this) active_patch_runtime = nullptr;
+}
+void update_local_agent_patches(void* player) {
+    if (active_patch_runtime) active_patch_runtime->update_local_patches(player);
+}
+void NativeAgentRuntime::update_local_patches(void* player) {
+    if (!player || !bindings_.engine_client || !bindings_.entity_list ||
+        engine::invoke<bool>(bindings_.engine_client, 82) ||
+        engine::invoke<bool>(bindings_.engine_client, 93)) return;
+    const auto& globals = bindings_.offsets;
+    const auto team = field<std::int32_t>(player, std::ptrdiff_t(
+        *globals.pointers.at(0x434688B0) ^ globals.keys.at(0x4346A518) ^ 0x8B5586F6));
+    const bool enabled = team == 2 ? settings_.agent_t.value != 0 :
+                         team == 3 ? settings_.agent_ct.value != 0 : false;
+    const auto selected = team == 2 ? settings_.agent_model_t.value :
+                          team == 3 ? settings_.agent_model_ct.value : 0;
+    update_patches(player, team, enabled, static_cast<std::uint32_t>(selected));
 }
 void NativeAgentRuntime::update_patches(void* player, int team, bool enabled, std::uint32_t selected) {
     // The fixed build's player RecvProp is five dwords at player+0x119C4;
@@ -89,7 +110,6 @@ void NativeAgentRuntime::process(void* player, std::int32_t update) {
         enabled = settings_.agent_ct.value != 0;
         selected = static_cast<std::uint32_t>(settings_.agent_model_ct.value);
     }
-    update_patches(player, team, enabled, selected);
     if (enabled && field<std::uint8_t>(player, offset(0x43468360, 0x4346891C, 0x40C98EF6)) == 0) {
         const auto paths = catalog_.agent_paths(team);
         if (selected >= paths.size())

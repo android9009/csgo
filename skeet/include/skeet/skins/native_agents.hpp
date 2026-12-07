@@ -30,6 +30,8 @@ public:
     NativeAgentRuntime(const Settings& settings, NativeCatalog& catalog,
                        NativeAgentBindings bindings, ModelInfo& models, StringTables& tables,
                        network::DataUpdateObserverRegistry& observers);
+    ~NativeAgentRuntime();
+    void update_local_patches(void* player);
     void process(void* player, std::int32_t update); // complete433466F7
 private:
     friend class network::DataUpdateObserverRegistry;
@@ -42,4 +44,6 @@ private:
     AgentPatchState patch_state_;
     void update_patches(void* player, int team, bool enabled, std::uint32_t selected);
 };
+// Called after each entity update, independently of interpolation/model capture.
+void update_local_agent_patches(void* player);
 } // namespace skeet::skins

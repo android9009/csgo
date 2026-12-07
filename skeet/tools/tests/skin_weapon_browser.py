@@ -74,3 +74,11 @@ assert 'equip_browser_item' not in select and 'browser_add' not in select
 assert 'if (!browser.menu.browser_item_equipped(d,browser.selected_side)) browser.choose_and_equip();' in ui
 assert 'browser_item_equipped(item,team)' in menu
 print('Preview is staged; explicit equip and side-scoped edits wired')
+
+agent=(root/'src/skins/native_agents.cpp').read_text()
+dispatch=(root/'src/client/entity_update_dispatch.cpp').read_text()
+patch_path=agent.split('void NativeAgentRuntime::update_local_patches',1)[1].split('void NativeAgentRuntime::update_patches',1)[0]
+assert 'original_model' not in patch_path and 'interpolation' not in patch_path
+assert 'skins::update_local_agent_patches(local)' in dispatch
+assert 'active_patch_runtime == this' in agent
+print('Local patch updates are independent of model capture and interpolation')
