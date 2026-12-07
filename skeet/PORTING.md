@@ -154,3 +154,12 @@ cl_bob_lower_amt, cl_bobamt_lat/vert, cl_bobcycle and cl_wpn_sway_scale/interp;
 string presence alone does not prove their flags, range, ownership, or effects.
 Source references: https://github.com/danielkrupinski/Osiris/blob/74cf600e28ca866f0fdbd3e736299a77899e8dbe/Source/Hooks/ClientModeHooks.h
 and https://github.com/NullHooks/NullHooks/blob/535351569ca599cadd21a286d88098b6dc057a46/src/core/features/visuals/player_esp.cpp
+Viewmodel FOV and X/Y/Z now use independently saved controls and the existing
+ICvar lookup and ConVar float setter; no new hook or guessed offset is installed.
+The prior values are restored when disabled or the menu is destroyed. UI ranges
+are deliberately conservative (FOV 54–68; X -2.5–2.5, Y/Z -2–2) and the engine
+may clamp values or apply its own restrictions. These are not the unrestricted
+slot-35 FOV override from Osiris. Other software or game presets changing these
+same ConVars while the feature is active can conflict with restoration. Runtime
+behavior has not been verified in game. Rotation, landing bob and Override
+modifier remain UI-only pending verified build-specific implementations.

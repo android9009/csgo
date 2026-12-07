@@ -189,9 +189,9 @@ function viewPopupContents(kind) {
     return out+checkbox('Thirdperson on death')+checkbox('Avoid collision');
   }
   let out=checkbox('Viewmodel FOV');
-  if(active('Viewmodel FOV')) out+=slider('Viewmodel FOV',68,40,120,'°');
+  if(active('Viewmodel FOV')) out+=slider('Viewmodel FOV',68,54,68,'°');
   out+=checkbox('Viewmodel changer');
-  if(active('Viewmodel changer')) out+=slider('X',0,-100,100,'',0.1)+slider('Y',0,-100,100,'',0.1)+slider('Z',0,-100,100,'',0.1);
+  if(active('Viewmodel changer')) out+=slider('X',0,-25,25,'',0.1)+slider('Y',0,-20,20,'',0.1)+slider('Z',0,-20,20,'',0.1);
   out+=checkbox('Roll');
   if(active('Roll')) out+=slider('Roll',0,-180,180,'°')+slider('Pitch',0,-180,180,'°')+slider('Yaw',0,-180,180,'°');
   out+=checkbox('Override modifier');
