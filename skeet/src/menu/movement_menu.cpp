@@ -69,13 +69,13 @@ MovementMenu::MovementMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     checkbox(0xD0CA5B87, u"Infinite duck").color = 0xBB82F0F0;
     checkbox(0x8E38F1F3, u"No fall damage");
     add<ColorPicker>(category_, 0x6E4E5CC7, value<ColorConfig>(settings, 0x6E4E5CC7), identities);
-    auto& air_duck = add<ComboBox>(category_, 0x5B1A5C7F, u"Air duck",
-                                   value<IntegerConfig>(settings, 0x5B1A5C7F), false, identities);
-    air_duck.set_options({{u"Off", 0}, {u"On", 1}, {u"Spam", 3}, {u"Fake", 2}, {u"On land", 4}});
     checkbox(0xB2CDBB7D, u"Blockbot");
     hotkey(0xE2FFCCF0);
     checkbox(0x8C13C109, u"Jump at edge");
     hotkey(0x5BBB224E);
+    auto& air_duck = add<ComboBox>(category_, 0x5B1A5C7F, u"Air duck",
+                                   value<IntegerConfig>(settings, 0x5B1A5C7F), false, identities);
+    air_duck.set_options({{u"Off", 0}, {u"On", 1}, {u"Spam", 3}, {u"Fake", 2}, {u"On land", 4}});
     air_strafe.callbacks.push_back({this, air_strafe_changed}); // 0x4336E86C
     z_hop_->callbacks.push_back({this, z_hop_changed}); // 0x433AFC9F
 }

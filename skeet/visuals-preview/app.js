@@ -240,7 +240,7 @@ function movementPanel() {
     out+=checkbox('Pre-speed',{bind:true});
   }
   out+=checkbox('Standalone quick stop')+checkbox('Fast walk')+checkbox('Infinite duck')+checkbox('No fall damage',{color:true,alwaysColor:true});
-  return out+select('Air duck',['Off','On','Spam','Fake','On land'])+checkbox('Blockbot',{bind:true})+checkbox('Jump at edge',{bind:true});
+  return out+checkbox('Blockbot',{bind:true})+checkbox('Jump at edge',{bind:true})+select('Air duck',['Off','On','Spam','Fake','On land']);
 }
 function settingsPanel() {
   let out=bindRow('Menu key');
