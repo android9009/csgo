@@ -254,8 +254,8 @@ function menuOtherPanel() {
 function advancedSettingsPanel() {
   let out='';
   for(const label of ['Anti-untrusted','Unlock hidden cvars','Allow custom game events','Multithreading']) out+=checkbox(label);
-  out+=slider('sv_maxunlag2',200,200,1000,'ms')+slider('sv_maxusrcmdprocessticks2',16,4,62,'')+slider('sv_clockcorrection_msecs2',30,0,1000,'ms');
   for(const label of ['sv_maxusrcmdprocessticks_holdaim','Rebuy fix','Fix viewmodel lag','Fix networking','Fix animations','Faster grenade toss']) out+=checkbox(label);
+  out+=slider('sv_maxunlag2',200,200,1000,'ms')+slider('sv_maxusrcmdprocessticks2',16,4,62,'')+slider('sv_clockcorrection_msecs2',30,0,1000,'ms');
   return out;
 }
 function render() {
