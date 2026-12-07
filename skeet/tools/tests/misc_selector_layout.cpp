@@ -1,0 +1,22 @@
+#include "skeet/gui_layout.hpp"
+#include <array>
+#include <cassert>
+using namespace skeet::ui;
+int main() {
+    MenuGeometry menu{{660,560},{7,10},{7,6}};
+    CategoryGeometry selector{};
+    selector.column=0; selector.column_span=24; selector.row_span=-1; selector.fixed_height=55;
+    CategoryGeometry misc{}, movement{}, settings{};
+    for(auto* c : {&misc,&movement,&settings}) {
+        c->column=0; c->column_span=12; c->row=0; c->row_span=24;
+    }
+    std::array<CategoryGeometry*,4> categories{&selector,&misc,&movement,&settings};
+    layout_category_grid(menu,{75,10,categories});
+    for(auto* c : {&misc,&movement,&settings}) {
+        assert(c->element.bounds.y >= selector.element.bounds.y + selector.element.bounds.height);
+        assert(c->element.bounds.height > 300 && c->element.bounds.width > 180);
+        assert(c->element.bounds.width < selector.element.bounds.width);
+    }
+    assert(misc.element.bounds.x == movement.element.bounds.x);
+    assert(misc.element.bounds.y == settings.element.bounds.y);
+}

@@ -1,7 +1,7 @@
 /* Browser-only model of the VISUALS layout in src/menu/root_menu.cpp.
    No values are sent to or read from the game. */
 const state = {
-  section: 'Visuals', tab: 'Enemy', visualsTab: 'Enemy',
+  section: 'Visuals', tab: 'Enemy', visualsTab: 'Enemy', miscTab: 'Combat',
   data: {Enemy: {Enable: true}, Teammate: {Enable: true}, Local: {}, Weapon: {"Weapon enable": true}, World: {}, Misc: {"Auto-accept matchmaking": true}},
   colors: {}, selects: {}, multiselects: {'Misc:multi:Knife mode':['Swing','Full stab'], 'Misc:multi:Air strafe direction':['View angles']}, keys: {}, modes: {},
 };
@@ -158,59 +158,67 @@ function grenadePanel() {
   return checkbox('Enable',{key:'Grenades enable',bind:true})+espOptions('Grenades',['Icon','Text','Glow','Distance'])+
     itemChams('Grenades visible','Chams visible')+itemChams('Grenades behind wall','Chams behind wall');
 }
-// Browser-only MISC controls follow the previous layout (before the Misc reordering).
+// Browser-only MISC controls follow the native grouped selector.
 function bindRow(label) {
   return `<div class="control"><label>${esc(label)}</label><button class="bind" data-bind="${attr(label)}" title="ЛКМ — назначить клавишу, ПКМ — выбрать режим">[${esc(state.keys[shared(label)] || '-')} ]</button></div>`;
 }
 function previewButton(label) {
   return `<div class="field action-field"><button type="button" class="action-button" title="Только превью">${esc(label)}</button></div>`;
 }
-function miscPanel() {
-  let out=slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%');
-  out+=checkbox('Knifebot');
+function miscCombatPanel() {
+  let out=checkbox('Knifebot');
   if(active('Knifebot')) out+=multi('',['Swing','Full stab'],'Knife mode');
   out+=checkbox('Zeusbot')+checkbox('Automatic weapons');
   if(active('Automatic weapons')) out+=slider('Weapon delay',0,0,200,'ms');
-  for(const label of ['Quick switch','Reveal competitive ranks','Reveal Overwatch players','Auto-accept matchmaking','Clan tag spammer','Log weapon purchases','Log damage dealt']) out+=checkbox(label);
-  out+=checkbox('Automatic grenade release',{bind:true});
+  out+=checkbox('Quick switch')+checkbox('Automatic grenade release',{bind:true});
   if(active('Automatic grenade release')) out+=slider('Minimum grenade damage',50,1,50,'');
-  out+=checkbox('Super toss')+checkbox('Ping spike',{bind:true});
+  return out+checkbox('Super toss')+bindRow('Last second defuse');
+}
+function miscGeneralPanel() {
+  let out='';
+  for(const label of ['Reveal competitive ranks','Reveal Overwatch players','Auto-accept matchmaking','Rebuy fix','Log weapon purchases','Log damage dealt','Persistent kill feed','Draw console output']) out+=checkbox(label);
+  out+=previewButton('Dump MM wins')+checkbox('Clan tag spammer')+previewButton('Steal player name');
+  out+=slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%')+bindRow('Free look');
+  out+=checkbox('Ping spike',{bind:true});
   if(active('Ping spike')) out+=slider('Ping spike amount',100,1,200,'ms');
-  out+=bindRow('Free look')+checkbox('Persistent kill feed')+bindRow('Last second defuse');
-  for(const label of ['Disable sv_pure','Rebuy fix','Draw console output']) out+=checkbox(label);
-  return out+previewButton('Steal player name')+previewButton('Dump MM wins');
+  return out+checkbox('Disable sv_pure');
 }
 function movementPanel() {
-  let out=checkbox('Standalone quick stop')+checkbox('Infinite duck')+checkbox('Easy strafe')+checkbox('Bunny hop')+checkbox('Air strafe');
+  let out=checkbox('Bunny hop')+checkbox('Easy strafe')+checkbox('Air strafe');
   if(active('Air strafe')) {
     out+=multi('Air strafe direction',['View angles','Movement keys'])+slider('Air strafe smoothing',70,0,100,'%')+checkbox('Avoid collisions')+checkbox('Z-Hop',{bind:true});
     if(active('Z-Hop')) out+=slider('Z-Hop first',175,100,300,'',0.1)+slider('Z-Hop second',200,100,500,'',0.1);
     out+=checkbox('Pre-speed',{bind:true});
   }
-  out+=checkbox('No fall damage',{color:true,alwaysColor:true});
-  return out+select('Air duck',['Off','On','Spam','Fake','On land'])+checkbox('Blockbot',{bind:true})+checkbox('Jump at edge',{bind:true})+checkbox('Fast walk');
+  out+=checkbox('Standalone quick stop')+checkbox('Fast walk')+checkbox('Infinite duck')+checkbox('No fall damage',{color:true,alwaysColor:true});
+  return out+select('Air duck',['Off','On','Spam','Fake','On land'])+checkbox('Blockbot',{bind:true})+checkbox('Jump at edge',{bind:true});
 }
 function settingsPanel() {
   let out=bindRow('Menu key');
   out+=`<div class="control"><label>Menu color</label><span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared('Menu color')] || '#a7ce27')}"></span><input type="color" data-color="Menu color" aria-label="Цвет Menu color" value="${attr(state.colors[shared('Menu color')] || '#a7ce27')}"></span></div>`;
   out+=select('DPI scale',['100%','125%','150%','175%','200%']);
-  for(const label of ['Anti-untrusted','Unlock hidden cvars','Allow custom game events','Hide from OBS','Low FPS warning','Lock menu layout','Multithreading']) out+=checkbox(label);
-  out+=previewButton('Reset menu layout')+previewButton('Unload');
+  out+=checkbox('Lock menu layout')+previewButton('Reset menu layout');
+  for(const label of ['Anti-untrusted','Unlock hidden cvars','Allow custom game events','Hide from OBS','Low FPS warning','Multithreading']) out+=checkbox(label);
   out+=slider('sv_maxunlag2',200,200,1000,'ms')+slider('sv_maxusrcmdprocessticks2',16,4,62,'')+slider('sv_clockcorrection_msecs2',30,0,1000,'ms');
   for(const label of ['sv_maxusrcmdprocessticks_holdaim','Fix viewmodel lag','Fix networking','Fix animations','Faster grenade toss']) out+=checkbox(label);
-  return out;
+  return out+previewButton('Unload');
 }
 function render() {
   closePopup();
   const scrolls=[...panels.querySelectorAll('.controls')].map(x=>x.scrollTop);
-  document.querySelector('.selector').hidden = state.section === 'Misc';
+  document.querySelector('.selector').hidden = false;
+  tabs.classList.toggle('misc-tabs', state.section==='Misc');
   document.querySelectorAll('[data-section]').forEach(button=>button.classList.toggle('active',button.dataset.section===state.section));
-  tabs.innerHTML=['Enemy','Teammate','Local','Weapon','World'].map(name=>`<button type="button" role="tab" data-tab="${name}" aria-selected="${state.tab===name}" class="${state.tab===name?'selected':''}">${name}</button>`).join('');
+  const choices=state.section==='Misc'?['Combat','General','Movement','Settings']:['Enemy','Teammate','Local','Weapon','World'];
+  const selected=state.section==='Misc'?state.miscTab:state.tab;
+  tabs.innerHTML=choices.map(name=>`<button type="button" role="tab" data-tab="${name}" aria-selected="${selected===name}" class="${selected===name?'selected':''}">${name}</button>`).join('');
   panels.classList.toggle('misc-layout', state.section==='Misc');
   panels.classList.toggle('world-layout', state.tab==='World');
   panels.classList.toggle('weapon-layout', state.tab==='Weapon');
   if(state.section==='Misc') {
-    panels.innerHTML=`<div class="panel-column">${group('Miscellaneous',miscPanel(),'miscellaneous')}</div><div class="panel-column">${group('Movement',movementPanel(),'movement')}${group('Settings',settingsPanel(),'settings')}</div>`;
+    const pages={Combat:['Miscellaneous',miscCombatPanel],General:['Miscellaneous',miscGeneralPanel],Movement:['Movement',movementPanel],Settings:['Settings',settingsPanel]};
+    const [title,renderPage]=pages[state.miscTab];
+    panels.innerHTML=`<div class="panel-column">${group(title,renderPage(),'misc-page')}</div><div class="panel-column"></div>`;
   } else if(state.tab==='World') {
     panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;
   } else if(state.tab==='Weapon') {
@@ -221,7 +229,7 @@ function render() {
   }
   [...panels.querySelectorAll('.controls')].forEach((x,i)=>{x.scrollTop=scrolls[i]||0});
 }
-tabs.addEventListener('click',e=>{const btn=e.target.closest('[data-tab]');if(btn){state.tab=btn.dataset.tab;state.visualsTab=state.tab;panels.innerHTML='';render()}});
+tabs.addEventListener('click',e=>{const btn=e.target.closest('[data-tab]');if(btn){if(state.section==='Misc')state.miscTab=btn.dataset.tab;else {state.tab=btn.dataset.tab;state.visualsTab=state.tab}panels.innerHTML='';render()}});
 document.querySelector('.sidebar').addEventListener('click',e=>{const button=e.target.closest('[data-section]');if(!button || button.dataset.section===state.section)return;state.section=button.dataset.section;state.tab=state.section==='Misc'?'Misc':state.visualsTab;panels.innerHTML='';render()});
 panels.addEventListener('change',e=>{
   const el=e.target;

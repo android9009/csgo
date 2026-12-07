@@ -93,8 +93,8 @@ connected to their model rendering. Backtrack uses the existing shadow/history
 pose and its existing color; Ragdolls use their own visible material and color.
 These rendering changes have not been verified in game.
 
-MISC retains its existing Miscellaneous, Movement and Settings categories and
-saved controls. Their display order groups combat/grenade tools, matchmaking
-and logs, camera/network utilities, movement options, and menu/advanced
-settings. No feature logic was changed. The browser preview now includes a
-switchable MISC page; its controls and action buttons only simulate the menu.
+MISC has a Select tab bar with Combat, General, Movement and Settings pages.
+The existing Miscellaneous category retains its controls and config ownership;
+Combat and General filter its rows, while Movement and Settings retain their
+own categories. Saved values, bindings and feature logic are unchanged. The
+browser preview mirrors these pages; action buttons only simulate the menu.

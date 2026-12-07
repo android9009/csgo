@@ -710,16 +710,123 @@ struct RootVisualsTab final : Tab {
         select_group(selector.selected);
     }
 };
+// Four non-config navigation buttons, matching the VISUALS selector.
+struct MiscGroupSelector final : Widget {
+    unsigned selected = 0;
+    bool held = false;
+    float current_scale = 1.0f;
+    void* callback_context = nullptr;
+    void (*changed)(void*, unsigned) = nullptr;
+    MiscGroupSelector(Category& owner, WidgetIdentities& ids)
+        : Widget(&owner, u"", 14, true, ids) {
+        geometry.horizontal_offset = 0;
+        geometry.bounds = {0, 0, 100, 25};
+        geometry.default_size = {100, 25};
+        script_skip = true;
+    }
+    void resize(const SliderMetrics&) override {
+        geometry.bounds.width = std::max(4, parent->geometry.bounds.width -
+                                              round_layout_coordinate(40.0f * current_scale));
+    }
+    void dpi_changed(float factor, const SliderMetrics& metrics) override {
+        current_scale = factor;
+        geometry.bounds.height = round_layout_coordinate(25.0f * factor);
+        resize(metrics);
+    }
+    void reset_input() override { held = false; Widget::reset_input(); }
+    bool mouse(const InputMessage& message, Point cursor) override {
+        if (message.message == 0x201 && hit_test(cursor)) { held = true; return true; }
+        if (message.message == 0x202 && held) {
+            held = false;
+            if (hit_test(cursor) && changed) {
+                const auto x = cursor.x - geometry.bounds.x;
+                const auto width = std::max(1, geometry.bounds.width);
+                selected = std::min(3u, unsigned((std::int64_t(x) * 4) / width));
+                changed(callback_context, selected);
+            }
+            return true;
+        }
+        return false;
+    }
+    void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
+        constexpr std::u16string_view names[]{u"Combat", u"General", u"Movement", u"Settings"};
+        const auto& b = geometry.bounds;
+        for (unsigned i = 0; i < 4; ++i) {
+            const auto left = b.width * int(i) / 4, right = b.width * int(i + 1) / 4;
+            const int x = origin.x + b.x + left, y = origin.y + b.y;
+            q.rectangle({x, y, right - left - 2, b.height, i == selected ? 0xff303030u : 0xff202020u});
+            q.rectangle_outline({x, y, right - left - 2, b.height, 0xff0c0c0cu}, 1);
+            if (i == selected) q.rectangle({x + 1, y + b.height - 2, right - left - 4, 1, accent});
+            q.text(x + (right - left) / 2, y + b.height / 2, 0xc8ffffffu, 0x12, 0, names[i]);
+        }
+    }
+};
 struct RootMiscTab final : Tab {
     RootMenuBindings& bindings;
+    Category selector_category;
+    MiscGroupSelector selector;
     MiscellaneousMenu miscellaneous;
     MovementMenu movement;
     SettingsMenu settings;
     RootMiscTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"MISC", next, b.identities),
-          bindings(b), miscellaneous(*this, b.configuration, b.identities, b.miscellaneous),
+          bindings(b), selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
+          selector(selector_category, b.identities),
+          miscellaneous(*this, b.configuration, b.identities, b.miscellaneous),
           movement(*this, b.configuration, b.identities),
-          settings(*this, b.configuration, b.identities, b.settings_values, b.settings_runtime) {}
+          settings(*this, b.configuration, b.identities, b.settings_values, b.settings_runtime) {
+        selector_category.default_fixed_height = selector_category.fixed_height = 55;
+        selector_category.movable = selector_category.resizable = false;
+        selector_category.elements.push_back(&selector);
+        categories.insert(categories.begin(), &selector_category);
+        selector.callback_context = this;
+        selector.changed = [](void* context, unsigned group) {
+            static_cast<RootMiscTab*>(context)->select_group(group);
+        };
+        select_group(0);
+    }
+    void layout_categories() override {
+        selector_category.column = 0; selector_category.column_span = 24;
+        selector_category.row = 0; selector_category.row_span = -1;
+        for (auto* category : {&miscellaneous.category(), &movement.category(), &settings.category()}) {
+            category->column = 0; category->column_span = 12;
+            category->row = 0; category->row_span = 24;
+            category->movable = category->resizable = false;
+        }
+        Tab::layout_categories();
+    }
+    void select_group(unsigned group) {
+        focus_widget(nullptr);
+        selector.selected = group < 4 ? group : 0;
+        // The Miscellaneous controls stay in their original category for script
+        // lookup and config ownership. The existing construction order has the
+        // combat tools before Reveal competitive ranks and the remaining tools after it.
+        bool general = false;
+        auto* boundary = miscellaneous.find(0x30E0CFE7u);
+        if (!boundary) throw std::logic_error("Misc section boundary is missing");
+        for (auto* control : miscellaneous.category().elements) {
+            if (control == boundary) general = true;
+            control->set_visible(!control->script_stub && selector.selected < 2 &&
+                                 general == (selector.selected == 1));
+        }
+        // Reapply tied slider/multiselect visibility without firing feature callbacks.
+        for (auto* control : miscellaneous.category().elements)
+            if (control->visible && control->kind == 3)
+                static_cast<Checkbox*>(control)->config_loaded();
+        miscellaneous.category().scroll.position = 0;
+        miscellaneous.category().set_visible(selector.selected < 2);
+        movement.category().set_visible(selector.selected == 2);
+        settings.category().set_visible(selector.selected == 3);
+        selector_category.default_fixed_height = 55;
+        selector_category.fixed_height = round_layout_coordinate(55 * selector.current_scale);
+        layout_categories();
+        reflow_categories();
+        if (menu_input) resize(menu_input->slider_metrics);
+    }
+    void config_loaded() override {
+        Tab::config_loaded();
+        select_group(selector.selected);
+    }
     void activate() override { // 433F4A39
         auto* slider = settings.max_usercmd_ticks_slider();
         if (!slider || !slider->visible ||
