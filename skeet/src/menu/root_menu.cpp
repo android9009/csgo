@@ -676,7 +676,8 @@ struct RootVisualsTab final : Tab {
             control->set_visible(false);
         }
         constexpr std::uint32_t hidden[] = {0x461D3721, 0x623BD4F2, 0x3359E29C, 0xFBD4768D,
-            0x171EED00, 0xA8321370, 0x4CBB0E86, 0xB589F662, 0x2E5DD918, 0x2A0B0DF3};
+            0x171EED00, 0xA8321370, 0x4CBB0E86, 0xB589F662, 0x2E5DD918, 0x2A0B0DF3,
+            0xD35F8540, 0x3685FCE3, 0x264E3E21};
         for (const auto& binding : effects.controls()) {
             if (binding.config_hash == 0x2A0B0DF3) continue; // displayed in World
             bool visible = std::find(std::begin(hidden), std::end(hidden), binding.config_hash) == std::end(hidden);
@@ -988,8 +989,23 @@ struct RootMiscTab final : Tab {
         vm_popup.depend(vf,{&vfs}); vm_popup.depend(changer,{&x,&y,&z});
         vm_popup.depend(roll,{&r,&p,&yaw}); vm_popup.depend(mod,{&bob,&lower,&ladder});
         auto& third=third_popup.add_check(b.identities,u"Thirdperson",0);
+        third.value=menu_detail::value<BooleanConfig>(b.configuration, 0xD35F8540u);
+        third.callbacks.push_back({this, [](void* ctx, Widget& source) {
+            auto& self=*static_cast<RootMiscTab*>(ctx);
+            auto& check=static_cast<Checkbox&>(source);
+            self.bindings.camera.alive_changed(check.value && *check.value);
+        }});
+        auto key=std::make_unique<HotkeyWidget>(&third_popup.category,
+            menu_detail::value<HotkeyConfig>(b.configuration, 0x3685FCE3u), true, b.identities);
+        key->script_skip=true;
+        third_popup.category.elements.push_back(key.get());
+        third_popup.owned.push_back(std::move(key));
         auto& distance=third_popup.add_slider(b.identities,u"Distance",0,0,150,100);
-        third_popup.add_check(b.identities,u"Thirdperson on death",1);
+        auto& dead=third_popup.add_check(b.identities,u"Thirdperson on death",1);
+        dead.value=menu_detail::value<BooleanConfig>(b.configuration, 0x264E3E21u);
+        dead.callbacks.push_back({this, [](void* ctx, Widget&) {
+            static_cast<RootMiscTab*>(ctx)->bindings.camera.dead_changed();
+        }});
         third_popup.add_check(b.identities,u"Avoid collision",2);
         third_popup.depend(third,{&distance}); vm_popup.sync(); third_popup.sync();
         const auto free_look = std::find_if(miscellaneous.category().elements.begin(),
@@ -1084,8 +1100,11 @@ struct RootMiscTab final : Tab {
         return Tab::mouse(message,cursor);
     }
     bool keyboard(const InputMessage& message) override {
-        if(open_popup>=0 && message.message==0x100 && message.parameter==0x1b) {
-            popup().category.reset_input(); open_popup=-1; return true;
+        if (navigation && navigation->active_tab == identity && selector.selected == 1 && open_popup >= 0) {
+            if (popup().category.keyboard(message)) return true;
+            if (message.message==0x100 && message.parameter==0x1b) {
+                popup().category.reset_input(); open_popup=-1; return true;
+            }
         }
         return Tab::keyboard(message);
     }
@@ -1136,6 +1155,8 @@ struct RootMiscTab final : Tab {
     void config_loaded() override {
         Tab::config_loaded();
         vm_popup.sync();
+        third_popup.category.config_loaded();
+        third_popup.sync();
         apply_viewmodel_cvars();
         select_group(selector.selected);
     }

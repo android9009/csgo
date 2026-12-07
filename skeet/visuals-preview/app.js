@@ -118,7 +118,7 @@ function worldPanel(){
 function effectsPanel(){
   let out=multi('Removals',removals)+select('Visual recoil adjustment',['Off','Remove shake','Remove all']);
   out+=slider('Transparent walls')+slider('Transparent props');
-  out+=checkbox('Instant scope')+checkbox('Force third person (alive)',{bind:true})+checkbox('Force third person (dead)')+checkbox('Bullet tracers',{color:true})+checkbox('Bullet impacts');
+  out+=checkbox('Instant scope')+checkbox('Bullet tracers',{color:true})+checkbox('Bullet impacts');
   if(active('Bullet impacts')) out+=slider('Impact duration',4,1,20,'s');
   out+=checkbox('Modulate harmless molotovs',{color:true});
   if(active('Modulate harmless molotovs')) out+=slider('Molotov amount',0,0,100,'%');
@@ -184,7 +184,7 @@ function viewPanel() {
 function viewPopupContents(kind) {
   if(kind==='fov') return slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%');
   if(kind==='thirdperson') {
-    let out=checkbox('Thirdperson');
+    let out=checkbox('Thirdperson',{bind:true});
     if(active('Thirdperson')) out+=slider('Distance',100,0,150,'');
     return out+checkbox('Thirdperson on death')+checkbox('Avoid collision');
   }

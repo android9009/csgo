@@ -122,9 +122,12 @@ indicator color, but the color picker is no longer exposed in the menu.
 
 General View provides fixed, menu-relative gear popups for Viewmodel, FOV
 changer, and Thirdperson options. Existing FOV sliders use their original
-config values. The newly added Viewmodel and Thirdperson controls are UI-only:
-they are not saved and do not change the game. Popup interaction and visual
-layout have not been verified in the game.
+config values. Thirdperson in the View popup now uses the existing alive/dead
+camera settings and alive hotkey, preserving old configuration and script
+aliases. The old Visuals controls are hidden. Thirdperson Distance and Avoid
+collision remain UI-only, with no saved values or runtime effect. Popup
+interaction and camera behavior have not been verified in game. Viewmodel
+support and its remaining limitations are described below.
 
 In Enemy, Teammate and Local, Player ESP is left and Colored models is
 right. Enemy additionally has Other ESP below Colored models, containing
