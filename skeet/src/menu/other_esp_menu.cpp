@@ -1,4 +1,5 @@
 #include "skeet/client_menu.hpp"
+#include "skeet/hud/window_settings.hpp"
 #include "config_binding.hpp"
 #include <algorithm>
 
@@ -31,6 +32,8 @@ struct IndicatorToggle final : Checkbox {
     MultiSelect* watermark_control = nullptr;
     MultiSelect* logs_control = nullptr;
     Checkbox* logs_saved_control = nullptr;
+    Widget *watermark_color_label=nullptr, *watermark_color=nullptr;
+    std::array<Widget*,6> log_color_controls{};
     IndicatorToggle(Widget* owner, WidgetIdentities& ids)
         : Checkbox(owner, u"Indicators", &enabled_state, ids) { script_skip = true; }
     void update_visibility() {
@@ -40,6 +43,9 @@ struct IndicatorToggle final : Checkbox {
         if (watermark_control) watermark_control->set_visible(enabled_state && (windows & 4));
         if (logs_control) logs_control->set_visible(enabled_state && (windows & 8));
         if (logs_saved_control) logs_saved_control->set_visible(false);
+        if (watermark_color_label) watermark_color_label->set_visible(enabled_state && (windows & 4));
+        if (watermark_color) watermark_color->set_visible(enabled_state && (windows & 4));
+        for (auto* widget : log_color_controls) if (widget) widget->set_visible(enabled_state && (windows & 8));
     }
     void config_loaded() override { Checkbox::config_loaded(); update_visibility(); }
     void value_changed() override { Checkbox::value_changed(); update_visibility(); }
@@ -48,10 +54,11 @@ struct IndicatorWindows final : MultiSelect {
     IndicatorToggle& toggle;
     std::uint8_t* spectators;
     std::uint8_t* watermark;
+    std::uint8_t* hotkeys;
     std::uint8_t* logs;
     IndicatorWindows(Widget* owner, IndicatorToggle& group, std::uint8_t* value,
-                     std::uint8_t* watermark_value, std::uint8_t* logs_value, WidgetIdentities& ids)
-        : MultiSelect(owner, u"Windows", &group.windows, ids, false), toggle(group), spectators(value), watermark(watermark_value), logs(logs_value) {
+                     std::uint8_t* watermark_value, std::uint8_t* logs_value, std::uint8_t* hotkeys_value, WidgetIdentities& ids)
+        : MultiSelect(owner, u"Windows", &group.windows, ids, false), toggle(group), spectators(value), watermark(watermark_value), hotkeys(hotkeys_value), logs(logs_value) {
         script_skip = true;
         add_option("Spectators", 1);
         add_option("Hotkeys", 2);
@@ -62,6 +69,7 @@ struct IndicatorWindows final : MultiSelect {
     void config_loaded() override {
         if (*spectators) toggle.windows |= 1;
         else toggle.windows &= ~std::uint32_t(1);
+        if (*hotkeys) toggle.windows |= 2; else toggle.windows &= ~std::uint32_t(2);
         if (*watermark) toggle.windows |= 4;
         else toggle.windows &= ~std::uint32_t(4);
         if (*logs) toggle.windows |= 8;
@@ -71,6 +79,7 @@ struct IndicatorWindows final : MultiSelect {
     }
     void value_changed() override {
         *spectators = (toggle.windows & 1) != 0;
+        *hotkeys = (toggle.windows & 2) != 0;
         *watermark = (toggle.windows & 4) != 0;
         *logs = (toggle.windows & 8) != 0;
         MultiSelect::value_changed();
@@ -82,20 +91,23 @@ struct LogOptions final : MultiSelect {
     std::uint32_t bits = 0;
     std::uint8_t* purchases;
     std::uint8_t* damage;
-    LogOptions(Widget* owner, std::uint8_t* p, std::uint8_t* d, WidgetIdentities& ids)
-        : MultiSelect(owner, u"Log options", &bits, ids, false), purchases(p), damage(d) {
+    std::uint8_t* misses;
+    LogOptions(Widget* owner, std::uint8_t* p, std::uint8_t* d, std::uint8_t* m, WidgetIdentities& ids)
+        : MultiSelect(owner, u"Log options", &bits, ids, false), purchases(p), damage(d), misses(m) {
         script_skip = true;
         add_option("Weapon purchases", 1);
         add_option("Damage dealt", 2);
+        add_option("Misses", 4);
         config_loaded();
     }
     void config_loaded() override {
-        bits = (*purchases ? 1u : 0u) | (*damage ? 2u : 0u);
+        bits = (*purchases ? 1u : 0u) | (*damage ? 2u : 0u) | (*misses ? 4u : 0u);
         MultiSelect::config_loaded();
     }
     void value_changed() override {
         *purchases = (bits & 1) != 0;
         *damage = (bits & 2) != 0;
+        *misses = (bits & 4) != 0;
         MultiSelect::value_changed();
     }
 };
@@ -106,6 +118,15 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     : tab_(tab), category_(&tab, u"Other ESP", {12, 12, 0, 12}, 9, true, identities) {
     require_settings(settings, other_esp_settings);
     initialize_boolean_config(settings.descriptors, logs_window_, 0x72F77F02u);
+    initialize_boolean_config(settings.descriptors, hotkeys_window_, 0x72F77F04u);
+    initialize_boolean_config(settings.descriptors, misses_log_, 0x72F77F05u);
+    initialize_color_config(settings.descriptors, watermark_color_, 0x72F77F06u, 0xff2bca9fu);
+    initialize_color_config(settings.descriptors, hit_color_, 0x72F77F07u, 0xff2bca9fu);
+    initialize_color_config(settings.descriptors, miss_color_, 0x72F77F08u, 0xff5050ffu);
+    initialize_color_config(settings.descriptors, purchase_color_, 0x72F77F09u, 0xff2bca9fu);
+    hud::window_settings = {&hotkeys_window_.value, &logs_window_.value, &misses_log_.value,
+        &watermark_options_.value, &settings.descriptors, &watermark_color_.value,
+        &hit_color_.value, &miss_color_.value, &purchase_color_.value};
     initialize_integer_config(settings.descriptors, watermark_options_, 0x72F77F03u, 0);
     storage_.reserve(std::size(other_esp_settings) + 1);
     bindings_.reserve(std::size(other_esp_settings) + 1);
@@ -153,7 +174,7 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     auto& group = add<IndicatorToggle>(category_, 0, identities);
     auto& windows = add<IndicatorWindows>(category_, 0, group,
         value<BooleanConfig>(settings, 0x38623779), value<BooleanConfig>(settings, 0x72F77F01),
-        &logs_window_.value, identities);
+        &logs_window_.value, &hotkeys_window_.value, identities);
     auto& indicators =
         add<MultiSelect>(category_, 0x59A226C2, u"Feature indicators",
                          value<IntegerConfig>(settings, 0x59A226C2), identities, false);
@@ -164,6 +185,7 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     indicators.add_option("Duck peek assist", 16);
     indicators.add_option("Freestanding", 32);
     indicators.add_option("On shot anti-aim", 64);
+    indicators.add_option("Fake peek", 128);
     indicators.add_option("Minimum damage override", 256);
     indicators.add_option("Hitchance override", 512);
     auto& watermark = add<MultiSelect>(category_, 0x72F77F03u, u"Watermark options",
@@ -173,8 +195,17 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
                               {"Connection", 4u}, {"Ping", 8u}, {"FPS", 16u},
                               {"Packet loss", 32u}, {"Tickrate", 64u}, {"Time", 128u}})
         watermark.add_option(name, mask);
+    group.watermark_color_label = &add<Label>(category_, 0, u"Watermark color", identities);
+    group.watermark_color = &add<ColorPicker>(category_, 0x72F77F06u, &watermark_color_.value, identities);
     auto& logs = add<LogOptions>(category_, 0, value<BooleanConfig>(settings, 0x5086BCF5),
-                                 value<BooleanConfig>(settings, 0x0CE14F5A), identities);
+                                 value<BooleanConfig>(settings, 0x0CE14F5A), &misses_log_.value, identities);
+    group.log_color_controls = {
+        &add<Label>(category_, 0, u"Hit color", identities),
+        &add<ColorPicker>(category_, 0x72F77F07u, &hit_color_.value, identities),
+        &add<Label>(category_, 0, u"Miss color", identities),
+        &add<ColorPicker>(category_, 0x72F77F08u, &miss_color_.value, identities),
+        &add<Label>(category_, 0, u"Purchase color", identities),
+        &add<ColorPicker>(category_, 0x72F77F09u, &purchase_color_.value, identities)};
     auto& logs_saved = add<Checkbox>(category_, 0x72F77F02u, u"", &logs_window_.value, identities);
     logs_saved.script_skip = true;
     group.logs_saved_control = &logs_saved;
@@ -192,7 +223,8 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     tab.categories.push_back(&category_);
 }
 OtherEspMenu::~OtherEspMenu() {
-    for (ConfigLink* link : {static_cast<ConfigLink*>(&logs_window_), static_cast<ConfigLink*>(&watermark_options_)})
+    hud::window_settings = {};
+    for (ConfigLink* link : {static_cast<ConfigLink*>(&logs_window_), static_cast<ConfigLink*>(&watermark_options_), static_cast<ConfigLink*>(&hotkeys_window_), static_cast<ConfigLink*>(&misses_log_), static_cast<ConfigLink*>(&watermark_color_), static_cast<ConfigLink*>(&hit_color_), static_cast<ConfigLink*>(&miss_color_), static_cast<ConfigLink*>(&purchase_color_)})
         if (link->previous && link->next) { link->previous->next = link->next; link->next->previous = link->previous; }
     std::erase(tab_.categories, &category_);
 }

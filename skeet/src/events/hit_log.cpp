@@ -1,4 +1,6 @@
 #include "skeet/events/hit_log.hpp"
+#include "skeet/hud/notifications.hpp"
+#include "skeet/hud/window_settings.hpp"
 #include <bit>
 #include <cstdio>
 #include <cstring>
@@ -49,6 +51,12 @@ void HitLog::player_hurt(GameEventReader& event, HitLogPlayerInfo& players, misc
     const auto* const hitgroup = hitgroups[group.integer].begin;
     std::array<char, 54> decoded_format; // native ESP+62..+97
     misc::decode_native_text(format, decoded_format.data());
+    if (hud::window_settings.logs && *hud::window_settings.logs) {
+        char message[256]{};
+        std::snprintf(message,sizeof message,"Hit %s in %s for %d (%d hp)", name.data(), hitgroup,
+                      std::bit_cast<std::int32_t>(damage.integer), std::bit_cast<std::int32_t>(health.integer));
+        hud::add_notification(hud::NotificationKind::hit,message);
+    }
     log.format(decoded_format.data(), name.data(), hitgroup,
                std::bit_cast<std::int32_t>(damage.integer),
                std::bit_cast<std::int32_t>(health.integer));

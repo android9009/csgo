@@ -1,4 +1,7 @@
 #include "skeet/rage/shot_feedback.hpp"
+#include "skeet/hud/notifications.hpp"
+#include "skeet/hud/window_settings.hpp"
+#include <cstdio>
 #include "skeet/rage/jitter_log.hpp"
 #include "skeet/rage/shot_log.hpp"
 #include "skeet/rage/feedback_entity_owner.hpp"
@@ -111,6 +114,12 @@ void notify_miss(ShotFeedbackState& state, ShotFeedbackRuntime& runtime,
     const auto event = shot.script_shot();
     rage::log_shot_result(runtime.spread_log_settings, runtime.normal_log, shot, false, reason);
     rage::log_jitter_result(runtime.players, runtime.normal_log, shot, false, reason);
+    if (hud::window_settings.logs && *hud::window_settings.logs && hud::window_settings.misses && *hud::window_settings.misses) {
+        constexpr const char* reasons[]{"unconfirmed", "spread or obstruction", "prediction", "death", "target state changed", "unconfirmed"};
+        char message[128]{};
+        std::snprintf(message,sizeof message,"Missed player %d (%s)",shot.target(),reasons[reason < 6 ? reason : 0]);
+        hud::add_notification(hud::NotificationKind::miss,message);
+    }
     script::dispatch_aim_miss(state.scripts, event, reason);
     push_notice(state, {ShotFeedbackNoticeKind::miss, event, reason, 0, 0, 0});
 }

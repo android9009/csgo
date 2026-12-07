@@ -45,11 +45,10 @@ longer read those fields. Old config records for the removed options are ignored
 
 World / Other ESP shows Windows and Feature indicators multiselects directly
 under the Indicators checkbox. Shared ESP and its dependent controls are in
-Enemy / Other ESP. These grouping controls and
-the Hotkeys window selection are UI-only and not saved; hiding a
-control does not disable existing rendering. Windows / Spectators maps to the
-existing saved Spectators setting, while Feature indicators keeps its original
-saved bitmask and all existing options.
+Enemy / Other ESP. The Indicators grouping checkbox controls menu visibility;
+it does not disable existing rendering. Windows / Spectators maps to the
+existing saved Spectators setting; Hotkeys, Watermark and Logs have saved
+settings. Feature indicators keeps its original saved bitmask.
 
 Inaccuracy overlay, Recoil overlay, Crosshair, and Penetration reticle remain
 separate checkboxes.
@@ -133,10 +132,15 @@ In Enemy, Teammate and Local, Player ESP is left and Colored models is
 right. Enemy additionally has Other ESP below Colored models, containing
 the original Shared ESP settings and hotkey.
 
-World / Other ESP / Windows / Watermark is now a saved setting and draws a
-minimal skeet label through the existing HUD render callback while a local
-player is available. This does not require new offsets. It has not been
-verified in game. Hotkeys remains UI-only.
+World / Other ESP / Windows provides a configurable watermark, a fixed-position
+active-hotkeys panel for supported built-in hotkeys, and timed hit, miss, and
+purchase notifications. These are inspired by the supplied scripts rather than
+exact ports: hotkey dragging, animation and Lua-created hotkeys are not yet
+supported. FPS is measured from HUD frames; username is the in-game player name.
+Fake peek was added to Feature indicators. These paths have not been tested in
+game. Local-only skin recoloring is not implemented: the supplied script writes
+shared paint-kit palettes and can affect other players, so it is not safe to use
+for the requested per-player behavior without a verified isolated material path.
 
 Viewmodel research: tools/check_viewmodel_patterns.py audits candidate patterns
 from origin/main offsets.cpp against an x86 client image. Unique byte matches

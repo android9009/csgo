@@ -1,4 +1,7 @@
 #include "skeet/misc/purchase_log.hpp"
+#include "skeet/hud/notifications.hpp"
+#include "skeet/hud/window_settings.hpp"
+#include <cstdio>
 #include "skeet/engine/interface_call.hpp"
 
 namespace skeet::misc {
@@ -31,6 +34,11 @@ void PurchaseLogRuntime::item_purchase(events::GameEventReader& event,
     const auto name = events::player_log_name(index, players);
     std::array<char, 16> decoded_format;
     decode_native_text(format, decoded_format.data());
+    if (hud::window_settings.logs && *hud::window_settings.logs) {
+        char message[256]{};
+        std::snprintf(message,sizeof message,"%s bought %s",name.data(),weapon.string);
+        hud::add_notification(hud::NotificationKind::purchase,message);
+    }
     output.format(decoded_format.data(), name.data(), weapon.string);
 }
 
