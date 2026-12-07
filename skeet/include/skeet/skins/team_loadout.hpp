@@ -22,6 +22,24 @@ inline const WeaponSkin& effective_weapon_skin(const WeaponSkinsConfig& legacy,
     }
     return legacy.value[std::size_t(legacy_slot)];
 }
+// Keep a disabled override rather than clearing it: otherwise legacy fallback
+// would silently equip the removed item again on this side.
+inline bool disable_team_weapon(WeaponSkinsConfig& legacy, TeamWeaponLoadout* overrides,
+                                int definition, int team, int slot, int paint) noexcept {
+    if (slot < 0 || std::size_t(slot) >= legacy.value.size() || (team != 2 && team != 3)) return false;
+    const auto& effective = effective_weapon_skin(legacy, overrides, definition, team, slot);
+    if (!effective.enabled || effective.paintkit != paint) return false;
+    if (team_weapon_supported(definition, team)) {
+        if (!overrides) return false;
+        auto& target = (*overrides)[team_weapon_index(definition, team)];
+        if (target.reserved != 1) target = effective;
+        target.reserved = 1;
+        target.enabled = 0;
+    } else {
+        legacy.value[std::size_t(slot)].enabled = 0;
+    }
+    return true;
+}
 inline TeamWeaponConfig* find_team_weapon_config(ConfigLink& registry) noexcept {
     auto* link = find_config(registry, team_loadout_hash);
     if (!link) return nullptr;

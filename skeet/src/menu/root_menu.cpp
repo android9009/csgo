@@ -1937,7 +1937,7 @@ struct SkinItemPanel final : Widget {
         else if (y>=buttons_y() && y<buttons_y()+px(23)) {
             if (x < geometry.bounds.width/2) {
                 if (!browser.menu.browser_item_equipped(d,browser.selected_side)) browser.choose_and_equip();
-            } else if (browser.owned() && !browser.menu.browser_item_equipped(d,2) && !browser.menu.browser_item_equipped(d,3)) {
+            } else if (browser.owned() && browser.menu.remove_equipped_browser_item(d)) {
                 skins::browser_remove(browser.inventory.value,d.definition,d.paint);
                 skins::remove_browser_decals(browser.decals.value,d.definition,d.paint);
                 skins::remove_team_attributes(browser.team_attributes.value,d.definition,d.paint);
@@ -1999,10 +1999,9 @@ struct SkinItemPanel final : Widget {
         };
         const bool have=browser.owned();
         const bool equipped = browser.menu.browser_item_equipped(d,browser.selected_side);
-        const bool equipped_any = browser.menu.browser_item_equipped(d,2) || browser.menu.browser_item_equipped(d,3);
         const int half=w/2;
         button(x,y+buttons_y(),half-px(2),equipped ? u"Equipped" : u"Equip",!equipped && !unavailable,equipped);
-        button(x+half+px(2),y+buttons_y(),w-half-px(2),u"Remove",have && !equipped_any);
+        button(x+half+px(2),y+buttons_y(),w-half-px(2),u"Remove",have);
     }
 };
 struct RootSkinsTab final : Tab {

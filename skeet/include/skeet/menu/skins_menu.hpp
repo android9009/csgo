@@ -20,6 +20,7 @@ public:
     void rebuild_skin_list();
     bool choose_paintkit(std::uint16_t item, std::uint16_t paint);
     bool equip_browser_item(const skins::BrowserItem& item, std::int32_t team);
+    bool remove_equipped_browser_item(const skins::BrowserItem& item);
     bool browser_item_equipped(const skins::BrowserItem& item, std::int32_t team) const;
     std::optional<skins::BrowserItem> equipped_browser_weapon(std::int32_t item, std::int32_t team) const;
     void update_equipped_browser_item(const skins::BrowserItem& item, std::int32_t team);

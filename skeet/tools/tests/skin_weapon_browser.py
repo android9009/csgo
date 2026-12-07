@@ -49,8 +49,8 @@ assert 'mask_model.value = reinterpret_cast<std::uint32_t*>' in ui
 assert 'item.definition > 0 && !skins::browser_is_mask(item.definition)' in ui
 assert '0xF6D4D395 : 0xDE88B6DC' in ui and '0x82097AD3 : 0x588FC522' in ui
 print('Glove model thumbnails, agent image paths and team-specific mask changer wired')
-assert 'browser.menu.browser_item_equipped(d,2)' in ui
-assert 'browser.menu.browser_item_equipped(d,3)' in ui
+assert 'browser.menu.remove_equipped_browser_item(d)' in ui
+assert 'for (const int team : {2, 3})' in menu
 assert 'browser.select_side(x < geometry.bounds.width/2 ? 2 : 3)' in ui
 assert 'u"Equip T"' not in ui and 'u"Equip CT"' not in ui
 assert 'menu.equipped_browser_weapon(item,selected_side)' in ui
@@ -82,3 +82,8 @@ assert 'original_model' not in patch_path and 'interpolation' not in patch_path
 assert 'skins::update_local_agent_patches(local)' in dispatch
 assert 'active_patch_runtime == this' in agent
 print('Local patch updates are independent of model capture and interpolation')
+
+assert 'u"Remove",have)' in ui
+assert 'browser.owned() && browser.menu.remove_equipped_browser_item(d)' in ui
+assert 'skins::disable_team_weapon' in menu
+print('Remove unequips matching items on both sides and is available when owned')
