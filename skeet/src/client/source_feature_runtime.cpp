@@ -60,6 +60,7 @@
 #include "skeet/network/packet_dispatch.hpp"
 #include "skeet/network/client_state_runtime_owner.hpp"
 #include <stdexcept>
+#include <string>
 
 namespace skeet::client {
 namespace {
@@ -327,8 +328,11 @@ void SourceFeatureRuntime::bind_hook_contexts() {
     auto& d = *data_;
     if (d.hook_contexts_bound)
         throw std::logic_error("Source hook contexts have already been bound");
-    if (d.inputs.storage.owner_registries().at(0x43475B78u).entries().size() != 57)
-        throw std::logic_error("Source hook contexts require all57 actual feature owners");
+    const auto owner_count = d.inputs.storage.owner_registries().at(0x43475B78u).entries().size();
+    if (owner_count != expected_runtime_owner_count)
+        throw std::logic_error("Source hook contexts require " +
+                               std::to_string(expected_runtime_owner_count) +
+                               " feature owners; found " + std::to_string(owner_count));
     auto* particles =
         d.inputs.storage.data().native_cell<effects::HarmlessMolotovRuntime*>(0x43475828u);
     if (!particles || &particles->bindings != &d.world->molotov_bindings())

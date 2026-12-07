@@ -1,5 +1,6 @@
 #include "skeet/client/final_patch_startup.hpp"
 #include "skeet/client/runtime_storage.hpp"
+#include "skeet/client/runtime_owner_initialization.hpp"
 #include "skeet/client/player_receive_owner.hpp"
 #include "skeet/client/entity_update_dispatch.hpp"
 #include "skeet/engine/client_class_factory_hooks.hpp"
@@ -18,14 +19,17 @@
 #include <atomic>
 #include <bit>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace skeet::client {
 void initialize_final_feature_callbacks(ClientRuntimeStorage& storage) {
     auto& owners = storage.owner_registries().at(0x43475B78u);
     auto entries = owners.entries();
-    if (entries.size() != 57)
-        throw std::logic_error("Final initialization requires all57 actual feature owners");
+    if (entries.size() != expected_runtime_owner_count)
+        throw std::logic_error("Final initialization requires " +
+                               std::to_string(expected_runtime_owner_count) +
+                               " feature owners; found " + std::to_string(entries.size()));
     for (auto* owner : entries)
         engine::invoke<void>(owner, 1);
     if (engine::invoke<bool>(storage.data().native_cell<void*>(0x4346A514u), 26)) {
@@ -126,10 +130,14 @@ void finish_final_engine_startup(ClientRuntimeStorage& storage,
         throw std::invalid_argument(
             "Final engine startup views must borrow the canonical data and owner registry");
     auto entries = owners.entries();
-    if (entries.size() != 57 || !data.native_cell<network::ClientStateScopedPatch*>(0x43476900u) ||
+    if (entries.size() != expected_runtime_owner_count)
+        throw std::logic_error("Final engine startup requires " +
+                               std::to_string(expected_runtime_owner_count) +
+                               " feature owners; found " + std::to_string(entries.size()));
+    if (!data.native_cell<network::ClientStateScopedPatch*>(0x43476900u) ||
         !data.native_cell<EntityUpdatePatch*>(0x43476908u))
         throw std::logic_error(
-            "Final engine startup requires all57 owners and both actual receive patch chains");
+            "Final engine startup requires both actual receive patch chains");
     auto& incoming = data.native_cell<network::IncomingUpdatePatch*>(0x4347644Cu);
     auto& fire = descriptors.at(0x43475A68u);
     auto& overlay = descriptors.at(0x4347591Cu);

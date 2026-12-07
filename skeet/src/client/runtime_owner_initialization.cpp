@@ -5,9 +5,10 @@
 namespace skeet::client {
 namespace {
 // Devirtualized factory dispatch at 0x434BE957. Every primary vtable in the
-// working 57-owner registry matches a reachable store in its corresponding
-// constructor. The retained addresses identify recovered source bindings.
-constexpr std::array<std::uint32_t, 57> owner_initializers{
+// original 57-owner registry matches a reachable store in its corresponding
+// constructor. Two slots now deliberately skip registration. The retained
+// addresses identify recovered source bindings.
+constexpr std::array<std::uint32_t, runtime_factory_slot_count> owner_initializers{
     {0x434903ad, 0x4347e356, 0x4348066a, 0x43481f6a, 0x4347e13e, 0x43486705, 0x43481dc0, 0x4347dd87,
      0x4347ff2f, 0x4349081e, 0x43484a2b, 0x4347da60, 0x4348e608, 0x43481f44, 0x4348da54, 0x43481eda,
      0x434856d6, 0x4347da84, 0x4348401c, 0x4348da25, 0x4347febc, 0x4348e51f, 0x43483ff8, 0x43490389,
@@ -18,7 +19,7 @@ constexpr std::array<std::uint32_t, 57> owner_initializers{
      0x43490982}};
 }
 
-std::span<const std::uint32_t, 57> runtime_owner_initializers() noexcept {
+std::span<const std::uint32_t, runtime_factory_slot_count> runtime_owner_initializers() noexcept {
     return owner_initializers;
 }
 
