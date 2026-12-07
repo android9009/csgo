@@ -1,3 +1,4 @@
+#include "skeet/esp/local_esp_config.hpp"
 #include "skeet/esp/config.hpp"
 #include "skeet/esp/team_esp_config.hpp"
 
@@ -67,6 +68,7 @@ void initialize_player_esp_settings(ConfigRegistries& registries,
                                     PlayerEspSettings& settings) noexcept {
     initialize_player_esp_config(registries, settings.player);
     initialize_team_esp_config(registries, settings.teammate);
+    initialize_local_esp_config(registries, settings.local);
     initialize_hit_marker_config(registries.descriptors, settings.hit_marker);
     initialize_aimbot_visualization_config(registries.descriptors, settings.aimbot_visualization);
     // Static descriptor at 0x4346906C, linked by 0x43490B75.

@@ -65,11 +65,43 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
     }
     draw_dropped_entities(queue, collected, c.world_config, c.dropped, c.entities);
     draw_dropped_grenades(queue, dropped_grenades, c.world_config, c.dropped, c.entities);
+    // Local ESP is independent of the enemy/teammate paths, which intentionally
+    // reject the current view player. Draw only a live, actual local entity.
+    if (c.local_config && c.local_config->enabled.value &&
+        hotkey_active(c.local_config->activation.value.binding, c.keys)) {
+        auto* local = c.players.local();
+        if (local && local == initial_view && c.players.is_player(*local) &&
+            c.players.life(*local) == 0 && !c.players.dormant(*local) &&
+            !c.players.suppressed(*local)) {
+            const auto index = c.players.index(*local);
+            if (index > 0 && index <= 64) {
+              if (auto* cached = owner.players.cache.get(std::uint32_t(index))) {
+                auto& shared = *cached;
+                auto& geometry = shared.geometry;
+                update_player_geometry(geometry, *local, c.players, c.players.origin(*local));
+                geometry.alpha = 1.0f;
+                shared.cached_definition = 0;
+                const auto handle = c.players.active_weapon(*local);
+                if (handle != -1)
+                    if (auto* weapon = c.players.weapon(handle))
+                        shared.cached_definition = c.players.definition(*weapon);
+                const PreparedPlayer prepared{PreparedPlayerStage::overlay, local, local, &geometry,
+                                              index, false, true, &shared};
+                const std::uint8_t no_money = 0;
+                const PlayerDrawContext draw{c.draw.projection, c.draw.cache, c.draw.camera_fov,
+                    no_money, c.draw.flags, c.draw.icons, c.draw.names, c.draw.scripts, c.draw.script_flags};
+                queue.set_alpha(1.0f);
+                draw_live_prepared_player(queue, *c.local_config, c.world_config, prepared, draw, c.players);
+              }
+            }
+        }
+    }
     const auto maximum_players = c.players.maximum_players();
     for (std::int32_t slot = 1; slot < maximum_players; ++slot) {
         const bool blocked =
             c.player_adjustments.records[std::uint32_t(slot)].adjustments.disable_visuals != 0;
         auto* target = c.players.by_index(slot);
+        if (target && target == c.players.local()) continue;
         const bool teammate = target && target != initial_view && c.players.is_player(*target) &&
             !(c.players.dormant(*target) ? dormant_enemy(initial_view, target, c.players)
                                         : live_enemy(initial_view, target, c.players));

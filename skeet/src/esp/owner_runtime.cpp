@@ -1,3 +1,4 @@
+#include "skeet/esp/local_esp_config.hpp"
 #include "skeet/esp/owner_runtime.hpp"
 #include "skeet/esp/team_esp_config.hpp"
 #include "skeet/engine/interface_call.hpp"
@@ -47,6 +48,8 @@ void EspOwnerRuntime::initialize_configuration() {
     auto& w = bindings_.world;
     if (bindings_.frame.teammate_config)
         initialize_team_esp_config(registries, *bindings_.frame.teammate_config);
+    if (bindings_.frame.local_config)
+        initialize_local_esp_config(registries, *bindings_.frame.local_config);
     auto boolean = [&](BooleanConfig& value, std::uint32_t hash) {
         initialize_boolean_config(r, value, hash);
     };

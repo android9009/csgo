@@ -287,7 +287,7 @@ function render() {
     panels.innerHTML=`<div class="panel-column">${group('Weapon',weaponPanel(),'weapon')}${group('Grenades',grenadePanel(),'dropped-grenades')}</div><div class="panel-column">${group('C4',bombPanel(),'c4')}${group('Hostages',worldOtherPanel(),'world-items')}</div>`;
   } else {
     const model=state.tab==='Enemy'?enemyModels():state.tab==='Teammate'?teamModels():localModels();
-    panels.innerHTML=`<div class="panel-column">${group(state.tab==='Local'?'Player ESP (preview only)':'Player ESP',espFields())}</div><div class="panel-column">${group('Colored models',model,state.tab==='Enemy'?'enemy-models':'full')}${state.tab==='Enemy'?group('Other ESP',sharedEspPanel(),'enemy-other'):''}</div>`;
+    panels.innerHTML=`<div class="panel-column">${group('Player ESP',espFields())}</div><div class="panel-column">${group('Colored models',model,state.tab==='Enemy'?'enemy-models':'full')}${state.tab==='Enemy'?group('Other ESP',sharedEspPanel(),'enemy-other'):''}</div>`;
   }
   [...panels.querySelectorAll('.controls')].forEach((x,i)=>{x.scrollTop=scrolls[i]||0});
 }

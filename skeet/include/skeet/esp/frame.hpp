@@ -59,6 +59,7 @@ struct EspFrameInputs {
     // Live native byte4347BE09 + slot*32, shared with PLAYERS and plist.
     const skeet::players::State& player_adjustments;
     PlayerEspConfig* teammate_config = nullptr;
+    PlayerEspConfig* local_config = nullptr;
 };
 struct EspFrameContext : EspFrameInputs {
     EspFrameContext(EspFrameInputs input, EnginePlayers& source, WorldEntityEngine& world)

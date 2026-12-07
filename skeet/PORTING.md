@@ -21,10 +21,9 @@ weapon text/icon, ammo, distance and skeleton. Enemy-only controls such as
 sound, glow, line of sight and dormant are not exposed as teammate controls;
 Enemy and Teammate each have an independent persisted Enable and activation
 key (the enemy key retains its old descriptor). Their ESP overlays are gated
-independently. The Local Enable and key, like the other Local Player ESP
-controls, are menu previews only: they are not saved or rendered on the local
-player. Local colored-model settings remain the existing separate model
-settings. World uses World, Removals, Effects and Other ESP boxes; Weapon has
+independently. Local Player ESP uses independent saved switches and hotkey,
+and draws the live local player using the existing projection and overlay path.
+Local colored-model settings remain the existing separate model settings. World uses World, Removals, Effects and Other ESP boxes; Weapon has
 Weapon, Grenades, C4 and Hostages boxes. This layout and runtime behavior have not been verified in game.
 
 On shot and Backtrack are displayed under Enemy; this only moves their existing
@@ -141,8 +140,8 @@ from origin/main offsets.cpp against an x86 client image. Unique byte matches
 do not establish ABI or safety. The main branch demonstrates positional
 viewmodel offsets before calc_viewmodel_view, but its bob hooks just call the
 original; Bobbing/Lower weapon/Ladder bob are not yet reverse-engineered.
-Local Player ESP is still preview-only: the live player preparation path
-explicitly rejects the current view player. No new player/viewmodel hooks
+The original player preparation path excludes the current view player; Local
+ESP instead uses a separate live-local overlay path. No new player/viewmodel hooks
 are enabled by the audit.
 
 Additional comparison: Osiris commit 74cf600e28ca866f0fdbd3e736299a77899e8dbe

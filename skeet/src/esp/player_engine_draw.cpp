@@ -298,7 +298,7 @@ void draw_live_prepared_player(ui::RenderQueue& queue, const PlayerEspConfig& co
     if (!prepared.dormant) {
         if (config.skeleton.value)
             source.skeleton(queue, c.projection, player, config.skeleton_color.value);
-        if (world.radar.value && !source.suspended() && !source.spotted(player))
+        if (&player != source.local() && world.radar.value && !source.suspended() && !source.spotted(player))
             source.set_spotted(player);
     }
     finish_player_overlay(queue);

@@ -1,3 +1,4 @@
+#include "skeet/esp/local_esp_config.hpp"
 #include "skeet/menu/root_menu.hpp"
 #include "skeet/menu/weapon_esp_flags.hpp"
 #include "skeet/esp/team_esp_config.hpp"
@@ -402,7 +403,7 @@ struct RootVisualsTab final : Tab {
           player(*this, b.configuration, b.identities),
           models(*this, b.configuration, b.identities), other(*this, b.configuration, b.identities),
           effects(*this, b.configuration, b.identities, b.camera),
-          local_preview(this, u"Player ESP (preview only)", {12, 12, 0, 24}, 8, false, b.identities),
+          local_preview(this, u"Player ESP", {12, 12, 0, 24}, 8, false, b.identities),
           teammate_player(this, u"Player ESP", {0, 12, 0, 24}, 16, false, b.identities),
           enemy_other(this, u"Other ESP", {12, 12, 16, 8}, 4, false, b.identities),
           weapon_items(*this, b.identities, u"Weapon", menu_detail::value<BooleanConfig>(b.configuration, 0x72F77805u), menu_detail::value<HotkeyConfig>(b.configuration, 0x72F77801u)),
@@ -416,16 +417,18 @@ struct RootVisualsTab final : Tab {
         selector.changed = [](void* owner, unsigned group) {
             static_cast<RootVisualsTab*>(owner)->select_group(group);
         };
-        local_enable_control = std::make_unique<Checkbox>(&local_preview, u"Enable", &local_enable, b.identities);
-        local_binding_control = std::make_unique<HotkeyWidget>(&local_preview, &local_binding, true, b.identities);
+        local_enable_control = std::make_unique<Checkbox>(&local_preview, u"Enable", menu_detail::value<BooleanConfig>(b.configuration, esp::local_enable), b.identities);
+        local_binding_control = std::make_unique<HotkeyWidget>(&local_preview, menu_detail::value<HotkeyConfig>(b.configuration, esp::local_activation), true, b.identities);
         local_enable_control->script_skip = local_binding_control->script_skip = true;
         local_preview.elements.push_back(local_enable_control.get());
         local_preview.elements.push_back(local_binding_control.get());
         constexpr std::u16string_view labels[]{u"Bounding box", u"Health bar", u"Name", u"Flags",
                                                 u"Weapon text", u"Weapon icon", u"Ammo", u"Skeleton"};
+        constexpr std::uint32_t local_hashes[]{esp::local_box, esp::local_health, esp::local_name, esp::local_flags,
+                                                esp::local_weapon_text, esp::local_weapon_icon, esp::local_ammo, esp::local_skeleton};
         for (std::size_t i = 0; i < std::size(labels); ++i) {
-            auto item = std::make_unique<Checkbox>(&local_preview, labels[i], &preview_values[i], b.identities);
-            item->script_skip = true; // UI-only; never exposed as a working setting.
+            auto item = std::make_unique<Checkbox>(&local_preview, labels[i], menu_detail::value<BooleanConfig>(b.configuration, local_hashes[i]), b.identities);
+            item->script_skip = true;
             local_preview.elements.push_back(item.get());
             preview_controls.push_back(std::move(item));
         }
