@@ -768,7 +768,7 @@ struct RootMiscTab final : Tab {
     MiscellaneousMenu miscellaneous;
     MovementMenu movement;
     SettingsMenu settings;
-    Category advanced_settings;
+    Category advanced_settings, menu_other;
     RootMiscTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"MISC", next, b.identities),
           bindings(b), selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
@@ -776,21 +776,22 @@ struct RootMiscTab final : Tab {
           miscellaneous(*this, b.configuration, b.identities, b.miscellaneous),
           movement(*this, b.configuration, b.identities),
           settings(*this, b.configuration, b.identities, b.settings_values, b.settings_runtime),
-          advanced_settings(this, u"Other settings", {12, 12, 0, 24}, 20, false, b.identities) {
+          advanced_settings(this, u"Other settings", {12, 12, 9, 15}, 20, false, b.identities),
+          menu_other(this, u"Menu other", {12, 12, 0, 9}, 3, false, b.identities) {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
         selector_category.elements.push_back(&selector);
         // Move existing controls, not their settings or callbacks. Retain named
         // script references as aliases in their original categories.
-        auto move_with_alias = [&](Category& source, Widget* control) {
+        auto move_with_alias = [&](Category& source, Category& destination, Widget* control) {
             const auto label = control->script_name.empty() ? control->name : control->script_name;
             const auto kind = control->kind;
             std::erase(source.elements, control);
             if (!label.empty() && (kind == 3 || kind == 4 || kind == 5 || kind == 6 ||
                                    kind == 9 || kind == 12 || kind == 13))
                 source.add_script_stub(label, kind, true, b.identities, control);
-            control->parent = &advanced_settings;
-            advanced_settings.elements.push_back(control);
+            control->parent = &destination;
+            destination.elements.push_back(control);
         };
         auto* boundary = settings.find(0x851E6ABEu);
         const auto first = std::find(settings.category().elements.begin(), settings.category().elements.end(), boundary);
@@ -806,18 +807,17 @@ struct RootMiscTab final : Tab {
         auto* unload = *unload_it;
         for (auto* control : technical)
             if (control != hide_obs && control != fps_warning && control != unload)
-                move_with_alias(settings.category(), control);
-        for (auto* control : {unload, fps_warning, hide_obs}) {
-            std::erase(settings.category().elements, control);
-            settings.category().elements.push_back(control);
-        }
+                move_with_alias(settings.category(), advanced_settings, control);
+        for (auto* control : {unload, fps_warning, hide_obs})
+            move_with_alias(settings.category(), menu_other, control);
         auto* rebuy = miscellaneous.find(0x6ED248E1u);
         if (!rebuy) throw std::logic_error("Rebuy fix control is missing");
-        move_with_alias(miscellaneous.category(), rebuy);
+        move_with_alias(miscellaneous.category(), advanced_settings, rebuy);
         const auto end = std::find_if(advanced_settings.elements.begin(), advanced_settings.elements.end(),
                                       [](const Widget* w) { return w->name == u"Fix viewmodel lag"; });
         advanced_settings.elements.insert(end, rebuy);
         advanced_settings.elements.pop_back();
+        categories.push_back(&menu_other);
         categories.push_back(&advanced_settings);
         categories.insert(categories.begin(), &selector_category);
         selector.callback_context = this;
@@ -829,13 +829,15 @@ struct RootMiscTab final : Tab {
     void layout_categories() override {
         selector_category.column = 0; selector_category.column_span = 24;
         selector_category.row = 0; selector_category.row_span = -1;
-        for (auto* category : {&miscellaneous.category(), &movement.category(), &settings.category(), &advanced_settings}) {
+        for (auto* category : {&miscellaneous.category(), &movement.category(), &settings.category(), &advanced_settings, &menu_other}) {
             category->column = 0; category->column_span = 12;
             category->row = 0; category->row_span = 24;
             category->movable = category->resizable = false;
         }
         movement.category().column = 12;
-        advanced_settings.column = 12;
+        menu_other.column = advanced_settings.column = 12;
+        menu_other.row = 0; menu_other.row_span = 9;
+        advanced_settings.row = 9; advanced_settings.row_span = 15;
         Tab::layout_categories();
     }
     void select_group(unsigned group) {
@@ -861,6 +863,7 @@ struct RootMiscTab final : Tab {
         movement.category().set_visible(selector.selected == 0);
         settings.category().set_visible(selector.selected == 2);
         advanced_settings.set_visible(selector.selected == 2);
+        menu_other.set_visible(selector.selected == 2);
         selector_category.default_fixed_height = 55;
         selector_category.fixed_height = round_layout_coordinate(55 * selector.current_scale);
         layout_categories();

@@ -194,7 +194,10 @@ function settingsPanel() {
   let out=bindRow('Menu key');
   out+=`<div class="control"><label>Menu color</label><span class="color-wrap"><span class="color-fill" style="background:${attr(state.colors[shared('Menu color')] || '#a7ce27')}"></span><input type="color" data-color="Menu color" aria-label="Цвет Menu color" value="${attr(state.colors[shared('Menu color')] || '#a7ce27')}"></span></div>`;
   out+=select('DPI scale',['100%','125%','150%','175%','200%']);
-  return out+checkbox('Lock menu layout')+previewButton('Reset menu layout')+previewButton('Unload')+checkbox('Low FPS warning')+checkbox('Hide from OBS');
+  return out+checkbox('Lock menu layout')+previewButton('Reset menu layout');
+}
+function menuOtherPanel() {
+  return previewButton('Unload')+checkbox('Low FPS warning')+checkbox('Hide from OBS');
 }
 function advancedSettingsPanel() {
   let out='';
@@ -221,7 +224,7 @@ function render() {
     } else if(state.miscTab==='General') {
       panels.innerHTML=`<div class="panel-column">${group('Miscellaneous',miscGeneralPanel(),'misc-page')}</div><div class="panel-column"></div>`;
     } else {
-      panels.innerHTML=`<div class="panel-column">${group('Settings',settingsPanel(),'misc-page')}</div><div class="panel-column">${group('Other settings',advancedSettingsPanel(),'misc-page')}</div>`;
+      panels.innerHTML=`<div class="panel-column">${group('Settings',settingsPanel(),'misc-page')}</div><div class="panel-column">${group('Menu other',menuOtherPanel(),'menu-other')}${group('Other settings',advancedSettingsPanel(),'other-settings')}</div>`;
     }
   } else if(state.tab==='World') {
     panels.innerHTML=`<div class="panel-column">${group('World',worldPanel(),'world')}${group('Effects',effectsPanel(),'effects')}</div><div class="panel-column">${group('Other ESP',otherPanel(),'other')}</div>`;
