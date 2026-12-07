@@ -152,23 +152,26 @@ void NativeInventoryRuntime::process(void* local_player, std::uintptr_t incoming
         assign(item, offset(0x43468DC8, 0x43467A44, 0x2A595D03), skin.seed);
         assign(item, offset(0x43468950, 0x43469200, 0x67FC28B7), quality_to_wear(skin.quality));
         bool counter_changed = false;
+        const auto counter_offset = offset(0x434682E8, 0x4346A6C8, 0xF2DC2C8A);
         if (skin.stattrak) {
-            const auto* counters = find_browser_counters_config(bindings_.config_registry);
-            const auto index = counters ? find_browser_counter(*counters,definition,skin.paintkit) : std::nullopt;
-            if (index) {
-                const int count = std::clamp((*counters)[*index].count,0,browser_stattrak_max);
-                const auto old = applied_counters_.find(item);
-                counter_changed = old == applied_counters_.end() || old->second.definition != definition ||
-                                  old->second.paint != skin.paintkit || old->second.configured != count;
-                next_counters[item] = {definition,skin.paintkit,count};
-                if (counter_changed || previous != skin.paintkit)
-                    assign(item, offset(0x434682E8, 0x4346A6C8, 0xF2DC2C8A), count);
-            } else if (previous != skin.paintkit) {
-                assign(item, offset(0x434682E8, 0x4346A6C8, 0xF2DC2C8A), stattrak_counter(item));
+            const auto* team_values=find_team_attributes_config(bindings_.config_registry);
+            const auto team_index=team_values ? find_team_attributes(*team_values,definition,skin.paintkit,team) : std::nullopt;
+            const auto* legacy=find_browser_counters_config(bindings_.config_registry);
+            const auto old_index=legacy ? find_browser_counter(*legacy,definition,skin.paintkit) : std::nullopt;
+            if (team_index || old_index) {
+                const int count=std::clamp(team_index ? (*team_values)[*team_index].counter : (*legacy)[*old_index].count,0,browser_stattrak_max);
+                const auto old=applied_counters_.find(item);
+                counter_changed=old==applied_counters_.end() || old->second.definition!=definition ||
+                                old->second.paint!=skin.paintkit || old->second.team!=team || old->second.configured!=count;
+                next_counters[item]={definition,skin.paintkit,team,count};
+                if (counter_changed || previous!=skin.paintkit) assign(item,counter_offset,count);
+            } else if (previous!=skin.paintkit || field<std::int32_t>(item,counter_offset)<0) {
+                assign(item,counter_offset,stattrak_counter(item));
+                counter_changed=true;
             }
-        } else if (applied_counters_.find(item) != applied_counters_.end()) {
-            assign(item, offset(0x434682E8, 0x4346A6C8, 0xF2DC2C8A), std::int32_t(-1));
-            counter_changed = true;
+        } else if (field<std::int32_t>(item,counter_offset)!=-1) {
+            assign(item,counter_offset,std::int32_t(-1));
+            counter_changed=true;
         }
         if (previous != skin.paintkit || counter_changed)
             refresh_.schedule_full_update(refresh_.current_time() + 0.25f);

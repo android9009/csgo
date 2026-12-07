@@ -1,3 +1,4 @@
+#include "skeet/skins/browser_team_attributes.hpp"
 #include "skeet/misc/viewmodel_lua_override.hpp"
 #include "skeet/skins/browser_counters.hpp"
 #include "skeet/skins/browser_decals.hpp"
@@ -1433,6 +1434,8 @@ struct SkinWeaponBrowser final : Widget {
     ConfigValue<skins::BrowserInventory> inventory;
     ConfigValue<skins::BrowserDecals> decals;
     ConfigValue<skins::BrowserCounters> counters;
+    ConfigValue<skins::BrowserTeamAttributeList> team_attributes;
+    std::array<std::uint32_t,5> draft_decals{};
     int draft_counter = 0;
     int decal_slot = -1;
     int decal_scroll = 0;
@@ -1453,6 +1456,10 @@ struct SkinWeaponBrowser final : Widget {
                       skins::NativeCatalog& data, IconCache& cache, ConfigRegistries& config)
         : Widget(&category, u"", 14, true, ids), menu(owner), catalog(data), icons(cache), config(config) {
         geometry.horizontal_offset = 0; geometry.bounds = {0, 0, 100, 100}; script_skip = true;
+        team_attributes.hash = skins::browser_team_attributes_hash;
+        team_attributes.type = ConfigType::integer_array;
+        team_attributes.serialized_size = sizeof(team_attributes.value);
+        append_config_link(config.descriptors, team_attributes);
         counters.hash = skins::browser_counters_hash;
         counters.type = ConfigType::integer_array;
         counters.serialized_size = sizeof(counters.value);
@@ -1472,6 +1479,7 @@ struct SkinWeaponBrowser final : Widget {
         append_config_link(config.descriptors, team_loadout);
     }
     ~SkinWeaponBrowser() override {
+        if (team_attributes.previous && team_attributes.next) { team_attributes.previous->next=team_attributes.next; team_attributes.next->previous=team_attributes.previous; }
         if (counters.previous && counters.next) { counters.previous->next=counters.next; counters.next->previous=counters.previous; }
         if (decals.previous && decals.next) {
             decals.previous->next = decals.next; decals.next->previous = decals.previous;
@@ -1588,22 +1596,41 @@ struct SkinWeaponBrowser final : Widget {
     bool owned() const { return skins::browser_find(inventory.value, draft.definition, draft.paint).has_value(); }
     void select(int item, int paint) {
         draft = {item, paint, 100, 0, 0};
-        const auto counter = skins::find_browser_counter(counters.value,item,paint);
-        draft_counter = counter ? std::clamp(counters.value[*counter].count,0,skins::browser_stattrak_max) : 0;
-        if (auto found = skins::browser_find(inventory.value, item, paint)) draft = inventory.value[*found];
+        draft_counter = 0;
+        draft_decals = {};
+        if (const auto found=skins::find_browser_decals(decals.value,item,paint)) draft_decals=decals.value[*found].kits;
+        if (const auto found=skins::find_team_attributes(team_attributes.value,item,paint,selected_side)) {
+            const auto& saved=team_attributes.value[*found];
+            draft.quality=std::clamp(saved.quality,0,100); draft.seed=std::clamp(saved.seed,0,1000);
+            draft.stattrak=saved.stattrak!=0; draft_counter=std::clamp(saved.counter,0,skins::browser_stattrak_max);
+        } else if (const auto equipped=menu.equipped_browser_weapon(item,selected_side); equipped && equipped->paint==paint) {
+            // Existing configs keep their current side's native settings.
+            draft=*equipped;
+            if (const auto counter=skins::find_browser_counter(counters.value,item,paint))
+                draft_counter=std::clamp(counters.value[*counter].count,0,skins::browser_stattrak_max);
+        }
     }
-    void save_draft() { if (owned()) skins::browser_add(inventory.value, draft); }
+    void save_draft() {
+        if (owned()) skins::set_team_attributes(team_attributes.value,draft,selected_side,draft_counter);
+    }
     bool choose_and_equip() {
         if (skins::browser_is_agent(draft.definition) && skins::browser_agent_team(draft.definition) != selected_side) return false;
         if (draft.definition < 500 && !weapon_allowed(draft.definition, selected_side)) return false;
         const bool already_owned = owned();
-        if (!already_owned && !skins::browser_add(inventory.value, draft)) return false;
-        if (draft.stattrak && !skins::set_browser_counter(counters.value,draft.definition,draft.paint,draft_counter)) {
-            if (!already_owned) skins::browser_remove(inventory.value,draft.definition,draft.paint);
-            return false;
-        }
+        auto next_inventory=inventory.value;
+        auto next_attributes=team_attributes.value;
+        auto next_decals=decals.value;
+        if (!already_owned && !skins::browser_add(next_inventory,draft)) return false;
+        if (!skins::set_team_attributes(next_attributes,draft,selected_side,draft_counter)) return false;
+        for (std::size_t i=0;i<draft_decals.size();++i)
+            if (!skins::set_browser_decal(next_decals,draft.definition,draft.paint,i,draft_decals[i])) return false;
+        // Publish settings before refresh so the game sees the chosen decals.
+        const auto previous_inventory=inventory.value;
+        const auto previous_attributes=team_attributes.value;
+        const auto previous_decals=decals.value;
+        inventory.value=next_inventory; team_attributes.value=next_attributes; decals.value=next_decals;
         if (!menu.equip_browser_item(draft, selected_side)) {
-            if (!already_owned) skins::browser_remove(inventory.value, draft.definition, draft.paint);
+            inventory.value=previous_inventory; team_attributes.value=previous_attributes; decals.value=previous_decals;
             return false;
         }
         return true;
@@ -1628,8 +1655,7 @@ struct SkinWeaponBrowser final : Widget {
         return result;
     }
     std::uint32_t decal_for(int slot) const {
-        auto index = skins::find_browser_decals(decals.value, draft.definition, draft.paint);
-        return index && slot >= 0 && slot < 5 ? decals.value[*index].kits[std::size_t(slot)] : 0;
+        return slot >= 0 && slot < 5 ? draft_decals[std::size_t(slot)] : 0;
     }
     void draw_decal(RenderQueue& q, int x, int y, int width, int height, std::uint32_t id, bool& budget) const {
         const auto& choices = catalog.image_catalog().decals;
@@ -1672,8 +1698,10 @@ struct SkinWeaponBrowser final : Widget {
                               std::min(2, x * 3 / std::max(1, geometry.bounds.width));
             const auto options = decal_options();
             if (y >= px(30) && index >= 0 && std::size_t(index) <= options.size()) {
-                if (skins::set_browser_decal(decals.value, draft.definition, draft.paint, std::size_t(decal_slot),
-                                             index == 0 ? 0 : options[std::size_t(index - 1)]))
+                const auto kit=index == 0 ? 0 : options[std::size_t(index - 1)];
+                draft_decals[std::size_t(decal_slot)]=kit;
+                if (owned() && skins::set_browser_decal(decals.value, draft.definition, draft.paint, std::size_t(decal_slot),kit) &&
+                    (menu.browser_item_equipped(draft,2) || menu.browser_item_equipped(draft,3)))
                     menu.refresh_browser_decals();
                 decal_slot = -1;
             }
@@ -1692,13 +1720,13 @@ struct SkinWeaponBrowser final : Widget {
                            std::min(2, x * 3 / std::max(1, geometry.bounds.width));
         if (group == 0) {
             const auto options = owned_items();
-            if (index >= 0 && std::size_t(index) < options.size()) { select(options[index].definition,options[index].paint); choose_and_equip(); changed(); }
+            if (index >= 0 && std::size_t(index) < options.size()) { select(options[index].definition,options[index].paint); changed(); }
         } else if (group >= 9) {
             const auto options = category_models();
-            if (index >= 0 && std::size_t(index) < options.size()) { select(options[index].definition, 0); choose_and_equip(); changed(); }
+            if (index >= 0 && std::size_t(index) < options.size()) { select(options[index].definition, 0); changed(); }
         } else if (weapon) {
             const auto options = paints();
-            if (index >= 0 && std::size_t(index) < options.size()) { select(weapon, options[index]); choose_and_equip(); }
+            if (index >= 0 && std::size_t(index) < options.size()) { select(weapon, options[index]); }
         } else {
             const auto options = group_weapons();
             if (index >= 0 && std::size_t(index) < options.size()) { weapon = options[index].id; scroll = 0; }
@@ -1867,7 +1895,7 @@ struct SkinItemPanel final : Widget {
         if (drag==2) d.seed=x*1000/width;
         if (drag==3) {
             browser.draft_counter=int(std::int64_t(x)*skins::browser_stattrak_max/width);
-            if (browser.owned()) skins::set_browser_counter(browser.counters.value,d.definition,d.paint,browser.draft_counter);
+
         }
         browser.save_draft();
     }
@@ -1889,7 +1917,7 @@ struct SkinItemPanel final : Widget {
         held=false;
         if (drag) {
             update_slider(x); drag=0;
-            if (browser.owned()) browser.menu.update_equipped_browser_item(browser.draft);
+            if (browser.owned()) browser.menu.update_equipped_browser_item(browser.draft, browser.selected_side);
             return true;
         }
         if (!hit_test(p)) return true;
@@ -1897,21 +1925,24 @@ struct SkinItemPanel final : Widget {
         auto& d=browser.draft;
         if (d.definition <= 0) return true;
         const int decal_count = browser.decal_count();
-        if (decal_count && y >= buttons_y()-px(40) && y < buttons_y()-px(4) && browser.owned()) {
+        if (decal_count && y >= buttons_y()-px(40) && y < buttons_y()-px(4) ) {
             browser.decal_slot = std::clamp(x * decal_count / std::max(1,geometry.bounds.width), 0, decal_count-1);
             browser.decal_scroll = 0;
             return true;
         }
         if (!browser.no_attributes(d.definition) && y>=preview_top()+preview_height()+px(75) && y<preview_top()+preview_height()+px(96)) {
             d.stattrak=!d.stattrak; browser.save_draft();
-            if (d.stattrak && browser.owned()) skins::set_browser_counter(browser.counters.value,d.definition,d.paint,browser.draft_counter);
-            if (browser.owned()) browser.menu.update_equipped_browser_item(d);
+            if (browser.owned()) browser.menu.update_equipped_browser_item(d, browser.selected_side);
         }
-        else if (y>=buttons_y() && y<buttons_y()+px(23) && browser.owned() &&
-                 !browser.menu.browser_item_equipped(d, 2) && !browser.menu.browser_item_equipped(d, 3)) {
-            skins::browser_remove(browser.inventory.value,d.definition,d.paint);
-            skins::remove_browser_decals(browser.decals.value,d.definition,d.paint);
-            if (const auto found=skins::find_browser_counter(browser.counters.value,d.definition,d.paint)) browser.counters.value[*found]={};
+        else if (y>=buttons_y() && y<buttons_y()+px(23)) {
+            if (x < geometry.bounds.width/2) {
+                if (!browser.menu.browser_item_equipped(d,browser.selected_side)) browser.choose_and_equip();
+            } else if (browser.owned() && !browser.menu.browser_item_equipped(d,2) && !browser.menu.browser_item_equipped(d,3)) {
+                skins::browser_remove(browser.inventory.value,d.definition,d.paint);
+                skins::remove_browser_decals(browser.decals.value,d.definition,d.paint);
+                skins::remove_team_attributes(browser.team_attributes.value,d.definition,d.paint);
+                if (const auto found=skins::find_browser_counter(browser.counters.value,d.definition,d.paint)) browser.counters.value[*found]={};
+            }
         }
         return true;
     }
@@ -1967,8 +1998,11 @@ struct SkinItemPanel final : Widget {
             q.text(bx+bw/2,by+px(11),equipped ? accent : active ? 0xffdddddd : 0xff666666,0x10,std::max(1,bw-px(4)),label);
         };
         const bool have=browser.owned();
-        const bool equipped = browser.menu.browser_item_equipped(d,2) || browser.menu.browser_item_equipped(d,3);
-        button(x,y+buttons_y(),w,equipped ? u"Equipped" : have ? u"Remove from inventory" : u"Not in inventory",have && !equipped,equipped);
+        const bool equipped = browser.menu.browser_item_equipped(d,browser.selected_side);
+        const bool equipped_any = browser.menu.browser_item_equipped(d,2) || browser.menu.browser_item_equipped(d,3);
+        const int half=w/2;
+        button(x,y+buttons_y(),half-px(2),equipped ? u"Equipped" : u"Equip",!equipped && !unavailable,equipped);
+        button(x+half+px(2),y+buttons_y(),w-half-px(2),u"Remove",have && !equipped_any);
     }
 };
 struct RootSkinsTab final : Tab {
@@ -2149,6 +2183,9 @@ struct RootMenu::Data {
             descriptors.push_back(&skins->browser.inventory);
             descriptors.push_back(&skins->browser.inventory_migration);
             descriptors.push_back(&skins->browser.team_loadout);
+            descriptors.push_back(&skins->browser.team_attributes);
+            descriptors.push_back(&skins->browser.counters);
+            descriptors.push_back(&skins->browser.decals);
         }
         for (const auto& record : script_ui.records)
             if (record.widget && record.configuration && owning_tab(record.widget) == &tab)

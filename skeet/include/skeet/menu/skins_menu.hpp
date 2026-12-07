@@ -22,7 +22,7 @@ public:
     bool equip_browser_item(const skins::BrowserItem& item, std::int32_t team);
     bool browser_item_equipped(const skins::BrowserItem& item, std::int32_t team) const;
     std::optional<skins::BrowserItem> equipped_browser_weapon(std::int32_t item, std::int32_t team) const;
-    void update_equipped_browser_item(const skins::BrowserItem& item);
+    void update_equipped_browser_item(const skins::BrowserItem& item, std::int32_t team);
     void refresh_browser_decals() { refresh(); }
     std::int32_t selected_paintkit() const noexcept;
     void initialize_schema_options();

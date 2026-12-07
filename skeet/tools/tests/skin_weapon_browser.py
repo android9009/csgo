@@ -8,8 +8,8 @@ assert 'struct SkinWeaponBrowser final : Widget' in ui
 assert 'u"Knives"' in ui and '{512,7,u"Falchion Knife"}' in ui
 assert 'select(weapon, options[index])' in ui
 assert 'menu.equip_browser_item(draft, selected_side)' in ui
-assert 'browser.menu.update_equipped_browser_item(browser.draft)' in ui
-assert 'skins::browser_add(inventory.value, draft)' in ui
+assert 'browser.menu.update_equipped_browser_item(browser.draft, browser.selected_side)' in ui
+assert 'skins::browser_add(next_inventory,draft)' in ui
 assert 'descriptors.push_back(&skins->browser.inventory)' in ui
 assert 'ConfigType::integer_array' in ui and 'append_config_link(config.descriptors, inventory)' in ui
 assert 'const auto slot = skins::weapon_config_slot(item.definition, team)' in menu
@@ -53,7 +53,7 @@ assert 'browser.menu.browser_item_equipped(d,2)' in ui
 assert 'browser.menu.browser_item_equipped(d,3)' in ui
 assert 'browser.select_side(x < geometry.bounds.width/2 ? 2 : 3)' in ui
 assert 'u"Equip T"' not in ui and 'u"Equip CT"' not in ui
-assert 'menu.equipped_browser_weapon(item, selected_side)' in ui
+assert 'menu.equipped_browser_weapon(item,selected_side)' in ui
 assert 'weapon_allowed(w.id, selected_side)' in ui
 assert 'descriptors.push_back(&skins->browser.team_loadout)' in ui
 assert 'equipped ? accent' in ui
@@ -67,3 +67,10 @@ assert 'const auto slot = skins::weapon_config_slot(item.definition, team)' in m
 assert 'record.enabled && record.paintkit == item.paint' in menu
 assert 'model->definition != item.definition' in menu
 print('Equipped side indicators and one-time non-destructive legacy import wired')
+
+# Previewing cards must not equip or add to inventory.
+select = ui.split('    void select(int item, int paint) {', 1)[1].split('    void save_draft()', 1)[0]
+assert 'equip_browser_item' not in select and 'browser_add' not in select
+assert 'if (!browser.menu.browser_item_equipped(d,browser.selected_side)) browser.choose_and_equip();' in ui
+assert 'browser_item_equipped(item,team)' in menu
+print('Preview is staged; explicit equip and side-scoped edits wired')

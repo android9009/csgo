@@ -11,5 +11,7 @@ for method in ('set_string', 'set_float', 'set_raw_float', 'set_int', 'set_raw_i
     assert 'viewmodel_lua_write_blocked(engine_cvar_, variable)' in body
 assert 'if (d.stattrak) slider(px(94),u"Kills"' in menu
 assert 'std::int64_t(x)*skins::browser_stattrak_max/width' in menu
-assert 'find_browser_counters_config' in runtime and 'old->second.configured != count' in runtime
+assert 'find_browser_counters_config' in runtime and 'old->second.configured!=count' in runtime
 print('Counter slider and Lua override wiring OK')
+
+assert 'find_team_attributes_config' in runtime and 'old->second.team!=team' in runtime
