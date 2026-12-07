@@ -135,3 +135,12 @@ World / Other ESP / Windows / Watermark is now a saved setting and draws a
 minimal skeet label through the existing HUD render callback while a local
 player is available. This does not require new offsets. It has not been
 verified in game. Hotkeys remains UI-only.
+
+Viewmodel research: tools/check_viewmodel_patterns.py audits candidate patterns
+from origin/main offsets.cpp against an x86 client image. Unique byte matches
+do not establish ABI or safety. The main branch demonstrates positional
+viewmodel offsets before calc_viewmodel_view, but its bob hooks just call the
+original; Bobbing/Lower weapon/Ladder bob are not yet reverse-engineered.
+Local Player ESP is still preview-only: the live player preparation path
+explicitly rejects the current view player. No new player/viewmodel hooks
+are enabled by the audit.
