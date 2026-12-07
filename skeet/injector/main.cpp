@@ -25,6 +25,15 @@ namespace
         va_end(copy);
         return result;
     }
+    // Diagnostics remain in the file without cluttering the interactive console.
+    void debug_log(const char* format, ...) {
+        if (!log_file) return;
+        va_list args;
+        va_start(args, format);
+        vfprintf(log_file, format, args);
+        va_end(args);
+        fflush(log_file);
+    }
     int log_puts(const char* text) {
         return log_printf("%s\n", text);
     }
@@ -36,11 +45,7 @@ namespace
 
     void print_banner()
     {
-        SetConsoleTitleA("skeet injector - updater v5");
-        puts("fixed by bob and spiny <3");
-        puts("            best loader                 ");
-        puts(">.<");
-        puts("");
+        SetConsoleTitleA("Skeet loader - v6");
     }
 
     void print_status(const char* label, const char* message)
@@ -92,12 +97,12 @@ namespace
             std::wstring directory, path;
             if (dll_path(directory, path))
                 log_file = _wfopen((directory + L"\\skeet-loader.log").c_str(), L"w");
-            if (log_file) print_status("[*]", "Logging to skeet-loader.log beside the loader.");
+            if (log_file) debug_log("Logging to skeet-loader.log beside the loader.\n");
             else print_status("[-]", "Cannot create skeet-loader.log beside the loader.");
         }
         ~SessionLog() {
             if (log_file) {
-                log_puts("[*] Loader session ended.");
+                debug_log("Loader session ended.\n");
                 fclose(log_file);
                 log_file = nullptr;
             }
@@ -201,7 +206,7 @@ namespace
         char utf8_path[MAX_PATH * 4]{};
         if (WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, utf8_path,
                                 sizeof(utf8_path), nullptr, nullptr))
-            printf("[*] DLL path (UTF-8): %s\n", utf8_path);
+            debug_log("DLL path (UTF-8): %s\n", utf8_path);
         HttpHandle session(WinHttpOpen(L"Skeet-Loader/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
         if (!session.value) { error_status("WinHTTP initialization failed.", GetLastError()); return false; }
@@ -209,21 +214,21 @@ namespace
             error_status("Failed to set HTTP timeouts.", GetLastError()); return false;
         }
         std::vector<std::uint8_t> bytes;
-        print_status("[*]", "Downloading DLL from GitHub raw content...");
+        debug_log("Downloading DLL from GitHub raw content.\n");
         if (!fetch_dll_bytes(session.value, L"raw.githubusercontent.com",
                 L"/android9009/csgo/refs/heads/arena/6416c848-csgo/skeet/binaries/skeet.dll",
                 L"application/octet-stream", bytes)) {
-            print_status("[*]", "Raw download failed; trying GitHub API...");
+            debug_log("Raw download failed; trying GitHub API.\n");
             if (!fetch_dll_bytes(session.value, L"api.github.com",
                     L"/repos/android9009/csgo/contents/skeet/binaries/skeet.dll?ref=arena%2F6416c848-csgo",
                     L"application/vnd.github.raw+json", bytes))
                 return false;
         }
         if (file_matches_download(path, bytes)) {
-            print_status("[+]", "Local skeet.dll matches the latest DLL from GitHub.");
+            debug_log("Local skeet.dll matches the latest DLL from GitHub.\n");
             return true;
         }
-        print_status("[*]", "Local DLL is missing or different; installing downloaded version.");
+        debug_log("Local DLL is missing or different; installing downloaded version.\n");
         wchar_t temporary[MAX_PATH]{};
         if (!GetTempFileNameW(directory.c_str(), L"skt", 0, temporary)) {
             error_status("Cannot create a temporary file beside the loader.", GetLastError()); return false;
@@ -244,7 +249,7 @@ namespace
             error_status("Cannot save downloaded DLL; existing DLL was left untouched.", error);
             return false;
         }
-        print_status("[+]", "Local skeet.dll updated from GitHub and validated.");
+        debug_log("Local skeet.dll updated from GitHub and validated.\n");
         return true;
     }
 
@@ -458,7 +463,7 @@ namespace
             return false;
         }
 
-        printf("[+] Allocated remote memory at 0x%p\n", remote_path);
+        debug_log("Allocated remote memory at 0x%p\n", remote_path);
 
         if (!WriteProcessMemory(process, remote_path, full_dll_path.c_str(), path_length, nullptr))
         {
@@ -475,7 +480,7 @@ namespace
             return false;
         }
 
-        printf("[+] LoadLibraryW at 0x%p\n", (void*)(load_library));
+        debug_log("LoadLibraryW at 0x%p\n", (void*)(load_library));
 
         menu_gate::Sample final_sample{};
         if (sample_menu(process, process_id, final_sample) != EngineCheck::verified ||
@@ -501,7 +506,7 @@ namespace
             return false;
         }
 
-        print_status("[*]", "Waiting for remote thread...");
+        debug_log("Waiting for remote thread.\n");
         if (WaitForSingleObject(remote_thread, INFINITE) != WAIT_OBJECT_0) {
             print_status("[-]", "Cannot confirm remote thread completion.");
             CloseHandle(remote_thread);
@@ -516,7 +521,7 @@ namespace
             CloseHandle(remote_thread);
             return false;
         }
-        printf("[+] LoadLibrary returned 0x%lX\n", exit_code);
+        debug_log("LoadLibrary returned 0x%lX\n", exit_code);
 
         if (exit_code == 0)
             print_status("[-]", "DLL failed to load. Check the path and architecture.");
@@ -862,8 +867,8 @@ namespace
 int main()
 {
     SessionLog log;
-    puts("Skeet loader - updater v5");
-    puts("[*] Checking DLL before launching or finding the game.");
+    puts("Skeet loader v6");
+    puts("[*] Checking DLL updates...");
     if (!download_latest_dll()) {
         puts("[-] DLL update failed; injection cancelled. See skeet-loader.log.");
         return 1;
@@ -927,24 +932,24 @@ int main()
         choice = headless_choice;
     } else {
         print_banner();
-        puts("Select launch and inject configuration:");
+        puts("\nChoose an option:");
 
         int item_num = 1;
         int opt1_map = 0;
         int opt2_map = 0;
 
         if (found_legacy) {
-            printf("%d. Launch & Inject CS:GO Legacy Standalone (tricks inventory & patches warnings)\n", item_num);
+            printf("%d. Launch CS:GO Legacy and inject\n", item_num);
             opt1_map = item_num;
             item_num++;
         }
         if (found_normal) {
-            printf("%d. Launch & Inject CS:GO Legacy Beta Branch (CS2 version)\n", item_num);
+            printf("%d. Launch CS:GO and inject\n", item_num);
             opt2_map = item_num;
             item_num++;
         }
 
-        printf("%d. Scan for running csgo.exe and inject (manual launch)\n", item_num);
+        printf("%d. Inject into running CS:GO\n", item_num);
         int opt3_map = item_num;
         item_num++;
 
@@ -953,7 +958,7 @@ int main()
         int user_select = 0;
         if (fgets(input, sizeof(input), stdin)) {
             user_select = atoi(input);
-            printf("%d\n", user_select);
+            debug_log("Selected option: %d\n", user_select);
         }
 
         if (opt1_map > 0 && user_select == opt1_map) {
@@ -978,9 +983,9 @@ int main()
                 Sleep(500);
             }
         }
-        printf("[+] Found csgo.exe running (PID: %lu). Waiting for a ready game state...\n", pid);
+        debug_log("Found csgo.exe (PID: %lu).\n", pid);
         if (wait_and_inject(pid)) {
-            puts("[+] Successfully injected skeet.dll.");
+            debug_log("Injection completed.\n");
             Sleep(2000);
             return 0;
         } else {
@@ -999,11 +1004,11 @@ int main()
             Sleep(2000);
             return 1;
         }
-        puts("[*] Client version pinning is disabled unless explicitly enabled.");
+        debug_log("Client version pinning is disabled unless explicitly enabled.\n");
         char pin[8]{};
         if (GetEnvironmentVariableA("SKEET_ALLOW_VERSION_PIN", pin, sizeof(pin)) && strcmp(pin, "1") == 0) pin_client_version(legacy_dir);
 
-        puts("[*] Setting Steam AppID spoof environment variables...");
+        debug_log("Setting Steam AppID environment variables.\n");
         SetEnvironmentVariableA("SteamAppId",  "730");
         SetEnvironmentVariableA("SteamGameId", "730");
     } else {
@@ -1049,7 +1054,8 @@ int main()
 
     STARTUPINFOA si = { sizeof(si) };
     PROCESS_INFORMATION pi = {};
-    printf("[*] Launching game: %s\n", exe_path);
+    debug_log("Launching game: %s\n", exe_path);
+    puts("[*] Launching game...");
     if (!CreateProcessA(nullptr, exe_path, nullptr, nullptr, FALSE, 0,
                         nullptr, game_dir, &si, &pi)) {
         puts("[-] Error: Failed to launch csgo.exe.");
@@ -1058,7 +1064,7 @@ int main()
         return 1;
     }
 
-    puts("[+] Spawned process. Waiting for a ready game state...");
+    debug_log("Game process spawned.\n");
     const bool injected = wait_and_inject(pi.dwProcessId);
     delete_steam_appid(game_dir);
 
