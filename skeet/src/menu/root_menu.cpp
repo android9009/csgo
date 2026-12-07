@@ -25,6 +25,8 @@
 #include "skeet/misc/settings_runtime.hpp"
 #include "skeet/skins/native_catalog.hpp"
 #include "skeet/script/owner.hpp"
+#include "skeet/script/cvar_api.hpp"
+#include <cmath>
 #include "skeet/render/icon_cache.hpp"
 #include "skeet/render/backend_container.hpp"
 #include "skeet/render/menu_window_assets.hpp"
@@ -882,6 +884,51 @@ struct ViewmodelFovHook {
     }
 };
 
+// Apply real client ConVars through ICvar/ConVar, not raw memory writes.
+// A missing variable is ignored; the engine remains responsible for clamping.
+struct ViewmodelBobConVars {
+    static constexpr std::array<const char*,6> names{
+        "cl_bobamt_lat", "cl_bobamt_vert", "cl_bob_lower_amt", "cl_bobcycle",
+        "cl_wpn_sway_scale", "cl_wpn_sway_interp"};
+    struct Entry { void* variable=nullptr; float previous=0, applied=0; };
+    std::array<Entry,6> entries{};
+    void* cvar() const noexcept {
+        auto module=GetModuleHandleA("vstdlib.dll");
+        if (!module) return nullptr;
+        using Factory=void* (__cdecl*)(const char*, int*);
+        auto factory=reinterpret_cast<Factory>(GetProcAddress(module,"CreateInterface"));
+        return factory ? factory("VEngineCvar007",nullptr) : nullptr;
+    }
+    void restore() {
+        // Do not overwrite a value another component changed after our last write.
+        for (auto& entry : entries) {
+            if (entry.variable && std::fabs(script::cvar_float(entry.variable)-entry.applied)<0.0001f)
+                engine::invoke<void>(entry.variable,15,entry.previous);
+            entry={};
+        }
+    }
+    void apply(bool enabled, const std::array<IntegerConfig,6>& values) {
+        if (!enabled) { restore(); return; }
+        auto* cvar_interface=cvar();
+        if (!cvar_interface) return;
+        for (std::size_t i=0;i<entries.size();++i) {
+            auto& entry=entries[i];
+            if (!entry.variable) {
+                void* variable=script::find_cvar(cvar_interface,names[i]);
+                if (!variable || engine::invoke<bool>(variable,1)) continue;
+                const float previous=script::cvar_float(variable);
+                if (!std::isfinite(previous)) continue;
+                entry.variable=variable; entry.previous=previous;
+            }
+            const int maximum=i==2 ? 3000 : 200;
+            const float desired=float(std::clamp(values[i].value,0,maximum))*0.01f;
+            engine::invoke<void>(entry.variable,15,desired);
+            entry.applied=script::cvar_float(entry.variable); // engine may clamp
+        }
+    }
+    ~ViewmodelBobConVars() { restore(); }
+};
+
 struct ViewPopup {
     Category category;
     std::vector<std::unique_ptr<Widget>> owned;
@@ -924,7 +971,9 @@ struct RootMiscTab final : Tab {
     std::array<std::unique_ptr<ViewGearRow>,3> gear;
     int open_popup = -1;
     HotkeyWidget* thirdperson_key = nullptr;
-    BooleanConfig vm_fov_enabled, vm_offsets_enabled, vm_rotation_enabled;
+    BooleanConfig vm_fov_enabled, vm_offsets_enabled, vm_rotation_enabled, vm_bob_enabled;
+    std::array<IntegerConfig,6> vm_bob_values;
+    ViewmodelBobConVars vm_bob_cvars;
     std::array<IntegerConfig,7> vm_values;
     IntegerConfig third_distance;
     ViewmodelFovHook vm_fov_hook;
@@ -1021,6 +1070,10 @@ struct RootMiscTab final : Tab {
         initialize_boolean_config(b.configuration.descriptors, vm_fov_enabled, 0x72F77D01u);
         initialize_boolean_config(b.configuration.descriptors, vm_offsets_enabled, 0x72F77D02u);
         initialize_boolean_config(b.configuration.descriptors, vm_rotation_enabled, 0x72F77D0Au);
+        initialize_boolean_config(b.configuration.descriptors, vm_bob_enabled, 0x72F77D10u);
+        constexpr std::array<int,6> bob_defaults{40,25,2100,98,100,10};
+        for (unsigned i=0;i<6;++i)
+            initialize_integer_config(b.configuration.descriptors, vm_bob_values[i], 0x72F77D11u+i, bob_defaults[i]);
         for (unsigned i=0;i<7;++i)
             initialize_integer_config(b.configuration.descriptors, vm_values[i], 0x72F77D03u+i, i==0 ? 68 : 0);
         vm_fov_hook.install();
@@ -1048,13 +1101,27 @@ struct RootMiscTab final : Tab {
         misc::viewmodel_adjustment = {&vm_offsets_enabled.value, &vm_rotation_enabled.value,
             {&vm_values[1].value, &vm_values[2].value, &vm_values[3].value},
             {&vm_values[4].value, &vm_values[5].value, &vm_values[6].value}};
-        auto& mod=vm_popup.add_check(b.identities,u"Override modifier",3);
-        auto& bob=vm_popup.add_slider(b.identities,u"Bobbing",7,0,100,100,0x25);
-        auto& lower=vm_popup.add_slider(b.identities,u"Lower weapon",8,0,100,100,0x25);
-        auto& ladder=vm_popup.add_slider(b.identities,u"Ladder bob",9,0,100,100,0x25);
-        vm_popup.add_check(b.identities,u"Disable landing bob",4);
+        auto& mod=vm_popup.add_check(b.identities,u"Custom bob / sway",3);
+        mod.value=&vm_bob_enabled.value;
+        constexpr std::array<const char16_t*,6> labels{u"cl_bobamt_lat",u"cl_bobamt_vert",
+            u"cl_bob_lower_amt",u"cl_bobcycle",u"cl_wpn_sway_scale",u"cl_wpn_sway_interp"};
+        std::array<Widget*,6> bob_controls{};
+        for (unsigned i=0;i<6;++i) {
+            auto& slider=vm_popup.add_slider(b.identities,labels[i],7+i,0,i==2 ? 3000 : 200,
+                                             bob_defaults[i],0,0.01f);
+            slider.value=&vm_bob_values[i].value;
+            slider.callbacks.push_back({this,[](void* ctx,Widget&) {
+                static_cast<RootMiscTab*>(ctx)->apply_viewmodel_cvars();
+            }});
+            bob_controls[i]=&slider;
+        }
+        mod.callbacks.push_back({this,[](void* ctx,Widget&) {
+            static_cast<RootMiscTab*>(ctx)->apply_viewmodel_cvars();
+        }});
         vm_popup.depend(vf,{&vfs}); vm_popup.depend(changer,{&x,&y,&z});
-        vm_popup.depend(roll,{&r,&p,&yaw}); vm_popup.depend(mod,{&bob,&lower,&ladder});
+        vm_popup.depend(roll,{&r,&p,&yaw});
+        vm_popup.dependencies.push_back({&mod,{bob_controls.begin(),bob_controls.end()}});
+        mod.callbacks.push_back({&vm_popup,[](void* ctx,Widget&) { static_cast<ViewPopup*>(ctx)->sync(); }});
         auto& third=third_popup.add_check(b.identities,u"Thirdperson",0);
         third.value=menu_detail::value<BooleanConfig>(b.configuration, 0xD35F8540u);
         third.callbacks.push_back({this, [](void* ctx, Widget& source) {
@@ -1101,17 +1168,21 @@ struct RootMiscTab final : Tab {
     }
     void apply_viewmodel_cvars() {
         vm_fov_hook.update(vm_fov_enabled.value != 0, vm_values[0].value);
+        vm_bob_cvars.apply(vm_bob_enabled.value != 0, vm_bob_values);
     }
     ~RootMiscTab() override {
         misc::viewmodel_adjustment = {};
         misc::thirdperson_distance = {};
         vm_fov_enabled.value=0;
+        vm_bob_enabled.value=0;
         apply_viewmodel_cvars();
+        for (auto& item : vm_bob_values)
+            if (item.previous && item.next) { item.previous->next=item.next; item.next->previous=item.previous; }
         for (ConfigLink* link : {static_cast<ConfigLink*>(&vm_fov_enabled), static_cast<ConfigLink*>(&vm_offsets_enabled),
                                   static_cast<ConfigLink*>(&vm_values[0]), static_cast<ConfigLink*>(&vm_values[1]),
                                   static_cast<ConfigLink*>(&vm_values[2]), static_cast<ConfigLink*>(&vm_values[3]),
                                   static_cast<ConfigLink*>(&vm_values[4]), static_cast<ConfigLink*>(&vm_values[5]),
-                                  static_cast<ConfigLink*>(&vm_values[6]), static_cast<ConfigLink*>(&third_distance), static_cast<ConfigLink*>(&vm_rotation_enabled)}) {
+                                  static_cast<ConfigLink*>(&vm_values[6]), static_cast<ConfigLink*>(&vm_bob_enabled), static_cast<ConfigLink*>(&third_distance), static_cast<ConfigLink*>(&vm_rotation_enabled)}) {
             if (link->previous && link->next) { link->previous->next=link->next; link->next->previous=link->previous; }
         }
     }
@@ -1239,6 +1310,7 @@ struct RootMiscTab final : Tab {
     }
     void config_loaded() override {
         Tab::config_loaded();
+        vm_popup.category.config_loaded();
         vm_popup.sync();
         third_popup.category.config_loaded();
         third_popup.sync();

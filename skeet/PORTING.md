@@ -218,3 +218,9 @@ conventions, effect boundaries, defaults, ladder and landing semantics remain
 unverified; Override modifier and Disable landing bob remain UI-only. No claim is
 made that CS:GO lacks these effects or that CS2 percentage sliders correspond to
 these specific ConVars.
+
+Follow-up: the old placeholder modifier and landing-bob controls were removed.
+Custom bob / sway exposes the six named ConVars through ICvar and the float
+setter; saved values are restored on disable/unload unless changed externally.
+The engine may clamp them or ignore some values; this is not a verified landing
+bob or ladder-specific implementation. Runtime behavior is not tested in game.

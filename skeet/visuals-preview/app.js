@@ -194,9 +194,9 @@ function viewPopupContents(kind) {
   if(active('Viewmodel changer')) out+=slider('X',0,-100,100,'',0.1)+slider('Y',0,-100,100,'',0.1)+slider('Z',0,-100,100,'',0.1);
   out+=checkbox('Roll');
   if(active('Roll')) out+=slider('Roll',0,-180,180,'°')+slider('Pitch',0,-180,180,'°')+slider('Yaw',0,-180,180,'°');
-  out+=checkbox('Override modifier');
-  if(active('Override modifier')) out+=slider('Bobbing',100,0,100,'%')+slider('Lower weapon',100,0,100,'%')+slider('Ladder bob',100,0,100,'%');
-  return out+checkbox('Disable landing bob');
+  out+=checkbox('Custom bob / sway');
+  if(active('Custom bob / sway')) out+=slider('cl_bobamt_lat',40,0,200,'',0.01)+slider('cl_bobamt_vert',25,0,200,'',0.01)+slider('cl_bob_lower_amt',2100,0,3000,'',0.01)+slider('cl_bobcycle',98,0,200,'',0.01)+slider('cl_wpn_sway_scale',100,0,200,'',0.01)+slider('cl_wpn_sway_interp',10,0,200,'',0.01);
+  return out;
 }
 function openViewPopup(anchor, kind) {
   if(popupAnchor===anchor) { closePopup(); return; }
