@@ -109,3 +109,6 @@ body.touch-dpi .field .select-button { font-size:12px; }
   overflow:auto; padding:12px 12px 10px; background:#191919; border:1px solid #080808;
   box-shadow:0 0 0 1px #343434, 0 5px 15px #000b; scrollbar-width:thin; }
 .view-settings-popup .field { padding-left:20px; }
+
+.group.enemy-models { flex:16 1 0; }
+.group.enemy-other { flex:8 1 0; }

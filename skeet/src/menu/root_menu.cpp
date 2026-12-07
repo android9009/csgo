@@ -375,6 +375,7 @@ struct RootVisualsTab final : Tab {
     EffectsMenu effects;
     Category local_preview;
     Category teammate_player;
+    Category enemy_other;
     WorldItemPreview weapon_items;
     WorldItemPreview bomb_items;
     WorldItemPreview other_items;
@@ -402,7 +403,8 @@ struct RootVisualsTab final : Tab {
           models(*this, b.configuration, b.identities), other(*this, b.configuration, b.identities),
           effects(*this, b.configuration, b.identities, b.camera),
           local_preview(this, u"Player ESP (preview only)", {12, 12, 0, 24}, 8, false, b.identities),
-          teammate_player(this, u"Player ESP", {12, 12, 0, 24}, 16, false, b.identities),
+          teammate_player(this, u"Player ESP", {0, 12, 0, 24}, 16, false, b.identities),
+          enemy_other(this, u"Other ESP", {12, 12, 16, 8}, 4, false, b.identities),
           weapon_items(*this, b.identities, u"Weapon", menu_detail::value<BooleanConfig>(b.configuration, 0x72F77805u), menu_detail::value<HotkeyConfig>(b.configuration, 0x72F77801u)),
           bomb_items(*this, b.identities, u"C4", menu_detail::value<BooleanConfig>(b.configuration, 0xF2937E07u), menu_detail::value<HotkeyConfig>(b.configuration, 0x72F77803u)),
           other_items(*this, b.identities, u"Hostages", menu_detail::value<BooleanConfig>(b.configuration, 0x559F78DCu), menu_detail::value<HotkeyConfig>(b.configuration, 0x72F77804u)),
@@ -491,8 +493,10 @@ struct RootVisualsTab final : Tab {
             auto* control = other.find(hash);
             if (!control) throw std::logic_error("Shared ESP control is missing");
             std::erase(other.category().elements, control);
-            control->parent = &player.category();
-            player.category().elements.push_back(control);
+            control->parent = &enemy_other;
+            enemy_other.elements.push_back(control);
+            if (!control->name.empty() && control->kind == 3)
+                player.category().add_script_stub(control->name, control->kind, true, b.identities, control);
         }
         // Preserve the real saved settings, bindings, callbacks and pickers when
         // moving existing world controls into their new categories.
@@ -618,6 +622,7 @@ struct RootVisualsTab final : Tab {
         categories.insert(categories.begin(), &selector_category);
         categories.push_back(&local_preview);
         categories.push_back(&teammate_player);
+        categories.push_back(&enemy_other);
         select_group(0);
     }
     void layout_categories() override {
@@ -638,10 +643,12 @@ struct RootVisualsTab final : Tab {
             place(bomb_items.category, 12, 0, 12);
             place(other_items.category, 12, 12, 12);
         } else {
-            place(models.category(), 0, 0, 24); place(player.category(), 12, 0, 24);
+            place(models.category(), 12, 0, selector.selected == 0 ? 16 : 24);
+            place(player.category(), 0, 0, 24);
         }
-        place(local_preview, 12, 0, 24);
-        place(teammate_player, 12, 0, 24);
+        place(enemy_other, 12, 16, 8);
+        place(local_preview, 0, 0, 24);
+        place(teammate_player, 0, 0, 24);
         Tab::layout_categories();
     }
     void select_group(unsigned group) {
@@ -685,6 +692,7 @@ struct RootVisualsTab final : Tab {
         for (auto& material : effect_materials) material->sync();
         for (auto& pair : color_pairs) pair->sync();
         player.category().set_visible(selector.selected == 0);
+        enemy_other.set_visible(selector.selected == 0);
         teammate_player.set_visible(selector.selected == 1);
         local_preview.set_visible(local);
         models.category().set_visible(!weapon);

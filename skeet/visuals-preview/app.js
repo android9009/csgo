@@ -102,10 +102,13 @@ function espFields() {
     result+=checkbox('Glow',{color:true})+checkbox('Line of sight',{color:true})+checkbox('Visualize sounds',{color:true})+checkbox('Out of FOV arrow',{color:true});
     if(active('Out of FOV arrow')) result+=slider('Arrow size',12,1,30,'')+slider('Arrow distance',100,1,100,'%');
     result+=checkbox('Hit marker')+checkbox('Hit marker sound')+checkbox('Visualize aimbot',{color:true})+checkbox('Visualize aimbot (safe point)',{color:true});
-    result+=checkbox('Shared ESP',{bind:true});
-    if(active('Shared ESP')) result+=checkbox('Shared ESP with other team')+checkbox('Restrict shared ESP updates');
   }
   return result;
+}
+function sharedEspPanel(){
+  let out=checkbox('Shared ESP',{bind:true});
+  if(active('Shared ESP')) out+=checkbox('Shared ESP with other team')+checkbox('Restrict shared ESP updates');
+  return out;
 }
 function worldPanel(){
   let out=checkbox('Night mode',{color:active('Night mode')})+checkbox('Weather');
@@ -284,7 +287,7 @@ function render() {
     panels.innerHTML=`<div class="panel-column">${group('Weapon',weaponPanel(),'weapon')}${group('Grenades',grenadePanel(),'dropped-grenades')}</div><div class="panel-column">${group('C4',bombPanel(),'c4')}${group('Hostages',worldOtherPanel(),'world-items')}</div>`;
   } else {
     const model=state.tab==='Enemy'?enemyModels():state.tab==='Teammate'?teamModels():localModels();
-    panels.innerHTML=`<div class="panel-column">${group('Colored models',model)}</div><div class="panel-column">${group(state.tab==='Local'?'Player ESP (preview only)':'Player ESP',espFields())}</div>`;
+    panels.innerHTML=`<div class="panel-column">${group(state.tab==='Local'?'Player ESP (preview only)':'Player ESP',espFields())}</div><div class="panel-column">${group('Colored models',model,state.tab==='Enemy'?'enemy-models':'full')}${state.tab==='Enemy'?group('Other ESP',sharedEspPanel(),'enemy-other'):''}</div>`;
   }
   [...panels.querySelectorAll('.controls')].forEach((x,i)=>{x.scrollTop=scrolls[i]||0});
 }

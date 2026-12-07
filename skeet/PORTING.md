@@ -126,3 +126,7 @@ changer, and Thirdperson options. Existing FOV sliders use their original
 config values. The newly added Viewmodel and Thirdperson controls are UI-only:
 they are not saved and do not change the game. Popup interaction and visual
 layout have not been verified in the game.
+
+In Enemy, Teammate and Local, Player ESP is left and Colored models is
+right. Enemy additionally has Other ESP below Colored models, containing
+the original Shared ESP settings and hotkey.
