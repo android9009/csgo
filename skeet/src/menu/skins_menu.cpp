@@ -267,6 +267,19 @@ void SkinsMenu::rebuild_skin_list() { // 0x434084F0
     skin_->set_options(&entries);
     skin_->config_loaded();
 }
+std::int32_t SkinsMenu::selected_paintkit() const noexcept {
+    return skin_ && skin_->value ? *skin_->value : -1;
+}
+bool SkinsMenu::choose_paintkit(std::uint16_t item, std::uint16_t paint) {
+    if (!catalog_.available()) return false;
+    const auto choices = catalog_.paintkits(item);
+    if (std::find(choices.begin(), choices.end(), paint) == choices.end()) return false;
+    select_weapon(item, selected_team_);
+    if (!skin_->value) return false;
+    *skin_->value = paint;
+    skin_->value_changed(); // existing refresh callback and original config record
+    return true;
+}
 void SkinsMenu::team_changed(void* p, Widget&) {
     auto& s = *static_cast<SkinsMenu*>(p);
     s.select_team(s.selected_team_);

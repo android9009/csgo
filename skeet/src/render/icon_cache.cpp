@@ -178,6 +178,9 @@ public:
                 success =
                     invoke_decoder(decoder, format, bytes.data(),
                                    static_cast<std::int32_t>(bytes.size()), buffer, width, height);
+            if (success && (width <= 0 || height <= 0 ||
+                std::uint64_t(width) * std::uint64_t(height) > 16u * 1024u * 1024u))
+                success = false;
             if (success) {
                 const auto count = std::uint32_t(width) * std::uint32_t(height);
                 output.resize(count);
@@ -190,8 +193,11 @@ public:
                         std::memcpy(output.data(), buffer.memory + buffer.get - buffer.offset,
                                     length);
                     buffer.get += static_cast<std::int32_t>(length);
-                } else
+                } else {
                     buffer.error |= 2;
+                    success = false;
+                    output.clear();
+                }
             }
         } catch (...) {
             if (buffer.grow_size >= 0 && buffer.memory)
@@ -335,6 +341,84 @@ std::int32_t IconCache::load_svg(const std::string& path, std::int32_t height,
     runtime().renderer.update_texture(std::uint32_t(existing), width, height,
                                       std::as_bytes(std::span(rgba)));
     return existing;
+}
+namespace {
+// Inventory thumbnails use game-provided PNGs. Validate the header before the
+// engine decoder can allocate an unbounded image buffer.
+bool skin_png_dimensions(std::span<const std::byte> bytes, std::int32_t& width,
+                         std::int32_t& height) noexcept {
+    constexpr unsigned char signature[]{137,80,78,71,13,10,26,10};
+    if (bytes.size() < 24 || std::memcmp(bytes.data(), signature, sizeof(signature)) ||
+        std::memcmp(bytes.data() + 12, "IHDR", 4)) return false;
+    const auto number = [&](std::size_t i) {
+        return (std::uint32_t(bytes[i]) << 24) | (std::uint32_t(bytes[i + 1]) << 16) |
+               (std::uint32_t(bytes[i + 2]) << 8) | std::uint32_t(bytes[i + 3]);
+    };
+    const auto w = number(16), h = number(20);
+    if (!w || !h || w > 2048 || h > 2048 || std::uint64_t(w) * h > 1024 * 1024) return false;
+    width = std::int32_t(w); height = std::int32_t(h);
+    return true;
+}
+}
+void IconCache::begin_skin_image_frame() noexcept {
+    if (++skin_frame_ == 0) {
+        skin_frame_ = 1;
+        for (auto& image : skin_images_) image.frame = 0;
+    }
+}
+bool IconCache::load_skin_image(const std::string& path, bool& load_budget, CachedIcon& output) {
+    if (!runtime_bound() || path.empty() || path.size() > 512 ||
+        path.rfind("resource/flash/econ/", 0) != 0 || path.find("..") != std::string::npos ||
+        path.find('\\') != std::string::npos) return false;
+    auto found = std::find_if(skin_images_.begin(), skin_images_.end(),
+                              [&](const auto& entry) { return entry.path == path; });
+    if (found != skin_images_.end()) {
+        found->used = ++skin_clock_; found->frame = skin_frame_;
+        if (found->failed) return false;
+        output = {found->texture, found->width, found->height};
+        return found->texture >= 0;
+    }
+    if (!load_budget) return false;
+    auto victim = skin_images_.end();
+    for (auto it = skin_images_.begin(); it != skin_images_.end(); ++it) {
+        if (!it->path.empty() && it->frame == skin_frame_) continue;
+        if (victim == skin_images_.end() || it->path.empty() || it->used < victim->used) victim = it;
+        if (it->path.empty()) break;
+    }
+    if (victim == skin_images_.end()) return false;
+    load_budget = false;
+    // Use the exact VBaseFileSystem slots, with a strict byte limit and RAII close.
+    auto* files = runtime().bindings.filesystem;
+    if (!files || !runtime().bindings.images.png) return false;
+    auto* file = engine::invoke<void*>(files, 2, path.c_str(), "rb", "GAME");
+    std::vector<std::byte> bytes;
+    if (file) {
+        struct CloseFile { void* files; void* file; ~CloseFile() { engine::invoke<void>(files, 3, file); } } close{files, file};
+        const auto length = engine::invoke<std::uint32_t>(files, 7, file);
+        if (length && length <= 8u * 1024u * 1024u) {
+            bytes.resize(length);
+            if (engine::invoke<std::int32_t>(files, 0, bytes.data(), length, file) != std::int32_t(length))
+                bytes.clear();
+        }
+    }
+    std::int32_t width = 0, height = 0;
+    std::vector<std::uint32_t> pixels;
+    bool success = skin_png_dimensions(bytes, width, height) &&
+                   runtime().rasterizer.decode(ImageFormat::png, bytes, width, height, pixels) &&
+                   width > 0 && height > 0 && std::uint64_t(width) * height <= 1024 * 1024 &&
+                   pixels.size() == std::size_t(width) * std::size_t(height);
+    victim->path = path; victim->used = ++skin_clock_; victim->frame = skin_frame_;
+    victim->failed = !success;
+    if (!success) return false;
+    for (auto& pixel : pixels) pixel = swapped_pixel(pixel);
+    auto& renderer = runtime().renderer;
+    if (victim->texture < 0)
+        victim->texture = std::int32_t(renderer.create_texture(0, width, height, std::as_bytes(std::span(pixels))));
+    else
+        renderer.update_texture(std::uint32_t(victim->texture), width, height, std::as_bytes(std::span(pixels)));
+    victim->width = width; victim->height = height;
+    output = {victim->texture, width, height};
+    return true;
 }
 std::int32_t IconCache::cached_texture(std::uint16_t definition) const noexcept {
     const auto index = normalized_definition(definition);

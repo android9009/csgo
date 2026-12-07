@@ -17,6 +17,8 @@ public:
     void append_team_config(std::vector<ConfigDescriptor*>&) const;
     void select_team(std::int32_t team);
     void rebuild_skin_list();
+    bool choose_paintkit(std::uint16_t item, std::uint16_t paint);
+    std::int32_t selected_paintkit() const noexcept;
     void initialize_schema_options();
     void rebuild_glove_paint_list();
     void activate(); // 0x4331FB95

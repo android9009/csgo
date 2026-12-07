@@ -98,6 +98,11 @@ public:
     esp::WeaponIconProvider weapon_provider() noexcept;
     RageSelectorIconProvider selector_provider() noexcept;
     ImageRasterizer& image_rasterizer();
+    // Call once before submitting a skin grid. An eviction never overwrites a
+    // texture already referenced by that grid's current render queue.
+    void begin_skin_image_frame() noexcept;
+    bool load_skin_image(const std::string& path, bool& load_budget, CachedIcon& output);
+
 
 private:
     struct Runtime {
@@ -111,5 +116,14 @@ private:
     std::vector<std::byte> read_game_file(const std::string& path);
     std::optional<Runtime> runtime_;
     std::array<std::int32_t, 65> textures_{};
+    struct SkinImage {
+        std::string path;
+        std::int32_t texture = -1, width = 0, height = 0;
+        std::uint64_t used = 0, frame = 0;
+        bool failed = false;
+    };
+    std::array<SkinImage, 64> skin_images_{};
+    std::uint64_t skin_frame_ = 0, skin_clock_ = 0;
+
 };
 } // namespace skeet::ui
