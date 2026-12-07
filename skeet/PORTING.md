@@ -178,3 +178,12 @@ uses Source pitch/yaw/roll order. XYZ and rotation settings persist. No new
 inline detour or guessed bob offsets are installed. Neither this hook nor its
 interactions with animations have been tested in game. FOV still uses the
 restricted ConVar path; bob/ladder/landing modifiers remain unimplemented.
+
+Local live-player ESP is now gated by the existing CInput slot-32
+thirdperson query; a missing input interface fails closed. The weapon viewmodel
+material has a saved two-bit perspective selection (first, third; default
+both for compatibility): first-person viewmodels and local-owned world-weapon
+models are gated separately, without changing other players' weapons or hands.
+Third-person weapon chams still require the engine to submit that model.
+Health numbers are right-aligned to the left of the bar. These changes have
+not been verified in game.

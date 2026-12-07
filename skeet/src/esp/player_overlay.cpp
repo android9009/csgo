@@ -57,7 +57,7 @@ void draw_health(ui::RenderQueue& q, Rectangle b, i32 health, i32 threshold, std
     q.rectangle({sub(b.x, 6), sub(b.y, 1), 4, empty, background});
     q.rectangle({sub(b.x, 5), add(b.y, empty), 2, filled, color});
     if (value <= threshold || health > 100)
-        q.text(sub(b.x, 7), add(b.y, add(empty, 1)), number_color, 0x14, 0, decimal(health));
+        q.text(sub(b.x, 9), sub(b.y, 3) + empty, number_color, 0x84, 0, decimal(health));
 }
 
 void draw_name(ui::RenderQueue& q, Rectangle b, std::u16string_view text, std::uint32_t color,

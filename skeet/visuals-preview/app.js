@@ -3,7 +3,7 @@
 const state = {
   section: 'Visuals', tab: 'Enemy', visualsTab: 'Enemy', miscTab: 'Main',
   data: {Enemy: {Enable: true}, Teammate: {Enable: true}, Local: {}, Weapon: {"Weapon enable": true}, World: {}, Misc: {"Auto-accept matchmaking": true}},
-  colors: {}, selects: {}, multiselects: {'Misc:multi:Air strafe direction':['View angles']}, keys: {}, modes: {},
+  colors: {}, selects: {}, multiselects: {'Misc:multi:Air strafe direction':['View angles'], 'Local:multi:Weapon viewmodel in':['First person','Third person']}, keys: {}, modes: {},
 };
 const panels = document.querySelector('#panels');
 const tabs = document.querySelector('#tabs');
@@ -91,7 +91,7 @@ function modelGroup(name, behind=false, duration=false, displayName=name) {
 function group(title, content, classes='full') {return `<fieldset class="group ${classes}"><legend>${esc(title)}</legend><div class="controls">${content}</div></fieldset>`}
 function enemyModels(){return modelGroup('Player',true)+modelGroup('On shot',false,true)+modelGroup('Backtrack')+modelGroup('Ragdolls')+checkbox('Disable model occlusion')}
 function teamModels(){return modelGroup('Teammate',true)+modelGroup('Ragdolls')+checkbox('Disable model occlusion')}
-function localModels(){return modelGroup('Local player')+multi('Local player transparency',['Grenade','Scoped'])+modelGroup('Local player fake')+modelGroup('Hands')+modelGroup('Weapon viewmodel')}
+function localModels(){return modelGroup('Local player')+multi('Local player transparency',['Grenade','Scoped'])+modelGroup('Local player fake')+modelGroup('Hands')+modelGroup('Weapon viewmodel')+multi('Weapon viewmodel in',['First person','Third person'])}
 function espFields() {
   let result=checkbox('Enable',{bind:true});
   if(state.tab==='Enemy') result+=checkbox('Dormant');

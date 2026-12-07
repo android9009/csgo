@@ -1,3 +1,4 @@
+#include "skeet/esp/viewmodel_views.hpp"
 #include "skeet/effects/model_render.hpp"
 #include "skeet/effects/model_entity_relationships.hpp"
 #include "skeet/engine/native_data_image.hpp"
@@ -419,14 +420,15 @@ void ModelRenderRuntime::apply_single_pass(void* studio, std::size_t group) {
     limit_alpha(studio, groups[group]->primary_color.value);
 }
 bool ModelRenderRuntime::draw_viewmodel(void* studio, const ModelDrawArguments& args,
-                                        RenderedModel category) {
+                                        RenderedModel category, bool thirdperson) {
     if (category != RenderedModel::hands && category != RenderedModel::viewmodel)
         return false;
     const auto saved = save_state(studio);
     if (category == RenderedModel::hands) {
         if (settings.hands.enabled.value)
             apply_single_pass(studio, 5);
-    } else if (settings.weapon_viewmodel.enabled.value) {
+    } else if (settings.weapon_viewmodel.enabled.value && !thirdperson &&
+               esp::viewmodel_view_enabled(settings.weapon_viewmodel_views.value, false)) {
         const auto* model = read<const std::byte*>(args.info, 0);
         std::uint32_t hash = 0;
         if (model) {
@@ -462,7 +464,7 @@ bool ModelRenderRuntime::teammate(void* entity, const ModelEntityBindings& b) {
     return model_teammate(entity, b);
 }
 bool ModelRenderRuntime::draw_weapon(void* studio, const ModelDrawArguments& args,
-                                     RenderedModel category, const ModelEntityBindings& b) {
+                                     RenderedModel category, const ModelEntityBindings& b, bool thirdperson) {
     if (category == RenderedModel::unowned_weapon) {
         auto* renderable = read<std::byte*>(args.info, 0x18);
         auto* entity = renderable ? renderable - 4 : nullptr;
@@ -521,7 +523,8 @@ bool ModelRenderRuntime::draw_weapon(void* studio, const ModelDrawArguments& arg
         entity = static_cast<std::byte*>(invoke<void*>(b.entity_list, 4, handle));
     }
     if (entity && entity == b.local_player) {
-        if (settings.weapon_viewmodel.enabled.value)
+        if (settings.weapon_viewmodel.enabled.value && thirdperson &&
+            esp::viewmodel_view_enabled(settings.weapon_viewmodel_views.value, true))
             apply_single_pass(studio, 6);
     } else if (settings.weapons.enabled.value) {
         if (!entity || !teammate(entity, b) || settings.teammate.enabled.value)
@@ -767,8 +770,8 @@ void ModelRenderRuntime::draw_model(void* studio, const ModelDrawArguments& args
             }
         }
         const auto category = classify(args.info, frame.classification);
-        if (draw_viewmodel(studio, args, category) ||
-            draw_weapon(studio, args, category, frame.entities))
+        if (draw_viewmodel(studio, args, category, frame.camera_thirdperson) ||
+            draw_weapon(studio, args, category, frame.entities, frame.camera_thirdperson))
             return;
         auto* renderable = read<std::byte*>(args.info, 0x18);
         auto* entity = renderable ? renderable - 4 : nullptr;

@@ -1,6 +1,7 @@
 #include "skeet/esp/frame.hpp"
 #include "skeet/esp/world_engine.hpp"
 #include "skeet/esp/player_engine.hpp"
+#include "skeet/engine/interface_call.hpp"
 #include "detail.hpp"
 #include <cstring>
 
@@ -67,7 +68,9 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
     draw_dropped_grenades(queue, dropped_grenades, c.world_config, c.dropped, c.entities);
     // Local ESP is independent of the enemy/teammate paths, which intentionally
     // reject the current view player. Draw only a live, actual local entity.
-    if (c.local_config && c.local_config->enabled.value &&
+    const bool local_thirdperson = c.camera_input && *c.camera_input &&
+        engine::invoke<std::int32_t>(*c.camera_input, 32, std::int32_t(-1)) != 0;
+    if (local_thirdperson && c.local_config && c.local_config->enabled.value &&
         hotkey_active(c.local_config->activation.value.binding, c.keys)) {
         auto* local = c.players.local();
         if (local && local == initial_view && c.players.is_player(*local) &&

@@ -29,6 +29,7 @@ constexpr Requirement colored_models_settings[] = {
     {0x3FC208C1, ConfigType::integer}, {0x17C5B91A, ConfigType::integer},
     {0x1A07B48F, ConfigType::integer}, {0xB7360BA6, ConfigType::integer},
     {0x2A1FA11A, ConfigType::integer}, {0x118A8443, ConfigType::integer},
+    {0x72F77C01, ConfigType::integer},
 };
 const std::vector<ComboBoxOption> materials = {
     {u"Default", 0}, {u"Solid", 1},  {u"Shaded", 2},   {u"Metallic", 3},
@@ -97,6 +98,10 @@ ColoredModelsMenu::ColoredModelsMenu(Tab& tab, ConfigRegistries& settings,
     enabled_changed(&hands, *hands.primary); // 0x433E520A
     auto& viewmodel = group(6, u"Weapon viewmodel", 0xDA411D58, 0x75A868A4, 0x2A1FA11A, 0x1C678B92);
     enabled_changed(&viewmodel, *viewmodel.primary); // 0x433F9C51
+    auto& perspectives = add<MultiSelect>(category_, 0x72F77C01, u"Weapon viewmodel in",
+                                           value<IntegerConfig>(settings, 0x72F77C01), identities, false);
+    perspectives.add_option("First person", 1);
+    perspectives.add_option("Third person", 2);
     auto& weapons = group(7, u"Weapons", 0x92EBAD93, 0x83BE3FA7, 0x118A8443, 0x6D66C717);
     enabled_changed(&weapons, *weapons.primary); // 0x433A121B
     checkbox(0x8E0781AE, u"Disable model occlusion");
@@ -115,7 +120,7 @@ ColoredModelsMenu::ColoredModelsMenu(Tab& tab, ConfigRegistries& settings,
         0x6670DB4D, 0x9201E7ED, 0x3B28B0E5, 0x9436ECB4, 0x3EA36C3A,
         0x96DB2E1C, 0xA98CEAE8, 0x3FC208C1, 0xF50A4300,
         0xE8407B64, 0x5A93F490, 0xB7360BA6, 0x2926F5DE,
-        0xDA411D58, 0x75A868A4, 0x2A1FA11A, 0x1C678B92,
+        0xDA411D58, 0x75A868A4, 0x2A1FA11A, 0x1C678B92, 0x72F77C01,
         0x92EBAD93, 0x83BE3FA7, 0x118A8443, 0x6D66C717, 0xE217C264, 0x84830790};
     category_.elements.clear();
     for (auto hash : order) category_.elements.push_back(find(hash));
@@ -133,7 +138,7 @@ void ColoredModelsMenu::select_visual_group(unsigned group) {
     constexpr std::uint32_t local[] = {0x6670DB4D, 0x9201E7ED, 0x3B28B0E5, 0x9436ECB4,
         0x3EA36C3A, 0x96DB2E1C, 0xA98CEAE8, 0x3FC208C1, 0xF50A4300,
         0xE8407B64, 0x5A93F490, 0xB7360BA6, 0x2926F5DE,
-        0xDA411D58, 0x75A868A4, 0x2A1FA11A, 0x1C678B92};
+        0xDA411D58, 0x75A868A4, 0x2A1FA11A, 0x1C678B92, 0x72F77C01};
     constexpr std::uint32_t world[] = {0x92EBAD93, 0x83BE3FA7, 0x118A8443,
         0x6D66C717, 0xE217C264, 0x84830790};
     const std::span<const std::uint32_t> choices[] = {enemy, team, local, world};

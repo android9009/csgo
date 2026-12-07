@@ -1,4 +1,5 @@
 #include "skeet/effects/model_hooks.hpp"
+#include "skeet/engine/interface_call.hpp"
 #include "skeet/effects/bullet_impact_command_owner.hpp"
 #include "skeet/anti_aim/command_owner.hpp"
 #include <bit>
@@ -164,7 +165,9 @@ void ModelRenderHooks::draw(void* studio, const ModelDrawArguments& args) {
                                inputs_.bone_runtime,
                                inputs_.shot_entity_handle,
                                &inputs_.shot,
-                               world_.settings.wall_transparency.value};
+                               world_.settings.wall_transparency.value,
+                               inputs_.camera_input && engine::invoke<std::int32_t>(
+                                   inputs_.camera_input, 32, std::int32_t(-1)) != 0};
     models_.draw_model(studio, args, frame);
 }
 void ModelRenderHooks::unoccluded(void* list, void* view) {

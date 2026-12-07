@@ -236,6 +236,7 @@ struct ModelDrawFrame {
     std::uint32_t shot_entity_handle; // 0x4346D674; -1 means absent
     const ModelShotState* shot; // null means the native shot vector is empty
     std::int32_t wall_transparency; // shared effects descriptor 0x9B4090D9
+    bool camera_thirdperson = false;
 };
 struct LocalTransparencyInterfaces {
     void* input;
@@ -341,13 +342,13 @@ public:
     void apply_single_pass(void* studio_render, std::size_t group);
     // Complete hands/viewmodel branches of 0x433E655C, including the two
     // material-index overrides and save/draw/restore owner sequence.
-    bool draw_viewmodel(void* studio_render, const ModelDrawArguments&, RenderedModel category);
+    bool draw_viewmodel(void* studio_render, const ModelDrawArguments&, RenderedModel category, bool thirdperson);
     // 0x434181CD and dependencies 0x43359AFA / 0x4339EF8C, valid entity contract.
     static bool teammate(void* entity, const ModelEntityBindings&);
     // Complete owned/world-weapon branches of 0x433E655C, including walking
     // the move-parent chain and using the viewmodel settings for local owners.
     bool draw_weapon(void* studio_render, const ModelDrawArguments&, RenderedModel,
-                     const ModelEntityBindings&);
+                     const ModelEntityBindings&, bool thirdperson);
     // Complete 0x43327FF7. Capture of the shot's matrices/origin/expiry belongs
     // to the event owner; the native draw helper only consumes this state.
     void draw_on_shot(void* studio_render, const ModelDrawState& saved,

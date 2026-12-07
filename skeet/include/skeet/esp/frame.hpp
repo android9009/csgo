@@ -60,6 +60,7 @@ struct EspFrameInputs {
     const skeet::players::State& player_adjustments;
     PlayerEspConfig* teammate_config = nullptr;
     PlayerEspConfig* local_config = nullptr;
+    void* const* camera_input = nullptr;
 };
 struct EspFrameContext : EspFrameInputs {
     EspFrameContext(EspFrameInputs input, EnginePlayers& source, WorldEntityEngine& world)
