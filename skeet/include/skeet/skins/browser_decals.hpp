@@ -1,4 +1,5 @@
 #pragma once
+#include "skeet/config.hpp"
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -9,6 +10,15 @@ struct BrowserDecalRecord {
     std::array<std::uint32_t, 5> kits{};
 };
 using BrowserDecals = std::array<BrowserDecalRecord, 128>;
+inline constexpr std::uint32_t browser_decals_hash = 0x72F78023u;
+inline const BrowserDecals* find_browser_decals_config(ConfigLink* registry) noexcept {
+    if (!registry) return nullptr;
+    auto* link = find_config(*registry, browser_decals_hash);
+    if (!link) return nullptr;
+    auto* descriptor = static_cast<ConfigDescriptor*>(link);
+    if (descriptor->type != ConfigType::integer_array || descriptor->serialized_size != sizeof(BrowserDecals)) return nullptr;
+    return &static_cast<ConfigValue<BrowserDecals>*>(descriptor)->value;
+}
 inline std::optional<std::size_t> find_browser_decals(const BrowserDecals& data, int definition, int paint) noexcept {
     if (definition <= 0 || paint < 0) return {};
     for (std::size_t i = 0; i < data.size(); ++i)

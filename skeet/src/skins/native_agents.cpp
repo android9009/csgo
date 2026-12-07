@@ -1,7 +1,7 @@
 #include "skeet/skins/native_agents.hpp"
 #include "skeet/network/data_update_observers.hpp"
 #include "skeet/skins/browser_inventory.hpp"
-#include "skeet/skins/sticker_runtime.hpp"
+#include "skeet/skins/browser_decals.hpp"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>

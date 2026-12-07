@@ -2,7 +2,6 @@
 #include "skeet/engine/unload.hpp"
 #include "skeet/menu/skins_menu.hpp"
 #include "skeet/skins/native_agents.hpp"
-#include "skeet/skins/native_inventory.hpp"
 #include <cstring>
 
 namespace skeet::client {
@@ -26,11 +25,6 @@ void* register_entity_update_receiver(engine::OwnerRegistry& registry, void* obj
 }
 void dispatch_entity_update(void* object, std::uintptr_t incoming, EntityUpdateGlobals& globals,
                             const EntityUpdateBindings& bindings, ui::SkinsMenu& skins_menu) {
-    // Publish before the engine processes the update: material generation may
-    // query sticker attributes inside the original call, not just after it.
-    const auto pre_index = engine::invoke<std::int32_t>(bindings.engine_client, 12);
-    auto* pre_local = engine::invoke<void*, std::int32_t>(bindings.entity_list, 3, pre_index);
-    skins::prepare_local_weapon_stickers(pre_local);
     globals.phase = 1;
     apply_patches(globals.patches, true, bindings.exchange);
     //433205F9..4332061C rereads the installed metadata after the first patch
@@ -56,7 +50,6 @@ void dispatch_entity_update(void* object, std::uintptr_t incoming, EntityUpdateG
     // The concrete registry captures its range after the team-menu update and
     // directly invokes the recovered bodies for the registered native tables.
     globals.receivers.update_entities(local, incoming);
-    skins::prepare_local_weapon_stickers(local);
     skins::update_local_agent_patches(local);
     globals.phase = 4;
 }

@@ -2,7 +2,7 @@
 #include "skeet/misc/viewmodel_lua_override.hpp"
 #include "skeet/skins/browser_counters.hpp"
 #include "skeet/skins/browser_decals.hpp"
-#include "skeet/skins/sticker_runtime.hpp"
+#include "skeet/skins/browser_decals.hpp"
 #include "skeet/misc/console_filter.hpp"
 #include "skeet/misc/thirdperson_distance.hpp"
 #include "skeet/misc/viewmodel_adjustment.hpp"
@@ -1598,7 +1598,8 @@ struct SkinWeaponBrowser final : Widget {
         draft = {item, paint, 100, 0, 0};
         draft_counter = 0;
         draft_decals = {};
-        if (const auto found=skins::find_browser_decals(decals.value,item,paint)) draft_decals=decals.value[*found].kits;
+        if (skins::browser_is_agent(item))
+            if (const auto found=skins::find_browser_decals(decals.value,item,paint)) draft_decals=decals.value[*found].kits;
         if (const auto found=skins::find_team_attributes(team_attributes.value,item,paint,selected_side)) {
             const auto& saved=team_attributes.value[*found];
             draft.quality=std::clamp(saved.quality,0,100); draft.seed=std::clamp(saved.seed,0,1000);
@@ -1622,8 +1623,9 @@ struct SkinWeaponBrowser final : Widget {
         auto next_decals=decals.value;
         if (!already_owned && !skins::browser_add(next_inventory,draft)) return false;
         if (!skins::set_team_attributes(next_attributes,draft,selected_side,draft_counter)) return false;
-        for (std::size_t i=0;i<draft_decals.size();++i)
-            if (!skins::set_browser_decal(next_decals,draft.definition,draft.paint,i,draft_decals[i])) return false;
+        if (skins::browser_is_agent(draft.definition))
+            for (std::size_t i=0;i<draft_decals.size();++i)
+                if (!skins::set_browser_decal(next_decals,draft.definition,draft.paint,i,draft_decals[i])) return false;
         // Publish settings before refresh so the game sees the chosen decals.
         const auto previous_inventory=inventory.value;
         const auto previous_attributes=team_attributes.value;
@@ -1641,15 +1643,12 @@ struct SkinWeaponBrowser final : Widget {
         changed();
     }
     int decal_count() const {
-        if (skins::browser_is_agent(draft.definition)) return 3;
-        if (draft.definition <= 0 || draft.definition >= 500 || no_attributes(draft.definition)) return 0;
-        return draft.definition == 11 || draft.definition == 64 ? 5 : 4;
+        return skins::browser_is_agent(draft.definition) ? 3 : 0;
     }
     std::vector<std::uint32_t> decal_options() const {
         std::vector<std::uint32_t> result;
-        const bool patch = skins::browser_is_agent(draft.definition);
         for (const auto& [id, kit] : catalog.image_catalog().decals) {
-            if (kit.patch != patch || (!patch && kit.name.starts_with("spray_"))) continue;
+            if (!kit.patch) continue;
             result.push_back(id);
         }
         return result;
@@ -1662,7 +1661,7 @@ struct SkinWeaponBrowser final : Widget {
         const auto it = choices.find(id);
         if (it == choices.end()) return;
         const auto& d = it->second;
-        const std::string path = std::string("resource/flash/econ/") + (d.patch ? "patches/" : "stickers/") + d.material + ".png";
+        const std::string path = std::string("resource/flash/econ/patches/") + d.material + ".png";
         CachedIcon image;
         if (!icons.load_skin_image(path, budget, image) || image.width <= 0 || image.height <= 0) return;
         const auto factor = std::min(float(std::max(1,width))/float(image.width), float(std::max(1,height))/float(image.height));
@@ -1982,7 +1981,7 @@ struct SkinItemPanel final : Widget {
         }
         const int decal_count = browser.decal_count();
         if (decal_count) {
-            q.text(x+px(2),y+buttons_y()-px(48),0xff999999,0,w-px(4),u"Experimental");
+            q.text(x+px(2),y+buttons_y()-px(48),0xff999999,0,w-px(4),u"Patches");
             bool image_budget = true;
             for (int i=0;i<decal_count;++i) {
                 const int left=w*i/decal_count, right=w*(i+1)/decal_count;
