@@ -6,6 +6,7 @@ namespace skeet::ui {
 using namespace menu_detail;
 namespace {
 constexpr Requirement other_esp_settings[] = {
+    {0x5086BCF5, ConfigType::boolean}, {0x0CE14F5A, ConfigType::boolean},
     {0x72F77F01, ConfigType::boolean}, {0xD7CD1B0B, ConfigType::boolean}, {0x25B4B670, ConfigType::boolean},
     {0xEDF6C582, ConfigType::boolean}, {0x78A1B150, ConfigType::boolean},
     {0xAD37A2EB, ConfigType::boolean}, {0xF2937E07, ConfigType::boolean},
@@ -27,12 +28,18 @@ struct IndicatorToggle final : Checkbox {
     std::uint32_t windows = 0;
     MultiSelect* windows_control = nullptr;
     MultiSelect* features_control = nullptr;
+    MultiSelect* watermark_control = nullptr;
+    MultiSelect* logs_control = nullptr;
+    Checkbox* logs_saved_control = nullptr;
     IndicatorToggle(Widget* owner, WidgetIdentities& ids)
         : Checkbox(owner, u"Indicators", &enabled_state, ids) { script_skip = true; }
     void update_visibility() {
         if (!windows_control || !features_control) return;
         windows_control->set_visible(enabled_state != 0);
         features_control->set_visible(enabled_state != 0);
+        if (watermark_control) watermark_control->set_visible(enabled_state && (windows & 4));
+        if (logs_control) logs_control->set_visible(enabled_state && (windows & 8));
+        if (logs_saved_control) logs_saved_control->set_visible(false);
     }
     void config_loaded() override { Checkbox::config_loaded(); update_visibility(); }
     void value_changed() override { Checkbox::value_changed(); update_visibility(); }
@@ -41,13 +48,15 @@ struct IndicatorWindows final : MultiSelect {
     IndicatorToggle& toggle;
     std::uint8_t* spectators;
     std::uint8_t* watermark;
+    std::uint8_t* logs;
     IndicatorWindows(Widget* owner, IndicatorToggle& group, std::uint8_t* value,
-                     std::uint8_t* watermark_value, WidgetIdentities& ids)
-        : MultiSelect(owner, u"Windows", &group.windows, ids, false), toggle(group), spectators(value), watermark(watermark_value) {
+                     std::uint8_t* watermark_value, std::uint8_t* logs_value, WidgetIdentities& ids)
+        : MultiSelect(owner, u"Windows", &group.windows, ids, false), toggle(group), spectators(value), watermark(watermark_value), logs(logs_value) {
         script_skip = true;
         add_option("Spectators", 1);
         add_option("Hotkeys", 2);
         add_option("Watermark", 4);
+        add_option("Logs", 8);
         config_loaded();
     }
     void config_loaded() override {
@@ -55,11 +64,38 @@ struct IndicatorWindows final : MultiSelect {
         else toggle.windows &= ~std::uint32_t(1);
         if (*watermark) toggle.windows |= 4;
         else toggle.windows &= ~std::uint32_t(4);
+        if (*logs) toggle.windows |= 8;
+        else toggle.windows &= ~std::uint32_t(8);
         MultiSelect::config_loaded();
+        toggle.update_visibility();
     }
     void value_changed() override {
         *spectators = (toggle.windows & 1) != 0;
         *watermark = (toggle.windows & 4) != 0;
+        *logs = (toggle.windows & 8) != 0;
+        MultiSelect::value_changed();
+        toggle.update_visibility();
+    }
+};
+
+struct LogOptions final : MultiSelect {
+    std::uint32_t bits = 0;
+    std::uint8_t* purchases;
+    std::uint8_t* damage;
+    LogOptions(Widget* owner, std::uint8_t* p, std::uint8_t* d, WidgetIdentities& ids)
+        : MultiSelect(owner, u"Log options", &bits, ids, false), purchases(p), damage(d) {
+        script_skip = true;
+        add_option("Weapon purchases", 1);
+        add_option("Damage dealt", 2);
+        config_loaded();
+    }
+    void config_loaded() override {
+        bits = (*purchases ? 1u : 0u) | (*damage ? 2u : 0u);
+        MultiSelect::config_loaded();
+    }
+    void value_changed() override {
+        *purchases = (bits & 1) != 0;
+        *damage = (bits & 2) != 0;
         MultiSelect::value_changed();
     }
 };
@@ -69,6 +105,8 @@ struct IndicatorWindows final : MultiSelect {
 OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities)
     : tab_(tab), category_(&tab, u"Other ESP", {12, 12, 0, 12}, 9, true, identities) {
     require_settings(settings, other_esp_settings);
+    initialize_boolean_config(settings.descriptors, logs_window_, 0x72F77F02u);
+    initialize_integer_config(settings.descriptors, watermark_options_, 0x72F77F03u, 0);
     storage_.reserve(std::size(other_esp_settings) + 1);
     bindings_.reserve(std::size(other_esp_settings) + 1);
     auto checkbox = [&](std::uint32_t hash, std::u16string_view label) -> Checkbox& {
@@ -114,7 +152,8 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
 
     auto& group = add<IndicatorToggle>(category_, 0, identities);
     auto& windows = add<IndicatorWindows>(category_, 0, group,
-        value<BooleanConfig>(settings, 0x38623779), value<BooleanConfig>(settings, 0x72F77F01), identities);
+        value<BooleanConfig>(settings, 0x38623779), value<BooleanConfig>(settings, 0x72F77F01),
+        &logs_window_.value, identities);
     auto& indicators =
         add<MultiSelect>(category_, 0x59A226C2, u"Feature indicators",
                          value<IntegerConfig>(settings, 0x59A226C2), identities, false);
@@ -127,8 +166,22 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     indicators.add_option("On shot anti-aim", 64);
     indicators.add_option("Minimum damage override", 256);
     indicators.add_option("Hitchance override", 512);
+    auto& watermark = add<MultiSelect>(category_, 0x72F77F03u, u"Watermark options",
+                                       &watermark_options_.value, identities, false);
+    watermark.script_skip = true;
+    for (auto [name, mask] : {std::pair{"Username", 1u}, {"Server IP", 2u},
+                              {"Connection", 4u}, {"Ping", 8u}, {"FPS", 16u},
+                              {"Packet loss", 32u}, {"Tickrate", 64u}, {"Time", 128u}})
+        watermark.add_option(name, mask);
+    auto& logs = add<LogOptions>(category_, 0, value<BooleanConfig>(settings, 0x5086BCF5),
+                                 value<BooleanConfig>(settings, 0x0CE14F5A), identities);
+    auto& logs_saved = add<Checkbox>(category_, 0x72F77F02u, u"", &logs_window_.value, identities);
+    logs_saved.script_skip = true;
+    group.logs_saved_control = &logs_saved;
     group.windows_control = &windows;
     group.features_control = &indicators;
+    group.watermark_control = &watermark;
+    group.logs_control = &logs;
     group.update_visibility();
     auto& shared = checkbox(0x0E533025, u"Shared ESP");
     add<HotkeyWidget>(category_, 0x7174D684, value<HotkeyConfig>(settings, 0x7174D684), true,
@@ -139,6 +192,8 @@ OtherEspMenu::OtherEspMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
     tab.categories.push_back(&category_);
 }
 OtherEspMenu::~OtherEspMenu() {
+    for (ConfigLink* link : {static_cast<ConfigLink*>(&logs_window_), static_cast<ConfigLink*>(&watermark_options_)})
+        if (link->previous && link->next) { link->previous->next = link->next; link->next->previous = link->previous; }
     std::erase(tab_.categories, &category_);
 }
 

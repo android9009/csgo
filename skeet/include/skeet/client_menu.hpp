@@ -125,6 +125,8 @@ private:
     Tab& tab_;
     Category category_;
     std::array<VisibilityLink, 4> dependencies_{};
+    BooleanConfig logs_window_;
+    IntegerConfig watermark_options_;
 };
 
 // VISUALS / Colored models, 0x434897F6..0x4348A2C7. All eight material

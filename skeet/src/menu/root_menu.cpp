@@ -1300,8 +1300,11 @@ struct RootMiscTab final : Tab {
             // Lua owns visibility of its dynamically appended widgets.
             const auto built_in = std::any_of(miscellaneous.controls().begin(), miscellaneous.controls().end(),
                 [control](const BoundControl& binding) { return binding.widget == control; });
-            if (built_in)
-                control->set_visible(selector.selected < 2 && general == (selector.selected == 1));
+            if (built_in) {
+                const bool moved_log = control == miscellaneous.find(0x5086BCF5u) ||
+                                       control == miscellaneous.find(0x0CE14F5Au);
+                control->set_visible(!moved_log && selector.selected < 2 && general == (selector.selected == 1));
+            }
         }
         // Reapply built-in dependencies, without changing Lua widget visibility.
         for (const auto& binding : miscellaneous.controls()) {

@@ -64,7 +64,7 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
     };
     auto tie = [&](std::size_t index, Checkbox& source, Widget& target) {
         target.set_visible(false);
-        dependencies_[index] = {&target, &source.tied};
+        dependencies_[index] = {&target, source.tied.next};
         source.tied.next = &dependencies_[index];
     };
     // Combat automation and grenade tools.

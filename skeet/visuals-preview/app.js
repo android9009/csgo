@@ -70,6 +70,7 @@ function openPopup(anchor, type) {
       state.multiselects[id]=old.includes(value) ? old.filter(v=>v!==value) : [...old,value];
       anchor.textContent=state.multiselects[id].join(', ') || '-';
       popup.querySelectorAll('[data-option]').forEach(item => item.setAttribute('aria-selected', String(state.multiselects[id].includes(item.dataset.option))));
+      if (id.endsWith(':multi:Windows')) { closePopup(); render(); }
     }
   });
   document.body.append(popup); popupAnchor=anchor; currentPopup=popup;
@@ -131,7 +132,10 @@ function otherPanel(){
   out+=checkbox('Inaccuracy overlay',{color:true})+checkbox('Recoil overlay')+checkbox('Crosshair')+checkbox('Penetration reticle');
   out+=checkbox('Indicators');
   if(active('Indicators')) {
-    out+=multi('Windows',['Spectators','Hotkeys','Watermark']);
+    out+=multi('Windows',['Spectators','Hotkeys','Watermark','Logs']);
+    const windows=state.multiselects[shared('multi:Windows')] || [];
+    if(windows.includes('Watermark')) out+=multi('Watermark options',['Username','Server IP','Connection','Ping','FPS','Packet loss','Tickrate','Time']);
+    if(windows.includes('Logs')) out+=multi('Log options',['Weapon purchases','Damage dealt']);
     out+=multi('Feature indicators',['Force safe point','Force body aim','Ping spike','Double tap','Duck peek assist','Freestanding','On shot anti-aim','Minimum damage override','Hitchance override']);
   }
   return out;
@@ -226,7 +230,7 @@ function openViewPopup(anchor, kind) {
 }
 function miscGeneralPanel() {
   let out='';
-  for(const label of ['Clan tag spammer','Log weapon purchases','Log damage dealt']) out+=checkbox(label);
+  for(const label of ['Clan tag spammer']) out+=checkbox(label);
   out+=checkbox('Ping spike',{bind:true});
   if(active('Ping spike')) out+=slider('Ping spike amount',100,1,200,'ms');
   out+=checkbox('Persistent kill feed')+checkbox('Disable sv_pure')+checkbox('Draw console output');
