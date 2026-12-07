@@ -14,3 +14,6 @@ rasterization and behavior can differ from the game.
 Comboboxes and multiselects open in-page popups rather than native mobile
 selectors. Slider tracks and value placement follow the recovered game widget;
 values only affect the preview. MISC action buttons are visual-only and do not execute game actions.
+
+MISC shows the previous layout (before the Misc reordering); the current DLL
+in the branch still uses the newer order.
