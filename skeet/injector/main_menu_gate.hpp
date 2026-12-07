@@ -10,19 +10,25 @@ struct Sample {
     bool main_menu_state = false;
     std::uint32_t panel = 0;
 };
+// FULL signon means the client has completed the server connection. Intermediate
+// connection states are not sufficient to inject into an already running game.
 inline bool eligible(const Sample& s) {
+    const bool ready = (s.signon == 0 && s.main_menu_state && s.panel != 0) || s.signon == 6;
     return s.process_alive && s.image_verified && s.required_modules && s.visible_window &&
-           s.signon_read && s.signon == 0 && s.process_age_ms >= kProcessAgeMs &&
-           s.main_menu_state && s.panel != 0;
+           s.signon_read && s.process_age_ms >= kProcessAgeMs && ready;
+}
+inline bool same_target(const Sample& a, const Sample& b) {
+    return eligible(a) && eligible(b) && a.signon == b.signon &&
+           (a.signon == 6 || a.panel == b.panel);
 }
 struct Gate {
     std::uint64_t since = 0;
-    std::uint32_t panel = 0;
+    Sample target{};
     bool pending = false;
     bool update(const Sample& s, std::uint64_t now) {
         if (!eligible(s)) { pending = false; return false; }
-        if (!pending || now < since || panel != s.panel) {
-            since = now; panel = s.panel; pending = true; return false;
+        if (!pending || now < since || !same_target(s, target)) {
+            since = now; target = s; pending = true; return false;
         }
         return now - since >= kStableMs;
     }

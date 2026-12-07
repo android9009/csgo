@@ -36,7 +36,7 @@ namespace
 
     void print_banner()
     {
-        SetConsoleTitleA("skeet injector - updater v4");
+        SetConsoleTitleA("skeet injector - updater v5");
         puts("fixed by bob and spiny <3");
         puts("            best loader                 ");
         puts(">.<");
@@ -409,9 +409,9 @@ namespace
         return EngineCheck::verified;
     }
 
-    bool wait_for_menu(HANDLE process, DWORD pid, std::uint32_t& stable_panel)
+    bool wait_for_menu(HANDLE process, DWORD pid, menu_gate::Sample& stable_sample)
     {
-        puts("[*] Waiting for CS:GO main menu (up to 3 minutes)...");
+        puts("[*] Waiting for CS:GO main menu or a fully connected game (up to 3 minutes)...");
         menu_gate::Gate gate;
         const ULONGLONG started = GetTickCount64();
         while (GetTickCount64() - started < 180000) {
@@ -422,14 +422,18 @@ namespace
                 return false;
             }
             if (!sample.process_alive) break;
-            if (gate.update(sample, GetTickCount64())) { stable_panel = sample.panel; return true; }
+            if (gate.update(sample, GetTickCount64())) {
+                stable_sample = sample;
+                puts(sample.signon == 6 ? "[+] Fully connected game detected." : "[+] Main menu detected.");
+                return true;
+            }
             Sleep(250);
         }
-        print_status("[-]", "Main menu not detected or process exited; injection cancelled.");
+        print_status("[-]", "Ready game state not detected or process exited; injection cancelled.");
         return false;
     }
 
-    bool do_inject(HANDLE process, DWORD process_id, std::uint32_t stable_panel)
+    bool do_inject(HANDLE process, DWORD process_id, const menu_gate::Sample& stable_sample)
     {
         std::wstring directory, full_dll_path;
         if (!dll_path(directory, full_dll_path) ||
@@ -475,8 +479,8 @@ namespace
 
         menu_gate::Sample final_sample{};
         if (sample_menu(process, process_id, final_sample) != EngineCheck::verified ||
-            !menu_gate::eligible(final_sample) || final_sample.panel != stable_panel) {
-            print_status("[-]", "Main menu changed before injection; cancelled.");
+            !menu_gate::same_target(final_sample, stable_sample)) {
+            print_status("[-]", "Game state changed before injection; cancelled.");
             VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
             return false;
         }
@@ -534,9 +538,9 @@ namespace
             CloseHandle(process);
             return false;
         }
-        std::uint32_t stable_panel = 0;
-        const bool result = wait_for_menu(process, pid, stable_panel) && download_latest_dll() &&
-                            do_inject(process, pid, stable_panel);
+        menu_gate::Sample stable_sample{};
+        const bool result = wait_for_menu(process, pid, stable_sample) && download_latest_dll() &&
+                            do_inject(process, pid, stable_sample);
         CloseHandle(process);
         return result;
     }
@@ -858,7 +862,7 @@ namespace
 int main()
 {
     SessionLog log;
-    puts("Skeet loader - updater v4");
+    puts("Skeet loader - updater v5");
     puts("[*] Checking DLL before launching or finding the game.");
     if (!download_latest_dll()) {
         puts("[-] DLL update failed; injection cancelled. See skeet-loader.log.");
@@ -974,7 +978,7 @@ int main()
                 Sleep(500);
             }
         }
-        printf("[+] Found csgo.exe running (PID: %lu). Waiting for main menu...\n", pid);
+        printf("[+] Found csgo.exe running (PID: %lu). Waiting for a ready game state...\n", pid);
         if (wait_and_inject(pid)) {
             puts("[+] Successfully injected skeet.dll.");
             Sleep(2000);
@@ -1054,7 +1058,7 @@ int main()
         return 1;
     }
 
-    puts("[+] Spawned process. Waiting for main menu...");
+    puts("[+] Spawned process. Waiting for a ready game state...");
     const bool injected = wait_and_inject(pi.dwProcessId);
     delete_steam_appid(game_dir);
 
