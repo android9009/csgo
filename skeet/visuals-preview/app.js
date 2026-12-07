@@ -180,7 +180,9 @@ function viewPanel() {
 }
 function viewPopupContents(kind) {
   if(kind==='fov') return slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%');
-  let out=slider('Viewmodel FOV',68,40,120,'°')+checkbox('Viewmodel changer');
+  let out=checkbox('Viewmodel FOV');
+  if(active('Viewmodel FOV')) out+=slider('Viewmodel FOV',68,40,120,'°');
+  out+=checkbox('Viewmodel changer');
   if(active('Viewmodel changer')) out+=slider('X',0,-100,100,'',0.1)+slider('Y',0,-100,100,'',0.1)+slider('Z',0,-100,100,'',0.1);
   out+=checkbox('Roll');
   if(active('Roll')) out+=slider('Roll',0,-180,180,'°')+slider('Pitch',0,-180,180,'°')+slider('Yaw',0,-180,180,'°');
