@@ -1,3 +1,4 @@
+#include "skeet/misc/thirdperson_distance.hpp"
 #include "skeet/client/local_player_animation_hooks.hpp"
 #include "skeet/engine/trace.hpp"
 #include "skeet/movement/collision.hpp"
@@ -45,7 +46,7 @@ void update_camera(void* player, const LocalPlayerAnimationHookBindings& b) {
     {
         MovementTraceFlagGuard guard(b.trace_flag);
         auto* input = b.input;
-        write(input, 0xB4, convar_float(b.camera_distance));
+        write(input, 0xB4, misc::camera_distance(misc::thirdperson_distance, convar_float(b.camera_distance)));
         MovementVector forward;
         movement_angle_vectors({field<float>(input, 0xAC), field<float>(input, 0xB0), 0.0f},
                                &forward, nullptr, nullptr);

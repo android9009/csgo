@@ -1,3 +1,4 @@
+#include "skeet/misc/thirdperson_distance.hpp"
 #include "skeet/misc/viewmodel_adjustment.hpp"
 #include "skeet/misc/runtime.hpp"
 #define WIN32_LEAN_AND_MEAN
@@ -925,6 +926,7 @@ struct RootMiscTab final : Tab {
     HotkeyWidget* thirdperson_key = nullptr;
     BooleanConfig vm_fov_enabled, vm_offsets_enabled, vm_rotation_enabled;
     std::array<IntegerConfig,7> vm_values;
+    IntegerConfig third_distance;
     ViewmodelFovHook vm_fov_hook;
     RootMiscTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"MISC", next, b.identities),
@@ -1067,14 +1069,17 @@ struct RootMiscTab final : Tab {
         thirdperson_key = key.get();
         third_popup.category.elements.push_back(key.get());
         third_popup.owned.push_back(std::move(key));
+        initialize_integer_config(b.configuration.descriptors, third_distance, 0x72F77D0Bu, 100);
         auto& distance=third_popup.add_slider(b.identities,u"Distance",0,0,150,100);
+        distance.value=&third_distance.value;
+        misc::thirdperson_distance = {third.value, &third_distance.value};
         auto& dead=third_popup.add_check(b.identities,u"Thirdperson on death",1);
         dead.value=menu_detail::value<BooleanConfig>(b.configuration, 0x264E3E21u);
         dead.callbacks.push_back({this, [](void* ctx, Widget&) {
             static_cast<RootMiscTab*>(ctx)->bindings.camera.dead_changed();
         }});
         third_popup.add_check(b.identities,u"Avoid collision",2);
-        third_popup.depend(third,{&distance}); vm_popup.sync(); third_popup.sync();
+        third_popup.depend(third,{thirdperson_key,&distance}); vm_popup.sync(); third_popup.sync();
         const auto free_look = std::find_if(miscellaneous.category().elements.begin(),
                                             miscellaneous.category().elements.end(),
                                             [](const Widget* w) { return !w->script_stub && w->name == u"Free look"; });
@@ -1099,13 +1104,14 @@ struct RootMiscTab final : Tab {
     }
     ~RootMiscTab() override {
         misc::viewmodel_adjustment = {};
+        misc::thirdperson_distance = {};
         vm_fov_enabled.value=0;
         apply_viewmodel_cvars();
         for (ConfigLink* link : {static_cast<ConfigLink*>(&vm_fov_enabled), static_cast<ConfigLink*>(&vm_offsets_enabled),
                                   static_cast<ConfigLink*>(&vm_values[0]), static_cast<ConfigLink*>(&vm_values[1]),
                                   static_cast<ConfigLink*>(&vm_values[2]), static_cast<ConfigLink*>(&vm_values[3]),
                                   static_cast<ConfigLink*>(&vm_values[4]), static_cast<ConfigLink*>(&vm_values[5]),
-                                  static_cast<ConfigLink*>(&vm_values[6]), static_cast<ConfigLink*>(&vm_rotation_enabled)}) {
+                                  static_cast<ConfigLink*>(&vm_values[6]), static_cast<ConfigLink*>(&third_distance), static_cast<ConfigLink*>(&vm_rotation_enabled)}) {
             if (link->previous && link->next) { link->previous->next=link->next; link->next->previous=link->previous; }
         }
     }

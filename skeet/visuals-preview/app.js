@@ -184,7 +184,7 @@ function viewPanel() {
 function viewPopupContents(kind) {
   if(kind==='fov') return slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%');
   if(kind==='thirdperson') {
-    let out=checkbox('Thirdperson',{bind:true});
+    let out=checkbox('Thirdperson',{bind:active('Thirdperson')});
     if(active('Thirdperson')) out+=slider('Distance',100,0,150,'');
     return out+checkbox('Thirdperson on death')+checkbox('Avoid collision');
   }

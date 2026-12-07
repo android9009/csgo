@@ -13,6 +13,12 @@ for value in ('0xD35F8540', '0x3685FCE3', '0x264E3E21'):
 world = preview.split('function effectsPanel()',1)[1].split('function otherPanel()',1)[0]
 assert 'Force third person' not in world
 popup = preview.split('function viewPopupContents',1)[1].split("let out=checkbox('Viewmodel FOV')",1)[0]
-assert "checkbox('Thirdperson',{bind:true})" in popup
+assert "checkbox('Thirdperson',{bind:active('Thirdperson')})" in popup
 assert "checkbox('Thirdperson on death')" in popup
 print('Thirdperson controls reuse original config, camera callbacks and hotkey; hidden from Visuals')
+
+assert 'third_popup.depend(third,{thirdperson_key,&distance})' in menu
+assert 'distance.value=&third_distance.value' in menu
+assert 'misc::thirdperson_distance = {third.value, &third_distance.value}' in menu
+for file in ('src/client/local_client_animation.cpp', 'src/effects/free_look_view.cpp'):
+    assert 'misc::camera_distance(misc::thirdperson_distance,' in (root / file).read_text()

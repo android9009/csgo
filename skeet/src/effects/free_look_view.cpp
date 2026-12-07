@@ -1,3 +1,4 @@
+#include "skeet/misc/thirdperson_distance.hpp"
 #include "skeet/effects/free_look_view.hpp"
 #include "skeet/engine/interface_call.hpp"
 #include "skeet/movement/collision.hpp"
@@ -138,7 +139,7 @@ void FreeLookViewRuntime::update(float* origin, float* angles) {
         const float cosine_pitch = bindings.trigonometry.cosine(pitch);
         const std::array<float, 3> forward{mul(cosine_pitch, cosine_yaw),
                                            mul(cosine_pitch, sine_yaw), neg(sine_pitch)};
-        const float distance = encoded_float(bindings.camera_distance);
+        const float distance = misc::camera_distance(misc::thirdperson_distance, encoded_float(bindings.camera_distance));
         FreeLookEngineRay ray;
         for (std::size_t axis = 0; axis != 3; ++axis) {
             ray.start[axis] = add(origin[axis], 0.0f);

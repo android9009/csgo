@@ -197,3 +197,24 @@ both stored settings. Last second defuse now has its own saved enable switch
 (0x72F77C02) and retains its existing hotkey. It defaults off. These UI and
 in-game changes have not been tested in the game. Viewmodel FOV still uses the
 restricted ConVar path; Override modifier remains UI-only.
+
+Thirdperson distance follow-up: the saved 0–150 slider feeds both the normal
+thirdperson collision trace and free-look camera trace while the Thirdperson
+checkbox is enabled. Disabled/uninitialized settings fall back to cam_idealdist.
+Collision tracing remains enabled; the separate Avoid collision checkbox is not
+implemented. The bind and distance controls are hidden when Thirdperson is off.
+This change is not tested in game.
+
+Modifier investigation (October client, SHA256 in check_viewmodel_patterns.py):
+The client contains cl_bobamt_lat, cl_bobamt_vert, cl_bob_lower_amt, cl_bobcycle,
+cl_wpn_sway_scale and cl_wpn_sway_interp strings. These names suggest separate
+movement bob and weapon sway mechanisms, not proof that the three UI sliders map
+one-to-one to them. Candidate function at RVA 0x1b56b0 takes a pointer argument,
+tracks state at object offsets 0x3024/0x3028/0x3061/0x3064 and modifies the
+argument's Z component; its observed behavior is compatible with a view-height
+transition, but the historical signature name alone does not establish that it
+is the desired weapon bob function. RVA 0x6a50a0 is another candidate. Calling
+conventions, effect boundaries, defaults, ladder and landing semantics remain
+unverified; Override modifier and Disable landing bob remain UI-only. No claim is
+made that CS:GO lacks these effects or that CS2 percentage sliders correspond to
+these specific ConVars.
