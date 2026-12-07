@@ -805,14 +805,28 @@ struct ViewGearRow final : Widget {
     }
     void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
         const auto b=geometry.bounds;
-        const int x=origin.x+b.x, y=origin.y+b.y, s=std::max(1,round_layout_coordinate(scale));
+        const int x=origin.x+b.x, y=origin.y+b.y;
         q.text(x,y,0xc8ffffffu,0, b.width, name);
-        // A small gear drawn as geometry, independent of font glyph support.
-        const int gx=x+b.width-10*s, gy=y+7*s;
-        q.rectangle_outline({gx-4*s,gy-4*s,8*s,8*s,0xffb0b0b0u},s);
-        q.rectangle({gx-1*s,gy-6*s,2*s,12*s,0xffb0b0b0u});
-        q.rectangle({gx-6*s,gy-1*s,12*s,2*s,0xffb0b0b0u});
-        q.rectangle({gx-2*s,gy-2*s,4*s,4*s,0xff171717u});
+        // Compact eight-tooth silhouette with a transparent centre. Unlike the
+        // previous square/cross, this scales at the actual DPI (not rounded to
+        // an integer first), and does not rely on the font having a gear glyph.
+        constexpr const char* pixels[] = {
+            "....###....", "..#.###.#..", ".#########.", ".###...###.",
+            "####...####", "###.....###", "####...####", ".###...###.",
+            ".#########.", "..#.###.#..", "....###...."};
+        const int left=x+b.width-round_layout_coordinate(16*scale);
+        const int top=y+round_layout_coordinate(1*scale);
+        for (int row=0; row<11; ++row) {
+            for (int column=0; column<11;) {
+                if (pixels[row][column] == '.') { ++column; continue; }
+                const int start=column;
+                while (column<11 && pixels[row][column] == '#') ++column;
+                const int x1=round_layout_coordinate(start*scale), x2=round_layout_coordinate(column*scale);
+                const int y1=round_layout_coordinate(row*scale), y2=round_layout_coordinate((row+1)*scale);
+                if (x2>x1 && y2>y1)
+                    q.rectangle({left+x1,top+y1,x2-x1,y2-y1,0xffa3a3a3u});
+            }
+        }
         (void)accent;
     }
 };
