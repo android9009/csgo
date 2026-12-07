@@ -176,10 +176,15 @@ function viewGearRow(name, id) {
   return `<div class="control view-gear-row"><label>${esc(name)}</label><button type="button" class="view-gear" data-view-gear="${attr(id)}" aria-label="${attr(name)} settings" aria-expanded="false">⚙</button></div>`;
 }
 function viewPanel() {
-  return viewGearRow('Viewmodel','viewmodel')+viewGearRow('FOV changer','fov')+bindRow('Free look');
+  return viewGearRow('Viewmodel','viewmodel')+viewGearRow('FOV changer','fov')+viewGearRow('Thirdperson options','thirdperson')+bindRow('Free look');
 }
 function viewPopupContents(kind) {
   if(kind==='fov') return slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%');
+  if(kind==='thirdperson') {
+    let out=checkbox('Thirdperson');
+    if(active('Thirdperson')) out+=slider('Distance',100,0,150,'');
+    return out+checkbox('Thirdperson on death')+checkbox('Avoid collision');
+  }
   let out=checkbox('Viewmodel FOV');
   if(active('Viewmodel FOV')) out+=slider('Viewmodel FOV',68,40,120,'°');
   out+=checkbox('Viewmodel changer');
@@ -197,7 +202,7 @@ function openViewPopup(anchor, kind) {
   const scale=menuRect.width/menu.offsetWidth || 1;
   const popup=document.createElement('section');
   popup.className='view-settings-popup';
-  popup.setAttribute('aria-label',kind==='fov'?'FOV changer settings':'Viewmodel settings');
+  popup.setAttribute('aria-label',kind==='fov'?'FOV changer settings':kind==='thirdperson'?'Thirdperson options':'Viewmodel settings');
   const x=Math.min(menu.offsetWidth-270,Math.max(4,(rect.right-menuRect.left)/scale+5));
   const y=Math.min(menu.offsetHeight-220,Math.max(5,(rect.top-menuRect.top)/scale));
   popup.style.left=`${x}px`; popup.style.top=`${y}px`;

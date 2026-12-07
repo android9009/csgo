@@ -27,3 +27,5 @@ rotation, sway and landing-bob values do not affect the game or persist.
 
 Override modifier uses Neverlose's Bobbing, Lower Weapon and Ladder Bob
 labels. The preview's slider ranges are placeholders, not verified Neverlose values.
+
+Thirdperson options is also a browser-only preview; its controls do not change game settings.
