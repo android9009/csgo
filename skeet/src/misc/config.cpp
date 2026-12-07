@@ -16,6 +16,7 @@ void initialize_automatic_weapons_config(ConfigRegistries& r, AutomaticWeaponsCo
     initialize_boolean_config(r.descriptors, c.enabled, 0x3D5DE026u);
     initialize_integer_config(r.descriptors, c.delay, 0x3952AAA6u, c.delay.value);
     initialize_hotkey_config(r, c.last_second_defuse, 0x473CC2DEu, 0x52, HotkeyMode::hold);
+    initialize_boolean_config(r.descriptors, c.last_second_defuse_enabled, 0x72F77C02u);
 }
 void initialize_quick_switch_config(ConfigRegistries& r, QuickSwitchConfig& c) noexcept {
     initialize_boolean_config(r.descriptors, c.enabled, 0x0D634908u);

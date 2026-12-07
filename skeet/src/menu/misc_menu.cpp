@@ -22,7 +22,7 @@ constexpr Requirement required[] = {
     {0xC5290E81, ConfigType::integer}, {0x77D31850, ConfigType::hotkey},
     {0x245CEDB5, ConfigType::boolean}, {0x473CC2DE, ConfigType::hotkey},
     {0x177AB88C, ConfigType::boolean}, {0x6ED248E1, ConfigType::boolean},
-    {0x52EADF91, ConfigType::boolean},
+    {0x52EADF91, ConfigType::boolean}, {0x72F77C02, ConfigType::boolean},
 };
 }
 
@@ -75,8 +75,8 @@ MiscellaneousMenu::MiscellaneousMenu(Tab& tab, ConfigRegistries& settings,
     auto& grenade = checkbox(0x969EEF1F, u"Automatic grenade release");
     key(0xDB791DB8);
     tie(2, grenade, slider(0x510F682D, u"Minimum grenade damage", 1, 50, 0));
-    add<Label>(category_, 0, u"Last second defuse", identities);
-    key(0x473CC2DE);
+    auto& defuse = checkbox(0x72F77C02, u"Last second defuse");
+    tie(0, defuse, key(0x473CC2DE));
 
     // Original General order, excluding controls moved to Main and Settings.
     slider(0xFC225A4F, u"Override FOV", 1, 135, 0xB0);

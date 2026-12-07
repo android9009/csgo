@@ -17,6 +17,7 @@ struct AutomaticWeaponsConfig { // owner 0x4347D991
     BooleanConfig enabled; // +0xC
     IntegerConfig delay; // +0x20: constructor preserves its existing value
     HotkeyConfig last_second_defuse; // +0x34: R / hold
+    BooleanConfig last_second_defuse_enabled;
 };
 struct QuickSwitchConfig {
     BooleanConfig enabled;

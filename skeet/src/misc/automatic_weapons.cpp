@@ -41,7 +41,8 @@ void process_last_second_defuse(const AutomaticWeaponsConfig& config,
                                 const AutomaticWeaponsBindings& bindings,
                                 const client::CommandFrame& frame, void* player,
                                 client::Command& command, InputBitmap input) {
-    if (!hotkey_active(config.last_second_defuse.value.binding, input) || !*bindings.planted_bombs)
+    if (!config.last_second_defuse_enabled.value ||
+        !hotkey_active(config.last_second_defuse.value.binding, input) || !*bindings.planted_bombs)
         return;
     if (field<std::int32_t>(player, bindings.offsets.team) != 3 || !(frame.flags & 0x200000u) ||
         !first_bomb_nearby(bindings, player))

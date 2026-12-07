@@ -32,13 +32,13 @@ bool convar_self_integer(const void* object) noexcept {
            static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(object));
 }
 ZHopSettings z_hop_settings(const MovementCommandOwner& owner) noexcept {
-    return {owner.config.z_hop.value != 0, owner.config.config_2b499e77.value.binding,
+    return {false, owner.config.config_2b499e77.value.binding,
             owner.config.config_3027dc11.value, owner.config.config_3127de82.value};
 }
 AirStrafeSelection select(MovementCommandOwner& owner, const client::Command& command,
                           const MovementCommandBindings& b, bool normalized_basis) {
     const AirStrafeSettings settings{owner.config.air_strafe_direction.value,
-                                     owner.config.pre_speed.value != 0,
+                                     false,
                                      owner.config.config_712c1936.value.binding};
     auto selection = select_air_strafe_modes(settings, b.input, false, command.movement);
     if (normalized_basis && selection.pre_speed_requested)

@@ -18,6 +18,29 @@ constexpr Requirement movement_settings[] = {
     {0xE2FFCCF0, ConfigType::hotkey},  {0x8C13C109, ConfigType::boolean},
     {0x5BBB224E, ConfigType::hotkey},  {0xB5E64AD1, ConfigType::boolean},
 };
+// One control over the existing direction bitmask and collision boolean.
+struct AirOptions final : MultiSelect {
+    std::uint32_t bits = 0;
+    std::int32_t* direction;
+    std::uint8_t* collision;
+    AirOptions(Widget* owner, std::int32_t* d, std::uint8_t* c, WidgetIdentities& ids)
+        : MultiSelect(owner, u"Options", &bits, ids, false), direction(d), collision(c) {
+        add_option("View angles", 1); add_option("Movement keys", 2); add_option("Avoid collisions", 4);
+        script_skip = true;
+        callbacks.push_back({this, [](void* context, Widget&) {
+            auto& self = *static_cast<AirOptions*>(context);
+            *self.direction = (*self.direction & ~3) | int(self.bits & 3);
+            *self.collision = (self.bits & 4) != 0;
+        }});
+        config_loaded();
+    }
+    void config_loaded() override {
+        bits = std::uint32_t(*direction) & 3u;
+        if (*collision) bits |= 4u;
+        MultiSelect::config_loaded();
+    }
+};
+
 }
 
 MovementMenu::MovementMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities)
@@ -35,35 +58,19 @@ MovementMenu::MovementMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
                                  identities);
     };
     checkbox(0xFE3FDAAB, u"Bunny hop");
-    checkbox(0xDB2172A1, u"Easy strafe");
     auto& air_strafe = checkbox(0xF2EB89E9, u"Air strafe");
-    direction_ = &add<MultiSelect>(category_, 0x6F6ACC9B, u"Air strafe direction",
-                                   value<IntegerConfig>(settings, 0x6F6ACC9B), identities);
-    direction_->add_option("View angles", 1);
-    direction_->add_option("Movement keys", 2);
+    direction_ = &add<AirOptions>(category_, 0x6F6ACC9B,
+                                   value<IntegerConfig>(settings, 0x6F6ACC9B),
+                                   value<BooleanConfig>(settings, 0x3095C574), identities);
     direction_->set_visible(false);
-    smoothing_ =
-        &add<Slider>(category_, 0xC94C5F0B, u"Air strafe smoothing", 0, 100,
-                     value<IntegerConfig>(settings, 0xC94C5F0B), true, 0x25u, 1.0f, identities);
+    // Keep the original descriptors in tab/category config collection.
+    auto& old_direction = add<MultiSelect>(category_, 0x6F6ACC9B, u"", value<IntegerConfig>(settings, 0x6F6ACC9B), identities, false);
+    old_direction.script_skip = true; old_direction.set_visible(false);
+    auto& old_collision = checkbox(0x3095C574, u"");
+    old_collision.script_skip = true; old_collision.set_visible(false);
+    smoothing_ = &add<Slider>(category_, 0xC94C5F0B, u"Air strafe smoothing", 0, 100,
+                    value<IntegerConfig>(settings, 0xC94C5F0B), true, 0x25u, 1.0f, identities);
     smoothing_->set_visible(false);
-    avoid_collisions_ = &checkbox(0x3095C574, u"Avoid collisions");
-    avoid_collisions_->set_visible(false);
-    z_hop_ = &checkbox(0x3FDF2566, u"Z-Hop");
-    z_hop_->set_visible(false);
-    z_hop_key_ = &hotkey(0x2B499E77);
-    z_hop_key_->set_visible(false);
-    z_hop_first_ =
-        &add<Slider>(category_, 0x3027DC11, u"", 100, 300,
-                     value<IntegerConfig>(settings, 0x3027DC11), true, 0u, 0.1f, identities);
-    z_hop_first_->set_visible(false);
-    z_hop_second_ =
-        &add<Slider>(category_, 0x3127DE82, u"", 100, 500,
-                     value<IntegerConfig>(settings, 0x3127DE82), true, 0u, 0.1f, identities);
-    z_hop_second_->set_visible(false);
-    pre_speed_ = &checkbox(0xCA7FC107, u"Pre-speed");
-    pre_speed_->set_visible(false);
-    pre_speed_key_ = &hotkey(0x712C1936);
-    pre_speed_key_->set_visible(false);
     checkbox(0x4CD278CA, u"Standalone quick stop");
     checkbox(0xD0CA5B87, u"Infinite duck").color = 0xBB82F0F0;
     checkbox(0x8E38F1F3, u"No fall damage");
@@ -75,32 +82,17 @@ MovementMenu::MovementMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentitie
                                    value<IntegerConfig>(settings, 0x5B1A5C7F), false, identities);
     air_duck.set_options({{u"Off", 0}, {u"On", 1}, {u"Spam", 3}, {u"Fake", 2}, {u"On land", 4}});
     air_strafe.callbacks.push_back({this, air_strafe_changed}); // 0x4336E86C
-    z_hop_->callbacks.push_back({this, z_hop_changed}); // 0x433AFC9F
 }
 MovementMenu::~MovementMenu() {
     std::erase(tab_.categories, &category_);
 }
 
-void MovementMenu::update_z_hop(const Checkbox& source) { // 0x43337663
-    const auto visible = source.visible && source.value && *source.value != 0;
-    z_hop_first_->set_visible(visible);
-    z_hop_second_->set_visible(visible);
-}
-void MovementMenu::z_hop_changed(void* context, Widget& source) { // 0x433AFC9F
-    static_cast<MovementMenu*>(context)->update_z_hop(static_cast<Checkbox&>(source));
-}
-void MovementMenu::air_strafe_changed(void* context, Widget& source) { // 0x433D1146
+void MovementMenu::air_strafe_changed(void* context, Widget& source) {
     auto& self = *static_cast<MovementMenu*>(context);
-    auto& checkbox = static_cast<Checkbox&>(source);
-    const auto visible = checkbox.value && *checkbox.value != 0;
+    const auto& checkbox = static_cast<Checkbox&>(source);
+    const auto visible = checkbox.value && *checkbox.value;
     self.direction_->set_visible(visible);
     self.smoothing_->set_visible(visible);
-    self.z_hop_->set_visible(visible);
-    self.z_hop_key_->set_visible(visible);
-    self.pre_speed_->set_visible(visible);
-    self.pre_speed_key_->set_visible(visible);
-    self.update_z_hop(*self.z_hop_);
-    self.avoid_collisions_->set_visible(visible);
 }
 
 } // namespace skeet::ui

@@ -45,7 +45,7 @@ PreSpeedLimits limits(const MovementReleaseRuntime& runtime) noexcept {
 }
 ZHopSettings z_hop(const MovementReleaseRuntime& runtime) noexcept {
     const auto& config = runtime.config;
-    return {config.z_hop.value != 0, config.config_2b499e77.value.binding,
+    return {false, config.config_2b499e77.value.binding,
             config.config_3027dc11.value, config.config_3127de82.value};
 }
 AirStrafeSelection select_modes(const MovementReleaseRuntime& runtime, bool normalized,
@@ -53,9 +53,7 @@ AirStrafeSelection select_modes(const MovementReleaseRuntime& runtime, bool norm
     const auto direction = static_cast<std::uint32_t>(runtime.config.air_strafe_direction.value);
     AirStrafeSelection result{true, (direction & 1u) != 0, (direction >> 1) & 0xFFFFFF01u, false,
                               false};
-    result.pre_speed_requested =
-        runtime.config.pre_speed.value &&
-        hotkey_active(runtime.config.config_712c1936.value.binding, runtime.input);
+    result.pre_speed_requested = false; // Removed feature; old configs cannot enable it.
     if (normalized && result.pre_speed_requested)
         result.pre_speed_effective = !convar_self_integer(runtime.pre_speed_guard);
     const bool no_input = command.side_move == 0.0f && command.forward_move == 0.0f;

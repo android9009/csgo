@@ -3,7 +3,7 @@
 const state = {
   section: 'Visuals', tab: 'Enemy', visualsTab: 'Enemy', miscTab: 'Main',
   data: {Enemy: {Enable: true}, Teammate: {Enable: true}, Local: {}, Weapon: {"Weapon enable": true}, World: {}, Misc: {"Auto-accept matchmaking": true}},
-  colors: {}, selects: {}, multiselects: {'Misc:multi:Air strafe direction':['View angles'], 'Local:multi:Weapon viewmodel in':['First person','Third person']}, keys: {}, modes: {},
+  colors: {}, selects: {}, multiselects: {'Misc:multi:Options':['View angles'], 'Local:multi:Weapon viewmodel in':['First person','Third person']}, keys: {}, modes: {},
 };
 const panels = document.querySelector('#panels');
 const tabs = document.querySelector('#tabs');
@@ -173,7 +173,7 @@ function miscCombatPanel() {
   if(active('Automatic weapons')) out+=slider('Weapon delay',0,0,200,'ms');
   out+=checkbox('Quick switch')+checkbox('Super toss')+checkbox('Automatic grenade release',{bind:true});
   if(active('Automatic grenade release')) out+=slider('Minimum grenade damage',50,1,50,'');
-  return out+bindRow('Last second defuse');
+  return out+checkbox('Last second defuse',{bind:active('Last second defuse')});
 }
 function viewGearRow(name, id) {
   return `<div class="control view-gear-row"><label>${esc(name)}</label><button type="button" class="view-gear" data-view-gear="${attr(id)}" aria-label="${attr(name)} settings" aria-expanded="false">⚙</button></div>`;
@@ -236,11 +236,9 @@ function matchmakingPanel() {
   return checkbox('Reveal competitive ranks')+checkbox('Reveal Overwatch players')+checkbox('Auto-accept matchmaking')+previewButton('Dump MM wins');
 }
 function movementPanel() {
-  let out=checkbox('Bunny hop')+checkbox('Easy strafe')+checkbox('Air strafe');
+  let out=checkbox('Bunny hop')+checkbox('Air strafe');
   if(active('Air strafe')) {
-    out+=multi('Air strafe direction',['View angles','Movement keys'])+slider('Air strafe smoothing',70,0,100,'%')+checkbox('Avoid collisions')+checkbox('Z-Hop',{bind:true});
-    if(active('Z-Hop')) out+=slider('Z-Hop first',175,100,300,'',0.1)+slider('Z-Hop second',200,100,500,'',0.1);
-    out+=checkbox('Pre-speed',{bind:true});
+    out+=multi('Options',['View angles','Movement keys','Avoid collisions'])+slider('Air strafe smoothing',70,0,100,'%');
   }
   out+=checkbox('Standalone quick stop')+checkbox('Infinite duck')+checkbox('No fall damage');
   return out+checkbox('Blockbot',{bind:true})+checkbox('Jump at edge',{bind:true})+select('Air duck',['Off','On','Spam','Fake','On land']);

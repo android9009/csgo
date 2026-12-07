@@ -7,7 +7,7 @@ void process_movement_phase_one(MovementCommandOwner& owner, client::Command& co
                                 bool infinite_duck) noexcept {
     EasyStrafeState state{owner.previous_buttons_1e0, owner.suppressed_buttons_1e4,
                           owner.duck_peek.previous_buttons};
-    process_easy_strafe(state, command.movement, owner.config.easy_strafe.value, infinite_duck,
+    process_easy_strafe(state, command.movement, false, infinite_duck,
                         owner.side_magnitude);
     owner.previous_buttons_1e0 = state.previous_buttons;
     owner.suppressed_buttons_1e4 = state.suppressed_buttons;

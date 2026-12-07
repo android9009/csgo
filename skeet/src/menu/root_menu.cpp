@@ -1013,6 +1013,7 @@ struct RootMiscTab final : Tab {
                                             [](const Widget* w) { return !w->script_stub && w->name == u"Free look"; });
         if (free_look == miscellaneous.category().elements.end())
             throw std::logic_error("Free look label is missing");
+        (*free_look)->geometry.horizontal_offset = 0;
         move_with_alias(miscellaneous.category(), view, *free_look);
         move_with_alias(miscellaneous.category(), view, miscellaneous.find(0x77D31850u));
         categories.push_back(&view);
@@ -1073,11 +1074,22 @@ struct RootMiscTab final : Tab {
     void layout_popup() {
         if (open_popup<0 || !menu_input) return;
         auto& c=popup().category; const float scale=menu_input->scale;
-        const int width=round_layout_coordinate(260*scale), height=round_layout_coordinate(400*scale);
+        const int width=std::min(round_layout_coordinate(260*scale), menu_geometry.size.x);
+        const int maximum_height=std::max(1, menu_geometry.size.y-round_layout_coordinate(10*scale));
+        c.padding=round_layout_coordinate(12*scale);
+        c.geometry.bounds.width=width;
+        c.geometry.bounds.height=maximum_height;
+        c.resize(menu_input->slider_metrics);
+        c.reflow();
+        int content_bottom=c.padding;
+        for (const auto* control : c.elements)
+            if (control->visible)
+                content_bottom=std::max(content_bottom, control->geometry.bounds.y + control->geometry.bounds.height);
+        const int height=std::min(maximum_height, content_bottom+c.padding);
         const auto& row=gear[open_popup]->geometry.bounds; const auto& parent=view.geometry.bounds;
         c.geometry.bounds={std::clamp(parent.x+row.x+row.width+round_layout_coordinate(5*scale),0,std::max(0,menu_geometry.size.x-width)),
                            std::clamp(parent.y+row.y,0,std::max(0,menu_geometry.size.y-height)),width,height};
-        c.reflow(); c.resize(menu_input->slider_metrics);
+        c.reflow();
     }
     void dpi_changed(float scale, const SliderMetrics& m) override {
         Tab::dpi_changed(scale,m);

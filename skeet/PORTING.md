@@ -187,3 +187,13 @@ models are gated separately, without changing other players' weapons or hands.
 Third-person weapon chams still require the engine to submit that model.
 Health numbers are right-aligned to the left of the bar. These changes have
 not been verified in game.
+
+View gear popups size to visible controls up to the menu height instead of a
+fixed 400-pixel panel; Free look is aligned with the other View rows. Movement
+Easy strafe, Z-Hop and Pre-speed have been removed from the menu and disabled
+at both command dispatch paths even when old config values remain. Air strafe
+Options adapts the existing direction mask and collision boolean, preserving
+both stored settings. Last second defuse now has its own saved enable switch
+(0x72F77C02) and retains its existing hotkey. It defaults off. These UI and
+in-game changes have not been tested in the game. Viewmodel FOV still uses the
+restricted ConVar path; Override modifier remains UI-only.
