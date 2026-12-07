@@ -761,6 +761,75 @@ struct MiscGroupSelector final : Widget {
         }
     }
 };
+// Menu-only controls. They deliberately do not alter game state or configs.
+struct ViewGearRow final : Widget {
+    unsigned index;
+    bool held = false;
+    float scale = 1.f;
+    void* callback_context = nullptr;
+    void (*toggle)(void*, unsigned) = nullptr;
+    ViewGearRow(Category& owner, WidgetIdentities& ids, std::u16string_view label, unsigned i)
+        : Widget(&owner, label, 14, true, ids), index(i) {
+        geometry.default_size = {180, 18}; geometry.bounds = {0,0,180,18};
+        geometry.horizontal_offset = 0; script_skip = true;
+    }
+    void resize(const SliderMetrics&) override {
+        geometry.bounds.width = std::max(20, parent->geometry.bounds.width - int(40 * scale));
+    }
+    void dpi_changed(float s, const SliderMetrics& m) override {
+        scale=s; geometry.bounds.height=round_layout_coordinate(18*s); resize(m);
+    }
+    void reset_input() override { held=false; Widget::reset_input(); }
+    bool mouse(const InputMessage& m, Point p) override {
+        const auto b=geometry.bounds;
+        const bool over=hit_test(p) && p.x >= b.x+b.width-round_layout_coordinate(25*scale);
+        if(m.message==0x201 && over) { held=true; return true; }
+        if(m.message==0x202 && held) { held=false; if(over && toggle) toggle(callback_context,index); return true; }
+        return false;
+    }
+    void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
+        const auto b=geometry.bounds;
+        const int x=origin.x+b.x, y=origin.y+b.y, s=std::max(1,round_layout_coordinate(scale));
+        q.text(x,y,0xc8ffffffu,0, b.width, name);
+        // A small gear drawn as geometry, independent of font glyph support.
+        const int gx=x+b.width-10*s, gy=y+7*s;
+        q.rectangle_outline({gx-4*s,gy-4*s,8*s,8*s,0xffb0b0b0u},s);
+        q.rectangle({gx-1*s,gy-6*s,2*s,12*s,0xffb0b0b0u});
+        q.rectangle({gx-6*s,gy-1*s,12*s,2*s,0xffb0b0b0u});
+        q.rectangle({gx-2*s,gy-2*s,4*s,4*s,0xff171717u});
+        (void)accent;
+    }
+};
+struct ViewPopup {
+    Category category;
+    std::vector<std::unique_ptr<Widget>> owned;
+    std::array<std::uint8_t, 6> checks{};
+    std::array<std::int32_t, 16> values{};
+    struct Dependency { Checkbox* box; std::vector<Widget*> controls; };
+    std::vector<Dependency> dependencies;
+    ViewPopup(Tab& tab, WidgetIdentities& ids) : category(&tab,u"",{0,12,0,24},20,false,ids) {
+        category.show_title=false; category.movable=category.resizable=false;
+    }
+    Checkbox& add_check(WidgetIdentities& ids, std::u16string_view name, unsigned i) {
+        auto p=std::make_unique<Checkbox>(&category,name,&checks.at(i),ids); auto& ref=*p;
+        ref.script_skip=true; category.elements.push_back(p.get()); owned.push_back(std::move(p)); return ref;
+    }
+    Slider& add_slider(WidgetIdentities& ids, std::u16string_view name, unsigned i,
+                       int lo,int hi,int initial, std::uint32_t suffix=0, float multiplier=1.f) {
+        values.at(i)=initial;
+        auto p=std::make_unique<Slider>(&category,name,lo,hi,&values.at(i),true,suffix,multiplier,ids);
+        auto& ref=*p; ref.script_skip=true; category.elements.push_back(p.get()); owned.push_back(std::move(p)); return ref;
+    }
+    void depend(Checkbox& box, std::initializer_list<Widget*> controls) {
+        dependencies.push_back({&box,controls});
+        box.callbacks.push_back({this,[](void* ctx,Widget&) { static_cast<ViewPopup*>(ctx)->sync(); }});
+    }
+    void sync() {
+        for(auto& dep:dependencies) for(auto* w:dep.controls) w->set_visible(*dep.box->value != 0);
+        category.reflow();
+    }
+};
+
 struct RootMiscTab final : Tab {
     RootMenuBindings& bindings;
     Category selector_category;
@@ -769,6 +838,9 @@ struct RootMiscTab final : Tab {
     MovementMenu movement;
     SettingsMenu settings;
     Category advanced_settings, menu_other, matchmaking, view;
+    ViewPopup vm_popup, fov_popup, third_popup;
+    std::array<std::unique_ptr<ViewGearRow>,3> gear;
+    int open_popup = -1;
     RootMiscTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"MISC", next, b.identities),
           bindings(b), selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
@@ -779,7 +851,8 @@ struct RootMiscTab final : Tab {
           advanced_settings(this, u"Other settings", {12, 12, 9, 15}, 20, false, b.identities),
           menu_other(this, u"Menu other", {12, 12, 0, 9}, 3, false, b.identities),
           matchmaking(this, u"Matchmaking", {12, 12, 0, 24}, 4, false, b.identities),
-          view(this, u"View", {0, 12, 0, 10}, 4, false, b.identities) {
+          view(this, u"View", {0, 12, 0, 10}, 6, false, b.identities),
+          vm_popup(*this,b.identities), fov_popup(*this,b.identities), third_popup(*this,b.identities) {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
         selector_category.elements.push_back(&selector);
@@ -846,7 +919,40 @@ struct RootMiscTab final : Tab {
                 if (item->script_stub && item->script_name == label) item->script_target = target;
         }
         for (auto hash : {0xFC225A4Fu, 0xCA80F9EDu})
-            move_with_alias(miscellaneous.category(), view, miscellaneous.find(hash));
+            move_with_alias(miscellaneous.category(), fov_popup.category, miscellaneous.find(hash));
+        const char16_t* gear_names[]{u"Viewmodel",u"FOV changer",u"Thirdperson options"};
+        for (unsigned n=0;n<gear.size();++n) {
+            gear[n]=std::make_unique<ViewGearRow>(view,b.identities,gear_names[n],n);
+            gear[n]->callback_context=this;
+            gear[n]->toggle=[](void* ctx,unsigned index) {
+                auto& self=*static_cast<RootMiscTab*>(ctx);
+                self.open_popup=self.open_popup==int(index) ? -1 : int(index);
+                self.layout_popup();
+            };
+            view.elements.push_back(gear[n].get());
+        }
+        auto& vf=vm_popup.add_check(b.identities,u"Viewmodel FOV",0);
+        auto& vfs=vm_popup.add_slider(b.identities,u"Viewmodel FOV",0,40,120,68,0xb0);
+        auto& changer=vm_popup.add_check(b.identities,u"Viewmodel changer",1);
+        auto& x=vm_popup.add_slider(b.identities,u"X",1,-100,100,0,0,0.1f);
+        auto& y=vm_popup.add_slider(b.identities,u"Y",2,-100,100,0,0,0.1f);
+        auto& z=vm_popup.add_slider(b.identities,u"Z",3,-100,100,0,0,0.1f);
+        auto& roll=vm_popup.add_check(b.identities,u"Roll",2);
+        auto& r=vm_popup.add_slider(b.identities,u"Roll",4,-180,180,0,0xb0);
+        auto& p=vm_popup.add_slider(b.identities,u"Pitch",5,-180,180,0,0xb0);
+        auto& yaw=vm_popup.add_slider(b.identities,u"Yaw",6,-180,180,0,0xb0);
+        auto& mod=vm_popup.add_check(b.identities,u"Override modifier",3);
+        auto& bob=vm_popup.add_slider(b.identities,u"Bobbing",7,0,100,100,0x25);
+        auto& lower=vm_popup.add_slider(b.identities,u"Lower weapon",8,0,100,100,0x25);
+        auto& ladder=vm_popup.add_slider(b.identities,u"Ladder bob",9,0,100,100,0x25);
+        vm_popup.add_check(b.identities,u"Disable landing bob",4);
+        vm_popup.depend(vf,{&vfs}); vm_popup.depend(changer,{&x,&y,&z});
+        vm_popup.depend(roll,{&r,&p,&yaw}); vm_popup.depend(mod,{&bob,&lower,&ladder});
+        auto& third=third_popup.add_check(b.identities,u"Thirdperson",0);
+        auto& distance=third_popup.add_slider(b.identities,u"Distance",0,0,150,100);
+        third_popup.add_check(b.identities,u"Thirdperson on death",1);
+        third_popup.add_check(b.identities,u"Avoid collision",2);
+        third_popup.depend(third,{&distance}); vm_popup.sync(); third_popup.sync();
         const auto free_look = std::find_if(miscellaneous.category().elements.begin(),
                                             miscellaneous.category().elements.end(),
                                             [](const Widget* w) { return !w->script_stub && w->name == u"Free look"; });
@@ -884,7 +990,55 @@ struct RootMiscTab final : Tab {
         advanced_settings.row = 9; advanced_settings.row_span = 15;
         Tab::layout_categories();
     }
+    ViewPopup& popup() { return open_popup==0 ? vm_popup : open_popup==1 ? fov_popup : third_popup; }
+    void layout_popup() {
+        if (open_popup<0 || !menu_input) return;
+        auto& c=popup().category; const float scale=menu_input->scale;
+        const int width=round_layout_coordinate(260*scale), height=round_layout_coordinate(400*scale);
+        const auto& row=gear[open_popup]->geometry.bounds; const auto& parent=view.geometry.bounds;
+        c.geometry.bounds={std::clamp(parent.x+row.x+row.width+round_layout_coordinate(5*scale),0,std::max(0,menu_geometry.size.x-width)),
+                           std::clamp(parent.y+row.y,0,std::max(0,menu_geometry.size.y-height)),width,height};
+        c.reflow(); c.resize(menu_input->slider_metrics);
+    }
+    void dpi_changed(float scale, const SliderMetrics& m) override {
+        Tab::dpi_changed(scale,m);
+        for(auto* p:{&vm_popup,&fov_popup,&third_popup}) p->category.dpi_changed(scale,m);
+        layout_popup();
+    }
+    bool mouse(const InputMessage& message, Point cursor) override {
+        if(navigation && navigation->active_tab==identity && selector.selected==1 && open_popup>=0) {
+            auto& c=popup().category;
+            if(c.mouse(message,cursor)) return true;
+            if(message.message==0x201 && !c.hit_test(cursor)) {
+                const auto& b=gear[open_popup]->geometry.bounds;
+                const auto& v=view.geometry.bounds;
+                const Point local{cursor.x-v.x,cursor.y-v.y};
+                const bool same_gear=gear[open_popup]->hit_test(local) &&
+                    local.x >= b.x+b.width-round_layout_coordinate(25*menu_input->scale);
+                if(!same_gear) { c.reset_input(); open_popup=-1; }
+            }
+        }
+        return Tab::mouse(message,cursor);
+    }
+    bool keyboard(const InputMessage& message) override {
+        if(open_popup>=0 && message.message==0x100 && message.parameter==0x1b) {
+            popup().category.reset_input(); open_popup=-1; return true;
+        }
+        return Tab::keyboard(message);
+    }
+    void draw(RenderQueue& queue, Point origin, std::uint32_t accent) const override {
+        Tab::draw(queue,origin,accent);
+        if(navigation && navigation->active_tab==identity && selector.selected==1 && open_popup>=0) {
+            auto& self=*const_cast<RootMiscTab*>(this); self.layout_popup();
+            const bool old=queue.is_bounds_reset(); const auto bounds=old ? queue.get_bounds() : std::array<std::int32_t,4>{};
+            const auto depth=queue.get_depth(); queue.reset_bounds(false); queue.set_depth(0.15f);
+            self.popup().category.draw(queue,origin,accent);
+            if(old) queue.set_bounds(bounds); else queue.reset_bounds(false);
+            queue.set_depth(depth);
+        }
+    }
     void select_group(unsigned group) {
+        open_popup=-1;
         focus_widget(nullptr);
         selector.selected = group < 3 ? group : 0;
         // The Miscellaneous controls stay in their original category for script

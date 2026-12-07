@@ -120,3 +120,9 @@ settings and callbacks are retained.
 Fast walk is removed from the Movement UI and execution paths; its legacy
 config descriptor remains for compatibility. No fall damage retains its stored
 indicator color, but the color picker is no longer exposed in the menu.
+
+General View provides fixed, menu-relative gear popups for Viewmodel, FOV
+changer, and Thirdperson options. Existing FOV sliders use their original
+config values. The newly added Viewmodel and Thirdperson controls are UI-only:
+they are not saved and do not change the game. Popup interaction and visual
+layout have not been verified in the game.
