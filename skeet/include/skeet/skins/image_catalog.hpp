@@ -10,12 +10,25 @@ namespace skeet::skins {
 // image paths. Display/localization tokens are deliberately not used as paths.
 struct ImageCatalog {
     std::map<std::uint32_t, std::string> items, paints;
+    std::map<std::string, std::string> model_images;
 };
 inline bool valid_image_name(std::string_view name) noexcept {
     if (name.empty() || name.size() > 128) return false;
     for (char c : name)
         if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) return false;
     return true;
+}
+inline bool valid_schema_path(std::string_view name) noexcept {
+    if (name.empty() || name.size() > 240 || name.front() == '/' || name.find("..") != name.npos) return false;
+    for (char c : name) if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                              c == '_' || c == '/' || c == '.' || c == '-')) return false;
+    return true;
+}
+inline std::string inventory_image_path(std::string_view path) {
+    if (!valid_schema_path(path) || !path.starts_with("econ/")) return {};
+    std::string result = "resource/flash/" + std::string(path);
+    if (!path.ends_with(".png")) result += ".png";
+    return result;
 }
 namespace detail {
 struct SchemaScanner {
@@ -47,7 +60,8 @@ struct SchemaScanner {
         return source.substr(start, cursor - start);
     }
 };
-inline void read_section(SchemaScanner& scanner, std::map<std::uint32_t, std::string>& out) {
+inline void read_section(SchemaScanner& scanner, std::map<std::uint32_t, std::string>& out,
+                         std::map<std::string, std::string>* model_images = nullptr) {
     for (;;) {
         const auto key = scanner.next();
         if (key.empty() || key == "}") return;
@@ -58,7 +72,7 @@ inline void read_section(SchemaScanner& scanner, std::map<std::uint32_t, std::st
         const auto parsed = std::from_chars(key.data(), key.data() + key.size(), id);
         const bool valid_id = parsed.ec == std::errc{} && parsed.ptr == key.data() + key.size();
         int depth = 1;
-        std::string_view name;
+        std::string_view name, player_model, world_model, image;
         while (depth > 0) {
             const auto token = scanner.next();
             if (token.empty()) return; // malformed block must not publish partial entry
@@ -68,9 +82,20 @@ inline void read_section(SchemaScanner& scanner, std::map<std::uint32_t, std::st
             if (field.empty()) return;
             if (field == "{") { ++depth; continue; }
             if (field == "}") return;
-            if (depth == 1 && token == "name") name = field;
+            if (depth == 1) {
+                if (token == "name") name = field;
+                else if (token == "model_player") player_model = field;
+                else if (token == "model_world") world_model = field;
+                else if (token == "image_inventory") image = field;
+            }
         }
         if (valid_id && valid_image_name(name)) out.insert_or_assign(id, std::string(name));
+        if (valid_id && model_images) {
+            const auto path = inventory_image_path(image);
+            if (!path.empty()) for (auto model : {player_model, world_model})
+                if (model.starts_with("models/") && valid_schema_path(model))
+                    model_images->insert_or_assign(std::string(model), path);
+        }
     }
 }
 }
@@ -82,7 +107,8 @@ inline ImageCatalog parse_image_catalog(std::string_view schema) {
         if (token.empty()) break;
         if (token != "items" && token != "paint_kits") continue;
         if (scanner.next() != "{") continue;
-        detail::read_section(scanner, token == "items" ? result.items : result.paints);
+        detail::read_section(scanner, token == "items" ? result.items : result.paints,
+                             token == "items" ? &result.model_images : nullptr);
     }
     return result;
 }

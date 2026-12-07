@@ -25,6 +25,7 @@
 #include "skeet/menu/config_menu.hpp"
 #include "skeet/misc/settings_runtime.hpp"
 #include "skeet/skins/native_catalog.hpp"
+#include "skeet/skins/masks.hpp"
 #include "skeet/script/owner.hpp"
 #include "skeet/script/cvar_api.hpp"
 #include <cmath>
@@ -1520,17 +1521,29 @@ struct SkinWeaponBrowser final : Widget {
             const auto stem = model.substr(slash + 1, dot - slash - 1);
             if (!skins::valid_image_name(stem)) return;
             CachedIcon image;
-            if (icons.load_skin_image("resource/flash/econ/characters/" + stem + ".png", budget, image) && image.width > 0 && image.height > 0) {
+            const auto& image_paths = catalog.image_catalog().model_images;
+            auto mapped = image_paths.find(model);
+            bool loaded = mapped != image_paths.end() && icons.load_skin_image(mapped->second, budget, image);
+            if (!loaded) loaded = icons.load_skin_image("resource/flash/econ/characters/customplayer_" + stem + ".png", budget, image);
+            if (!loaded) loaded = icons.load_skin_image("resource/flash/econ/characters/" + stem + ".png", budget, image);
+            if (loaded && image.width > 0 && image.height > 0) {
                 const auto s = std::min(float(std::max(1,width))/float(image.width), float(std::max(1,height))/float(image.height));
                 const int w=int(image.width*s), h=int(image.height*s);
                 q.texture({x+(width-w)/2,y+(height-h)/2,std::uint32_t(image.texture),0xffffffff,0,0,image.width,image.height,0,s});
             }
             return;
         }
-        // Mask inventory artwork is not present in every CS:GO installation;
-        // retain its real name rather than showing a different model's image.
         if (skins::browser_is_mask(item)) {
-            q.text(x+width/2, y+height/2, 0xff777777, 0x10, width, u"No image");
+            const auto models = skins::mask_model_paths();
+            const auto model = models[std::size_t(item - skins::browser_mask_base)];
+            const auto& images = catalog.image_catalog().model_images;
+            auto mapped = images.find(std::string(model));
+            CachedIcon image;
+            if (mapped != images.end() && icons.load_skin_image(mapped->second, budget, image) && image.width > 0 && image.height > 0) {
+                const auto s = std::min(float(std::max(1,width))/float(image.width), float(std::max(1,height))/float(image.height));
+                const int w=int(image.width*s), h=int(image.height*s);
+                q.texture({x+(width-w)/2,y+(height-h)/2,std::uint32_t(image.texture),0xffffffff,0,0,image.width,image.height,0,s});
+            } else q.text(x+width/2, y+height/2, 0xff777777, 0x10, width, u"No image");
             return;
         }
         const auto& paths = catalog.image_catalog();
@@ -1538,6 +1551,19 @@ struct SkinWeaponBrowser final : Widget {
         if (item_name == paths.items.end()) return;
         CachedIcon image;
         bool loaded = false;
+        // The game has painted glove PNGs but often no base image for the
+        // model. Use an actual finish from this glove as its category image.
+        if (paint < 0 && is_glove(item)) {
+            unsigned tried = 0;
+            for (const auto kit : catalog.paintkits(std::uint16_t(item))) {
+                auto name = paths.paints.find(kit);
+                if (name == paths.paints.end()) continue;
+                if (icons.load_skin_image(skins::finish_image_path(item_name->second, name->second), budget, image)) {
+                    loaded = true; break;
+                }
+                if (++tried == 4) break;
+            }
+        }
         if (paint >= 0) {
             auto name = paths.paints.find(std::uint32_t(paint));
             if (name != paths.paints.end()) {

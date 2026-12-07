@@ -35,3 +35,8 @@ assert 'browser.no_attributes(d.definition)' in ui
 for value in ['0x5101537E', '0x7439E8B5', '0x7CFD0011', '0xE13F61E0', '0xE5249CA0', '0x3A8EF907', '0x8191D9BC', '0x3EB3F20B', '0x6CAF4832', '0x191A5A61', '0x82097AD3', '0x588FC522', '0xF6D4D395', '0xDE88B6DC']:
     assert value in menu, value
 print('Glove, team-specific agent and mask controls wired to existing configs')
+assert 'resource/flash/econ/characters/customplayer_' in ui
+assert 'paint < 0 && is_glove(item)' in ui
+assert 'catalog.paintkits(std::uint16_t(item))' in ui
+assert 'skins::mask_model_paths()' in ui and 'catalog.image_catalog().model_images' in ui
+print('Glove model thumbnails, agent image paths and optional schema mask images wired')
