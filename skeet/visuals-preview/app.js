@@ -172,12 +172,15 @@ function miscCombatPanel() {
   if(active('Automatic grenade release')) out+=slider('Minimum grenade damage',50,1,50,'');
   return out+checkbox('Super toss')+bindRow('Last second defuse');
 }
+function viewPanel() {
+  return slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%')+bindRow('Free look');
+}
 function miscGeneralPanel() {
-  let out=slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%');
+  let out='';
   for(const label of ['Clan tag spammer','Log weapon purchases','Log damage dealt']) out+=checkbox(label);
   out+=checkbox('Ping spike',{bind:true});
   if(active('Ping spike')) out+=slider('Ping spike amount',100,1,200,'ms');
-  out+=bindRow('Free look')+checkbox('Persistent kill feed')+checkbox('Disable sv_pure')+checkbox('Draw console output');
+  out+=checkbox('Persistent kill feed')+checkbox('Disable sv_pure')+checkbox('Draw console output');
   return out+previewButton('Steal player name');
 }
 function matchmakingPanel() {
@@ -225,7 +228,7 @@ function render() {
     if(state.miscTab==='Main') {
       panels.innerHTML=`<div class="panel-column">${group('Miscellaneous',miscCombatPanel(),'misc-page')}</div><div class="panel-column">${group('Movement',movementPanel(),'misc-page')}</div>`;
     } else if(state.miscTab==='General') {
-      panels.innerHTML=`<div class="panel-column">${group('Miscellaneous',miscGeneralPanel(),'misc-page')}</div><div class="panel-column">${group('Matchmaking',matchmakingPanel(),'misc-page')}</div>`;
+      panels.innerHTML=`<div class="panel-column">${group('View',viewPanel(),'misc-view')}${group('Miscellaneous',miscGeneralPanel(),'misc-general')}</div><div class="panel-column">${group('Matchmaking',matchmakingPanel(),'misc-page')}</div>`;
     } else {
       panels.innerHTML=`<div class="panel-column">${group('Settings',settingsPanel(),'misc-page')}</div><div class="panel-column">${group('Menu other',menuOtherPanel(),'menu-other')}${group('Other settings',advancedSettingsPanel(),'other-settings')}</div>`;
     }

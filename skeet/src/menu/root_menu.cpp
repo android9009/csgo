@@ -768,7 +768,7 @@ struct RootMiscTab final : Tab {
     MiscellaneousMenu miscellaneous;
     MovementMenu movement;
     SettingsMenu settings;
-    Category advanced_settings, menu_other, matchmaking;
+    Category advanced_settings, menu_other, matchmaking, view;
     RootMiscTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"MISC", next, b.identities),
           bindings(b), selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
@@ -778,7 +778,8 @@ struct RootMiscTab final : Tab {
           settings(*this, b.configuration, b.identities, b.settings_values, b.settings_runtime),
           advanced_settings(this, u"Other settings", {12, 12, 9, 15}, 20, false, b.identities),
           menu_other(this, u"Menu other", {12, 12, 0, 9}, 3, false, b.identities),
-          matchmaking(this, u"Matchmaking", {12, 12, 0, 24}, 4, false, b.identities) {
+          matchmaking(this, u"Matchmaking", {12, 12, 0, 24}, 4, false, b.identities),
+          view(this, u"View", {0, 12, 0, 10}, 4, false, b.identities) {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
         selector_category.elements.push_back(&selector);
@@ -834,6 +835,26 @@ struct RootMiscTab final : Tab {
         if (wins_it == miscellaneous.category().elements.end())
             throw std::logic_error("Matchmaking wins button is missing");
         move_with_alias(miscellaneous.category(), matchmaking, *wins_it);
+        // Preserve the pre-existing camera script aliases and attach them to
+        // the actual widgets before moving the controls into View.
+        for (auto [hash, label] : {std::pair{0xFC225A4Fu, u"Override FOV"},
+                                   std::pair{0xCA80F9EDu, u"Override zoom FOV"},
+                                   std::pair{0x77D31850u, u"Free look"}}) {
+            auto* target = miscellaneous.find(hash);
+            if (!target) throw std::logic_error("View control is missing");
+            for (auto* item : miscellaneous.category().elements)
+                if (item->script_stub && item->script_name == label) item->script_target = target;
+        }
+        for (auto hash : {0xFC225A4Fu, 0xCA80F9EDu})
+            move_with_alias(miscellaneous.category(), view, miscellaneous.find(hash));
+        const auto free_look = std::find_if(miscellaneous.category().elements.begin(),
+                                            miscellaneous.category().elements.end(),
+                                            [](const Widget* w) { return !w->script_stub && w->name == u"Free look"; });
+        if (free_look == miscellaneous.category().elements.end())
+            throw std::logic_error("Free look label is missing");
+        move_with_alias(miscellaneous.category(), view, *free_look);
+        move_with_alias(miscellaneous.category(), view, miscellaneous.find(0x77D31850u));
+        categories.push_back(&view);
         categories.push_back(&matchmaking);
         categories.push_back(&menu_other);
         categories.push_back(&advanced_settings);
@@ -847,10 +868,14 @@ struct RootMiscTab final : Tab {
     void layout_categories() override {
         selector_category.column = 0; selector_category.column_span = 24;
         selector_category.row = 0; selector_category.row_span = -1;
-        for (auto* category : {&miscellaneous.category(), &movement.category(), &settings.category(), &advanced_settings, &menu_other, &matchmaking}) {
+        for (auto* category : {&miscellaneous.category(), &movement.category(), &settings.category(), &advanced_settings, &menu_other, &matchmaking, &view}) {
             category->column = 0; category->column_span = 12;
             category->row = 0; category->row_span = 24;
             category->movable = category->resizable = false;
+        }
+        if (selector.selected == 1) {
+            view.row = 0; view.row_span = 10;
+            miscellaneous.category().row = 10; miscellaneous.category().row_span = 14;
         }
         movement.category().column = 12;
         matchmaking.column = 12;
@@ -864,9 +889,9 @@ struct RootMiscTab final : Tab {
         selector.selected = group < 3 ? group : 0;
         // The Miscellaneous controls stay in their original category for script
         // lookup and config ownership. The existing construction order has the
-        // main tools before Override FOV and the remaining tools after it.
+        // main tools before Clan tag spammer and the remaining tools after it.
         bool general = false;
-        auto* boundary = miscellaneous.find(0xFC225A4Fu);
+        auto* boundary = miscellaneous.find(0x9F6C4676u);
         if (!boundary) throw std::logic_error("Misc section boundary is missing");
         for (auto* control : miscellaneous.category().elements) {
             if (control == boundary) general = true;
@@ -881,6 +906,7 @@ struct RootMiscTab final : Tab {
         miscellaneous.category().set_visible(selector.selected < 2);
         movement.category().set_visible(selector.selected == 0);
         matchmaking.set_visible(selector.selected == 1);
+        view.set_visible(selector.selected == 1);
         settings.category().set_visible(selector.selected == 2);
         advanced_settings.set_visible(selector.selected == 2);
         menu_other.set_visible(selector.selected == 2);

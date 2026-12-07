@@ -97,3 +97,6 @@ body.touch-dpi .field .select-button { font-size:12px; }
 
 .misc-layout .group.menu-other { flex:9 1 0; }
 .misc-layout .group.other-settings { flex:15 1 0; }
+
+.misc-layout .group.misc-view { flex:10 1 0; }
+.misc-layout .group.misc-general { flex:14 1 0; }

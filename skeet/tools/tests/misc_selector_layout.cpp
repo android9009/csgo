@@ -28,4 +28,13 @@ int main() {
     assert(menu_other.element.bounds.y == settings.element.bounds.y);
     assert(advanced.element.bounds.y >= menu_other.element.bounds.y + menu_other.element.bounds.height);
     assert(menu_other.element.bounds.height >= 100);
+    // General: View above remaining Miscellaneous, Matchmaking on the right.
+    CategoryGeometry view{}; view.column=0; view.column_span=12; view.row=0; view.row_span=10;
+    misc.row=10; misc.row_span=14;
+    std::array<CategoryGeometry*,4> general{&selector,&view,&misc,&matchmaking};
+    layout_category_grid(menu,{75,10,general});
+    assert(misc.element.bounds.y >= view.element.bounds.y + view.element.bounds.height);
+    assert(view.element.bounds.height >= 120);
+    assert(matchmaking.element.bounds.x >= misc.element.bounds.x + misc.element.bounds.width);
+    assert(matchmaking.element.bounds.y == view.element.bounds.y);
 }

@@ -112,3 +112,7 @@ and callbacks; named script references have aliases in their old categories.
 MISC General has a separate Matchmaking category with competitive ranks,
 Overwatch reveal, auto-accept and Dump MM wins. The original widgets, callbacks
 and saved descriptors are reused; named legacy script references retain aliases.
+
+General groups FOV, zoom FOV and Free look in View, with the remaining
+Miscellaneous controls below and Matchmaking on the right. The existing
+settings and callbacks are retained.
