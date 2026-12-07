@@ -330,13 +330,15 @@ void GrenadeCommandRuntime::process_throw_release(client::CommandFrame& frame, v
         command.angles[1] = state.released_command.angles[1];
     }
     if (config.super_toss.value) {
+        // Preserve the compensated throw command through the later anti-aim phase.
+        frame.secondary_flags |= 4u;
         const auto recoil = client::capture_command_recoil(player, bindings.offsets.player_recoil,
                                                            bindings.recoil_scale_convar);
         command.angles[0] -= recoil[0];
         command.angles[1] -= recoil[1];
         command.angles[2] -= recoil[2];
         const auto velocity = field<esp::Vector3>(player, bindings.offsets.player_velocity);
-        if (squared(velocity) > 4.0f) {
+        {
             auto angles = vector(command.angles);
             const auto speed = throw_speed(weapon);
             const auto strength =

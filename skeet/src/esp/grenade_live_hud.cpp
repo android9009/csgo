@@ -163,9 +163,6 @@ void GrenadeLiveScene::Storage::draw(ui::RenderQueue& queue,
             }
             start_time = b.queries.environment().tick_interval;
         }
-        if (std::sqrt((velocity.x * velocity.x + velocity.y * velocity.y) +
-                      velocity.z * velocity.z) < 10.0f)
-            velocity = {};
         Vector3 angles;
         engine::invoke<void>(b.engine_client, 18, &angles);
         const auto speed = engine::invoke<float>(weapon, 452);

@@ -24,7 +24,18 @@ float clamp(float value, float lower, float upper) {
 }
 }
 void compensate_grenade_movement(Vector3 velocity, float speed, Vector3& angles) noexcept {
-    const auto direction = forward(angles);
+    if (!(speed > 0.0f) || !std::isfinite(speed) || !std::isfinite(velocity.x) ||
+        !std::isfinite(velocity.y) || !std::isfinite(velocity.z))
+        return;
+    // The engine remaps view pitch before calculating the launch direction.
+    // Solve in launch space, then invert that remapping for the command.
+    auto pitch = std::remainder(angles.x, 360.0f);
+    if (pitch > 90.0f)
+        pitch -= 360.0f;
+    else if (pitch < -90.0f)
+        pitch += 360.0f;
+    pitch -= (90.0f - std::abs(pitch)) / 9.0f;
+    const auto direction = forward({pitch, angles.y, angles.z});
     const auto inverse_direction =
         1.0f / (length(direction) + std::numeric_limits<float>::epsilon());
     const Vector3 unit{inverse_direction * direction.x, inverse_direction * direction.y,
@@ -35,29 +46,33 @@ void compensate_grenade_movement(Vector3 velocity, float speed, Vector3& angles)
     const auto alignment =
         ((opposite.y * inverse_opposite) * unit.y + (opposite.x * inverse_opposite) * unit.x) +
         (opposite.z * inverse_opposite) * unit.z;
+    const auto discriminant = (((25.0f * alignment) * alignment) * velocity_length) * velocity_length +
+                              (16.0f * speed) * speed - (25.0f * velocity_length) * velocity_length;
+    // A slow underhand throw cannot cancel arbitrarily fast lateral movement.
+    if (!(discriminant >= 0.0f))
+        return;
     const auto travel =
-        (std::sqrt((((25.0f * alignment) * alignment) * velocity_length) * velocity_length +
-                   (16.0f * speed) * speed - (25.0f * velocity_length) * velocity_length) -
+        (std::sqrt(discriminant) -
          (5.0f * velocity_length) * alignment) *
         0.25f;
     const auto reciprocal_speed = 1.0f / speed;
     const Vector3 result{(travel * unit.x - velocity.x * 1.25f) * reciprocal_speed,
                          (travel * unit.y - velocity.y * 1.25f) * reciprocal_speed,
                          (travel * unit.z - velocity.z * 1.25f) * reciprocal_speed};
-    float pitch, yaw = 0;
+    float launch_pitch, yaw = 0;
     if (result.y == 0.0f && result.x == 0.0f)
-        pitch = result.z <= 0 ? 90.0f : 270.0f;
+        launch_pitch = result.z <= 0 ? 90.0f : -90.0f;
     else {
         yaw = static_cast<float>(
                   std::atan2(static_cast<double>(result.y), static_cast<double>(result.x))) *
               degrees;
         const auto horizontal = std::sqrt(result.x * result.x + result.y * result.y);
-        pitch = static_cast<float>(
+        launch_pitch = static_cast<float>(
                     std::atan2(static_cast<double>(-result.z), static_cast<double>(horizontal))) *
                 degrees;
     }
-    if (std::isfinite(pitch) && std::isfinite(yaw)) {
-        angles.x = pitch;
+    if (std::isfinite(launch_pitch) && std::isfinite(yaw)) {
+        angles.x = (launch_pitch + 10.0f) * (launch_pitch >= -10.0f ? 0.9f : 1.125f);
         angles.y = yaw;
     }
 }
@@ -72,8 +87,7 @@ GrenadeLaunch prepare_grenade_throw(const GrenadeThrowInput& input, GrenadeTrace
         angles.x -= input.aim_punch.x * input.recoil_scale;
         angles.y -= input.aim_punch.y * input.recoil_scale;
         angles.z -= input.aim_punch.z * input.recoil_scale;
-        if ((velocity.x * velocity.x + velocity.y * velocity.y) + velocity.z * velocity.z > 4.0f)
-            compensate_grenade_movement(velocity, speed, angles);
+        compensate_grenade_movement(velocity, speed, angles);
     }
     if (angles.x > 90.0f)
         angles.x -= 360.0f;
