@@ -1103,8 +1103,8 @@ struct RootMiscTab final : Tab {
             {&vm_values[4].value, &vm_values[5].value, &vm_values[6].value}};
         auto& mod=vm_popup.add_check(b.identities,u"Custom bob / sway",3);
         mod.value=&vm_bob_enabled.value;
-        constexpr std::array<const char16_t*,6> labels{u"cl_bobamt_lat",u"cl_bobamt_vert",
-            u"cl_bob_lower_amt",u"cl_bobcycle",u"cl_wpn_sway_scale",u"cl_wpn_sway_interp"};
+        constexpr std::array<const char16_t*,6> labels{u"Sideways bob",u"Vertical bob",
+            u"Weapon lowering",u"Bob cycle",u"Weapon sway",u"Sway interpolation"};
         std::array<Widget*,6> bob_controls{};
         for (unsigned i=0;i<6;++i) {
             auto& slider=vm_popup.add_slider(b.identities,labels[i],7+i,0,i==2 ? 3000 : 200,
