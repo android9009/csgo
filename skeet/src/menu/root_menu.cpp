@@ -768,7 +768,7 @@ struct RootMiscTab final : Tab {
     MiscellaneousMenu miscellaneous;
     MovementMenu movement;
     SettingsMenu settings;
-    Category advanced_settings, menu_other;
+    Category advanced_settings, menu_other, matchmaking;
     RootMiscTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"MISC", next, b.identities),
           bindings(b), selector_category(this, u"Select tab", {0, 24, 0, -1}, 1, false, b.identities),
@@ -777,7 +777,8 @@ struct RootMiscTab final : Tab {
           movement(*this, b.configuration, b.identities),
           settings(*this, b.configuration, b.identities, b.settings_values, b.settings_runtime),
           advanced_settings(this, u"Other settings", {12, 12, 9, 15}, 20, false, b.identities),
-          menu_other(this, u"Menu other", {12, 12, 0, 9}, 3, false, b.identities) {
+          menu_other(this, u"Menu other", {12, 12, 0, 9}, 3, false, b.identities),
+          matchmaking(this, u"Matchmaking", {12, 12, 0, 24}, 4, false, b.identities) {
         selector_category.default_fixed_height = selector_category.fixed_height = 55;
         selector_category.movable = selector_category.resizable = false;
         selector_category.elements.push_back(&selector);
@@ -822,6 +823,18 @@ struct RootMiscTab final : Tab {
                                       [](const Widget* w) { return w->name == u"Fix viewmodel lag"; });
         advanced_settings.elements.insert(end, rebuy);
         advanced_settings.elements.pop_back();
+        for (auto hash : {0x30E0CFE7u, 0xD351D519u, 0x141F80B7u}) {
+            auto* control = miscellaneous.find(hash);
+            if (!control) throw std::logic_error("Matchmaking control is missing");
+            move_with_alias(miscellaneous.category(), matchmaking, control);
+        }
+        const auto wins_it = std::find_if(miscellaneous.category().elements.begin(),
+                                          miscellaneous.category().elements.end(),
+                                          [](const Widget* w) { return w->name == u"Dump MM wins"; });
+        if (wins_it == miscellaneous.category().elements.end())
+            throw std::logic_error("Matchmaking wins button is missing");
+        move_with_alias(miscellaneous.category(), matchmaking, *wins_it);
+        categories.push_back(&matchmaking);
         categories.push_back(&menu_other);
         categories.push_back(&advanced_settings);
         categories.insert(categories.begin(), &selector_category);
@@ -834,12 +847,13 @@ struct RootMiscTab final : Tab {
     void layout_categories() override {
         selector_category.column = 0; selector_category.column_span = 24;
         selector_category.row = 0; selector_category.row_span = -1;
-        for (auto* category : {&miscellaneous.category(), &movement.category(), &settings.category(), &advanced_settings, &menu_other}) {
+        for (auto* category : {&miscellaneous.category(), &movement.category(), &settings.category(), &advanced_settings, &menu_other, &matchmaking}) {
             category->column = 0; category->column_span = 12;
             category->row = 0; category->row_span = 24;
             category->movable = category->resizable = false;
         }
         movement.category().column = 12;
+        matchmaking.column = 12;
         menu_other.column = advanced_settings.column = 12;
         menu_other.row = 0; menu_other.row_span = 9;
         advanced_settings.row = 9; advanced_settings.row_span = 15;
@@ -866,6 +880,7 @@ struct RootMiscTab final : Tab {
         miscellaneous.category().scroll.position = 0;
         miscellaneous.category().set_visible(selector.selected < 2);
         movement.category().set_visible(selector.selected == 0);
+        matchmaking.set_visible(selector.selected == 1);
         settings.category().set_visible(selector.selected == 2);
         advanced_settings.set_visible(selector.selected == 2);
         menu_other.set_visible(selector.selected == 2);

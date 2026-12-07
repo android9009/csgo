@@ -19,3 +19,5 @@ MISC uses Main, General and Settings selector pages, with Movement on the right 
 
 On Settings, menu controls are on the left. Menu other and Other settings
 are on the right; the latter includes Rebuy fix.
+
+General has a separate Matchmaking block on the right.

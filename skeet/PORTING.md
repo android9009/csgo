@@ -108,3 +108,7 @@ Settings has menu controls and Unload on the left; the right column has Menu
 other (Lock menu layout, Low FPS warning, Hide from OBS) and Other settings
 including Rebuy fix. Moved controls retain their original config descriptors
 and callbacks; named script references have aliases in their old categories.
+
+MISC General has a separate Matchmaking category with competitive ranks,
+Overwatch reveal, auto-accept and Dump MM wins. The original widgets, callbacks
+and saved descriptors are reused; named legacy script references retain aliases.

@@ -174,11 +174,14 @@ function miscCombatPanel() {
 }
 function miscGeneralPanel() {
   let out=slider('Override FOV',90,1,135,'°')+slider('Override zoom FOV',100,0,100,'%');
-  for(const label of ['Reveal competitive ranks','Reveal Overwatch players','Auto-accept matchmaking','Clan tag spammer','Log weapon purchases','Log damage dealt']) out+=checkbox(label);
+  for(const label of ['Clan tag spammer','Log weapon purchases','Log damage dealt']) out+=checkbox(label);
   out+=checkbox('Ping spike',{bind:true});
   if(active('Ping spike')) out+=slider('Ping spike amount',100,1,200,'ms');
   out+=bindRow('Free look')+checkbox('Persistent kill feed')+checkbox('Disable sv_pure')+checkbox('Draw console output');
-  return out+previewButton('Steal player name')+previewButton('Dump MM wins');
+  return out+previewButton('Steal player name');
+}
+function matchmakingPanel() {
+  return checkbox('Reveal competitive ranks')+checkbox('Reveal Overwatch players')+checkbox('Auto-accept matchmaking')+previewButton('Dump MM wins');
 }
 function movementPanel() {
   let out=checkbox('Bunny hop')+checkbox('Easy strafe')+checkbox('Air strafe');
@@ -222,7 +225,7 @@ function render() {
     if(state.miscTab==='Main') {
       panels.innerHTML=`<div class="panel-column">${group('Miscellaneous',miscCombatPanel(),'misc-page')}</div><div class="panel-column">${group('Movement',movementPanel(),'misc-page')}</div>`;
     } else if(state.miscTab==='General') {
-      panels.innerHTML=`<div class="panel-column">${group('Miscellaneous',miscGeneralPanel(),'misc-page')}</div><div class="panel-column"></div>`;
+      panels.innerHTML=`<div class="panel-column">${group('Miscellaneous',miscGeneralPanel(),'misc-page')}</div><div class="panel-column">${group('Matchmaking',matchmakingPanel(),'misc-page')}</div>`;
     } else {
       panels.innerHTML=`<div class="panel-column">${group('Settings',settingsPanel(),'misc-page')}</div><div class="panel-column">${group('Menu other',menuOtherPanel(),'menu-other')}${group('Other settings',advancedSettingsPanel(),'other-settings')}</div>`;
     }
