@@ -1,3 +1,4 @@
+#include "skeet/skins/browser_decals.hpp"
 #include "skeet/misc/console_filter.hpp"
 #include "skeet/misc/thirdperson_distance.hpp"
 #include "skeet/misc/viewmodel_adjustment.hpp"
@@ -1385,6 +1386,9 @@ struct SkinWeaponBrowser final : Widget {
     skins::NativeCatalog& catalog;
     IconCache& icons;
     ConfigValue<skins::BrowserInventory> inventory;
+    ConfigValue<skins::BrowserDecals> decals;
+    int decal_slot = -1;
+    int decal_scroll = 0;
     IntegerConfig inventory_migration;
     skins::TeamWeaponConfig team_loadout;
     ConfigRegistries& config;
@@ -1402,6 +1406,10 @@ struct SkinWeaponBrowser final : Widget {
                       skins::NativeCatalog& data, IconCache& cache, ConfigRegistries& config)
         : Widget(&category, u"", 14, true, ids), menu(owner), catalog(data), icons(cache), config(config) {
         geometry.horizontal_offset = 0; geometry.bounds = {0, 0, 100, 100}; script_skip = true;
+        decals.hash = 0x72F78023u;
+        decals.type = ConfigType::integer_array;
+        decals.serialized_size = sizeof(decals.value);
+        append_config_link(config.descriptors, decals);
         inventory.hash = 0x72F78020u;
         inventory.type = ConfigType::integer_array;
         inventory.serialized_size = sizeof(inventory.value);
@@ -1413,6 +1421,9 @@ struct SkinWeaponBrowser final : Widget {
         append_config_link(config.descriptors, team_loadout);
     }
     ~SkinWeaponBrowser() override {
+        if (decals.previous && decals.next) {
+            decals.previous->next = decals.next; decals.next->previous = decals.previous;
+        }
         if (team_loadout.previous && team_loadout.next) {
             team_loadout.previous->next = team_loadout.next;
             team_loadout.next->previous = team_loadout.previous;
@@ -1541,8 +1552,38 @@ struct SkinWeaponBrowser final : Widget {
     }
     void select_side(int side) {
         if (side == selected_side) return;
-        selected_side = side; weapon = 0; scroll = 0; draft = {};
+        selected_side = side; weapon = 0; scroll = 0; decal_slot = -1; draft = {};
         changed();
+    }
+    int decal_count() const {
+        if (skins::browser_is_agent(draft.definition)) return 3;
+        if (draft.definition <= 0 || draft.definition >= 500 || no_attributes(draft.definition)) return 0;
+        return draft.definition == 11 || draft.definition == 64 ? 5 : 4;
+    }
+    std::vector<std::uint32_t> decal_options() const {
+        std::vector<std::uint32_t> result;
+        const bool patch = skins::browser_is_agent(draft.definition);
+        for (const auto& [id, kit] : catalog.image_catalog().decals) {
+            if (kit.patch != patch || (!patch && kit.name.starts_with("spray_"))) continue;
+            result.push_back(id);
+        }
+        return result;
+    }
+    std::uint32_t decal_for(int slot) const {
+        auto index = skins::find_browser_decals(decals.value, draft.definition, draft.paint);
+        return index && slot >= 0 && slot < 5 ? decals.value[*index].kits[std::size_t(slot)] : 0;
+    }
+    void draw_decal(RenderQueue& q, int x, int y, int width, int height, std::uint32_t id, bool& budget) const {
+        const auto& choices = catalog.image_catalog().decals;
+        const auto it = choices.find(id);
+        if (it == choices.end()) return;
+        const auto& d = it->second;
+        const std::string path = std::string("resource/flash/econ/") + (d.patch ? "patches/" : "stickers/") + d.material + ".png";
+        CachedIcon image;
+        if (!icons.load_skin_image(path, budget, image) || image.width <= 0 || image.height <= 0) return;
+        const auto factor = std::min(float(std::max(1,width))/float(image.width), float(std::max(1,height))/float(image.height));
+        const int w=int(image.width*factor), h=int(image.height*factor);
+        q.texture({x+(width-w)/2,y+(height-h)/2,std::uint32_t(image.texture),0xffffffff,0,0,image.width,image.height,0,factor});
     }
     int row_height() const { return px(106); }
     int header_height() const { return weapon ? px(72) : px(52); }
@@ -1551,6 +1592,13 @@ struct SkinWeaponBrowser final : Widget {
         return std::max(0, ((count() + 2) / 3) * row_height() - std::max(0, geometry.bounds.height - header_height()));
     }
     bool mouse(const InputMessage& m, Point p) override {
+        if (m.message == 0x20a && hit_test(p) && decal_slot >= 0) {
+            const auto wheel = static_cast<std::int16_t>(m.parameter >> 16);
+            const int rows = (int(decal_options().size()) + 3) / 3;
+            const int maximum = std::max(0, rows * row_height() - std::max(0, geometry.bounds.height - px(30)));
+            decal_scroll = std::clamp(decal_scroll + (wheel > 0 ? -row_height() : row_height()), 0, maximum);
+            return true;
+        }
         if (m.message == 0x20a && hit_test(p)) {
             const auto wheel = static_cast<std::int16_t>(m.parameter >> 16);
             scroll = std::clamp(scroll + (wheel > 0 ? -row_height() : row_height()), 0, max_scroll()); return true;
@@ -1560,6 +1608,18 @@ struct SkinWeaponBrowser final : Widget {
         held = false;
         if (!hit_test(p)) return true;
         const auto x = p.x - geometry.bounds.x, y = p.y - geometry.bounds.y;
+        if (decal_slot >= 0) {
+            if (y < px(26)) { decal_slot = -1; return true; }
+            const int index = ((y - px(30) + decal_scroll) / row_height()) * 3 +
+                              std::min(2, x * 3 / std::max(1, geometry.bounds.width));
+            const auto options = decal_options();
+            if (y >= px(30) && index >= 0 && std::size_t(index) <= options.size()) {
+                skins::set_browser_decal(decals.value, draft.definition, draft.paint, std::size_t(decal_slot),
+                                         index == 0 ? 0 : options[std::size_t(index - 1)]);
+                decal_slot = -1;
+            }
+            return true;
+        }
         if (y < px(46)) {
             const auto col = std::min(4, x * 5 / std::max(1, geometry.bounds.width));
             const auto row = y / px(23);
@@ -1649,6 +1709,29 @@ struct SkinWeaponBrowser final : Widget {
     void draw(RenderQueue& q, Point origin, std::uint32_t accent) const override {
         const auto b = geometry.bounds;
         const int x = origin.x + b.x, y = origin.y + b.y;
+        if (decal_slot >= 0) {
+            q.text(x+px(3),y+px(5),0xffdddddd,0,b.width-px(6),
+                   skins::browser_is_agent(draft.definition) ? u"<  Patches (preview only)" : u"<  Stickers (preview only)");
+            const auto options = decal_options();
+            const auto prior = q.get_bounds();
+            q.set_bounds({x,y+px(30),b.width,std::max(0,b.height-px(30))});
+            bool budget = true;
+            for (std::size_t i=0; i<=options.size(); ++i) {
+                const int left=b.width*int(i%3)/3, right=b.width*int(i%3+1)/3;
+                const int cy=y+px(30)+int(i/3)*row_height()-decal_scroll;
+                if (cy+row_height() <= y+px(30) || cy >= y+b.height) continue;
+                const int cw=right-left-px(4), ch=row_height()-px(5);
+                q.rectangle({x+left,cy,cw,ch,0xff1c1c1c});
+                q.rectangle_outline({x+left,cy,cw,ch,0xff343434},1);
+                if (i) {
+                    draw_decal(q,x+left+px(4),cy+px(3),cw-px(8),px(65),options[i-1],budget);
+                    const auto& name=catalog.image_catalog().decals.at(options[i-1]).name;
+                    q.text(x+left+px(4),cy+ch-px(17),0xffdddddd,0,cw-px(8),std::u16string(name.begin(),name.end()));
+                } else q.text(x+left+px(4),cy+px(25),0xffdddddd,0,cw-px(8),u"None");
+            }
+            q.set_bounds(prior);
+            return;
+        }
         constexpr std::u16string_view labels[]{u"Inventory",u"Pistols",u"SMGs",u"Rifles",u"Snipers",u"Shotguns",u"MGs",u"Knives",u"Gloves",u"Agents"};
         for (int i=0; i<10; ++i) {
             const int left = b.width * (i%5)/5, right = b.width * (i%5+1)/5;
@@ -1712,7 +1795,8 @@ struct SkinItemPanel final : Widget {
     int buttons_y() const { return geometry.bounds.height - px(23); }
     int preview_height() const {
         const bool attributes = browser.draft.definition > 0 && !browser.no_attributes(browser.draft.definition);
-        return std::max(px(77), buttons_y() - preview_top() - px(attributes ? 101 : 8));
+        const int decal_space = browser.decal_count() ? 48 : 0;
+        return std::max(px(50), buttons_y() - preview_top() - px((attributes ? 101 : 8) + decal_space));
     }
     void dpi_changed(float s,const SliderMetrics& m) override { scale=s; resize(m); }
     void reset_input() override { held=false; drag=0; Widget::reset_input(); }
@@ -1748,6 +1832,12 @@ struct SkinItemPanel final : Widget {
         if (y < px(22)) { browser.select_side(x < geometry.bounds.width/2 ? 2 : 3); return true; }
         auto& d=browser.draft;
         if (d.definition <= 0) return true;
+        const int decal_count = browser.decal_count();
+        if (decal_count && y >= buttons_y()-px(40) && y < buttons_y()-px(4) && browser.owned()) {
+            browser.decal_slot = std::clamp(x * decal_count / std::max(1,geometry.bounds.width), 0, decal_count-1);
+            browser.decal_scroll = 0;
+            return true;
+        }
         if (!browser.no_attributes(d.definition) && y>=preview_top()+preview_height()+px(75) && y<preview_top()+preview_height()+px(96)) {
             d.stattrak=!d.stattrak; browser.save_draft();
             if (browser.owned()) browser.menu.update_equipped_browser_item(d);
@@ -1755,6 +1845,7 @@ struct SkinItemPanel final : Widget {
         else if (y>=buttons_y() && y<buttons_y()+px(23) && browser.owned() &&
                  !browser.menu.browser_item_equipped(d, 2) && !browser.menu.browser_item_equipped(d, 3)) {
             skins::browser_remove(browser.inventory.value,d.definition,d.paint);
+            skins::remove_browser_decals(browser.decals.value,d.definition,d.paint);
         }
         return true;
     }
@@ -1790,6 +1881,19 @@ struct SkinItemPanel final : Widget {
             slider(px(38),u"Seed",std::clamp(d.seed,0,1000),1000);
             q.rectangle({x+px(3),y+top+preview+px(77),px(9),px(9),d.stattrak ? accent : 0xff414141});
             q.text(x+px(18),y+top+preview+px(76),0xffcccccc,0,w-px(18),u"StatTrak");
+        }
+        const int decal_count = browser.decal_count();
+        if (decal_count) {
+            q.text(x+px(2),y+buttons_y()-px(48),0xff999999,0,w-px(4),u"Preview only");
+            bool image_budget = true;
+            for (int i=0;i<decal_count;++i) {
+                const int left=w*i/decal_count, right=w*(i+1)/decal_count;
+                q.rectangle({x+left,y+buttons_y()-px(37),right-left-px(3),px(32),0xff242424});
+                q.rectangle_outline({x+left,y+buttons_y()-px(37),right-left-px(3),px(32),0xff444444},1);
+                const auto id=browser.decal_for(i);
+                if (id) browser.draw_decal(q,x+left+px(2),y+buttons_y()-px(35),right-left-px(7),px(28),id,image_budget);
+                else q.text(x+(left+right)/2,y+buttons_y()-px(20),0xff888888,0x10,right-left-px(4),u"+");
+            }
         }
         const auto button=[&](int bx,int by,int bw,std::u16string_view label,bool active, bool equipped = false) {
             q.rectangle({bx,by,bw,px(22),0xff242424}); q.rectangle_outline({bx,by,bw,px(22),equipped ? accent : 0xff101010},1);
