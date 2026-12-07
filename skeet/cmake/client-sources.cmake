@@ -538,7 +538,6 @@ target_sources(skeet_core PRIVATE
   src/rage/post_firing.cpp
   src/rage/post_firing_prediction.cpp
   src/rage/shot_diagnostics.cpp
-  src/rage/shot_quality.cpp
   src/rage/peek_state.cpp
   src/rage/targeting_acquired.cpp
   src/script/database_location.cpp

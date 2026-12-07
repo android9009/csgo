@@ -21,8 +21,6 @@ struct FinalTargetContextBindings {
     engine::JobDispatcher* jobs;
     const lagcomp::HistorySelectionBindings* history = nullptr;
     const PreambleBindings* preamble = nullptr;
-    bool precise_damage() const noexcept;
-    bool full_seed_hitchance() const noexcept;
     FinalTargetContextBindings with_scan(ScanContext& replacement) const noexcept {
         return {replacement, current_bone_counter, settings_menu, jobs, history, preamble};
     }

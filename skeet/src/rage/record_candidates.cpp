@@ -2,9 +2,6 @@
 #include "skeet/rage/acquisition.hpp"
 #include "skeet/client/command_orchestrator.hpp"
 #include "skeet/engine/interface_call.hpp"
-#include "skeet/lagcomp/record_validity.hpp"
-#include "skeet/lagcomp/receive_timing.hpp"
-#include "skeet/movement/extrapolation_model.hpp"
 #include <algorithm>
 #include <bit>
 #include <cstring>
@@ -77,12 +74,6 @@ struct Window {
     float low, high;
     std::int32_t corrected, upper;
 };
-lagcomp::HistoryTickTiming candidate_timing(const client::CommandFrame& frame,
-                                            const RecordCandidateBindings& bindings) noexcept {
-    return {bindings.current_time, field<float>(&frame, 0x198), bindings.interpolation,
-            bindings.interval, bindings.maximum_unlag_ms, field<std::int32_t>(&frame, 0xd4),
-            integer(frame.field_18c)};
-}
 Window candidate_window(const client::CommandFrame& frame,
                         const RecordCandidateBindings& bindings) noexcept {
     const float maximum = converted(bindings.maximum_unlag_ms) * 0.001F;
@@ -90,7 +81,11 @@ Window candidate_window(const client::CommandFrame& frame,
         minimum_number(field<float>(&frame, 0x198) + bindings.interpolation, maximum);
     const float low = ((bindings.current_time - delay) - 0.2F) / bindings.interval;
     const float high = ((bindings.current_time - delay) + 0.2F) / bindings.interval;
-    return {low, high, lagcomp::history_tick_window(candidate_timing(frame, bindings)).corrected,
+    const lagcomp::HistoryTickTiming timing{
+        bindings.current_time,   field<float>(&frame, 0x198), bindings.interpolation,
+        bindings.interval,       bindings.maximum_unlag_ms,   field<std::int32_t>(&frame, 0xd4),
+        integer(frame.field_18c)};
+    return {low, high, lagcomp::history_tick_window(timing).corrected,
             add(field<std::int32_t>(&frame, 0x144), integer(frame.field_18c))};
 }
 std::int32_t extrapolated_tick(const client::CommandFrame& frame, void* target,
@@ -176,11 +171,7 @@ std::int32_t extrapolated_tick(const client::CommandFrame& frame, void* target,
         result = proposed;
     }
     result = std::min(result, upper);
-    // Раньше при отставании прихода больше двух тиков цель просто
-    // отбрасывалась. Теперь отказ только если нужная экстраполяция выходит за
-    // бюджет, который задан слайдером Ticks (0 — как раньше).
-    if (newest.simulation_tick < result && arrival_gap > 2 &&
-        sub(result, newest.simulation_tick) > bindings.pose_ticks)
+    if (newest.simulation_tick < result && arrival_gap > 2)
         return -1;
     return result;
 }
@@ -266,31 +257,6 @@ void append_masked_ticks(const lagcomp::RecordRing& ring, std::uint32_t mask, st
         }
 }
 }
-std::optional<std::int32_t> requested_pose_record_tick(const client::CommandFrame& frame,
-    void* target, const client::PlayerState& player, const RecordCandidateBindings& bindings) {
-    const auto& ring = player.history;
-    if (!bindings.rebuild_pose || ring.count < 2 || convar_integer(bindings.lag_compensation) == 0)
-        return std::nullopt;
-    const auto& newest = ring.at(0);
-    const auto index = engine::invoke<std::uint32_t>(static_cast<std::byte*>(target) + 8, 10);
-    if ((newest.header.flags & 0x300u) ||
-        !target_history_is_usable(player.native, ring, frame, index, bindings.interval))
-        return std::nullopt;
-    const auto received = lagcomp::sample_receive_tick(bindings.engine_client, bindings.receive_interval);
-    const auto age = pose_receive_age(received, newest.header.receive_tick,
-                                      bindings.receive_interval, bindings.interval,
-                                      bindings.pose_ticks);
-    if (!age || *age == 0)
-        return std::nullopt;
-    const auto window = candidate_window(frame, bindings);
-    const auto tick = std::int64_t(newest.header.simulation_tick) + *age;
-    if (tick < std::max(window.corrected, add(ceiling_tick(window.low), 1)) ||
-        tick > std::min(window.upper, sub(floor_tick(window.high), 1)))
-        return std::nullopt;
-    const auto limit = bindings.live_budget ? client::query_command_budget(*bindings.live_budget)
-                                            : bindings.prediction_limit.value();
-    return *age <= limit ? std::optional<std::int32_t>(std::int32_t(tick)) : std::nullopt;
-}
 void append_target_record_ticks(const client::CommandFrame& frame, void* target,
                                 client::PlayerState& player, std::uint32_t maximum,
                                 const RecordCandidateBindings& bindings,
@@ -309,21 +275,16 @@ void append_target_record_ticks(const client::CommandFrame& frame, void* target,
     const auto raw_first = add(ceiling_tick(window.low), 1);
     const auto first = std::max(window.corrected, raw_first);
     const auto last = std::min(window.upper, sub(floor_tick(window.high), 1));
-    constexpr bool validate = false;
-    const auto timing = candidate_timing(frame, bindings);
     std::uint32_t mask = 0;
     bool extrapolate = false;
     auto previous = player.native.cached_origin;
     for (std::uint32_t age = 0; age < ring.count; ++age) {
-        const auto& sample = ring.at(age);
-        const auto& record = sample.header;
-        if (validate && lagcomp::record_precedes_discontinuity(ring, record.simulation_tick))
-            break;
+        const auto& record = ring.at(age).header;
         const auto& origin = record.origin;
         const float dx = origin[0] - previous[0], dy = origin[1] - previous[1],
                     dz = origin[2] - previous[2];
         if ((dy * dy + dx * dx) + dz * dz > 4096.0F) {
-            if (!validate && !mask)
+            if (!mask)
                 mask = 1;
             break;
         }
@@ -333,19 +294,11 @@ void append_target_record_ticks(const client::CommandFrame& frame, void* target,
                     extrapolate = true;
                 break;
             }
-            if (!validate || (lagcomp::record_time_valid(sample, timing) &&
-                              lagcomp::record_geometry_valid(sample)))
-                mask |= 1U << (age & 31U);
+            mask |= 1U << (age & 31U);
         }
         previous = origin;
     }
     if (!mask) {
-        if (bindings.rebuild_pose) {
-            if (const auto tick = requested_pose_record_tick(frame, target, player, bindings);
-                tick && (output.empty() || output.back() != *tick))
-                output.push_back(*tick);
-            return;
-        }
         if (!extrapolate || ring.count < 2 || (ring.at(0).header.flags & 0x200U))
             return;
         const auto tick = extrapolated_tick(frame, target, player, bindings, window);
