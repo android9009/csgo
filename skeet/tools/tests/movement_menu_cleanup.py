@@ -11,6 +11,10 @@ assert 'add_script_stub(u"Easy strafe", 3, true, identities)' in menu
 assert 'checkbox(0x3095C574, u"Avoid collisions")' in menu
 assert 'u"Options"' in menu and 'add_option("Avoid collisions", 4)' in menu
 assert '*self.collision = (self.bits & 4) != 0' in menu
+assert 'add_option("Stop on WASD release", 16)' in menu
+assert 'self.options[0].enabled = !(self.bits & 16)' in menu
+assert 'options[0].enabled = !(bits & 16)' in menu
+assert 'if (!options[index].enabled)' in (root/'src/multiselect.cpp').read_text()
 assert 'owner.config.easy_strafe.value, infinite_duck' not in (root/'src/movement/command_phase_one.cpp').read_text()
 assert 'result.pre_speed_requested = false' in (root/'src/movement/release_command.cpp').read_text()
 assert 'return {false,' in (root/'src/movement/command_air.cpp').read_text()

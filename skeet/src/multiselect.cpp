@@ -130,6 +130,8 @@ bool MultiSelect::interact_options(Point cursor, bool commit) { // 0x433B24C6
     }
     hovered_item = divide(y, row_height);
     if (commit) {
+        if (!options[index].enabled)
+            return true;
         const auto count = selected_count();
         const auto current = value ? *value : 0;
         const auto mask = options[index].mask;
@@ -268,15 +270,16 @@ void MultiSelect::draw(RenderQueue& queue, Point origin, std::uint32_t accent) c
         if (index >= options.size())
             break;
         const auto row_y = add(popup.y, mul(row_height, static_cast<i32>(row)));
-        if (row == static_cast<std::uint32_t>(hovered_item))
+        if (options[index].enabled && row == static_cast<std::uint32_t>(hovered_item))
             queue.rectangle({add(popup.x, 1), add(row_y, 1), sub(geometry.bounds.width, 2),
                              sub(row_height, 2), 0xff191919});
         const auto selected = (options[index].mask & (value ? *value : 0)) != 0;
         const auto label = decode_option(options[index].name);
         if (!label.empty())
             queue.text(add(popup.x, round_layout_coordinate(scale * 7.0f)),
-                       add(row_y, vertical_offset), selected ? accent : 0xc8ffffffU,
-                       selected ? 1 : 0, maximum_width, label);
+                       add(row_y, vertical_offset), !options[index].enabled ? 0x50646464U :
+                       selected ? accent : 0xc8ffffffU,
+                       selected && options[index].enabled ? 1 : 0, maximum_width, label);
     }
     if (scroll.enabled)
         draw_scrollbar(queue, scroll, popup, scale);

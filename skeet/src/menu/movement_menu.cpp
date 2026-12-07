@@ -26,12 +26,13 @@ struct AirOptions final : MultiSelect {
     AirOptions(Widget* owner, std::int32_t* d, std::uint8_t* c, WidgetIdentities& ids)
         : MultiSelect(owner, u"Options", &bits, ids, false), direction(d), collision(c) {
         add_option("View angles", 1); add_option("Movement keys", 2); add_option("Avoid collisions", 4);
-        add_option("Legit", 8);
+        add_option("Legit", 8); add_option("Stop on WASD release", 16);
         script_skip = true;
         callbacks.push_back({this, [](void* context, Widget&) {
             auto& self = *static_cast<AirOptions*>(context);
-            *self.direction = (*self.direction & ~7) | int(self.bits & 3) |
-                              ((self.bits & 8) ? 4 : 0);
+            *self.direction = (*self.direction & ~15) | int(self.bits & 3) |
+                              ((self.bits & 8) ? 4 : 0) | ((self.bits & 16) ? 8 : 0);
+            self.options[0].enabled = !(self.bits & 16);
             *self.collision = (self.bits & 4) != 0;
         }});
         config_loaded();
@@ -40,6 +41,8 @@ struct AirOptions final : MultiSelect {
         bits = std::uint32_t(*direction) & 3u;
         if (*collision) bits |= 4u;
         if (*direction & 4) bits |= 8u;
+        if (*direction & 8) bits |= 16u;
+        options[0].enabled = !(bits & 16);
         MultiSelect::config_loaded();
     }
 };

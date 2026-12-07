@@ -119,3 +119,4 @@ body.touch-dpi .field .select-button { font-size:12px; }
 .tabs button.selected { color:#fff; }
 .tabs button:focus-visible { outline:1px solid #aaa; outline-offset:-2px; }
 .tabs button svg { width:23px; height:23px; fill:currentColor; }
+.option-popup button:disabled, .option-popup button:disabled[aria-selected="true"] { color:#646464; background:transparent; font-weight:normal; cursor:default; }

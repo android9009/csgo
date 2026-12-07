@@ -5,6 +5,7 @@ namespace skeet::ui {
 struct MultiSelectOption {
     std::string name;
     std::uint32_t mask = 0;
+    bool enabled = true;
 };
 
 class MultiSelect : public Widget {

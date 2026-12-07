@@ -58,6 +58,12 @@ function openPopup(anchor, type) {
   popup.style.cssText=`left:${rect.left}px;top:${Math.max(0, Math.min(rect.bottom + scale, innerHeight - height - 3))}px;width:${rect.width}px;max-height:${height}px;--option-height:${rowHeight}px;--option-font:${Math.max(11 * scale, matchMedia('(pointer: coarse)').matches ? 8 : 0)}px`;
   const chosen = type === 'combo' ? (state.selects[id] ?? anchor.textContent) : (state.multiselects[id] || []);
   popup.innerHTML=values.map(v=>`<button type="button" role="option" data-option="${attr(v)}" aria-selected="${type==='combo'?chosen===v:chosen.includes(v)}">${esc(v)}</button>`).join('');
+  const updateAirOptionAvailability = () => {
+    if (type !== 'multi' || !values.includes('Stop on WASD release')) return;
+    const view = popup.querySelector('[data-option="View angles"]');
+    if (view) view.disabled = (state.multiselects[id] || []).includes('Stop on WASD release');
+  };
+  updateAirOptionAvailability();
   popup.addEventListener('click', event => {
     const option=event.target.closest('[data-option]'); if(!option)return;
     const value=option.dataset.option;
@@ -70,6 +76,7 @@ function openPopup(anchor, type) {
       state.multiselects[id]=old.includes(value) ? old.filter(v=>v!==value) : [...old,value];
       anchor.textContent=state.multiselects[id].join(', ') || '-';
       popup.querySelectorAll('[data-option]').forEach(item => item.setAttribute('aria-selected', String(state.multiselects[id].includes(item.dataset.option))));
+      updateAirOptionAvailability();
       if (id.endsWith(':multi:Windows')) { closePopup(); render(); }
     }
   });
@@ -242,7 +249,7 @@ function matchmakingPanel() {
 function movementPanel() {
   let out=checkbox('Bunny hop')+checkbox('Air strafe');
   if(active('Air strafe')) {
-    out+=multi('Options',['View angles','Movement keys','Avoid collisions','Legit'])+slider('Air strafe smoothing',70,0,100,'%');
+    out+=multi('Options',['View angles','Movement keys','Avoid collisions','Legit','Stop on WASD release'])+slider('Air strafe smoothing',70,0,100,'%');
   }
   out+=checkbox('Standalone quick stop')+checkbox('Infinite duck')+checkbox('No fall damage');
   return out+checkbox('Blockbot',{bind:true})+checkbox('Jump at edge',{bind:true})+select('Air duck',['Off','On','Spam','Fake','On land']);

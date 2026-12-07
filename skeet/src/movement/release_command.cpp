@@ -51,7 +51,9 @@ ZHopSettings z_hop(const MovementReleaseRuntime& runtime) noexcept {
 }
 AirStrafeSelection select_modes(const MovementReleaseRuntime& runtime, bool normalized,
                                 const UserCommand& command) {
-    const auto direction = static_cast<std::uint32_t>(runtime.config.air_strafe_direction.value);
+    auto direction = static_cast<std::uint32_t>(runtime.config.air_strafe_direction.value);
+    if (direction & stop_air_strafe_bit)
+        direction &= ~1u;
     AirStrafeSelection result{true, (direction & 1u) != 0, (direction >> 1) & 0xFFFFFF01u, false,
                               false};
     result.pre_speed_requested = false; // Removed feature; old configs cannot enable it.
@@ -297,19 +299,25 @@ void synthesize_release_command(MovementReleaseRuntime& runtime, void* player, v
             if (runtime.force_duck_mode == 1 && !(command.movement.buttons & back_button))
                 command.movement.buttons |= duck_button;
         }
-        if (runtime.config.air_strafe.value &&
-            !(std::uint32_t(runtime.config.air_strafe_direction.value) & legit_air_strafe_bit) &&
-            !(feedback.original_buttons & speed_button)) {
-            const bool normalized = runtime.config.config_ad536de0.value != 0;
-            const auto selection = select_modes(runtime, normalized, command.movement);
-            if (selection.continue_solver) {
-                MovementAngleView angles{command.angles};
-                if (normalized)
-                    synthesize_normalized(runtime, player, weapon, simulation, history, selection,
-                                          feedback, command, angles);
-                else
-                    synthesize_raw(runtime, player, weapon, simulation, history, selection,
-                                   feedback, command, angles);
+        if (runtime.config.air_strafe.value && !(feedback.original_buttons & speed_button)) {
+            const auto direction = std::uint32_t(runtime.config.air_strafe_direction.value);
+            if (!(simulation.player_flags & on_ground) &&
+                should_stop_in_air(direction, feedback.original_buttons)) {
+                apply_air_stop(command.movement, simulation.velocity, command.angles[1],
+                               runtime.tuning.side_magnitude);
+            } else if (!use_legit_air_strafe(direction) &&
+                       (!(direction & stop_air_strafe_bit) || (direction & 2u))) {
+                const bool normalized = runtime.config.config_ad536de0.value != 0;
+                const auto selection = select_modes(runtime, normalized, command.movement);
+                if (selection.continue_solver) {
+                    MovementAngleView angles{command.angles};
+                    if (normalized)
+                        synthesize_normalized(runtime, player, weapon, simulation, history, selection,
+                                              feedback, command, angles);
+                    else
+                        synthesize_raw(runtime, player, weapon, simulation, history, selection,
+                                       feedback, command, angles);
+                }
             }
         }
     }

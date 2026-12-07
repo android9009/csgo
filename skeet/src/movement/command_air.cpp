@@ -1,4 +1,5 @@
 #include "skeet/movement/command_air.hpp"
+#include "skeet/movement/legit_air_strafe.hpp"
 #include "skeet/movement/command_bindings.hpp"
 #include "skeet/movement/air_feedback.hpp"
 #include "skeet/movement/air_input.hpp"
@@ -37,7 +38,10 @@ ZHopSettings z_hop_settings(const MovementCommandOwner& owner) noexcept {
 }
 AirStrafeSelection select(MovementCommandOwner& owner, const client::Command& command,
                           const MovementCommandBindings& b, bool normalized_basis) {
-    const AirStrafeSettings settings{owner.config.air_strafe_direction.value,
+    auto direction = owner.config.air_strafe_direction.value;
+    if (std::uint32_t(direction) & stop_air_strafe_bit)
+        direction &= ~1;
+    const AirStrafeSettings settings{direction,
                                      false,
                                      owner.config.config_712c1936.value.binding};
     auto selection = select_air_strafe_modes(settings, b.input, false, command.movement);
