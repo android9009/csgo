@@ -1,4 +1,5 @@
 #include "skeet/engine/game_system.hpp"
+#include "skeet/events/anti_dll.hpp"
 #include "skeet/client/shutdown.hpp"
 #include "skeet/effects/view_dispatch.hpp"
 #include "skeet/engine/interface_call.hpp"
@@ -289,6 +290,7 @@ void GameSystemRuntime::capture_projection() {
     view_state.projection.vertical_scale = half(height);
 }
 void GameSystemRuntime::before_stage(std::int32_t stage) {
+    events::anti_dll_check_disconnect(bindings.engine);
     if (stage == 2)
         capture_projection();
     else if (stage == 1) {

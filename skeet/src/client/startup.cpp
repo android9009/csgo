@@ -1,4 +1,5 @@
 #include "skeet/client/startup.hpp"
+#include "skeet/events/anti_dll.hpp"
 #include "skeet/client/shutdown.hpp"
 #include "skeet/config_storage/owner.hpp"
 #include "skeet/config_storage/preserved.hpp"
@@ -110,6 +111,7 @@ void PostInitializationRuntime::configure_variables() { // 4341F652..4341F740
 
 void PostInitializationRuntime::initialize() { // 4341F57F..4341F7CD
     auto& hooks = bindings_.hooks;
+    events::update_anti_dll(hooks.engine);
     if (!hooks.listener_registered) {
         hooks.listener_registered = true;
         engine::invoke<void>(hooks.event_manager, 20, &bindings_.renderer_listener);

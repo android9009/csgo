@@ -110,6 +110,7 @@ target_sources(skeet_core PRIVATE
   src/render_queue.cpp
   src/config_storage/settings_persistence.cpp
   src/events/game_events.cpp
+  src/events/anti_dll.cpp
   src/events/registry.cpp
   src/anti_aim/freestanding.cpp
   src/anti_aim/scheduler.cpp
