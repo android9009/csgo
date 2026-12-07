@@ -186,8 +186,8 @@ function viewPopupContents(kind) {
   if(active('Viewmodel changer')) out+=slider('X',0,-100,100,'',0.1)+slider('Y',0,-100,100,'',0.1)+slider('Z',0,-100,100,'',0.1);
   out+=checkbox('Roll');
   if(active('Roll')) out+=slider('Roll',0,-180,180,'°')+slider('Pitch',0,-180,180,'°')+slider('Yaw',0,-180,180,'°');
-  out+=checkbox('Custom sway');
-  if(active('Custom sway')) out+=slider('Bob lower amount',0,0,300,'',0.1)+slider('Bob lateral',0,0,100,'',0.01)+slider('Bob vertical',0,0,100,'',0.01)+slider('Bob cycle',98,10,200,'',0.01);
+  out+=checkbox('Override modifiers');
+  if(active('Override modifiers')) out+=slider('Bobbing',100,0,100,'%')+slider('Lower weapon',100,0,100,'%')+slider('Ladder bob',100,0,100,'%');
   return out+checkbox('Disable landing bob');
 }
 function openViewPopup(anchor, kind) {
