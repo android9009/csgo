@@ -98,6 +98,40 @@ RageSpreadSample generate_spread_sample(const SpreadParameters& parameters, std:
     const float inverse = 1.0f / float(parameters.pellet_count);
     return {sum.first * inverse, sum.second * inverse};
 }
+bool generate_shotgun_pellets(const SpreadParameters& parameters, std::size_t cache_index,
+                             const SpreadRandom& random, const ShotgunPattern& pattern,
+                             const RageTrigonometry& trig, std::span<RageSpreadSample> output) {
+    if (cache_index >= cache_seeds.size() || parameters.pellet_count <= 1 ||
+        output.size() != std::size_t(parameters.pellet_count) || !random.seed ||
+        !random.uniform || !trig.sine || !trig.cosine ||
+        (parameters.shotgun_patterns && !pattern.get))
+        return false;
+    random.seed(random.context, std::int32_t(cache_seeds[cache_index]) + 1);
+    const auto recoil = _mm_cvttss_si32(_mm_set_ss(parameters.recoil_index));
+    const auto first_pellet = std::uint32_t(recoil) * std::uint32_t(parameters.pellet_count);
+    for (std::size_t i = 0; i < output.size(); ++i) {
+        SpreadSeed sample;
+        sample.first_radius = random.uniform(random.context, 0.0f, 1.0f);
+        const float first_angle = random.uniform(random.context, 0.0f, full_turn);
+        sample.first_sine = trig.sine(first_angle);
+        sample.first_cosine = trig.cosine(first_angle);
+        float second_angle;
+        if (parameters.shotgun_patterns) {
+            second_angle = 0.0f;
+            sample.second_radius = 0.0f;
+            pattern.get(pattern.context, parameters.weapon_id, parameters.fire_mode,
+                        std::bit_cast<std::int32_t>(first_pellet + std::uint32_t(i)),
+                        second_angle, sample.second_radius);
+        } else {
+            sample.second_radius = random.uniform(random.context, 0.0f, 1.0f);
+            second_angle = random.uniform(random.context, 0.0f, full_turn);
+        }
+        sample.second_sine = trig.sine(second_angle);
+        sample.second_cosine = trig.cosine(second_angle);
+        output[i] = combine(sample, parameters, limit_inaccuracy(parameters.inaccuracy));
+    }
+    return true;
+}
 bool prepare_spread_cache(SpreadCache& cache, const SpreadParameters& parameters,
                           float combined_spread, std::uint32_t generation, bool enabled,
                           const SpreadTables& tables, const SpreadRandom& random,
