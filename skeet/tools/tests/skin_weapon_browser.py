@@ -94,6 +94,7 @@ assert 'skins::prepare_local_weapon_stickers' not in dispatch
 assert 'u"Patches"' in ui
 print('Weapon stickers disabled; agent patch picker retained')
 
-assert 'Skin colors (global)' in ui and 'skin_colours.apply(values)' in ui
-assert 'skin_colours.restore()' in ui and '0x72F78030u' in ui
-print('Global skin colors controls and lifecycle wired')
+assert 'u"Skin colors"' in ui and 'selected_skin_palettes' in ui
+assert 'skin_colours.restore()' in ui and '0x72F78035u' in ui
+assert 'set_skin_colours' in ui and 'find_skin_colours' in ui
+print('Per-item and team skin color settings wired')

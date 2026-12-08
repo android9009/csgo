@@ -2,9 +2,29 @@
 #include <cassert>
 using namespace skeet::skins;
 int main() {
-    assert(colour_paintkit_id(1) == 1 && colour_paintkit_id(2999) == 2999);
-    assert(colour_paintkit_id(3000) == 13000 && colour_paintkit_id(4000) == 14000);
-    const auto colors = palette_bytes({0xff323232u, 0xff1e1e1eu, 0xffffbebeu, 0xffc8c8c8u});
+    const auto defaults = default_skin_colours;
+    const auto colors = palette_bytes(defaults);
     const std::array<std::uint8_t, 16> expected{50,50,50,255,30,30,30,255,190,190,255,255,200,200,200,255};
     assert(colors == expected);
+    SkinColourSettings list{};
+    auto red = defaults; red[0] = 0xff0000ff;
+    auto blue = defaults; blue[0] = 0xffff0000;
+    assert(set_skin_colours(list, 40, 100, 2, true, red));
+    assert(set_skin_colours(list, 40, 100, 3, true, blue));
+    assert(set_skin_colours(list, 9, 200, 2, false, blue));
+    auto t = find_skin_colours(list,40,100,2), ct = find_skin_colours(list,40,100,3);
+    assert(t && ct && *t != *ct && list[*t].colors == red && list[*ct].colors == blue);
+    auto equipped = [](const SkinColourSetting& s) { return s.definition == 40 || s.definition == 9; };
+    auto picks = selected_skin_palettes(list, 2, equipped);
+    assert(picks.size() == 1 && picks[0].paint == 100 && picks[0].colors == red);
+    assert(set_skin_colours(list, 9, 200, 2, true, blue));
+    picks = selected_skin_palettes(list, 2, equipped);
+    assert(picks.size() == 2 && picks[1].colors == blue);
+    assert(selected_skin_palettes(list, 3, equipped)[0].colors == blue);
+    assert(selected_skin_palettes(list, 0, equipped).empty());
+    assert(selected_skin_palettes(list, 2, [](const auto&) { return false; }).empty());
+    assert(set_skin_colours(list, 9, 100, 2, true, blue));
+    picks = selected_skin_palettes(list, 2, equipped);
+    assert(picks.size() == 2 && picks[0].colors == red); // same paint: first wins
+    assert(!set_skin_colours(list, 0, 100, 2, true, blue));
 }

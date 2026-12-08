@@ -1726,7 +1726,7 @@ struct SkinWeaponBrowser final : Widget {
             if (index >= 0 && std::size_t(index) < options.size()) { select(options[index].definition, 0); changed(); }
         } else if (weapon) {
             const auto options = paints();
-            if (index >= 0 && std::size_t(index) < options.size()) { select(weapon, options[index]); }
+            if (index >= 0 && std::size_t(index) < options.size()) { select(weapon, options[index]); changed(); }
         } else {
             const auto options = group_weapons();
             if (index >= 0 && std::size_t(index) < options.size()) { weapon = options[index].id; scroll = 0; }
@@ -2014,8 +2014,10 @@ struct RootSkinsTab final : Tab {
     ComboBox mask_model;
     VisibilityLink mask_dependency;
     skins::SkinColours skin_colours;
-    BooleanConfig colours_enabled{};
-    std::array<ColorConfig, 4> colour_values{};
+    ConfigValue<skins::SkinColourSettings> colour_settings{};
+    std::uint8_t colours_enabled = 0;
+    std::array<std::uint32_t, 4> colour_values = skins::default_skin_colours;
+    int colour_definition = 0, colour_paint = 0, colour_team = 0;
     std::unique_ptr<Checkbox> colours_toggle;
     std::array<std::unique_ptr<Label>, 4> colour_labels;
     std::array<std::unique_ptr<ColorPicker>, 4> colour_pickers;
@@ -2041,27 +2043,30 @@ struct RootSkinsTab final : Tab {
         this->categories.push_back(&browser_category); this->categories.push_back(&item_category);
         item_category.elements.push_back(&mask_enabled); item_category.elements.push_back(&mask_model);
         mask_enabled.script_skip = mask_model.script_skip = true;
-        initialize_boolean_config(config.descriptors, colours_enabled, 0x72F78030u);
-        constexpr std::uint32_t defaults[]{0xff323232u, 0xff1e1e1eu, 0xffffbebeu, 0xffc8c8c8u};
+        colour_settings.hash = 0x72F78035u;
+        colour_settings.type = ConfigType::integer_array;
+        colour_settings.serialized_size = sizeof(colour_settings.value);
+        append_config_link(config.descriptors, colour_settings);
         constexpr const char16_t* names[]{u"Color 1", u"Color 2", u"Color 3", u"Color 4"};
-        colours_toggle = std::make_unique<Checkbox>(&item_category, u"Skin colors (global)", &colours_enabled.value, b.identities);
+        colours_toggle = std::make_unique<Checkbox>(&item_category, u"Skin colors", &colours_enabled, b.identities);
         colours_toggle->script_skip = true;
         colours_toggle->callbacks.push_back({this, [](void* context, Widget&) {
-            static_cast<RootSkinsTab*>(context)->update_skin_colours();
+            static_cast<RootSkinsTab*>(context)->save_skin_colours();
         }});
         item_category.elements.push_back(colours_toggle.get());
         for (std::size_t i = 0; i < 4; ++i) {
-            initialize_color_config(config.descriptors, colour_values[i], 0x72F78031u + std::uint32_t(i), defaults[i]);
             colour_labels[i] = std::make_unique<Label>(&item_category, names[i], b.identities);
-            colour_pickers[i] = std::make_unique<ColorPicker>(&item_category, &colour_values[i].value, b.identities);
+            colour_pickers[i] = std::make_unique<ColorPicker>(&item_category, &colour_values[i], b.identities);
             colour_labels[i]->script_skip = colour_pickers[i]->script_skip = true;
             colour_pickers[i]->callbacks.push_back({this, [](void* context, Widget&) {
-                auto* self = static_cast<RootSkinsTab*>(context);
-                if (self->colours_enabled.value) self->update_skin_colours();
+                static_cast<RootSkinsTab*>(context)->save_skin_colours();
             }});
             item_category.elements.push_back(colour_labels[i].get());
             item_category.elements.push_back(colour_pickers[i].get());
         }
+        skins::bind_skin_colours_tick(this, [](void* context, bool in_game) {
+            static_cast<RootSkinsTab*>(context)->sync_skin_colours(in_game);
+        });
         std::vector<ComboBoxOption> options;
         for (std::uint32_t i = 0; i < std::size(SkinWeaponBrowser::masks); ++i)
             if (i != 2) options.push_back({std::u16string(SkinWeaponBrowser::masks[i]), i});
@@ -2072,26 +2077,46 @@ struct RootSkinsTab final : Tab {
         browser.on_selection_changed = [](void* ctx) { static_cast<RootSkinsTab*>(ctx)->sync_mask(); };
         sync_mask();
     }
-    void update_skin_colours() {
-        if (colours_enabled.value) {
-            std::array<std::uint32_t, 4> values{};
-            for (std::size_t i = 0; i < values.size(); ++i) values[i] = colour_values[i].value;
-            if (skin_colours.apply(values)) {
-                colours_refresh.invalidate_weapon_models();
-                colours_refresh.schedule_full_update(colours_refresh.current_time() + 0.6f);
-            }
-        } else if (skin_colours.active()) {
-            skin_colours.restore();
+    void save_skin_colours() {
+        if (!skins::set_skin_colours(colour_settings.value, colour_definition, colour_paint,
+                                     colour_team, colours_enabled != 0, colour_values)) {
+            colours_enabled = 0;
+            colours_toggle->config_loaded();
+        }
+    }
+    void load_skin_colours(bool force = false) {
+        const auto& draft = browser.draft;
+        if (!force && colour_definition == draft.definition && colour_paint == draft.paint && colour_team == browser.selected_side) return;
+        colour_definition = draft.definition; colour_paint = draft.paint; colour_team = browser.selected_side;
+        colours_enabled = 0;
+        colour_values = skins::default_skin_colours;
+        if (const auto index = skins::find_skin_colours(colour_settings.value, colour_definition, colour_paint, colour_team)) {
+            const auto& item = colour_settings.value[*index];
+            colours_enabled = item.enabled != 0;
+            colour_values = item.colors;
+        }
+        colours_toggle->config_loaded();
+        for (auto& picker : colour_pickers) picker->config_loaded();
+    }
+    void sync_skin_colours(bool in_game) {
+        const int team = in_game ? colours_refresh.agent_team() : 0;
+        const auto desired = skins::selected_skin_palettes(colour_settings.value, team, [&](const auto& setting) {
+            const skins::BrowserItem item{setting.definition, setting.paint, 100, 0, 0};
+            return menu.browser_item_equipped(item, team);
+        });
+        if (skin_colours.sync(desired) && in_game) {
             colours_refresh.invalidate_weapon_models();
             colours_refresh.schedule_full_update(colours_refresh.current_time() + 0.6f);
         }
     }
     void sync_mask() {
         const bool show = browser.group == 9;
-        colours_toggle->set_visible(!show);
+        load_skin_colours();
+        const bool show_colours = !show && browser.draft.definition > 0 && browser.draft.paint > 0 && !skins::browser_is_agent(browser.draft.definition) && !skins::browser_is_mask(browser.draft.definition);
+        colours_toggle->set_visible(show_colours);
         for (std::size_t i = 0; i < 4; ++i) {
-            colour_labels[i]->set_visible(!show);
-            colour_pickers[i]->set_visible(!show);
+            colour_labels[i]->set_visible(show_colours);
+            colour_pickers[i]->set_visible(show_colours);
         }
         mask_enabled.set_visible(show);
         if (!show) {
@@ -2114,12 +2139,12 @@ struct RootSkinsTab final : Tab {
         item_category.reflow();
     }
     ~RootSkinsTab() override {
+        skins::unbind_skin_colours_tick(this);
         skin_colours.restore();
         auto unlink = [](ConfigLink& link) {
             if (link.previous && link.next) { link.previous->next = link.next; link.next->previous = link.previous; }
         };
-        unlink(colours_enabled);
-        for (auto& value : colour_values) unlink(value);
+        unlink(colour_settings);
         std::erase(categories,&browser_category); std::erase(categories,&item_category);
     }
     void resize(const SliderMetrics& metrics) override {
@@ -2137,9 +2162,9 @@ struct RootSkinsTab final : Tab {
         menu.select_weapon(menu.selected_weapon(), menu.selected_weapon_team());
         browser.migrate_legacy_inventory();
         sync_mask();
-        update_skin_colours();
+        load_skin_colours(true);
     }
-    void activate() override { menu.activate(); browser.migrate_legacy_inventory(); sync_mask(); if (colours_enabled.value) update_skin_colours(); }
+    void activate() override { menu.activate(); browser.migrate_legacy_inventory(); sync_mask(); }
 };
 struct RootPlayersTab final : Tab {
     PlayersMenu menu;

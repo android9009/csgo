@@ -3,6 +3,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <cstring>
+#include <algorithm>
 
 namespace skeet::skins {
 namespace {
@@ -58,42 +59,58 @@ Functions resolve() noexcept {
     return cached;
 }
 }
-bool SkinColours::apply(const std::array<std::uint32_t, 4>& rgba) noexcept {
+bool SkinColours::sync(std::span<const DesiredSkinPalette> desired) noexcept {
     try {
+        if (desired.size() == applied_.size() && (desired.size() != 0 || entries_.empty()) &&
+            std::equal(desired.begin(), desired.end(), applied_.begin())) return false;
         const auto functions = resolve();
         if (!functions.module) return false;
         auto* schema_owner = static_cast<std::byte*>(functions.schema());
         if (!accessible(schema_owner, 8)) return false;
         auto* schema = schema_owner + 4;
-        if (schema_ != schema) { entries_.clear(); schema_ = schema; }
-        if (entries_.empty()) {
-            for (int i = 1; i <= 4000; ++i) {
-                const int id = colour_paintkit_id(i);
-                auto* kit = static_cast<std::byte*>(functions.kit(schema, id));
+        if (schema_ != schema) { entries_.clear(); applied_.clear(); schema_ = schema; }
+        // Restore entries no longer required before resolving newly selected kits.
+        bool changed = false;
+        for (auto it = entries_.begin(); it != entries_.end();) {
+            if (std::any_of(desired.begin(), desired.end(), [&](const auto& item) { return item.paint == it->id; })) { ++it; continue; }
+            auto* kit = static_cast<std::byte*>(it->kit);
+            int id = 0;
+            if (accessible(kit, color_offset + 16, true)) {
+                std::memcpy(&id, kit, 4);
+                if (id == it->id) { std::memcpy(kit + color_offset, it->original.data(), 16); changed = true; }
+            }
+            it = entries_.erase(it);
+        }
+        for (const auto& item : desired) {
+            if (item.paint <= 0) continue;
+            auto it = std::find_if(entries_.begin(), entries_.end(), [&](const auto& entry) { return entry.id == item.paint; });
+            if (it == entries_.end()) {
+                auto* kit = static_cast<std::byte*>(functions.kit(schema, item.paint));
+                int id = 0;
                 if (!accessible(kit, color_offset + 16, true)) continue;
-                int actual; std::memcpy(&actual, kit, sizeof actual);
-                if (actual != id) continue;
+                std::memcpy(&id, kit, 4);
+                if (id != item.paint) continue;
                 Entry entry{kit, id, {}};
                 std::memcpy(entry.original.data(), kit + color_offset, 16);
                 entries_.push_back(entry);
+                it = entries_.end() - 1;
             }
-        }
-        const auto bytes = palette_bytes(rgba);
-        bool changed = false;
-        for (const auto& entry : entries_) {
-            auto* kit = static_cast<std::byte*>(entry.kit);
+            auto* kit = static_cast<std::byte*>(it->kit);
             if (!accessible(kit, color_offset + 16, true)) continue;
-            int id; std::memcpy(&id, kit, sizeof id);
-            if (id != entry.id) continue;
-            if (std::memcmp(kit + color_offset, bytes.data(), 16)) {
+            int id; std::memcpy(&id, kit, 4);
+            const auto bytes = palette_bytes(item.colors);
+            if (id == it->id && std::memcmp(kit + color_offset, bytes.data(), 16)) {
                 std::memcpy(kit + color_offset, bytes.data(), 16); changed = true;
             }
         }
+        // Retry if a paint kit was temporarily unavailable.
+        if (entries_.size() == desired.size()) applied_.assign(desired.begin(), desired.end());
+        else applied_.clear();
         return changed;
     } catch (...) { return false; }
 }
 void SkinColours::restore() noexcept {
-    if (entries_.empty()) { schema_ = nullptr; return; }
+    if (entries_.empty()) { schema_ = nullptr; applied_.clear(); return; }
     const auto functions = resolve();
     auto* owner = functions.schema ? static_cast<std::byte*>(functions.schema()) : nullptr;
     if (owner && owner + 4 == schema_) {
@@ -104,6 +121,10 @@ void SkinColours::restore() noexcept {
             if (id == entry.id) std::memcpy(kit + color_offset, entry.original.data(), 16);
         }
     }
-    entries_.clear(); schema_ = nullptr;
+    entries_.clear(); applied_.clear(); schema_ = nullptr;
 }
+namespace { void* tick_owner = nullptr; SkinColoursTick tick_callback = nullptr; }
+void bind_skin_colours_tick(void* owner, SkinColoursTick callback) noexcept { tick_owner = owner; tick_callback = callback; }
+void unbind_skin_colours_tick(void* owner) noexcept { if (tick_owner == owner) { tick_owner = nullptr; tick_callback = nullptr; } }
+void tick_skin_colours(bool in_game) noexcept { if (tick_owner && tick_callback) { try { tick_callback(tick_owner, in_game); } catch (...) {} } }
 }
