@@ -28,6 +28,14 @@ inline bool set_skin_colours(SkinColourSettings& list, int definition, int paint
     list[*slot] = {definition, paint, team, enabled ? 1 : 0, colors};
     return true;
 }
+inline bool set_skin_colours_sides(SkinColourSettings& list, int definition, int paint, int team,
+                                   bool enabled, const std::array<std::uint32_t, 4>& colors, bool both) noexcept {
+    auto next = list;
+    if (!set_skin_colours(next, definition, paint, team, enabled, colors)) return false;
+    if (both && !set_skin_colours(next, definition, paint, team == 2 ? 3 : 2, enabled, colors)) return false;
+    list = next;
+    return true;
+}
 constexpr std::array<std::uint8_t, 16> palette_bytes(const std::array<std::uint32_t, 4>& rgba) noexcept {
     std::array<std::uint8_t, 16> bytes{};
     for (int c = 0; c < 4; ++c)

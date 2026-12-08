@@ -8,7 +8,7 @@ assert 'struct SkinWeaponBrowser final : Widget' in ui
 assert 'u"Knives"' in ui and '{512,7,u"Falchion Knife"}' in ui
 assert 'select(weapon, options[index])' in ui
 assert 'menu.equip_browser_item(draft, selected_side)' in ui
-assert 'browser.menu.update_equipped_browser_item(browser.draft, browser.selected_side)' in ui
+assert 'browser.update_equipped_draft()' in ui
 assert 'skins::browser_add(next_inventory,draft)' in ui
 assert 'descriptors.push_back(&skins->browser.inventory)' in ui
 assert 'ConfigType::integer_array' in ui and 'append_config_link(config.descriptors, inventory)' in ui
@@ -41,7 +41,7 @@ assert 'catalog.paintkits(std::uint16_t(item))' in ui
 assert 'Category mask_category;' not in ui and 'mask_enabled.tied.next = &mask_dependency' in ui
 assert 'item_category.elements.push_back(&mask_enabled)' in ui and 'item_category.elements.push_back(&mask_model)' in ui
 assert 'item_category(this,u"Item",{15,9,0,24}' in ui
-assert 'preview_height()' in ui and 'buttons_y()' in ui and 'browser.group == 9 ? px(230) : px(110)' in ui
+assert 'preview_height()' in ui and 'buttons_y()' in ui and 'browser.group == 9 ? px(230) : px(130)' in ui
 assert 'y>=buttons_y()' in ui and 'y+buttons_y()' in ui
 assert 'const bool show = browser.group == 9' in ui
 assert 'const int team = browser.selected_side' in ui
@@ -71,7 +71,7 @@ print('Equipped side indicators and one-time non-destructive legacy import wired
 # Previewing cards must not equip or add to inventory.
 select = ui.split('    void select(int item, int paint) {', 1)[1].split('    void save_draft()', 1)[0]
 assert 'equip_browser_item' not in select and 'browser_add' not in select
-assert 'if (!browser.menu.browser_item_equipped(d,browser.selected_side)) browser.choose_and_equip();' in ui
+assert 'if (!browser.equipped_for_selection()) browser.choose_and_equip();' in ui
 assert 'browser_item_equipped(item,team)' in menu
 print('Preview is staged; explicit equip and side-scoped edits wired')
 
@@ -98,3 +98,8 @@ assert 'u"Skin colors"' in ui and 'selected_skin_palettes' in ui
 assert 'skin_colours.restore()' in ui and '0x72F78035u' in ui
 assert 'set_skin_colours' in ui and 'find_skin_colours' in ui
 print('Per-item and team skin color settings wired')
+
+assert 'u"Both teams"' in ui and 'set_team_attributes_sides' in ui and 'set_skin_colours_sides' in ui
+assert 'if (editing_both() && !menu.equip_browser_item(draft, selected_side == 2 ? 3 : 2))' in ui
+assert 'if (editing_both()) menu.update_equipped_browser_item(draft, selected_side == 2 ? 3 : 2);' in ui
+print('Both teams uses explicit equip and side-scoped edits')

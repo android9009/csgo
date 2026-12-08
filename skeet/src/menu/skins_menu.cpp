@@ -308,6 +308,28 @@ std::optional<skins::BrowserItem> SkinsMenu::equipped_browser_weapon(std::int32_
     if (!record.enabled || record.paintkit < 0 || record.paintkit > 65535) return {};
     return skins::BrowserItem{item, record.paintkit, record.quality, record.seed, record.stattrak};
 }
+bool SkinsMenu::can_equip_browser_item(const skins::BrowserItem& item, std::int32_t team) {
+    if ((team != 2 && team != 3) || item.definition <= 0 || item.paint < 0 || item.paint > 65535 || !catalog_.available()) return false;
+    if (skins::browser_is_agent(item.definition)) {
+        if (skins::browser_agent_team(item.definition) != team || item.paint != 0) return false;
+        const auto options = catalog_.agent_models(team);
+        const auto index = skins::browser_agent_index(item.definition);
+        return index >= 0 && std::any_of(options.begin(), options.end(), [&](const auto& option) { return option.value == std::uint32_t(index); });
+    }
+    if (skins::browser_is_mask(item.definition)) return item.paint == 0;
+    if (item.definition > 65535) return false;
+    const auto paints = catalog_.paintkits(std::uint16_t(item.definition));
+    if (std::find(paints.begin(), paints.end(), item.paint) == paints.end()) return false;
+    const auto gloves = catalog_.glove_models();
+    if (std::any_of(gloves.begin(), gloves.end(), [&](const auto& glove) { return glove.value == std::uint32_t(item.definition); })) return true;
+    if (skins::weapon_config_slot(item.definition, team) < 0) return false;
+    if (skins::team_weapon_supported(item.definition, team) && !skins::find_team_weapon_config(settings_.descriptors)) return false;
+    if (item.definition >= 500) {
+        const auto models = skins::knife_models();
+        return std::any_of(models.begin(), models.end(), [&](const auto& model) { return model.definition == item.definition; });
+    }
+    return true;
+}
 bool SkinsMenu::equip_browser_item(const skins::BrowserItem& item, std::int32_t team) {
     if ((team != 2 && team != 3) || item.definition <= 0 ||
         item.paint < 0 || item.paint > 65535 || !catalog_.available()) return false;

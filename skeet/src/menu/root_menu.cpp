@@ -1446,6 +1446,7 @@ struct SkinWeaponBrowser final : Widget {
     skins::BrowserItem draft{};
     unsigned group = 1;
     int selected_side = 2;
+    std::uint8_t both_teams = 0;
     std::uint16_t weapon = 0;
     int scroll = 0;
     float scale = 1.f;
@@ -1612,18 +1613,35 @@ struct SkinWeaponBrowser final : Widget {
                 draft_counter=std::clamp(counters.value[*counter].count,0,skins::browser_stattrak_max);
         }
     }
+    bool supports_both_teams() const {
+        return draft.definition > 0 && !skins::browser_is_agent(draft.definition) &&
+               !skins::browser_is_mask(draft.definition) &&
+               (draft.definition >= 500 || (weapon_allowed(draft.definition, 2) && weapon_allowed(draft.definition, 3)));
+    }
+    bool editing_both() const { return both_teams && supports_both_teams(); }
     void save_draft() {
-        if (owned()) skins::set_team_attributes(team_attributes.value,draft,selected_side,draft_counter);
+        if (owned()) skins::set_team_attributes_sides(team_attributes.value, draft, selected_side, draft_counter, editing_both());
+    }
+    void update_equipped_draft() {
+        if (!owned()) return;
+        menu.update_equipped_browser_item(draft, selected_side);
+        if (editing_both()) menu.update_equipped_browser_item(draft, selected_side == 2 ? 3 : 2);
+    }
+    bool equipped_for_selection() const {
+        return menu.browser_item_equipped(draft, selected_side) &&
+               (!editing_both() || menu.browser_item_equipped(draft, selected_side == 2 ? 3 : 2));
     }
     bool choose_and_equip() {
         if (skins::browser_is_agent(draft.definition) && skins::browser_agent_team(draft.definition) != selected_side) return false;
         if (draft.definition < 500 && !weapon_allowed(draft.definition, selected_side)) return false;
+        if (!menu.can_equip_browser_item(draft, selected_side) ||
+            (editing_both() && !menu.can_equip_browser_item(draft, selected_side == 2 ? 3 : 2))) return false;
         const bool already_owned = owned();
         auto next_inventory=inventory.value;
         auto next_attributes=team_attributes.value;
         auto next_decals=decals.value;
         if (!already_owned && !skins::browser_add(next_inventory,draft)) return false;
-        if (!skins::set_team_attributes(next_attributes,draft,selected_side,draft_counter)) return false;
+        if (!skins::set_team_attributes_sides(next_attributes, draft, selected_side, draft_counter, editing_both())) return false;
         if (skins::browser_is_agent(draft.definition))
             for (std::size_t i=0;i<draft_decals.size();++i)
                 if (!skins::set_browser_decal(next_decals,draft.definition,draft.paint,i,draft_decals[i])) return false;
@@ -1636,6 +1654,8 @@ struct SkinWeaponBrowser final : Widget {
             inventory.value=previous_inventory; team_attributes.value=previous_attributes; decals.value=previous_decals;
             return false;
         }
+        if (editing_both() && !menu.equip_browser_item(draft, selected_side == 2 ? 3 : 2))
+            return false;
         return true;
     }
     void select_side(int side) {
@@ -1874,7 +1894,7 @@ struct SkinItemPanel final : Widget {
         geometry.bounds.width = std::max(20, parent->geometry.bounds.width - px(40));
         // Leave room below the mask selector for its eight-row popup; otherwise
         // it would open outside the menu and its lower options could not be clicked.
-        const int reserve = browser.group == 9 ? px(230) : px(110);
+        const int reserve = browser.group == 9 ? px(230) : px(130);
         geometry.bounds.height = std::max(px(245), parent->geometry.bounds.height - px(45) - reserve);
     }
     void resize(const SliderMetrics&) override { resize_panel(); }
@@ -1917,7 +1937,7 @@ struct SkinItemPanel final : Widget {
         held=false;
         if (drag) {
             update_slider(x); drag=0;
-            if (browser.owned()) browser.menu.update_equipped_browser_item(browser.draft, browser.selected_side);
+            browser.update_equipped_draft();
             return true;
         }
         if (!hit_test(p)) return true;
@@ -1932,11 +1952,11 @@ struct SkinItemPanel final : Widget {
         }
         if (!browser.no_attributes(d.definition) && y>=preview_top()+preview_height()+px(75) && y<preview_top()+preview_height()+px(96)) {
             d.stattrak=!d.stattrak; browser.save_draft();
-            if (browser.owned()) browser.menu.update_equipped_browser_item(d, browser.selected_side);
+            browser.update_equipped_draft();
         }
         else if (y>=buttons_y() && y<buttons_y()+px(23)) {
             if (x < geometry.bounds.width/2) {
-                if (!browser.menu.browser_item_equipped(d,browser.selected_side)) browser.choose_and_equip();
+                if (!browser.equipped_for_selection()) browser.choose_and_equip();
             } else if (browser.owned() && browser.menu.remove_equipped_browser_item(d)) {
                 skins::browser_remove(browser.inventory.value,d.definition,d.paint);
                 skins::remove_browser_decals(browser.decals.value,d.definition,d.paint);
@@ -1998,7 +2018,7 @@ struct SkinItemPanel final : Widget {
             q.text(bx+bw/2,by+px(11),equipped ? accent : active ? 0xffdddddd : 0xff666666,0x10,std::max(1,bw-px(4)),label);
         };
         const bool have=browser.owned();
-        const bool equipped = browser.menu.browser_item_equipped(d,browser.selected_side);
+        const bool equipped = browser.equipped_for_selection();
         const int half=w/2;
         button(x,y+buttons_y(),half-px(2),equipped ? u"Equipped" : u"Equip",!equipped && !unavailable,equipped);
         button(x+half+px(2),y+buttons_y(),w-half-px(2),u"Remove",have);
@@ -2015,6 +2035,8 @@ struct RootSkinsTab final : Tab {
     VisibilityLink mask_dependency;
     skins::SkinColours skin_colours;
     ConfigValue<skins::SkinColourSettings> colour_settings{};
+    BooleanConfig both_teams_setting{};
+    std::unique_ptr<Checkbox> both_teams_control;
     std::uint8_t colours_enabled = 0;
     std::array<std::uint32_t, 4> colour_values = skins::default_skin_colours;
     int colour_definition = 0, colour_paint = 0, colour_team = 0;
@@ -2043,6 +2065,19 @@ struct RootSkinsTab final : Tab {
         this->categories.push_back(&browser_category); this->categories.push_back(&item_category);
         item_category.elements.push_back(&mask_enabled); item_category.elements.push_back(&mask_model);
         mask_enabled.script_skip = mask_model.script_skip = true;
+        initialize_boolean_config(config.descriptors, both_teams_setting, 0x72F78036u);
+        both_teams_control = std::make_unique<Checkbox>(&item_category, u"Both teams", &both_teams_setting.value, b.identities);
+        both_teams_control->script_skip = true;
+        both_teams_control->callbacks.push_back({this, [](void* context, Widget&) {
+            auto* self = static_cast<RootSkinsTab*>(context);
+            self->browser.both_teams = self->both_teams_setting.value;
+            if (self->browser.editing_both()) {
+                self->browser.save_draft();
+                self->browser.update_equipped_draft();
+                if (self->colour_paint > 0) self->save_skin_colours();
+            }
+        }});
+        item_category.elements.push_back(both_teams_control.get());
         colour_settings.hash = 0x72F78035u;
         colour_settings.type = ConfigType::integer_array;
         colour_settings.serialized_size = sizeof(colour_settings.value);
@@ -2078,8 +2113,8 @@ struct RootSkinsTab final : Tab {
         sync_mask();
     }
     void save_skin_colours() {
-        if (!skins::set_skin_colours(colour_settings.value, colour_definition, colour_paint,
-                                     colour_team, colours_enabled != 0, colour_values)) {
+        if (!skins::set_skin_colours_sides(colour_settings.value, colour_definition, colour_paint,
+                                           colour_team, colours_enabled != 0, colour_values, browser.editing_both())) {
             colours_enabled = 0;
             colours_toggle->config_loaded();
         }
@@ -2113,6 +2148,7 @@ struct RootSkinsTab final : Tab {
         const bool show = browser.group == 9;
         load_skin_colours();
         const bool show_colours = !show && browser.draft.definition > 0 && browser.draft.paint > 0 && !skins::browser_is_agent(browser.draft.definition) && !skins::browser_is_mask(browser.draft.definition);
+        both_teams_control->set_visible(!show && browser.supports_both_teams());
         colours_toggle->set_visible(show_colours);
         for (std::size_t i = 0; i < 4; ++i) {
             colour_labels[i]->set_visible(show_colours);
@@ -2145,6 +2181,7 @@ struct RootSkinsTab final : Tab {
             if (link.previous && link.next) { link.previous->next = link.next; link.next->previous = link.previous; }
         };
         unlink(colour_settings);
+        unlink(both_teams_setting);
         std::erase(categories,&browser_category); std::erase(categories,&item_category);
     }
     void resize(const SliderMetrics& metrics) override {
@@ -2161,6 +2198,8 @@ struct RootSkinsTab final : Tab {
         Tab::config_loaded();
         menu.select_weapon(menu.selected_weapon(), menu.selected_weapon_team());
         browser.migrate_legacy_inventory();
+        browser.both_teams = both_teams_setting.value;
+        both_teams_control->config_loaded();
         sync_mask();
         load_skin_colours(true);
     }

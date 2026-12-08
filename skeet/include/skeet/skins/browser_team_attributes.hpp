@@ -28,6 +28,15 @@ inline bool set_team_attributes(BrowserTeamAttributeList& list, const BrowserIte
                   item.stattrak!=0,std::clamp(counter,0,browser_stattrak_max)};
     return true;
 }
+// Stage both records before publishing, so a full list cannot leave a half edit.
+inline bool set_team_attributes_sides(BrowserTeamAttributeList& list, const BrowserItem& item,
+                                      int team, int counter, bool both) noexcept {
+    auto next = list;
+    if (!set_team_attributes(next, item, team, counter)) return false;
+    if (both && !set_team_attributes(next, item, team == 2 ? 3 : 2, counter)) return false;
+    list = next;
+    return true;
+}
 inline void remove_team_attributes(BrowserTeamAttributeList& list, int definition, int paint) noexcept {
     for (auto& record:list) if (record.definition==definition && record.paint==paint) record={};
 }
