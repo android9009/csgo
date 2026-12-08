@@ -14,7 +14,6 @@ constexpr Requirement requirements[] = {
     {0x2B385DC7, ConfigType::integer}, {0x141C9037, ConfigType::boolean},
     {0xEC178029, ConfigType::hotkey},  {0x4F67FC33, ConfigType::integer},
     {0xC9FCBE4B, ConfigType::color},   {0x4CB8E4AA, ConfigType::integer},
-    {0x7A5C31D9, ConfigType::boolean}, {0x2E1F6B84, ConfigType::integer},
 };
 }
 RageOtherMenu::RageOtherMenu(Tab& tab, ConfigRegistries& settings, WidgetIdentities& identities)
