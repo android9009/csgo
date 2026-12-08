@@ -1,6 +1,7 @@
 #include "skeet/network/tick_shift_runtime.hpp"
 #include "skeet/network/tick_shift_controls.hpp"
 #include "skeet/network/double_tap_budget.hpp"
+#include "skeet/network/defensive_scan_trigger.hpp"
 #include "skeet/network/tick_shift_observers.hpp"
 #include "skeet/client/entity_command_owner.hpp"
 #include "skeet/client/prediction_history_owner.hpp"
@@ -341,6 +342,15 @@ void process_tick_shift_runtime(TickShiftRuntimeState& runtime, client::CommandF
             if (!(frame.flags & 0x20000000U) &&
                 runtime.last_flush_command_134 < *bindings.command_ack)
                 flush(runtime, command, flags);
+        }
+        // A successful Rage scan can arm the existing generated-command shift
+        // even without a shot. Leave ordinary/automatic shots on their native
+        // path, and require a full charge and usable acknowledged history.
+        if (defensive_scan_trigger(state, pending, command.movement.buttons, frame.flags,
+                                   frame.weapon_id_d8, frame.weapon_kind_124)) {
+            state.flags |= 8U;
+            send_packet = 1;
+            force_send(flags);
         }
         if (frame.flags & 0x20000000U)
             state.flags = (state.flags & ~0x13U) | 8U;

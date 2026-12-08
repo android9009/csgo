@@ -105,11 +105,6 @@ void process_rage_command(CommandOwner& owner, client::CommandFrame& original, v
     if (acquired)
         batch = rank_completed_target_candidates(storage.candidates, state.completed, state.flags,
                                                  state.target_mask, scanner.targeting);
-    // A scanned candidate can signal a peek before final hitchance accepts a
-    // shot; it may be based on an already-valid historical record as well.
-    const bool peek_candidate = batch.count && batch.candidates[0] &&
-                                batch.candidates[0]->primary.damage >= 1;
-    publish_rage_peek(peek_candidate);
     const auto final_target = owner.final_target.with_scan(scanner);
     auto choice = select_acquired_target_for_shot(batch, storage, frame, state, final_target);
     RageShotCommitState commit{state.flags, owner.preamble.scheduler_flags,

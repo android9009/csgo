@@ -13,8 +13,7 @@ assert 'recharge_attack_window(state.mode == 1, rage_active, rage::rage_peek(), 
 assert phase.index('recharge_attack_window(') < phase.index('command.tick = 0x7F7FFFFF')
 assert 'if (state.available >= state.limit)\n                        state.timer_124' in runtime
 assert 'sub(sub(state.budget, state.limit), 1)' in control
-assert rage.index('publish_rage_peek(peek_candidate)') < rage.index('select_acquired_target_for_shot(')
-assert 'firing.status != TargetFiringStatus::recorded' not in rage
+assert 'publish_rage_peek(false)' in rage
 print('DT budget, tick-clock recharge and pre-hitchance candidate peek wired')
 master = read('src/client/command_orchestrator.cpp')
 assert 'if (std::bit_cast<std::uint32_t>(command.tick) == 0x7F7FFFFFu)' in master

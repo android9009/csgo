@@ -1,13 +1,9 @@
 #pragma once
 
 namespace skeet::rage {
-// Признак «возможен размен»: сканирование нашло допустимую точку с уроном,
-// включая уже выбранную историческую запись, до итоговой проверки хитшанса. Пакетный слой (тикшейфт) читает его, чтобы
-// включать лаг-пик только когда противник реально может нас видеть и бить,
-// а не просто потому, что сдвиг заряжен (так сделано в старой базе:
-// c_anti_aim::is_peeking -> HACKS->can_peek -> defensive в fake_lag).
-//
-// Публикует rage-команда один раз за команду; читает поток отправки пакетов.
+// Reset at the start of a Rage command, then set by a successful existing
+// penetration trace to a point on the selected current or historical record.
+// Independent of point admission, final hitchance and firing readiness.
 void publish_rage_peek(bool can_peek) noexcept;
 bool rage_peek() noexcept;
 } // namespace skeet::rage

@@ -1,5 +1,6 @@
 #include "scanning_detail.hpp"
 #include "skeet/rage/chance_point_preference.hpp"
+#include "skeet/rage/peek_state.hpp"
 #include "skeet/rage/acquisition.hpp"
 #include "skeet/anti_aim/targets.hpp"
 #include "skeet/engine/interface_call.hpp"
@@ -207,6 +208,11 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                 trace_ballistic_bullet(context.ballistics, context.source, context.origin,
                                        projected.position, filter, bullet);
                 if (_mm_cvttss_si32(_mm_set_ss(bullet.damage)) > 0) {
+                    // The existing penetration trace reached this selected record's
+                    // projected point. Publish before damage/chance admission; no
+                    // extra traces or changes to the actual shot selection.
+                    if (bullet.trace.end == projected.position)
+                        publish_rage_peek(true);
                     const auto info = context.ballistics.entity_info(target);
                     point.position = descriptor.position;
                     point.damage = final_bullet_damage(bullet.damage, bullet.armor_ratio,
