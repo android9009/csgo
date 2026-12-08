@@ -40,6 +40,7 @@ CachedHistoryFrame prepare_cached_history_frame(client::PlayerState& owner, Reco
     cache_history_entity_fields(owner, player, runtime);
     if (read<std::uint8_t>(player, offsets.life_state_9d920e35) ||
         read<std::uint8_t>(player, offsets.suppressed_cde290d2)) {
+        owner.defensive_guard.reset();
         owner.native.field_238 = 0;
         write(&owner.native, 0x234, std::uint32_t(0));
         clear_history_records(owner.history, pool);
@@ -48,6 +49,8 @@ CachedHistoryFrame prepare_cached_history_frame(client::PlayerState& owner, Reco
     }
     const auto receive = sample_receive_tick(runtime.engine, runtime.receive_interval);
     if (!is_local) {
+        owner.defensive_guard.observe(read<float>(player, runtime.offsets.simulation_time),
+                                      runtime.interval, receive);
         const SameTickHistoryState saved{
             read<std::int32_t>(&owner.native, 0x1E4), read<std::int32_t>(&owner.native, 0x1E0),
             read<std::int32_t>(&owner.native, 0x1DC), read<Vector>(&owner.native, 0x1C8)};

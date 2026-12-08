@@ -1,5 +1,6 @@
 #include "skeet/rage/acquisition.hpp"
 #include "skeet/lagcomp/record_validity.hpp"
+#include "skeet/lagcomp/receive_timing.hpp"
 #include "skeet/rage/preamble.hpp"
 #include "skeet/rage/feedback_owner.hpp"
 #include "skeet/engine/interface_call.hpp"
@@ -32,6 +33,10 @@ void prepare_and_submit_target_records(PreambleState& state, PreambleResult& pre
                                        std::uint32_t initial_flags,
                                        const AcquisitionRecordBindings& bindings) {
     auto& frame = *preamble.frame;
+    const auto& entity = bindings.extrapolation.preparation.entity;
+    if (frame.weapon_id_d8 != 31 && frame.weapon_kind_124 != 0 &&
+        cached.defensive_guard.block(lagcomp::sample_receive_tick(entity.engine, entity.receive_interval)))
+        return;
     auto* network = static_cast<std::byte*>(player) + 8;
     const auto start = state.evaluation_count;
     for (std::uint32_t age = 0; age < ticks.size(); ++age) {

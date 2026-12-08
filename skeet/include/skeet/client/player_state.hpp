@@ -1,5 +1,6 @@
 #pragma once
 #include "skeet/lagcomp/rebuild_usage.hpp"
+#include "skeet/lagcomp/defensive_guard.hpp"
 #include "skeet/engine/jobs.hpp"
 #include "skeet/esp/player_geometry.hpp"
 #include "skeet/lagcomp/history.hpp"
@@ -109,6 +110,7 @@ struct PlayerState {
                                    : lagcomp::AnimationRebuildUsage{};
     }
     resolver_runtime::JitterTracking jitter;
+    lagcomp::DefensiveGuard defensive_guard;
     resolver_runtime::EnvironmentOwner environment() const noexcept;
     void environment(const resolver_runtime::EnvironmentOwner&) noexcept;
     lagcomp::PlayerCaptureState capture_state() const noexcept;

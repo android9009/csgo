@@ -278,6 +278,7 @@ void HistoryRecordingRuntime::record_players(void* local, HistoryRecordingScratc
             std::to_integer<unsigned>(information[0x13D]) ||
             engine::invoke<bool>(static_cast<std::byte*>(player) + 8, 9)) {
             clear_packets(owner);
+            owner.defensive_guard.reset();
             continue;
         }
         auto frame = prepare_cached_history_frame(owner, b.records, player, index == local_index,
