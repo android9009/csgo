@@ -29,3 +29,13 @@ for name in ('src/movement/extrapolation.cpp', 'src/lagcomp/history_selection_li
              'src/lagcomp/extrapolated_record.cpp'):
     assert 'rebuild_pose' not in (root / name).read_text(), name
 assert 'CompleteSpread' not in (root / 'include/skeet/rage/spread.hpp').read_text()
+
+# Removed controls must not be registered or serialized, but stock movement extrapolation remains.
+for name in ('include/skeet/rage/settings.hpp', 'src/rage/settings.cpp',
+             'src/client/global_config_initializers.cpp', 'include/skeet/ui_catalog.hpp',
+             'src/menu/rage_other_menu.cpp'):
+    content = (root / name).read_text()
+    assert '0x7A5C31D9' not in content and '0x2E1F6B84' not in content, name
+    assert 'extrapolate_ticks' not in content, name
+assert (root / 'src/movement/extrapolation.cpp').exists()
+print('Experimental extrapolation config removed; stock extrapolation retained')

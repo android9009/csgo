@@ -191,14 +191,7 @@ void double_tap_hit_chance(void* context) { //434938BC,4346A4A0
 void automatic_scope(void* context) { //434938E1,434693C4
     auto& source = bindings(context);
     append(source, source.rage.automatic_scope);
-    // В оригинале этих двух настроек нет, поэтому отдельного нативного
-    // инициализатора у них не существует. Регистрируем их дескрипторы здесь,
-    // в последнем глобальном rage-инициализаторе: иначе меню Rage/Other
-    // падает с "Menu requires an existing configuration descriptor".
-    append(source, source.rage.extrapolate);
-    source.rage.extrapolate.value = 0;
-    append(source, source.rage.extrapolate_ticks);
-    source.rage.extrapolate_ticks.value = 4;
+
 }
 }
 
