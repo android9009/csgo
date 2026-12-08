@@ -1616,7 +1616,8 @@ struct SkinWeaponBrowser final : Widget {
     bool supports_both_teams() const {
         return draft.definition > 0 && !skins::browser_is_agent(draft.definition) &&
                !skins::browser_is_mask(draft.definition) &&
-               (draft.definition >= 500 || (weapon_allowed(draft.definition, 2) && weapon_allowed(draft.definition, 3)));
+               (draft.definition >= 500 || (weapon_allowed(draft.definition, 2) && weapon_allowed(draft.definition, 3))) &&
+               menu.browser_item_equipped(draft, 2) && menu.browser_item_equipped(draft, 3);
     }
     bool editing_both() const { return both_teams && supports_both_teams(); }
     void save_draft() {
@@ -1634,14 +1635,13 @@ struct SkinWeaponBrowser final : Widget {
     bool choose_and_equip() {
         if (skins::browser_is_agent(draft.definition) && skins::browser_agent_team(draft.definition) != selected_side) return false;
         if (draft.definition < 500 && !weapon_allowed(draft.definition, selected_side)) return false;
-        if (!menu.can_equip_browser_item(draft, selected_side) ||
-            (editing_both() && !menu.can_equip_browser_item(draft, selected_side == 2 ? 3 : 2))) return false;
+        if (!menu.can_equip_browser_item(draft, selected_side)) return false;
         const bool already_owned = owned();
         auto next_inventory=inventory.value;
         auto next_attributes=team_attributes.value;
         auto next_decals=decals.value;
         if (!already_owned && !skins::browser_add(next_inventory,draft)) return false;
-        if (!skins::set_team_attributes_sides(next_attributes, draft, selected_side, draft_counter, editing_both())) return false;
+        if (!skins::set_team_attributes(next_attributes, draft, selected_side, draft_counter)) return false;
         if (skins::browser_is_agent(draft.definition))
             for (std::size_t i=0;i<draft_decals.size();++i)
                 if (!skins::set_browser_decal(next_decals,draft.definition,draft.paint,i,draft_decals[i])) return false;
@@ -1654,8 +1654,6 @@ struct SkinWeaponBrowser final : Widget {
             inventory.value=previous_inventory; team_attributes.value=previous_attributes; decals.value=previous_decals;
             return false;
         }
-        if (editing_both() && !menu.equip_browser_item(draft, selected_side == 2 ? 3 : 2))
-            return false;
         return true;
     }
     void select_side(int side) {
@@ -1956,12 +1954,13 @@ struct SkinItemPanel final : Widget {
         }
         else if (y>=buttons_y() && y<buttons_y()+px(23)) {
             if (x < geometry.bounds.width/2) {
-                if (!browser.equipped_for_selection()) browser.choose_and_equip();
+                if (!browser.equipped_for_selection() && browser.choose_and_equip()) browser.changed();
             } else if (browser.owned() && browser.menu.remove_equipped_browser_item(d)) {
                 skins::browser_remove(browser.inventory.value,d.definition,d.paint);
                 skins::remove_browser_decals(browser.decals.value,d.definition,d.paint);
                 skins::remove_team_attributes(browser.team_attributes.value,d.definition,d.paint);
                 if (const auto found=skins::find_browser_counter(browser.counters.value,d.definition,d.paint)) browser.counters.value[*found]={};
+                browser.changed();
             }
         }
         return true;

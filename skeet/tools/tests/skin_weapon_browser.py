@@ -71,7 +71,7 @@ print('Equipped side indicators and one-time non-destructive legacy import wired
 # Previewing cards must not equip or add to inventory.
 select = ui.split('    void select(int item, int paint) {', 1)[1].split('    void save_draft()', 1)[0]
 assert 'equip_browser_item' not in select and 'browser_add' not in select
-assert 'if (!browser.equipped_for_selection()) browser.choose_and_equip();' in ui
+assert 'if (!browser.equipped_for_selection() && browser.choose_and_equip()) browser.changed();' in ui
 assert 'browser_item_equipped(item,team)' in menu
 print('Preview is staged; explicit equip and side-scoped edits wired')
 
@@ -100,6 +100,10 @@ assert 'set_skin_colours' in ui and 'find_skin_colours' in ui
 print('Per-item and team skin color settings wired')
 
 assert 'u"Both teams"' in ui and 'set_team_attributes_sides' in ui and 'set_skin_colours_sides' in ui
-assert 'if (editing_both() && !menu.equip_browser_item(draft, selected_side == 2 ? 3 : 2))' in ui
+assert 'menu.browser_item_equipped(draft, 2) && menu.browser_item_equipped(draft, 3)' in ui
+assert 'return record.enabled && record.paintkit == item.paint;' in menu
+choose = ui.split('    bool choose_and_equip() {', 1)[1].split('    void select_side(', 1)[0]
+assert 'menu.equip_browser_item(draft, selected_side)' in choose
+assert 'menu.equip_browser_item(draft, selected_side == 2 ? 3 : 2)' not in choose
 assert 'if (editing_both()) menu.update_equipped_browser_item(draft, selected_side == 2 ? 3 : 2);' in ui
-print('Both teams uses explicit equip and side-scoped edits')
+print('Both teams is limited to the identical equipped item on both sides')
