@@ -93,23 +93,21 @@ generate_rage_regular_points(const RagePointGeneration& settings,
                              std::span<const RageScanHitbox, 19> hitboxes) {
     std::vector<RageAimPoint> result;
     for (const auto index : order) {
-        const auto points = generate_rage_regular_hitbox_points(settings, index, local, hitboxes);
-        result.insert(result.end(), points.begin(), points.end());
+        append_rage_regular_hitbox_points(result, settings, index, local, hitboxes);
     }
     return result;
 }
 
-std::vector<RageAimPoint>
-generate_rage_regular_hitbox_points(const RagePointGeneration& settings, std::uint32_t index,
-                                    std::span<const RageLocalHitbox> local,
-                                    std::span<const RageScanHitbox> hitboxes) {
-    std::vector<RageAimPoint> result;
+void append_rage_regular_hitbox_points(std::vector<RageAimPoint>& result,
+                                       const RagePointGeneration& settings, std::uint32_t index,
+                                       std::span<const RageLocalHitbox> local,
+                                       std::span<const RageScanHitbox> hitboxes) {
     if (index >= local.size() || index >= hitboxes.size())
-        return result;
+        return;
     const auto group_bit =
         index == 11 || index == 12 ? 0x200u : 1u << (std::uint32_t(local[index].hitgroup) & 31u);
     if (!(settings.regular_mask & group_bit))
-        return result;
+        return;
     const auto& hitbox = hitboxes[index];
     const auto center = midpoint(hitbox.capsule);
     RageAimPoint primary{center, 0.0f, local[index].hitgroup, 0};
@@ -133,6 +131,14 @@ generate_rage_regular_hitbox_points(const RagePointGeneration& settings, std::ui
         primary.position = interpolate(primary.position, midpoint(hitboxes[2].capsule), 0.5f);
     result.push_back(primary);
     result.insert(result.end(), extra.begin(), extra.end());
+}
+
+std::vector<RageAimPoint>
+generate_rage_regular_hitbox_points(const RagePointGeneration& settings, std::uint32_t index,
+                                    std::span<const RageLocalHitbox> local,
+                                    std::span<const RageScanHitbox> hitboxes) {
+    std::vector<RageAimPoint> result;
+    append_rage_regular_hitbox_points(result, settings, index, local, hitboxes);
     return result;
 }
 } // namespace skeet

@@ -25,9 +25,8 @@ std::vector<RageAimPoint> descriptors(const ScanContext& context, const ScanPoli
                                        (context.configuration_flags & 4U) != 0};
     std::vector<RageAimPoint> result;
     for (const auto index : order) {
-        const auto regular =
-            generate_rage_regular_hitbox_points(settings, index, local.hitboxes, geometry.primary);
-        result.insert(result.end(), regular.begin(), regular.end());
+        append_rage_regular_hitbox_points(result, settings, index, local.hitboxes,
+                                           geometry.primary);
         const auto& hitbox = geometry.primary[index];
         const auto group = index == 11 || index == 12
                                ? 0x200U
@@ -175,6 +174,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                                       context.configuration_flags,
                                       policy.body_disabler_reasons};
     std::vector<TargetPoint> accepted;
+    accepted.reserve(points.size());
     for (const auto& descriptor : points) {
         TargetPoint point{};
         point.hitbox = point.hitgroup = -1;
