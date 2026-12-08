@@ -98,7 +98,6 @@ void draw_tick_shift_indicators(ui::RenderQueue& queue, script::Bridge& scripts,
                              const IntegerConfig& feature_indicators, void* local,
                              const TickShiftIndicatorBindings& bindings, float frame_time,
                              std::int32_t& cursor, const esp::IndicatorLayout& layout) {
-    state.timer_124 = maximum_number(0.0f, state.timer_124 - frame_time);
     shared_timer = maximum_number(0.0f, shared_timer - frame_time);
     if (!state.mode)
         return;

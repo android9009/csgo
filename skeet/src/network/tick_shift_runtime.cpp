@@ -1,5 +1,6 @@
 #include "skeet/network/tick_shift_runtime.hpp"
 #include "skeet/network/tick_shift_controls.hpp"
+#include "skeet/network/double_tap_budget.hpp"
 #include "skeet/network/tick_shift_observers.hpp"
 #include "skeet/client/entity_command_owner.hpp"
 #include "skeet/client/prediction_history_owner.hpp"
@@ -121,8 +122,14 @@ void select_mode(TickShiftState& state, void* player, const TickShiftRuntimeSett
         state.mode = 2;
     else
         return;
-    state.minimum = (std::max)(1, tick_shift_fake_lag_setting(settings));
-    state.limit = std::clamp(sub(sub(state.budget, tick_shift_fake_lag_setting(settings)), 1), 1, 15);
+    if (state.mode == 1) {
+        const auto allocation = allocate_double_tap_budget(state.budget, tick_shift_fake_lag_setting(settings));
+        state.minimum = allocation.fake_lag;
+        state.limit = allocation.charge;
+    } else {
+        state.minimum = (std::max)(1, tick_shift_fake_lag_setting(settings));
+        state.limit = std::clamp(sub(sub(state.budget, tick_shift_fake_lag_setting(settings)), 1), 1, 15);
+    }
     if (state.mode == 2)
         state.flags &= ~1U;
     if (state.mode == 1 && tick_shift_double_tap_setting(settings) == 1)
@@ -310,10 +317,10 @@ void process_tick_shift_runtime(TickShiftRuntimeState& runtime, client::CommandF
                             flags = (flags & ~0x200U) | 0x400U;
                         }
                     }
-                    // Пауза перезарядки после выстрела — три тика, а не
-                    // полсекунды: после сдвига нужно быстро снова набрать заряд
-                    // и успеть выстрелить, а не стоять.
-                    state.timer_124 = 3.0f * *bindings.tick_interval;
+                    // An ordinary shot during a partial recharge must not
+                    // restart the post-shift cooldown on every attack.
+                    if (state.available >= state.limit)
+                        state.timer_124 = 3.0f * *bindings.tick_interval;
                 }
             }
             // Сдвиг уже взведён (state.flags & 8), поэтому здесь достаточно

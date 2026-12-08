@@ -1,3 +1,4 @@
+#include "skeet/network/double_tap_budget.hpp"
 #include "skeet/network/packet_control.hpp"
 #include <algorithm>
 #include <bit>
@@ -268,8 +269,14 @@ void select_tick_shift_mode(TickShiftState& state, std::int32_t budget,
         state.mode = 2;
     else
         return;
-    state.minimum = std::max(1, state.fake_lag_limit);
-    state.limit = std::clamp(sub(sub(budget, state.fake_lag_limit), 1), 1, 15);
+    if (state.mode == 1) {
+        const auto allocation = allocate_double_tap_budget(budget, state.fake_lag_limit);
+        state.minimum = allocation.fake_lag;
+        state.limit = allocation.charge;
+    } else {
+        state.minimum = std::max(1, state.fake_lag_limit);
+        state.limit = std::clamp(sub(sub(budget, state.fake_lag_limit), 1), 1, 15);
+    }
     if (state.mode == 2)
         state.flags &= ~1U;
 }
@@ -279,11 +286,11 @@ std::int32_t cap_fake_lag_commands(const FakeLagState& state, std::int32_t limit
 std::int32_t cap_tick_shift_commands(const TickShiftState& state, std::int32_t limit) noexcept {
     // Defensive + полный заряд + идёт размен: отдаём чок лаг-пику — враг видит
     // нас пачками тиков, а мы в любой момент стреляем сдвигом. Но не больше,
-    // чем остаётся после резерва под сам сдвиг (budget - limit + 1), иначе на
+    // чем остаётся после резерва под сам сдвиг (budget - limit - 1), иначе на
     // выстрел не хватит бюджета команд.
     if (state.mode == 1 && (state.flags & tick_shift_defensive_flag) != 0 &&
         (state.flags & tick_shift_peek_flag) != 0 && state.available >= state.limit) {
-        const auto reserve = std::max(1, add(sub(state.budget, state.limit), 1));
+        const auto reserve = std::max(1, sub(sub(state.budget, state.limit), 1));
         return std::max(1, std::min(limit, reserve));
     }
     // Вне размена (или пока идёт заряд) чок урезается до минимума в обоих
