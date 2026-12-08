@@ -1,5 +1,6 @@
 #include "skeet/hud/feature_indicators.hpp"
 #include "skeet/color_picker.hpp"
+#include "skeet/network/double_tap_readiness.hpp"
 #include "skeet/engine/interface_call.hpp"
 #include <immintrin.h>
 #include <cstring>
@@ -117,7 +118,7 @@ void draw_tick_shift_indicators(ui::RenderQueue& queue, script::Bridge& scripts,
         auto* weapon = engine::invoke<void*>(bindings.entity_list, 4, handle);
         if (!weapon || !(mask & 8))
             return;
-        bool unavailable = state.available < state.limit;
+        bool unavailable = !network::full_double_tap_shift_available(state, 0);
         if (!unavailable) {
             std::uint16_t definition;
             std::memcpy(&definition, static_cast<std::byte*>(weapon) + bindings.weapon_definition,

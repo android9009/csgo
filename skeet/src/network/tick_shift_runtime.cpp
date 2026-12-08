@@ -1,6 +1,7 @@
 #include "skeet/network/tick_shift_runtime.hpp"
 #include "skeet/network/tick_shift_controls.hpp"
 #include "skeet/network/double_tap_budget.hpp"
+#include "skeet/network/double_tap_readiness.hpp"
 #include "skeet/network/defensive_scan_trigger.hpp"
 #include "skeet/network/tick_shift_observers.hpp"
 #include "skeet/client/entity_command_owner.hpp"
@@ -301,7 +302,7 @@ void process_tick_shift_runtime(TickShiftRuntimeState& runtime, client::CommandF
                     (fire.secondary_ready && (command.movement.buttons & 0x800U) &&
                      (frame.weapon_id_d8 == 64 || frame.weapon_kind_124 == 0))) {
                     if (!(frame.flags & 0x100000U) && frame.weapon_id_d8 != 31 &&
-                        state.available >= state.limit) {
+                        full_double_tap_shift_available(state, *bindings.choked_commands)) {
                         state.shot_command =
                             sub(add(frame.command_number_ac,
                                     available_commands(state, *bindings.choked_commands)),
@@ -320,7 +321,7 @@ void process_tick_shift_runtime(TickShiftRuntimeState& runtime, client::CommandF
                     }
                     // An ordinary shot during a partial recharge must not
                     // restart the post-shift cooldown on every attack.
-                    if (state.available >= state.limit)
+                    if (full_double_tap_shift_available(state, *bindings.choked_commands))
                         state.timer_124 = 3.0f * *bindings.tick_interval;
                 }
             }

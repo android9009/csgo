@@ -11,7 +11,8 @@ assert 'state.timer_124 - *native.tick_interval' in phase
 assert 'state.timer_124 - frame_time' not in hud
 assert 'recharge_attack_window(state.mode == 1, rage_active, rage::rage_peek(), command.number)' in phase
 assert phase.index('recharge_attack_window(') < phase.index('command.tick = 0x7F7FFFFF')
-assert 'if (state.available >= state.limit)\n                        state.timer_124' in runtime
+assert 'if (full_double_tap_shift_available(state, *bindings.choked_commands))\n                        state.timer_124' in runtime
+assert 'full_double_tap_shift_available(state, 0)' in hud
 assert 'sub(sub(state.budget, state.limit), 1)' in control
 assert 'publish_rage_peek(false)' in rage
 print('DT budget, tick-clock recharge and pre-hitchance candidate peek wired')
