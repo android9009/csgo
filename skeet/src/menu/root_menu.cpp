@@ -1,4 +1,5 @@
 #include "skeet/skins/browser_team_attributes.hpp"
+#include "skeet/skins/skin_colours.hpp"
 #include "skeet/misc/viewmodel_lua_override.hpp"
 #include "skeet/skins/browser_counters.hpp"
 #include "skeet/skins/browser_decals.hpp"
@@ -1873,7 +1874,7 @@ struct SkinItemPanel final : Widget {
         geometry.bounds.width = std::max(20, parent->geometry.bounds.width - px(40));
         // Leave room below the mask selector for its eight-row popup; otherwise
         // it would open outside the menu and its lower options could not be clicked.
-        const int reserve = browser.group == 9 ? px(230) : 0;
+        const int reserve = browser.group == 9 ? px(230) : px(110);
         geometry.bounds.height = std::max(px(245), parent->geometry.bounds.height - px(45) - reserve);
     }
     void resize(const SliderMetrics&) override { resize_panel(); }
@@ -2012,7 +2013,14 @@ struct RootSkinsTab final : Tab {
     Checkbox mask_enabled;
     ComboBox mask_model;
     VisibilityLink mask_dependency;
+    skins::SkinColours skin_colours;
+    BooleanConfig colours_enabled{};
+    std::array<ColorConfig, 4> colour_values{};
+    std::unique_ptr<Checkbox> colours_toggle;
+    std::array<std::unique_ptr<Label>, 4> colour_labels;
+    std::array<std::unique_ptr<ColorPicker>, 4> colour_pickers;
     ConfigRegistries& config;
+    skins::Refresh& colours_refresh;
     int mask_team = 0;
     RootSkinsTab(MenuWindow& window, RootMenuBindings& b, Point& next)
         : Tab(window.navigation, window.input, window.geometry, u"SKINS", next, b.identities),
@@ -2023,7 +2031,7 @@ struct RootSkinsTab final : Tab {
           item_panel(item_category,b.identities,browser),
           mask_enabled(&item_category,u"Mask changer",menu_detail::value<BooleanConfig>(b.configuration,0xDE88B6DC),b.identities),
           mask_model(&item_category,u"",menu_detail::value<IntegerConfig>(b.configuration,0x588FC522),false,b.identities),
-          config(b.configuration) {
+          config(b.configuration), colours_refresh(b.skins_refresh) {
         auto categories = menu.categories();
         // Keep the legacy categories and their widgets for configs/Lua and
         // runtime bindings, but do not display their old controls in SKINS.
@@ -2033,6 +2041,27 @@ struct RootSkinsTab final : Tab {
         this->categories.push_back(&browser_category); this->categories.push_back(&item_category);
         item_category.elements.push_back(&mask_enabled); item_category.elements.push_back(&mask_model);
         mask_enabled.script_skip = mask_model.script_skip = true;
+        initialize_boolean_config(config.descriptors, colours_enabled, 0x72F78030u);
+        constexpr std::uint32_t defaults[]{0xff323232u, 0xff1e1e1eu, 0xffffbebeu, 0xffc8c8c8u};
+        constexpr const char16_t* names[]{u"Color 1", u"Color 2", u"Color 3", u"Color 4"};
+        colours_toggle = std::make_unique<Checkbox>(&item_category, u"Skin colors (global)", &colours_enabled.value, b.identities);
+        colours_toggle->script_skip = true;
+        colours_toggle->callbacks.push_back({this, [](void* context, Widget&) {
+            static_cast<RootSkinsTab*>(context)->update_skin_colours();
+        }});
+        item_category.elements.push_back(colours_toggle.get());
+        for (std::size_t i = 0; i < 4; ++i) {
+            initialize_color_config(config.descriptors, colour_values[i], 0x72F78031u + std::uint32_t(i), defaults[i]);
+            colour_labels[i] = std::make_unique<Label>(&item_category, names[i], b.identities);
+            colour_pickers[i] = std::make_unique<ColorPicker>(&item_category, &colour_values[i].value, b.identities);
+            colour_labels[i]->script_skip = colour_pickers[i]->script_skip = true;
+            colour_pickers[i]->callbacks.push_back({this, [](void* context, Widget&) {
+                auto* self = static_cast<RootSkinsTab*>(context);
+                if (self->colours_enabled.value) self->update_skin_colours();
+            }});
+            item_category.elements.push_back(colour_labels[i].get());
+            item_category.elements.push_back(colour_pickers[i].get());
+        }
         std::vector<ComboBoxOption> options;
         for (std::uint32_t i = 0; i < std::size(SkinWeaponBrowser::masks); ++i)
             if (i != 2) options.push_back({std::u16string(SkinWeaponBrowser::masks[i]), i});
@@ -2043,8 +2072,27 @@ struct RootSkinsTab final : Tab {
         browser.on_selection_changed = [](void* ctx) { static_cast<RootSkinsTab*>(ctx)->sync_mask(); };
         sync_mask();
     }
+    void update_skin_colours() {
+        if (colours_enabled.value) {
+            std::array<std::uint32_t, 4> values{};
+            for (std::size_t i = 0; i < values.size(); ++i) values[i] = colour_values[i].value;
+            if (skin_colours.apply(values)) {
+                colours_refresh.invalidate_weapon_models();
+                colours_refresh.schedule_full_update(colours_refresh.current_time() + 0.6f);
+            }
+        } else if (skin_colours.active()) {
+            skin_colours.restore();
+            colours_refresh.invalidate_weapon_models();
+            colours_refresh.schedule_full_update(colours_refresh.current_time() + 0.6f);
+        }
+    }
     void sync_mask() {
         const bool show = browser.group == 9;
+        colours_toggle->set_visible(!show);
+        for (std::size_t i = 0; i < 4; ++i) {
+            colour_labels[i]->set_visible(!show);
+            colour_pickers[i]->set_visible(!show);
+        }
         mask_enabled.set_visible(show);
         if (!show) {
             mask_model.set_visible(false);
@@ -2065,7 +2113,15 @@ struct RootSkinsTab final : Tab {
         item_panel.resize_panel();
         item_category.reflow();
     }
-    ~RootSkinsTab() override { std::erase(categories,&browser_category); std::erase(categories,&item_category); }
+    ~RootSkinsTab() override {
+        skin_colours.restore();
+        auto unlink = [](ConfigLink& link) {
+            if (link.previous && link.next) { link.previous->next = link.next; link.next->previous = link.previous; }
+        };
+        unlink(colours_enabled);
+        for (auto& value : colour_values) unlink(value);
+        std::erase(categories,&browser_category); std::erase(categories,&item_category);
+    }
     void resize(const SliderMetrics& metrics) override {
         Tab::resize(metrics); browser.resize(metrics); browser_category.reflow(); item_category.reflow();
     }
@@ -2081,8 +2137,9 @@ struct RootSkinsTab final : Tab {
         menu.select_weapon(menu.selected_weapon(), menu.selected_weapon_team());
         browser.migrate_legacy_inventory();
         sync_mask();
+        update_skin_colours();
     }
-    void activate() override { menu.activate(); browser.migrate_legacy_inventory(); sync_mask(); }
+    void activate() override { menu.activate(); browser.migrate_legacy_inventory(); sync_mask(); if (colours_enabled.value) update_skin_colours(); }
 };
 struct RootPlayersTab final : Tab {
     PlayersMenu menu;

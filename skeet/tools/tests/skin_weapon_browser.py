@@ -41,7 +41,7 @@ assert 'catalog.paintkits(std::uint16_t(item))' in ui
 assert 'Category mask_category;' not in ui and 'mask_enabled.tied.next = &mask_dependency' in ui
 assert 'item_category.elements.push_back(&mask_enabled)' in ui and 'item_category.elements.push_back(&mask_model)' in ui
 assert 'item_category(this,u"Item",{15,9,0,24}' in ui
-assert 'preview_height()' in ui and 'buttons_y()' in ui and 'browser.group == 9 ? px(230) : 0' in ui
+assert 'preview_height()' in ui and 'buttons_y()' in ui and 'browser.group == 9 ? px(230) : px(110)' in ui
 assert 'y>=buttons_y()' in ui and 'y+buttons_y()' in ui
 assert 'const bool show = browser.group == 9' in ui
 assert 'const int team = browser.selected_side' in ui
@@ -93,3 +93,7 @@ assert 'if (!kit.patch) continue;' in ui
 assert 'skins::prepare_local_weapon_stickers' not in dispatch
 assert 'u"Patches"' in ui
 print('Weapon stickers disabled; agent patch picker retained')
+
+assert 'Skin colors (global)' in ui and 'skin_colours.apply(values)' in ui
+assert 'skin_colours.restore()' in ui and '0x72F78030u' in ui
+print('Global skin colors controls and lifecycle wired')
