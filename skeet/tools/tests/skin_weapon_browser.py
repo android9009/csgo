@@ -94,12 +94,12 @@ assert 'skins::prepare_local_weapon_stickers' not in dispatch
 assert 'u"Patches"' in ui
 print('Weapon stickers disabled; agent patch picker retained')
 
-assert 'u"Skin colors"' in ui and 'selected_skin_palettes' in ui
-assert 'skin_colours.restore()' in ui and '0x72F78035u' in ui
-assert 'set_skin_colours' in ui and 'find_skin_colours' in ui
-print('Per-item and team skin color settings wired')
+assert 'u"Skin colors"' not in ui and 'skin_colours' not in ui
+assert 'tick_skin_colours' not in (root/'src/engine/game_system.cpp').read_text()
+assert 'u"Both teams"' in ui and 'set_team_attributes_sides' in ui
+assert 'skins::patch_label(' in ui and 'cy+ch-px(17),0xffdddddd,0,cw-px(8),u"none"' in ui
+print('Skin colors removed; patch labels and empty none card wired')
 
-assert 'u"Both teams"' in ui and 'set_team_attributes_sides' in ui and 'set_skin_colours_sides' in ui
 assert 'menu.browser_item_equipped(draft, 2) && menu.browser_item_equipped(draft, 3)' in ui
 assert 'return record.enabled && record.paintkit == item.paint;' in menu
 choose = ui.split('    bool choose_and_equip() {', 1)[1].split('    void select_side(', 1)[0]

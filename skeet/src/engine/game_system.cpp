@@ -1,6 +1,5 @@
 #include "skeet/engine/game_system.hpp"
 #include "skeet/events/anti_dll.hpp"
-#include "skeet/skins/skin_colours.hpp"
 #include "skeet/client/shutdown.hpp"
 #include "skeet/effects/view_dispatch.hpp"
 #include "skeet/engine/interface_call.hpp"
@@ -292,8 +291,6 @@ void GameSystemRuntime::capture_projection() {
 }
 void GameSystemRuntime::before_stage(std::int32_t stage) {
     events::anti_dll_check_disconnect(bindings.engine);
-    if (stage == 1 && bindings.engine)
-        skins::tick_skin_colours(invoke<bool>(bindings.engine, 26));
     if (stage == 2)
         capture_projection();
     else if (stage == 1) {

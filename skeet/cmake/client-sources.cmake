@@ -217,7 +217,6 @@ target_sources(skeet_core PRIVATE
   src/script/shutdown.cpp
   src/script/ui.cpp
   src/skins/config.cpp
-  src/skins/skin_colours.cpp
   src/skins/stattrak.cpp
   src/skins/apply.cpp
   src/skins/models.cpp
