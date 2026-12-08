@@ -44,28 +44,30 @@ void compose_bone_hierarchy(const BoneModel& model, const Matrix3x4& root,
                             std::span<const BoneQuaternion> rotations, std::int32_t starting_bone,
                             std::uint32_t mask, std::span<Matrix3x4> output) noexcept {
     const auto count = std::int32_t(model.parents.size());
-    std::array<std::int32_t, maximum_bones> traversal;
-    unsigned length = 0;
     if (starting_bone < -1 || starting_bone >= count)
         starting_bone = 0;
-    if (starting_bone == -1) {
-        length = unsigned(count);
-        for (std::int32_t i = 0; i < count; ++i)
-            traversal[unsigned(count - i - 1)] = i;
-    } else {
-        do {
-            traversal[length++] = starting_bone;
-            starting_bone = model.parents[unsigned(starting_bone)];
-        } while (starting_bone != -1);
-    }
-    while (length) {
-        const auto bone = unsigned(traversal[--length]);
+    const auto compose = [&](unsigned bone) {
         if (!(model.flags[bone] & mask))
-            continue;
+            return;
         const auto local = bone_local_matrix(positions[bone], rotations[bone]);
         const auto parent = model.parents[bone];
         output[bone] = concatenate(parent == -1 ? root : output[unsigned(parent)], local);
+    };
+    // Full-model builds are by far the common path. Native traversal in this
+    // case simply visits 0..count-1; avoid filling and rereading a stack array.
+    if (starting_bone == -1) {
+        for (std::int32_t i = 0; i < count; ++i)
+            compose(unsigned(i));
+        return;
     }
+    std::array<std::int32_t, maximum_bones> traversal;
+    unsigned length = 0;
+    do {
+        traversal[length++] = starting_bone;
+        starting_bone = model.parents[unsigned(starting_bone)];
+    } while (starting_bone != -1);
+    while (length)
+        compose(unsigned(traversal[--length]));
 }
 
 bool build_bone_matrices(BoneEntityState& state, const BoneModel& model, const BoneRequest& request,
