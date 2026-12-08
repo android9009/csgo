@@ -1,5 +1,6 @@
 #include "skeet/esp/player_draw.hpp"
 #include "skeet/esp/entity_overlay.hpp"
+#include "skeet/esp/history_corrections.hpp"
 #include "skeet/font_metrics.hpp"
 #include "skeet/script/flags.hpp"
 #include "detail.hpp"
@@ -146,7 +147,7 @@ std::uint32_t player_overlay_flags(const RuntimePlayer& player, const PlayerDraw
     const auto index = e.players.index(e.players.context, player);
     const auto& cached = *c.cache.get(std::uint32_t(index));
     const auto& raw = state.flags;
-    auto history = [](const client::PlayerState& entry) {
+    auto history = [](const client::PlayerState& entry, bool corrections) {
         RecordHistory result;
         result.count = entry.history.count;
         result.first = entry.history.first;
@@ -156,13 +157,8 @@ std::uint32_t player_overlay_flags(const RuntimePlayer& player, const PlayerDraw
         if (result.count >= 2)
             result.ticks[(result.first + 1) & 31] =
                 entry.history.records[(result.first + 1) & 31]->header.simulation_tick;
-        const auto* bytes = reinterpret_cast<const std::byte*>(&entry.native);
-        std::memcpy(&result.correction_index, bytes + 0x234, 4);
-        std::memcpy(&result.correction_count, bytes + 0x238, 4);
-        for (unsigned i = 0; i < 6; ++i) {
-            std::memcpy(&result.corrections[i].counter, bytes + 0x23c + i * 32, 4);
-            std::memcpy(&result.corrections[i].limit, bytes + 0x254 + i * 32, 4);
-        }
+        if (corrections)
+            snapshot_history_correction(result, reinterpret_cast<const std::byte*>(&entry.native));
         return result;
     };
     std::uint32_t flags = 0;
@@ -181,7 +177,7 @@ std::uint32_t player_overlay_flags(const RuntimePlayer& player, const PlayerDraw
         if (player.team == 3 && raw.defusing)
             flags |= 0x100;
         const auto fake_duck_index = e.players.index(e.players.context, player);
-        if (fake_duck(history(*c.cache.get(std::uint32_t(fake_duck_index))), raw.duck_amount,
+        if (fake_duck(history(*c.cache.get(std::uint32_t(fake_duck_index)), false), raw.duck_amount,
                       raw.duck_speed))
             flags |= 0x200;
         if (state.active_weapon_handle != -1) {
@@ -213,7 +209,7 @@ std::uint32_t player_overlay_flags(const RuntimePlayer& player, const PlayerDraw
         if (target == &player && e.players.local_player &&
             e.players.local_player->life_state == 0 && *c.flag_globals.on_shot_active)
             flags |= 0x1000;
-        const auto records = history(cached);
+        const auto records = history(cached, true);
         if (records.count) {
             const auto tick = truncate(raw.simulation_time / raw.simulation_tick_interval + 0.5f);
             if (tick < records.ticks[records.first & 31])

@@ -1,5 +1,6 @@
 #include "skeet/esp/player_engine.hpp"
 #include "skeet/esp/entity_overlay.hpp"
+#include "skeet/esp/history_corrections.hpp"
 #include "skeet/esp/flag_table_initializer.hpp"
 #include "skeet/font_metrics.hpp"
 #include "skeet/script/flags.hpp"
@@ -15,7 +16,7 @@ template <class T> T field(const void* object, std::ptrdiff_t offset) {
     std::memcpy(&result, static_cast<const std::byte*>(object) + offset, sizeof result);
     return result;
 }
-RecordHistory history(const client::PlayerState& entry) {
+RecordHistory history(const client::PlayerState& entry, bool corrections) {
     RecordHistory out;
     out.count = entry.history.count;
     out.first = entry.history.first;
@@ -24,13 +25,8 @@ RecordHistory history(const client::PlayerState& entry) {
     if (out.count >= 2)
         out.ticks[(out.first + 1) & 31] =
             entry.history.records[(out.first + 1) & 31]->header.simulation_tick;
-    const auto* bytes = reinterpret_cast<const std::byte*>(&entry.native);
-    out.correction_index = field<std::uint32_t>(bytes, 0x234);
-    out.correction_count = field<std::uint32_t>(bytes, 0x238);
-    for (unsigned i = 0; i < 6; ++i) {
-        out.corrections[i].counter = field<std::int32_t>(bytes, 0x23c + i * 32);
-        out.corrections[i].limit = field<std::int32_t>(bytes, 0x254 + i * 32);
-    }
+    if (corrections)
+        snapshot_history_correction(out, reinterpret_cast<const std::byte*>(&entry.native));
     return out;
 }
 bool needs_box(const PlayerEspConfig& c) {
@@ -122,7 +118,7 @@ std::uint32_t player_overlay_flags(const RuntimePlayer& player, const PlayerDraw
         if (source.team(player) == 3 && source.defusing(player))
             flags |= 0x100;
         const auto fake_duck_index = source.index(player);
-        const auto records = history(*c.cache.get(std::uint32_t(fake_duck_index)));
+        const auto records = history(*c.cache.get(std::uint32_t(fake_duck_index)), false);
         if (records.count >= 2 &&
             sub(records.ticks[records.first & 31], records.ticks[(records.first + 1) & 31]) > 2) {
             const auto amount = source.duck_amount(player);
@@ -157,7 +153,7 @@ std::uint32_t player_overlay_flags(const RuntimePlayer& player, const PlayerDraw
             if (local && source.life(*local) == 0 && source.on_shot_active())
                 flags |= 0x1000;
         }
-        const auto records = history(cached);
+        const auto records = history(cached, true);
         if (records.count) {
             const auto tick =
                 truncate(source.simulation_time(player) / source.simulation_tick_interval() + 0.5f);

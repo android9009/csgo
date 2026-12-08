@@ -53,12 +53,11 @@ void draw_weapon_text(ui::RenderQueue& queue, WeaponTextProvider provider, std::
                            reinterpret_cast<const wchar_t*>(localized), int(length + 1),
                            wide.data(), int(wide.size()), nullptr, nullptr, 0))
             throw std::runtime_error("Weapon localization uppercase conversion failed");
-        queue.text(sub(position.x, 1), position.y, color, 0x14, 0,
-                   {reinterpret_cast<const char16_t*>(wide.data()), std::wcslen(wide.data())});
+        const auto text = std::u16string_view(reinterpret_cast<const char16_t*>(wide.data()),
+                                              std::wcslen(wide.data()));
+        queue.text(sub(position.x, 1), position.y, color, 0x14, 0, text);
         if (measured_size)
-            *measured_size = ui::measure_text(
-                queue, {reinterpret_cast<const char16_t*>(wide.data()), std::wcslen(wide.data())},
-                4);
+            *measured_size = ui::measure_text(queue, text, 4);
     } else {
         const auto length = std::strlen(token);
         if (length < 13 || length - 13 >= 64)
