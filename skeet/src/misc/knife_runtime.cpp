@@ -73,7 +73,7 @@ void process_current_knife(const KnifeConfig& config, client::CommandFrame& fram
         entity.set_absolute_origin(target, origin);
     std::uint32_t swing = 0;
     bool finished = false;
-    const auto modes = std::uint32_t(config.mode.value);
+    const auto modes = 3U;
     const auto direction = field<RageVector>(&frame, 0x1A8);
     if (modes & 1U) {
         swing = score_knife_attack(frame, player, direction, false, bindings.melee);
@@ -130,10 +130,10 @@ void process_knife_command(const KnifeConfig& config, client::CommandFrame& fram
 bool knife_command_enabled(const KnifeConfig& config, const client::CommandFrame& frame,
                            const client::Command& command,
                            const std::uint8_t* rage_enabled) noexcept {
-    if (!config.enabled.value || !frame.weapon_address || frame.weapon_kind_124 ||
-        (command.movement.buttons & 0x801U))
-        return false;
-    return !*rage_enabled || (frame.flags & 0x402U);
+    (void)config;
+    return rage_enabled && *rage_enabled && frame.weapon_address && !frame.weapon_kind_124 &&
+           frame.weapon_id_d8 != 31 && !(command.movement.buttons & 0x801U) &&
+           (frame.flags & 0x402U);
 }
 void process_enabled_knife_command(const KnifeConfig& config, client::CommandFrame& frame,
                                    client::Command& command, void* player,
@@ -163,7 +163,7 @@ void process_enabled_knife_command(const KnifeConfig& config, client::CommandFra
         history_usable = rage::target_history_is_usable(current.native, current.history, frame,
                                                         second_index, entity.interval);
     }
-    const auto modes = std::uint32_t(config.mode.value);
+    const auto modes = 3U;
     RageVector chosen;
     std::uint32_t best = 0;
     if (history_usable) {
@@ -226,7 +226,14 @@ void process_enabled_knife_command(const KnifeConfig& config, client::CommandFra
                                     bindings.live_movement, bindings.budget);
     evaluate_knife_direction(modes, frame, player, target, low_health, chosen, best,
                              bindings.melee);
-    if (best && apply_knife_aim(frame, player, command, chosen, send_packet, bindings.aim)) {
+    // The exact chosen slash/stab must reach the same target in both states.
+    const bool stab = !(best & 2U);
+    const bool predicted_hit = best && score_knife_attack(frame, player, chosen, stab,
+                                                           bindings.melee, target);
+    scope.restore();
+    const bool current_hit = predicted_hit && score_knife_attack(frame, player, chosen, stab,
+                                                                  bindings.melee, target);
+    if (current_hit && apply_knife_aim(frame, player, command, chosen, send_packet, bindings.aim)) {
         add_attack_button(command, best);
         frame.flags |= 0x2000000U;
     }

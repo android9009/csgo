@@ -141,14 +141,15 @@ bool find_knife_trace_direction(void* local_player, const RageVector& origin, vo
 
 std::uint32_t score_knife_attack(const client::CommandFrame& frame, void* local_player,
                                  const RageVector& direction, bool stab,
-                                 const KnifeMeleeBindings& bindings) {
+                                 const KnifeMeleeBindings& bindings, const void* expected_target) {
     BallisticTrace trace;
     const auto end = endpoint(frame.origin_dc, direction, stab ? 32.0f : 48.0f);
     trace_knife_melee(local_player, frame.origin_dc, end, trace, bindings);
     if (greater_equal(trace.fraction, 1.0f))
         return 0;
     auto* target = entity_pointer(trace.entity);
-    if (!rage::target_is_eligible(bindings.targeting, target))
+    if ((expected_target && expected_target != target) ||
+        !rage::target_is_eligible(bindings.targeting, target))
         return 0;
 
     const auto* angles = engine::invoke<const RageVector*>(target, 11);

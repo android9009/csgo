@@ -368,7 +368,11 @@ void MiscRuntimeOwner::Data::KnifeSource::process(const misc::KnifeConfig& setti
                                                   CommandFrame& frame, Command& command,
                                                   void* player, std::uint8_t& packet,
                                                   std::uint32_t& flags) {
-    const auto* enabled = &data.configuration.rage_settings().global.enabled.value;
+    const auto& rage = data.configuration.rage_settings().global;
+    const auto* enabled = &rage.enabled.value;
+    if (!*enabled || !hotkey_active(rage.activation.value.binding,
+                                     data.storage.input_runtime().bitmap()))
+        return;
     if (!misc::knife_command_enabled(settings, frame, command, enabled))
         return;
     const auto invoke = [&](const rage::RuntimeFrameBindings& views) {

@@ -32,5 +32,6 @@ bool find_knife_trace_direction(void* local_player, const RageVector& origin, vo
 // adds 4, lethal adds 0x10. No eligible hit returns zero. Eligibility delegates
 // to the existing complete 43358962 source body, not a supplied predicate.
 std::uint32_t score_knife_attack(const client::CommandFrame&, void* local_player,
-                                 const RageVector& direction, bool stab, const KnifeMeleeBindings&);
+                                 const RageVector& direction, bool stab, const KnifeMeleeBindings&,
+                                 const void* expected_target = nullptr);
 } // namespace skeet::misc

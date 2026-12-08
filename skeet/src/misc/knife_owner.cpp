@@ -36,7 +36,7 @@ public:
         commands.append(command_receiver, &command); //434802F1 ->43345EBC
         vtable = lifecycle_table.data(); //434802F9, native4346F358
         commands.publish(command_receiver, client::CommandOwnerId::knife); //43480301
-        initialize_knife_config(registries, settings); //43480317 /43480326
+        (void)registries; // Knife uses Rage; no legacy configuration descriptors.
     }
 };
 

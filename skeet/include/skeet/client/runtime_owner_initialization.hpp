@@ -6,10 +6,9 @@
 namespace skeet::client {
 class NativeStartupSources;
 
-// The dispatch recipe retains all 57 native slots, but the knife and Zeus
-// slots are no-ops and do not add lifecycle owners to the primary registry.
+// All 57 slots remain; Zeus is handled by Rage and adds no standalone owner.
 inline constexpr std::size_t runtime_factory_slot_count = 57;
-inline constexpr std::size_t removed_melee_owner_count = 2;
+inline constexpr std::size_t removed_melee_owner_count = 1;
 inline constexpr std::size_t expected_runtime_owner_count =
     runtime_factory_slot_count - removed_melee_owner_count;
 

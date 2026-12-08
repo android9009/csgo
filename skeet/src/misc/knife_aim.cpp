@@ -68,9 +68,9 @@ void evaluate_knife_direction(std::uint32_t modes, const client::CommandFrame& f
     const bool swing_enabled = (modes & 1U) != 0;
     const bool stab_enabled = (modes & 2U) != 0;
     auto swing_score =
-        swing_enabled ? score_knife_attack(frame, local_player, direction, false, bindings) : 0U;
+        swing_enabled ? score_knife_attack(frame, local_player, direction, false, bindings, target) : 0U;
     const auto stab_score =
-        stab_enabled ? score_knife_attack(frame, local_player, direction, true, bindings) : 0U;
+        stab_enabled ? score_knife_attack(frame, local_player, direction, true, bindings, target) : 0U;
 
     if ((frame.flags & 0x400U) && swing_enabled) {
         if (stab_enabled && stab_score == 0 && (swing_score & 4U) && !(swing_score & 0x10U)) {

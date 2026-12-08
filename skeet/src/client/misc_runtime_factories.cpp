@@ -56,8 +56,14 @@ void initialize_automatic_weapons(void* owner) { //4348E51F ->4347D991
     (void)misc::construct_automatic_weapons(storage, b.lifecycle, b.commands, b.configuration,
                                             c.settings, c.state, c.engine);
 }
-// Keep the startup slots bound without registering the removed command owners
-// or their config descriptors, so old configs cannot reactivate either feature.
+// Knife follows Rage; Zeus is handled by Rage rather than a second owner.
+void initialize_knife(void* owner) {
+    auto& b = *static_cast<Bindings*>(owner);
+    auto& c = b.knife;
+    auto* storage = allocate(b.lifecycle.memory, 0x34, misc::knife_owner_size());
+    (void)misc::construct_knife(storage, b.lifecycle, b.commands, b.configuration,
+                                c.settings, c.engine, c.scheduler_flags);
+}
 void initialize_removed_melee(void*) {}
 void initialize_clan_tag(void* owner) { //4348DA01 ->4347E092
     auto& b = *static_cast<Bindings*>(owner);
@@ -146,7 +152,7 @@ void bind_misc_runtime_factories(NativeStartupSources& sources,
         NativeInitializerCall{0x43481EDAu, &bindings, initialize_grenades},
         NativeInitializerCall{0x4348401Cu, &bindings, initialize_no_fall_damage},
         NativeInitializerCall{0x4348E51Fu, &bindings, initialize_automatic_weapons},
-        NativeInitializerCall{0x43483FF8u, &bindings, initialize_removed_melee},
+        NativeInitializerCall{0x43483FF8u, &bindings, initialize_knife},
         NativeInitializerCall{0x43490389u, &bindings, initialize_removed_melee},
         NativeInitializerCall{0x4348DA01u, &bindings, initialize_clan_tag},
         NativeInitializerCall{0x4347E2E3u, &bindings, initialize_rebuy}};

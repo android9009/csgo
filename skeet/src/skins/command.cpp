@@ -18,7 +18,8 @@ constexpr std::array<std::uint8_t, 65> weapon_groups{
 std::int32_t weapon_rage_group(std::int32_t definition, const ui::RageWeaponSelector& selector,
                                std::span<const std::uint32_t, 3> classification) noexcept {
     const auto id = static_cast<std::uint32_t>(definition);
-    if (id >= weapon_groups.size() || !(classification[id >> 5] & (1u << (id & 31))))
+    if (id >= weapon_groups.size() ||
+        (id != 31 && !(classification[id >> 5] & (1u << (id & 31)))))
         return -1;
     const auto group = weapon_groups[id];
     const auto* enabled = selector.enabled_groups[group];
