@@ -1,5 +1,6 @@
 #include "skeet/rage/command_owner.hpp"
 #include "skeet/rage/peek_state.hpp"
+#include "skeet/rage/defensive_peek.hpp"
 #include "skeet/rage/acquisition_frame.hpp"
 #include "skeet/rage/final_target_context.hpp"
 #include "skeet/rage/post_firing.hpp"
@@ -67,6 +68,12 @@ void process_rage_command(CommandOwner& owner, client::CommandFrame& original, v
                           client::Command& command, std::uint8_t& send_packet) {
     publish_rage_peek(false);
     auto& state = owner.state;
+    if (defensive_probe_enabled() && original.weapon_address && original.weapon_kind_124 != 0 &&
+        original.weapon_kind_124 != 9 && original.weapon_id_d8 != 31 && original.weapon_id_d8 != 64)
+        probe_defensive_peek(original, owner.multiple_targets.records.scanner,
+                             owner.multiple_targets.record_candidates,
+                             owner.multiple_targets.maximum_clients, owner.post_firing.collision,
+                             owner.multiple_targets.body_probe.trace_flag);
     auto& storage = owner.acquisition;
     auto preamble = prepare_rage_command(state, original, command, player, storage, owner.preamble);
     switch (preamble.continuation) {

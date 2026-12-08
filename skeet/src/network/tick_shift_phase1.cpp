@@ -124,6 +124,8 @@ void process_tick_shift_phase1(TickShiftRuntimeState& runtime, TickShiftPhaseSta
     command_flags &= ~0x800U;
     state.flags &= ~0x20U;
     select_mode(state, player, settings, native, command_flags);
+    rage::set_defensive_probe_enabled(state.mode == 1 &&
+        (state.flags & tick_shift_defensive_flag) && state.available >= state.limit);
     if (state.mode == 0) {
         if (state.available > 0)
             state.minimum = (std::max)(1, tick_shift_fake_lag_setting(settings));

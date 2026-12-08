@@ -5,10 +5,12 @@ int main() {
     TickShiftState s{}; s.mode=1; s.limit=14; s.available=14;
     s.flags=1U | tick_shift_defensive_flag | tick_shift_peek_flag;
     auto trigger = [&](int p=14, unsigned b=0, unsigned f=0, int id=7, unsigned kind=1) {
-        return defensive_scan_trigger(s,p,b,f,id,kind);
+        return defensive_scan_trigger(s,p,0,b,f,id,kind);
     };
     assert(trigger());
-    assert(!trigger(0) && !trigger(14,1) && !trigger(14,0x800) && !trigger(14,0,0x20000000));
+    assert(!defensive_scan_trigger(s, 4, 3, 0, 0, 7, 1));
+    assert(defensive_scan_trigger(s, 5, 3, 0, 0, 7, 1));
+    assert(!trigger(0) && !trigger(1) && !trigger(14,1) && !trigger(14,0x800) && !trigger(14,0,0x20000000));
     assert(!trigger(14,0,0,64) && !trigger(14,0,0,31) && !trigger(14,0,0,7,9));
     s.available=13; assert(!trigger()); s.available=14;
     s.flags &= ~tick_shift_peek_flag; assert(!trigger()); s.flags |= tick_shift_peek_flag;
