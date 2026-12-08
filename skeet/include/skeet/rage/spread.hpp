@@ -79,7 +79,7 @@ RageSpreadSample generate_spread_sample(const SpreadParameters&, std::uint32_t s
                                         const SpreadTables&, const SpreadRandom&,
                                         const ShotgunPattern&, const RageTrigonometry&);
 
-// Recreate each pellet for one native cache seed; not yet wired to shot selection.
+// Recreate each pellet for one native cache seed.
 bool generate_shotgun_pellets(const SpreadParameters&, std::size_t cache_index,
                              const SpreadRandom&, const ShotgunPattern&,
                              const RageTrigonometry&, std::span<RageSpreadSample>);

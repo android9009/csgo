@@ -1,5 +1,6 @@
 #pragma once
 #include "settings.hpp"
+#include "one_tick_chance_wait.hpp"
 #include "spread.hpp"
 #include "firing.hpp"
 #include "skeet/client/command_frame.hpp"
@@ -53,6 +54,7 @@ struct PreambleState {
     std::array<std::uint32_t, 2> target_mask{}; // +19C
     std::array<std::uint32_t, 2> previous_targets{}; // +1A4
     SpreadCache spread; // primary+D14, compensated+1114
+    OneTickChanceWait chance_wait;
     std::uint32_t frame_first = 0; // +1514
     std::int32_t frame_count = 0; // +1518
     std::array<client::CommandFrame, 16> frames; // +151C

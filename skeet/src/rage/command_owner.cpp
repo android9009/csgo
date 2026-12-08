@@ -121,7 +121,8 @@ void process_rage_command(CommandOwner& owner, client::CommandFrame& original, v
         auto readiness = owner.readiness;
         readiness.tick_interval = owner.preamble.interval;
         readiness.correction_time = 0.5f;
-        readiness.enabled = owner.preamble.settings.automatic_fire.value != 0;
+        readiness.enabled = frame.weapon_id_d8 == 31 ||
+                            owner.preamble.settings.automatic_fire.value != 0;
         readiness.mode_enabled = owner.preamble.settings.silent_aim.value != 0;
         readiness.send_mode = owner.preamble.send_mode;
         readiness.committed_marker = owner.preamble.selected_marker;
@@ -139,10 +140,20 @@ void process_rage_command(CommandOwner& owner, client::CommandFrame& original, v
             firing = {TargetFiringStatus::retained_target, choice};
         else if (ready == FiringReadiness::stopped)
             firing = {TargetFiringStatus::readiness_stopped, choice};
-        else {
+        else if (owner.preamble.settings.automatic_fire.value &&
+                 frame.weapon_id_d8 != 31 && frame.weapon_id_d8 != 64 &&
+                 frame.weapon_kind_124 != 0 && (frame.flags & 0x400U) &&
+                 !(frame.flags & 0x4000U) && !(original.field_1a0 & 0x1fU) &&
+                 &selected_command == &command && !(command.movement.buttons & 0x801U) &&
+                 state.chance_wait.should_wait(std::uint32_t(command.number), frame.inaccuracy_c4,
+                     frame.adjusted_spread_160 - frame.spread_d0,
+                     choice.candidate->primary.chance)) {
+            firing = {TargetFiringStatus::retained_target, choice};
+        } else {
             auto post = owner.post_angles;
             post.player = player;
-            post.enabled = owner.preamble.settings.automatic_fire.value != 0;
+            post.enabled = frame.weapon_id_d8 == 31 ||
+                           owner.preamble.settings.automatic_fire.value != 0;
             post.send_mode = owner.preamble.send_mode;
             post.recoil_option = owner.preamble.settings.remove_recoil.value != 0;
             post.compensate_recoil =

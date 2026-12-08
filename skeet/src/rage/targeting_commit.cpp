@@ -1,4 +1,5 @@
 #include "skeet/rage/targeting_commit.hpp"
+#include "skeet/rage/shotgun_hitchance.hpp"
 #include "skeet/menu/misc_menu.hpp"
 #include "skeet/engine/interface_call.hpp"
 #include <cmath>
@@ -399,6 +400,109 @@ void apply_final_hitchance_failure(FinalHitchanceFailure& state) {
 }
 
 namespace {
+bool shotgun_pose_hit(const FinalHitchanceSample& input, const RageVector& direction,
+                      float range, std::span<const RageScanHitbox> hitboxes) {
+    if (hitboxes.empty())
+        return false;
+    const RageRay ray{input.origin, {direction[0] * range, direction[1] * range,
+                                    direction[2] * range}};
+    if (input.hitgroup == 1) {
+        RageTrace trace;
+        if (input.box_clipper.clip(input.box_clipper.context, ray, hitboxes.front(), trace) < 0)
+            return false;
+        const auto head_fraction = trace.fraction;
+        for (const auto& hitbox : hitboxes) {
+            if (!(hitbox.capsule.radius > 0.0f) ||
+                (hitbox.hitgroup != 2 && hitbox.hitgroup != 3))
+                continue;
+            trace.fraction = 1.0f;
+            if (input.box_clipper.clip(input.box_clipper.context, ray, hitbox, trace) >= 0 &&
+                trace.fraction < head_fraction)
+                return false;
+        }
+        return true;
+    }
+    const RageSegment shot{input.origin, advance(input.origin, direction, range)};
+    for (const auto& hitbox : hitboxes)
+        if (hitbox.capsule.radius > 0.0f &&
+            input.minimum_hitgroup_multiplier <=
+                rage_detail::hitgroup_multipliers[std::uint32_t(hitbox.hitgroup) & 15U] &&
+            hitbox.capsule.radius >=
+                rage_segment_distance({hitbox.capsule.first, hitbox.capsule.second}, shot))
+            return true;
+    return false;
+}
+
+RageHitchance evaluate_shotgun_hitchance(BallisticEngine& engine,
+        const FinalHitchanceSample& input, const FinalHitchancePlan& plan,
+        const SpreadParameters& spread, const PreambleBindings& preamble) {
+    std::array<RageSpreadSample, 32> pellets{};
+    std::uint32_t hits = 0;
+    for (std::size_t seed = 0; seed < plan.samples; ++seed) {
+        auto samples = std::span(pellets).first(std::size_t(spread.pellet_count));
+        if (!generate_shotgun_pellets(spread, seed * plan.sample_stride, preamble.random,
+                                     preamble.pattern, preamble.trigonometry, samples))
+            return {0, 0.0f};
+        ShotgunBlastDamage blast;
+        for (const auto& sample : samples) {
+            auto query = prepare_target_bullet(input.weapon, input.weapon_item_offset,
+                                               input.allow_penetration);
+            RageVector direction;
+            for (std::size_t i = 0; i != 3; ++i)
+                direction[i] = (sample.first * input.basis.first[i] + input.basis.center[i]) +
+                               sample.second * input.basis.second[i];
+            const auto inverse = 1.0f / (length(direction) + 0x1p-23f);
+            for (auto& value : direction)
+                value *= inverse;
+            const auto delta = subtract(input.point, input.origin);
+            const auto projection = (delta[1] * direction[1] + delta[0] * direction[0]) +
+                                    delta[2] * direction[2];
+            if (projection < 0.0f || projection > query.range + 40.0f ||
+                !(60.0f > length(subtract(input.point, advance(input.origin, direction, projection)))))
+                continue;
+            if (!input.safe) {
+                auto filter = input.direction_filter;
+                filter.preferred_entity = input.target;
+                filter.mask = filter.exit_mask = 0x4600400bU;
+                filter.minimum_damage = 1.0f;
+                const auto damage = input.live_bindings
+                    ? final_target_detail::trace_direction(*input.live_bindings, engine, input, direction, query)
+                    : trace_target_direction(engine, input.source, input.origin, direction, filter, query);
+                if (query.trace.entity == input.target)
+                    blast.add(0, damage);
+                continue;
+            }
+            std::array<bool, 3> hit{};
+            bool any = false;
+            for (std::size_t pose = 0; pose < hit.size(); ++pose) {
+                hit[pose] = shotgun_pose_hit(input, direction, query.range, input.hypotheses[pose]);
+                any = any || hit[pose];
+            }
+            if (!any)
+                continue;
+            auto filter = input.projected_filter;
+            filter.mask = filter.exit_mask = 0x600400bU;
+            filter.minimum_damage = 1.0f;
+            const auto projected = (input.point_delta[1] * direction[1] +
+                                    input.point_delta[0] * direction[0]) +
+                                   input.point_delta[2] * direction[2];
+            const auto point = advance(input.origin, direction, projected);
+            const auto traced = input.live_bindings
+                ? final_target_detail::trace_projected(*input.live_bindings, engine, input, point, query)
+                : trace_ballistic_bullet(engine, input.source, input.origin, point, filter, query);
+            if (traced <= 0)
+                continue;
+            const auto damage = _mm_cvttss_si32(_mm_set_ss(input.base_damage * query.damage));
+            for (std::size_t pose = 0; pose < hit.size(); ++pose)
+                if (hit[pose])
+                    blast.add(pose, damage);
+        }
+        if (blast.passes(input.minimum_damage, input.safe))
+            ++hits;
+    }
+    return {hits, plan.samples ? float(hits) / float(plan.samples) : 0.0f};
+}
+
 bool evaluate_target_hitchance_impl(FinalHitchanceContext& context,
                                     const TargetCandidate& candidate,
                                     const lagcomp::LagRecord& record, std::int32_t minimum_damage,
@@ -527,11 +631,27 @@ bool evaluate_target_hitchance_impl(FinalHitchanceContext& context,
                                context.direction_filter,
                                context.projected_filter,
                                producer ? &producer->bindings : nullptr};
-    const auto result =
-        context.settings_menu.multithreading
+    const bool shotgun = producer && producer->bindings.preamble &&
+        producer->frame.weapon_kind_124 == 4 && producer->frame.pellet_count_19c > 1 &&
+        producer->frame.pellet_count_19c <= 32;
+    RageHitchance result;
+    if (shotgun) {
+        const auto& frame = producer->frame;
+        const auto& preamble = *producer->bindings.preamble;
+        const SpreadParameters spread{std::uint32_t(frame.weapon_id_d8),
+            std::int32_t(frame.field_b0), frame.spread_d0,
+            (context.context_flags & 8U) ? std::bit_cast<float>(frame.field_160) - frame.spread_d0
+                                         : frame.inaccuracy_c4,
+            std::bit_cast<float>(frame.field_100), frame.pellet_count_19c,
+            preamble.shotgun_patterns, frame.weapon_kind_124};
+        // RNG is shared by the engine; generate and evaluate serially.
+        result = evaluate_shotgun_hitchance(context.ballistics, input, plan, spread, preamble);
+    } else {
+        result = context.settings_menu.multithreading
             ? evaluate_final_hitchance_parallel(context.ballistics, input, context.samples, plan,
                                                 *context.jobs)
             : evaluate_final_hitchance_inline(context.ballistics, input, context.samples, plan);
+    }
     chance = result.fraction;
     const bool accepted = !(minimum_chance > chance);
     if (!accepted) {

@@ -12,6 +12,7 @@ void reset_rage_state(const RageResetBindings& bindings) noexcept { //4340BCDA
     bindings.state.previous_targets.fill(0);
     bindings.state.completed.fill(0);
     bindings.state.spread.generation = UINT32_MAX;
+    bindings.state.chance_wait.reset();
     bindings.acquisition.queued.clear();
     bindings.state.evaluation_count = 0;
     bindings.state.frame_count = 0;

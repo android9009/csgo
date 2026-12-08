@@ -10,6 +10,7 @@ void initialize_prefix(const RageResetBindings& bindings) noexcept {
     bindings.field_174 = -1;
     bindings.highlight.target_handle = -1;
     bindings.state.spread.generation = UINT32_MAX;
+    bindings.state.chance_wait.reset();
     bindings.shot_index = 0;
     bindings.highlight.entries = {{{0, 0}, {3, 0}, {9, 0}, {10, 0}}};
     bindings.state.evaluation_count = 0;
