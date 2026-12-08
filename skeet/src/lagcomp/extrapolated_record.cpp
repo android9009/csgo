@@ -57,37 +57,7 @@ RecordCaptureResult capture_extrapolation_source(client::CommandFrame& frame, vo
     current.tick_18c = std::bit_cast<std::int32_t>(frame.field_18c);
     return {owner, current, changed, 0};
 }
-MissingTickTiming missing_tick_timing(const RecordCaptureResult& captured, void* player,
-                                      const ExtrapolatedRecordBindings& bindings,
-                                      std::int32_t limit) noexcept {
-    const auto& entity = bindings.preparation.entity;
-    return {captured.timing.tick_d4,
-            captured.timing.tick_18c,
-            entity.interval,
-            entity.receive_interval,
-            limit,
-            entity.engine,
-            player};
-}
-RecordCaptureResult prepare_extrapolated_record(client::CommandFrame& frame, void* player,
-                                                LagRecord& destination,
-                                                const ExtrapolatedRecordBindings& bindings) {
-    auto captured = capture_extrapolation_source<false>(frame, player, destination, bindings);
-    captured.ticks = estimate_missing_ticks(
-        history_timeline(captured.owner),
-        missing_tick_timing(captured, player, bindings, bindings.prediction_limit.value()));
-    return captured;
-}
-RecordCaptureResult prepare_extrapolated_record(client::CommandFrame& frame, void* player,
-                                                LagRecord& destination,
-                                                const ExtrapolatedRecordBindings& bindings,
-                                                const client::CommandBudgetBindings& budget) {
-    auto captured = capture_extrapolation_source<true>(frame, player, destination, bindings);
-    captured.ticks =
-        estimate_missing_ticks(history_timeline(captured.owner),
-                               missing_tick_timing(captured, player, bindings, 0), budget);
-    return captured;
-}
+
 }
 
 void build_extrapolated_record_matrices(LagRecord& record,
@@ -159,10 +129,7 @@ capture_record_hypothesis_input(void* player, const client::PlayerState& owner,
 bool capture_extrapolated_record(client::CommandFrame& frame, void* player, LagRecord& destination,
                                  std::uint32_t& output_flags,
                                  const ExtrapolatedRecordBindings& bindings) {
-    auto captured = prepare_extrapolated_record(frame, player, destination, bindings);
-    if (captured.ticks > 0)
-        captured.changed = extrapolate_lag_record(player, captured.owner, destination,
-                                                  captured.ticks, bindings.movement);
+    auto captured = capture_extrapolation_source<false>(frame, player, destination, bindings);
     auto& owner = captured.owner;
     const auto& entity = bindings.preparation.entity;
     if (captured.changed < 0)
@@ -226,17 +193,13 @@ bool capture_extrapolated_record(client::CommandFrame& frame, void* player, LagR
         *usage = {};
     if (predicted_ticks)
         *predicted_ticks = 0;
-    auto captured = prepare_extrapolated_record(frame, player, destination, bindings, budget);
+    (void)movement;
+    (void)budget;
+    auto captured = capture_extrapolation_source<true>(frame, player, destination, bindings);
     const auto rebuilt_animation = captured.changed == 0 ? captured.owner.animation_rebuilt(0)
                                                           : AnimationRebuildUsage{};
-    const auto source_tick = destination.header.simulation_tick;
-    if (captured.ticks > 0)
-        captured.changed = extrapolate_lag_record(player, captured.owner, destination,
-                                                  captured.ticks, bindings.movement, movement);
     if (!finish_live_record_capture(captured, player, destination, output_flags, bindings, bones))
         return false;
-    if (predicted_ticks && captured.changed > 0)
-        *predicted_ticks = destination.header.simulation_tick - source_tick;
     if (usage)
         *usage = {rebuilt_animation};
     return true;

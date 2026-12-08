@@ -90,7 +90,8 @@ void apply_extrapolated_knife_record(lagcomp::EntityRecordScope& scope, client::
         lagcomp::estimate_missing_ticks(lagcomp::history_timeline(owner), timing, budget);
     std::int32_t changed = 0;
     if (ticks > 0) {
-        changed = extrapolate_lag_record(scope.player, owner, scope.record, ticks,
+        // Knife prediction is limited to one tick, independently of the command budget.
+        changed = extrapolate_lag_record(scope.player, owner, scope.record, 1,
                                          bindings.movement, live_movement);
         if (changed < 0)
             return;
