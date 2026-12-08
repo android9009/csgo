@@ -53,6 +53,13 @@ std::array<Hypothesis, 3> solve_hypotheses(const HypothesisInput& in) noexcept {
     }
     const float maximum = in.maximum_yaw * modifier;
     const float minimum = in.minimum_yaw * modifier;
+    const float horizontal_speed =
+        std::sqrt(in.velocity_x * in.velocity_x + in.velocity_y * in.velocity_y);
+    const bool moving = horizontal_speed > 0.1f || in.velocity_z > 100.0f;
+    const float step = std::fabs(moving ? (in.speed_fraction * 20.0f + 30.0f) * in.interval
+                                        : in.interval * 100.0f);
+    bool has_direction = false, has_movement_factor = false;
+    float direction = 0.0f, movement_factor = 0.0f;
     constexpr float seeds[3] = {118.0f, 0.0f, -118.0f};
     std::array<Hypothesis, 3> output{};
     for (std::uint32_t index = 0; index != 3; ++index) {
@@ -68,11 +75,6 @@ std::array<Hypothesis, 3> solve_hypotheses(const HypothesisInput& in) noexcept {
                 feet = std::fabs(minimum) + eye;
             feet = normalize(feet);
 
-            const float horizontal_speed =
-                std::sqrt(in.velocity_x * in.velocity_x + in.velocity_y * in.velocity_y);
-            const bool moving = horizontal_speed > 0.1f || in.velocity_z > 100.0f;
-            const float step = std::fabs(moving ? (in.speed_fraction * 20.0f + 30.0f) * in.interval
-                                                : in.interval * 100.0f);
             const float goal = quantize(moving ? eye : in.lower_body_yaw);
             feet = quantize(feet);
             const float delta = normalize(goal - feet);
@@ -84,22 +86,29 @@ std::array<Hypothesis, 3> solve_hypotheses(const HypothesisInput& in) noexcept {
                 feet = goal;
 
             if (horizontal_speed > 0.0f && in.moving != 0) {
-                double angle = std::atan2(static_cast<double>(-in.velocity_y),
-                                          static_cast<double>(-in.velocity_x));
-                float direction = static_cast<float>((angle * 180.0) / 3.14159265358979323846);
-                if (direction < 0.0f)
-                    direction += 360.0f;
+                if (!has_direction) {
+                    const double angle = std::atan2(static_cast<double>(-in.velocity_y),
+                                                    static_cast<double>(-in.velocity_x));
+                    direction = static_cast<float>((angle * 180.0) / 3.14159265358979323846);
+                    if (direction < 0.0f)
+                        direction += 360.0f;
+                    has_direction = true;
+                }
                 target = normalize(difference(direction, feet));
             }
             const float move_delta = normalize(difference(target, movement));
             if ((in.record_flags & 0x400U) != 0 || in.animation_fraction >= 1.0f)
                 movement = target;
             else {
-                const float running = clamp_native(in.running_fraction, 0.0f, 1.0f);
-                const float ducking = clamp_native(in.ducking_fraction, 0.0f, 1.0f);
-                const float blend = (ducking - running) * in.duck_amount + running;
-                const float exponent = std::log(0.18f) * -1.4427f;
-                movement = normalize((std::pow(blend, exponent) + 0.1f) * move_delta + movement);
+                if (!has_movement_factor) {
+                    const float running = clamp_native(in.running_fraction, 0.0f, 1.0f);
+                    const float ducking = clamp_native(in.ducking_fraction, 0.0f, 1.0f);
+                    const float blend = (ducking - running) * in.duck_amount + running;
+                    const float exponent = std::log(0.18f) * -1.4427f;
+                    movement_factor = std::pow(blend, exponent) + 0.1f;
+                    has_movement_factor = true;
+                }
+                movement = normalize(movement_factor * move_delta + movement);
             }
         }
         feet = normalize(feet);

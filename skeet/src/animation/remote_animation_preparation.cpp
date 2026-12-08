@@ -71,7 +71,8 @@ void RemoteAnimationPreparationRuntime::prepare(void* player) const {
             const float x = eye[0] - b.view_origin[0];
             const float y = eye[1] - b.view_origin[1];
             const float z = eye[2] - b.view_origin[2];
-            if (std::sqrt((x * x + y * y) + z * z) > 400.0f) {
+            const float distance = std::sqrt((x * x + y * y) + z * z);
+            if (distance > 400.0f) {
                 write(player, f.flags, read<std::uint32_t>(player, f.flags) | 1u);
                 constexpr float radians = 0.01745329238474369f;
                 const float yaw = b.view_angles[1] * radians;
@@ -89,7 +90,7 @@ void RemoteAnimationPreparationRuntime::prepare(void* player) const {
                                       forward_z * forward_z) +
                             epsilon);
                 const float inverse_distance =
-                    1.0f / (std::sqrt((x * x + y * y) + z * z) + epsilon);
+                    1.0f / (distance + epsilon);
                 const float cosine = ((y * inverse_distance) * (inverse_forward * forward_y) +
                                       (x * inverse_distance) * (inverse_forward * forward_x)) +
                                      (z * inverse_distance) * (inverse_forward * forward_z);
