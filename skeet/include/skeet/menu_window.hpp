@@ -68,6 +68,8 @@ public:
     bool startup_placement_pending = false;
     bool dispatch(WindowMessage& message);
     void open();
+    // Close transient controls immediately when a window starts closing.
+    void reset_transient_input();
     void update_transition(RenderQueue& queue);
     void draw(RenderQueue& queue, std::uint32_t accent);
 

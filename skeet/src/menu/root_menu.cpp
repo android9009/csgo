@@ -1255,6 +1255,14 @@ struct RootMiscTab final : Tab {
             if (link->previous && link->next) { link->previous->next=link->next; link->next->previous=link->previous; }
         }
     }
+    void reset_input() override {
+        Tab::reset_input();
+        // View gear popups live outside the tab's normal category list.
+        vm_popup.category.reset_input();
+        fov_popup.category.reset_input();
+        third_popup.category.reset_input();
+        open_popup = -1;
+    }
     void layout_categories() override {
         selector_category.column = 0; selector_category.column_span = 24;
         selector_category.row = 0; selector_category.row_span = -1;

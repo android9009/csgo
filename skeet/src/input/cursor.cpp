@@ -50,6 +50,7 @@ void Runtime::toggle_menu() { // 0x4338579D
         if (!(window->input.mouse_flags & 1))
             continue;
         window->finish_resize();
+        window->reset_transient_input();
         window->transition_started = window->read_ticks(window->clock_context);
         window->transition_state = 1;
     }

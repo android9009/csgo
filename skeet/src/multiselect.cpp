@@ -97,6 +97,7 @@ void MultiSelect::config_loaded() {
 void MultiSelect::reset_input() { // 0x433B5106
     hovered_item = -1;
     hovered = open = held = false;
+    scroll.dragging = false;
 }
 i32 MultiSelect::input_priority() const {
     return open ? 2 : 0;

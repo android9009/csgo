@@ -63,6 +63,15 @@ void draw_window_decorations(RenderQueue& queue, const WindowRenderState& window
     }
     draw_window_accent(queue, window);
 }
+void MenuWindow::reset_transient_input() {
+    if (tab_context_menu)
+        tab_context_menu->reset_input();
+    for (auto* tab : tabs) {
+        tab->reset_input();
+        tab->focus_widget(nullptr);
+    }
+    button_flags &= ~3u;
+}
 void MenuWindow::update_transition(RenderQueue& queue) { // 0x43384045
     if (transition_state == 2) {
         const auto elapsed = read_ticks(clock_context) - transition_started;
