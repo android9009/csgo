@@ -124,6 +124,8 @@ void process_tick_shift_phase1(TickShiftRuntimeState& runtime, TickShiftPhaseSta
     command_flags &= ~0x800U;
     state.flags &= ~0x20U;
     select_mode(state, player, settings, native, command_flags);
+    if (state.mode != 1 || state.available >= state.limit)
+        phases.recharge_charge_next = false;
     rage::set_defensive_probe_enabled(state.mode == 1 &&
         (state.flags & tick_shift_defensive_flag) && state.available >= state.limit);
     if (state.mode == 0) {
@@ -159,10 +161,6 @@ void process_tick_shift_phase1(TickShiftRuntimeState& runtime, TickShiftPhaseSta
     }
     if (tick_shift_phase1_record_pending(bindings, *native.tick_interval))
         return;
-    // The working 433AC04B..433AC067 path retains the hotkey query, then
-    // continues at 433AC16D without the command-flag or target veto.
-    const bool rage_active = bindings.rage.enabled.value &&
-        hotkey_active(bindings.rage.activation.value.binding, tick_shift_control_keys(settings));
     if (state.timer_124 > 0.0f)
         return;
     const auto acknowledged = *native.command_ack;
@@ -188,7 +186,7 @@ void process_tick_shift_phase1(TickShiftRuntimeState& runtime, TickShiftPhaseSta
     // Working 433AC224 -> 434230A7 preserves weapon changes as real commands.
     if (command.weapon_select != 0)
         return;
-    if (recharge_attack_window(state.mode == 1, rage_active, rage::rage_peek(), command.number))
+    if (recharge_attack_window(state.mode == 1, phases.recharge_charge_next))
         return;
     command.tick = 0x7F7FFFFF;
     state.available = add(state.available, 1);

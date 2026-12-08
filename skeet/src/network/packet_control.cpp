@@ -1,4 +1,5 @@
 #include "skeet/network/double_tap_budget.hpp"
+#include "skeet/network/double_tap_readiness.hpp"
 #include "skeet/network/packet_control.hpp"
 #include <algorithm>
 #include <bit>
@@ -293,15 +294,19 @@ std::int32_t cap_tick_shift_commands(const TickShiftState& state, std::int32_t l
         const auto reserve = std::max(1, sub(sub(state.budget, state.limit), 1));
         return std::max(1, std::min(limit, reserve));
     }
-    // Вне размена (или пока идёт заряд) чок урезается до минимума в обоих
-    // режимах: заряд требует отправленных команд, а в укрытии скрывать нечего.
-    // Здесь же остаётся поведение Offensive — без лаг-пика вообще.
+    // During DT recharge, real packet cycles use the normal fake-lag limit.
+    // Phase 1 inserts charge commands only at unchoked packet boundaries.
+    if (state.mode == 1 && state.available < state.limit)
+        return limit;
+    // A fully charged exploit retains its command reservation.
     return state.mode != 0 || state.available > 0 ? std::min(state.minimum, limit) : limit;
 }
 void update_tick_shift_command(TickShiftState& state, TickShiftFrame& frame, TickShiftCommand& command,
                             const TickShiftTiming& timing, std::uint32_t& flags) noexcept {
     frame.choke_end = add(add(timing.choked, state.available), 1);
-    frame.tick_shift_mode = state.available < state.limit ? 0 : state.mode;
+    frame.tick_shift_mode = state.mode == 1
+        ? (full_double_tap_shift_available(state, timing.choked) ? 1 : 0)
+        : (state.available < state.limit ? 0 : state.mode);
     frame.next_tick = frame.tick_base;
     frame.saved_tick_base = frame.tick_base;
     frame.flags = (frame.flags & ~0x40000000U) | ((state.flags << 25) & 0x40000000U);

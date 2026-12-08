@@ -49,6 +49,7 @@ void refresh_timing(TickShiftCommandOwner& owner) {
 void reset_tick_shift_command_owner(TickShiftCommandOwner& owner) noexcept {
     auto& runtime = owner.runtime;
     auto& state = runtime.network;
+    owner.phases.recharge_charge_next = false;
     state.available = 0;
     runtime.low_health_120 = 0;
     runtime.generated_commands.fill(-1);

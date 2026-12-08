@@ -67,22 +67,12 @@ bool shot_window(const TickShiftState& state, const TickShiftRuntimeBindings& bi
     const auto now = time_ticks(*bindings.current_time, *bindings.tick_interval);
     return add(now, 2) <= state.shot_tick && sub(state.shot_tick, now) < 16;
 }
-// ЭТАП 1 (Double Tap): сдвиг тикбейза доезжает до сервера позже, чем
-// нажимается огонь, поэтому решение о DT-выстреле принимается с упреждением.
-// Упреждение ограничено половиной заряда: без ограничения (было 6 тиков
-// всегда) при дефолтах budget 7 / лаг 2 -> limit 4 условие истинно уже на
-// нулевом заряде, и ранний flush рушит чокинг, из-за которого заряд и
-// набирается. available <= 0 тоже не готовность: сдвига ещё нет.
-constexpr std::int32_t kDoubleTapLeadTicks = 6;
-std::int32_t double_tap_lead(const TickShiftState& state) noexcept {
-    const auto half = (std::max)(1, state.limit / 2);
-    return (std::min)(kDoubleTapLeadTicks, half);
-}
+// DT-specific early flushing is disabled while charging. Real commands in
+// that interval should follow the ordinary fake-lag path instead.
 bool double_tap_ready(const TickShiftState& state,
                       const TickShiftRuntimeSettings& settings) noexcept {
-    if (tick_shift_double_tap_setting(settings) != 1 || state.available <= 0)
-        return false;
-    return add(state.available, double_tap_lead(state)) >= state.limit;
+    return tick_shift_double_tap_setting(settings) == 1 &&
+           state.limit > 0 && state.available >= state.limit;
 }
 void flush(TickShiftRuntimeState& runtime, const client::Command& command,
            std::uint32_t& flags) noexcept {
@@ -325,8 +315,7 @@ void process_tick_shift_runtime(TickShiftRuntimeState& runtime, client::CommandF
                         state.timer_124 = 3.0f * *bindings.tick_interval;
                 }
             }
-            // Сдвиг уже взведён (state.flags & 8), поэтому здесь достаточно
-            // упреждения: выстрел успевает попасть в окно сдвига.
+            // Only apply this DT-specific flush after the charge is complete.
             if (double_tap_ready(state, settings) && frame.weapon_id_d8 != 64 &&
                 (state.flags & 8U) && (flags & 0x20000U) && shot_window(state, bindings)) {
                 state.flags &= ~1U;
