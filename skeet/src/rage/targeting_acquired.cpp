@@ -27,7 +27,28 @@ TargetShotChoice select_acquired_target_for_shot(TargetBatch& batch, Acquisition
                 return evaluate_final_target(frame, state, candidate, evaluation, context_flags,
                                              bindings, chance);
             };
-            if (!evaluate()) {
+            bool accepted;
+            if ((frame.flags & 0x400U) && evaluation.higher_chance_point) {
+                auto trial_flags = context_flags;
+                accepted = evaluate_final_target(frame, state, candidate, evaluation, trial_flags,
+                                                 bindings, chance, false);
+                auto trial = candidate;
+                trial.primary = *evaluation.higher_chance_point;
+                float trial_chance = 0.0f;
+                trial_flags = context_flags;
+                if (evaluate_final_target(frame, state, trial, evaluation, trial_flags,
+                                          bindings, trial_chance, false) && trial_chance > 0.0f &&
+                    (!accepted || trial_chance > chance)) {
+                    candidate.primary = trial.primary;
+                    chance = trial_chance;
+                    accepted = true;
+                }
+                if (!accepted)
+                    accepted = evaluate();
+            } else {
+                accepted = evaluate();
+            }
+            if (!accepted) {
                 if (!(frame.flags & 0x400U) || !(candidate.flags & 8U))
                     continue;
                 candidate.flags &= ~8U;

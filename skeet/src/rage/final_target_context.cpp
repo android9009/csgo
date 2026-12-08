@@ -203,7 +203,8 @@ std::int32_t trace_teammate(const Producer& producer, FinalHitchanceContext& con
 bool evaluate_final_target(client::CommandFrame& frame, PreambleState& state,
                            const TargetCandidate& candidate,
                            const AcquisitionEvaluation& evaluation, std::uint32_t& context_flags,
-                           const FinalTargetContextBindings& bindings, float& chance) {
+                           const FinalTargetContextBindings& bindings, float& chance,
+                           bool publish_failure) {
     if (frame.flags & 0x4000U) {
         chance = 1.0f;
         return true;
@@ -212,7 +213,7 @@ bool evaluate_final_target(client::CommandFrame& frame, PreambleState& state,
     auto* target = engine::invoke<void*>(scan.targeting.entity_list, 3, candidate.entity_index);
     if (!target)
         return false;
-    final_target_detail::Producer producer{bindings, frame, state, {}, nullptr};
+    final_target_detail::Producer producer{bindings, frame, state, {}, nullptr, publish_failure};
     FinalHitchanceContext context{
         .ballistics = scan.ballistics,
         .entity_runtime = scan.preparation.entity,

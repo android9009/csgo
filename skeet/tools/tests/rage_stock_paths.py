@@ -3,7 +3,6 @@ import hashlib
 root = Path(__file__).resolve().parents[2]
 # Recovered source from makavtoJJ1/Skeet-hook-source, commit 4e1d87d.
 files = {
-    'targeting_acquired.cpp': '99b528ffabdec50fb3111c99777b78d44c4761016b13ce545121963aea26c574',
     'scanning_refinement.cpp': '93ff6bad84545e3812713dd2623d86c0d518ad243e37f9beb6e3219462862e6b',
 }
 for name, expected in files.items():

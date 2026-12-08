@@ -8,6 +8,7 @@ struct Producer {
     PreambleState& state;
     std::array<Matrix3x4, 256> saved_bones;
     const void* selected_descriptor = nullptr;
+    bool publish_failure = true;
 };
 void bind_teammate_policy(FinalHitchanceContext&, const Producer&);
 bool teammate_hit(const Producer&, BallisticEntity);

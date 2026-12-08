@@ -23,6 +23,7 @@ const lagcomp::EvaluationState& synchronize_evaluation_state(const TargetCandida
 }
 void restore_evaluation_state(const lagcomp::EvaluationState& input, TargetCandidate& candidate,
                               AcquisitionEvaluation& slot) noexcept {
+    slot.higher_chance_point.reset();
     if (&input != &slot.native)
         std::memcpy(&slot.native, &input, sizeof(input));
     const auto& words = slot.native.words;

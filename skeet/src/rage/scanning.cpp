@@ -1,4 +1,5 @@
 #include "scanning_detail.hpp"
+#include "skeet/rage/chance_point_preference.hpp"
 #include "skeet/rage/acquisition.hpp"
 #include "skeet/anti_aim/targets.hpp"
 #include "skeet/engine/interface_call.hpp"
@@ -174,9 +175,12 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                                       context.configuration_flags,
                                       policy.body_disabler_reasons};
     std::vector<TargetPoint> accepted;
+    std::vector<float> estimated_chances;
     accepted.reserve(points.size());
+    estimated_chances.reserve(points.size());
     for (const auto& descriptor : points) {
         TargetPoint point{};
+        float estimated_chance = -1.0f;
         point.hitbox = point.hitgroup = -1;
         auto bullet = prepare_target_bullet(context.weapon, context.weapon_item_offset,
                                             context.allow_penetration);
@@ -236,6 +240,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                         //433604A7 writes evaluation+38. The temporary point's
                         //chance remains1 until selection/refinement copies it.
                         candidate.primary.chance = chance.fraction;
+                        estimated_chance = chance.fraction;
                     }
                     point.priority = rage_point_priority(
                         {point.damage, point.hitgroup, point.flags, point.chance, 0}, requirements);
@@ -251,6 +256,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
             point.reference_damage = admission.reference.damage;
             point.descriptor_weight = descriptor.scale;
             accepted.push_back(point);
+            estimated_chances.push_back(estimated_chance);
         }
         context.configuration_flags = admission.evaluation_flags;
     }
@@ -259,6 +265,28 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     candidate.target_state_flags = evaluation.record.header.flags;
     candidate.weapon_priority_enabled = (evaluation.record.header.player_flags & 1U) != 0;
     select_target_points(candidate, accepted, admission.priority_mask);
+    if (evaluation.higher_chance_point && (context.configuration_flags & 0x10U) &&
+        candidate.primary.damage) {
+        std::size_t primary = accepted.size();
+        for (std::size_t i = 0; i < accepted.size(); ++i) {
+            if (accepted[i].position == candidate.primary.position &&
+                accepted[i].hitbox == candidate.primary.hitbox &&
+                accepted[i].flags == candidate.primary.flags) {
+                primary = i;
+                break;
+            }
+        }
+        const auto best = best_chance_point(accepted, estimated_chances, primary,
+                                            candidate.health, policy.prefer_body, policy.prefer_safe);
+        if (best < accepted.size() && best != primary && estimated_chances[best] >= 0.0f) {
+            auto point = accepted[best];
+            if (point.flags & 2U)
+                scan_detail::refine(context, policy, candidate.health, request.target_player,
+                                    target, geometry, point);
+            if (!scan_detail::teammate_blocks(context, point.position))
+                *evaluation.higher_chance_point = point;
+        }
+    }
     if (candidate.primary.damage && (candidate.primary.flags & 2U)) {
         scan_detail::refine(context, policy, candidate.health, request.target_player, target,
                             geometry, candidate.primary);

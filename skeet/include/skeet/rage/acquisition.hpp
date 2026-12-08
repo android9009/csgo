@@ -49,6 +49,7 @@ struct AcquisitionEvaluation {
     lagcomp::RebuildUsage rebuild_usage{};
     std::int32_t extrapolation_ticks = 0;
     std::uint32_t target_handle = UINT32_MAX;
+    std::optional<TargetPoint> higher_chance_point;
 };
 // Publishes only proven prefix fields into the retained native owner. This
 // includes every point word and preserves the independent0xEC padding dword.

@@ -4,6 +4,7 @@
 #include "targeting_commit.hpp"
 #include "scan_hypotheses.hpp"
 #include <atomic>
+#include <optional>
 
 namespace skeet::anti_aim {
 class TargetTraceEntities;
@@ -40,6 +41,7 @@ struct ScanEvaluation {
     const lagcomp::LagRecord* source_record;
     ScanPolicy policy;
     std::uint32_t& ballistic_evaluations;
+    std::optional<TargetPoint>* higher_chance_point = nullptr;
 };
 struct ScanModelOffsets {
     std::ptrdiff_t studio_header; //32E4DAF1

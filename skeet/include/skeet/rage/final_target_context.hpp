@@ -31,5 +31,6 @@ struct FinalTargetContextBindings {
 // Failure updates the same player cache and context_flags used by acquisition.
 bool evaluate_final_target(client::CommandFrame&, PreambleState&, const TargetCandidate&,
                            const AcquisitionEvaluation&, std::uint32_t& context_flags,
-                           const FinalTargetContextBindings&, float& chance);
+                           const FinalTargetContextBindings&, float& chance,
+                           bool publish_failure = true);
 } // namespace skeet::rage

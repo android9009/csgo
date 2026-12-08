@@ -654,7 +654,7 @@ bool evaluate_target_hitchance_impl(FinalHitchanceContext& context,
     }
     chance = result.fraction;
     const bool accepted = !(minimum_chance > chance);
-    if (!accepted) {
+    if (!accepted && (!producer || producer->publish_failure)) {
         FinalHitchanceFailure failure{context.context_flags, context.weapon_flags,
                                       context.weapon,        candidate.primary.hitgroup,
                                       context.velocity,      context.baseline,
