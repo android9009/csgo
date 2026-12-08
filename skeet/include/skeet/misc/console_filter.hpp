@@ -16,9 +16,11 @@ private:
     const std::uint8_t& enabled_;
     void* enable_var_ = nullptr;
     void* text_var_ = nullptr;
-    std::string old_enable_, old_text_;
+    void* out_var_ = nullptr;
+    std::string old_enable_, old_text_, old_out_, applied_text_;
     std::uint64_t next_update_ = 0;
-    bool active_ = false, relinquished_ = false;
+    bool active_ = false, relinquished_ = false, selected_ = false;
+    bool changed_enable_ = false, changed_text_ = false, changed_out_ = false;
     void restore();
 };
 void tick_console_filter();
