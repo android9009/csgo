@@ -271,7 +271,7 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     candidate.target_state_flags = evaluation.record.header.flags;
     candidate.weapon_priority_enabled = (evaluation.record.header.player_flags & 1U) != 0;
     select_target_points(candidate, accepted, admission.priority_mask);
-    if (evaluation.higher_chance_point && (context.configuration_flags & 0x10U) &&
+    if (evaluation.higher_chance_points && (context.configuration_flags & 0x10U) &&
         candidate.primary.damage) {
         std::size_t primary = accepted.size();
         for (std::size_t i = 0; i < accepted.size(); ++i) {
@@ -282,15 +282,20 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                 break;
             }
         }
-        const auto best = best_chance_point(accepted, estimated_chances, primary,
-                                            candidate.health, policy.prefer_body, policy.prefer_safe);
-        if (best < accepted.size() && best != primary && estimated_chances[best] >= 0.0f) {
-            auto point = accepted[best];
+        const auto shortlist = chance_point_shortlist(accepted, estimated_chances, primary,
+                                      candidate.health, policy.prefer_body, policy.prefer_safe);
+        std::size_t written = 0;
+        for (const auto index : shortlist) {
+            if (index >= accepted.size()) continue;
+            auto point = accepted[index];
             if (point.flags & 2U)
                 scan_detail::refine(context, policy, candidate.health, request.target_player,
                                     target, geometry, point);
-            if (!scan_detail::teammate_blocks(context, point.position))
-                *evaluation.higher_chance_point = point;
+            if (point.damage >= policy.minimum_damage &&
+                chance_preference_compatible(candidate.primary, point, candidate.health,
+                                             policy.prefer_body, policy.prefer_safe) &&
+                !scan_detail::teammate_blocks(context, point.position))
+                (*evaluation.higher_chance_points)[written++] = point;
         }
     }
     if (candidate.primary.damage && (candidate.primary.flags & 2U)) {

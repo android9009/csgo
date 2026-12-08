@@ -1,6 +1,7 @@
 #include "skeet/rage/targeting_acquired.hpp"
 #include "skeet/rage/final_target_context.hpp"
 #include "skeet/rage/preamble.hpp"
+#include "skeet/rage/chance_point_preference.hpp"
 
 namespace skeet::rage {
 const AcquisitionEvaluation& acquisition_evaluation_for(const AcquisitionStorage& storage,
@@ -28,20 +29,25 @@ TargetShotChoice select_acquired_target_for_shot(TargetBatch& batch, Acquisition
                                              bindings, chance);
             };
             bool accepted;
-            if ((frame.flags & 0x400U) && evaluation.higher_chance_point) {
+            if ((frame.flags & 0x400U) && evaluation.higher_chance_points[0]) {
+                const auto preferred = candidate.primary;
                 auto trial_flags = context_flags;
                 accepted = evaluate_final_target(frame, state, candidate, evaluation, trial_flags,
                                                  bindings, chance, false);
-                auto trial = candidate;
-                trial.primary = *evaluation.higher_chance_point;
-                float trial_chance = 0.0f;
-                trial_flags = context_flags;
-                if (evaluate_final_target(frame, state, trial, evaluation, trial_flags,
-                                          bindings, trial_chance, false) && trial_chance > 0.0f &&
-                    (!accepted || trial_chance > chance)) {
-                    candidate.primary = trial.primary;
-                    chance = trial_chance;
-                    accepted = true;
+                for (const auto& point : evaluation.higher_chance_points) {
+                    if (!point || !chance_preference_compatible(preferred, *point,
+                            candidate.health, candidate.prefer_body, candidate.prefer_safe)) continue;
+                    auto trial = candidate;
+                    trial.primary = *point;
+                    float trial_chance = 0.0f;
+                    trial_flags = context_flags;
+                    if (evaluate_final_target(frame, state, trial, evaluation, trial_flags,
+                                              bindings, trial_chance, false) && trial_chance > 0.0f &&
+                        (!accepted || trial_chance > chance)) {
+                        candidate.primary = trial.primary;
+                        chance = trial_chance;
+                        accepted = true;
+                    }
                 }
                 if (!accepted)
                     accepted = evaluate();

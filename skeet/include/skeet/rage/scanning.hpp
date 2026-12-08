@@ -41,7 +41,7 @@ struct ScanEvaluation {
     const lagcomp::LagRecord* source_record;
     ScanPolicy policy;
     std::uint32_t& ballistic_evaluations;
-    std::optional<TargetPoint>* higher_chance_point = nullptr;
+    std::array<std::optional<TargetPoint>, 2>* higher_chance_points = nullptr;
 };
 struct ScanModelOffsets {
     std::ptrdiff_t studio_header; //32E4DAF1

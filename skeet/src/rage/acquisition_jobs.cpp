@@ -31,12 +31,12 @@ void submit_acquisition_scan(AcquisitionStorage& storage, PreambleState& state,
     auto& slot = storage.evaluations[ordinal];
     auto& candidate = storage.candidates[ordinal];
     auto& request = storage.requests[ordinal];
-    slot.higher_chance_point.reset();
+    for (auto& point : slot.higher_chance_points) point.reset();
     request.emplace(ScanRequest{player,
                                 std::uint32_t(reinterpret_cast<std::uintptr_t>(player)),
                                 {candidate, slot.record, slot.source_record,
                                  slot.settings.scan_policy(), slot.ballistic_evaluations,
-                                 &slot.higher_chance_point},
+                                 &slot.higher_chance_points},
                                 flags,
                                 state.completed,
                                 ordinal});
