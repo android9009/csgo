@@ -2,16 +2,18 @@
 #include <cassert>
 #include <limits>
 int main() {
-    skeet::rage::OneTickChanceWait wait;
-    assert(!wait.should_wait(1, .02f, .02f, .5f));
-    assert(wait.should_wait(2, .04f, .02f, .5f));
-    assert(!wait.should_wait(3, .04f, .02f, .5f));
-    assert(wait.should_wait(4, .04f, .02f, .5f));
-    assert(!wait.should_wait(5, .04f, .02f, .5f));
-    assert(!wait.should_wait(6, .04f, .02f, 1.f));
-    assert(!wait.should_wait(7, .04f, .02f, 0.f));
-    assert(!wait.should_wait(8, std::numeric_limits<float>::quiet_NaN(), .02f, .5f));
-    wait.reset();
-    assert(wait.should_wait(UINT32_MAX, .04f, .02f, .5f));
-    assert(!wait.should_wait(0, .04f, .02f, .5f));
+    skeet::rage::OneTickChanceWait w;
+    assert(w.allow_prediction(1));
+    assert(!w.should_wait(1,.12f,.20f,true));
+    assert(!w.should_wait(1,.12f,.45f,false));
+    assert(w.should_wait(1,.12f,.45f,true));
+    assert(!w.allow_prediction(2));
+    assert(w.allow_prediction(3));
+    assert(!w.should_wait(3,.95f,1.0f,true));
+    assert(!w.should_wait(3,.12f,std::numeric_limits<float>::quiet_NaN(),true));
+    assert(!w.should_wait(3,0,.45f,true));
+    w.reset();
+    assert(w.allow_prediction(UINT32_MAX));
+    assert(w.should_wait(UINT32_MAX,.12f,.45f,true));
+    assert(!w.allow_prediction(0));
 }

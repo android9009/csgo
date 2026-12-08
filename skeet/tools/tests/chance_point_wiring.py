@@ -14,5 +14,5 @@ assert 'for (auto& point : slot.higher_chance_points) point.reset()' in read('sr
 assert 'producer->publish_failure' in read('src/rage/targeting_commit.cpp')
 print('Same-command higher-chance probe, native fallback and isolated failure paths wired')
 
-assert 'state.chance_wait.should_wait' not in read('src/rage/command_owner.cpp')
-print('No extra one-tick chance delay')
+assert 'predict_next_local_chance(' in read('src/rage/command_owner.cpp')
+print('Bounded local next-tick chance prediction wired')

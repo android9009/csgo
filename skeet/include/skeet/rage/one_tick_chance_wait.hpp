@@ -1,23 +1,23 @@
 #pragma once
-#include <algorithm>
 #include <cmath>
 #include <cstdint>
-
 namespace skeet::rage {
+// One decision can suppress at most one consecutive command. No target or
+// accuracy forecast is retained across commands; the next tick scans afresh.
 struct OneTickChanceWait {
     std::uint32_t last_command = 0;
     bool armed = false;
     void reset() noexcept { *this = {}; }
-    bool should_wait(std::uint32_t command, float inaccuracy, float baseline, float chance) noexcept {
-        if (armed && command == last_command + 1u) {
-            armed = false;
-            return false;
-        }
+    bool allow_prediction(std::uint32_t command) noexcept {
+        const bool next = armed && command == last_command + 1u;
         armed = false;
-        if (!std::isfinite(inaccuracy) || !std::isfinite(baseline) || !std::isfinite(chance) ||
-            inaccuracy < 0.0f || baseline < 0.0f || chance <= 0.0f || chance >= 1.0f ||
-            inaccuracy - baseline <= std::max(0.001f, baseline * 0.05f))
-            return false;
+        return !next;
+    }
+    bool should_wait(std::uint32_t command, float current, float forecast,
+                     bool next_shot_ready) noexcept {
+        if (!next_shot_ready || !std::isfinite(current) || !std::isfinite(forecast) ||
+            current <= 0.0f || current > 0.90f || forecast > 1.0f ||
+            forecast < current + 0.10f) return false;
         last_command = command;
         armed = true;
         return true;

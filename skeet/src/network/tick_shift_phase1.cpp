@@ -127,6 +127,7 @@ void process_tick_shift_phase1(TickShiftRuntimeState& runtime, TickShiftPhaseSta
     rage::set_defensive_probe_enabled(state.mode == 1 &&
         (state.flags & tick_shift_defensive_flag) && state.available >= state.limit);
     if (state.mode == 0) {
+        rage::set_prediction_wait_safe(state.available == 0);
         if (state.available > 0)
             state.minimum = (std::max)(1, tick_shift_fake_lag_setting(settings));
         state.timer_124 = 0.0f;
@@ -144,6 +145,7 @@ void process_tick_shift_phase1(TickShiftRuntimeState& runtime, TickShiftPhaseSta
         if (state.available > remaining)
             state.available = remaining;
     }
+    rage::set_prediction_wait_safe(state.available >= state.limit);
     if (*native.choked_commands != 0)
         return;
     if (command_flags & 0x200000U) {

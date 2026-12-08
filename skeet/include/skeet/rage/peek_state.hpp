@@ -9,4 +9,6 @@ bool rage_peek() noexcept;
 // Current command is eligible for a DT defensive-only probe.
 void set_defensive_probe_enabled(bool enabled) noexcept;
 bool defensive_probe_enabled() noexcept;
+void set_prediction_wait_safe(bool safe) noexcept;
+bool prediction_wait_safe() noexcept;
 } // namespace skeet::rage
