@@ -1,4 +1,5 @@
 #include "skeet/movement/legit_air_strafe.hpp"
+#include "skeet/movement/optimal_air_strafe.hpp"
 #include "skeet/movement/release_command.hpp"
 #include "skeet/movement/air_feedback.hpp"
 #include "skeet/movement/air_input.hpp"
@@ -249,11 +250,13 @@ void synthesize_raw(MovementReleaseRuntime& runtime, void* player, void* weapon,
         -1};
     steer_live_air_wall(wall, feedback, command, angles,
                         wall_bindings(runtime, player, simulation.position, simulation.velocity));
-    const float ideal_step =
+    float ideal_step =
         minimum_number(tuning.maximum_angle, tuning.angle_scale / (speed + epsilon));
     const float velocity_yaw = planar_movement_yaw(velocity);
     auto smoothing = runtime.config.air_strafe_smoothing.value;
+    bool ordinary_strafe = true;
     if (selection.pre_speed_requested) {
+        ordinary_strafe = false;
         selection.pre_speed_effective = !convar_self_integer(runtime.pre_speed_guard);
         if (selection.pre_speed_effective) {
             angles.yaw =
@@ -270,7 +273,19 @@ void synthesize_raw(MovementReleaseRuntime& runtime, void* player, void* weapon,
                                             tuning.maximum_angle, angles);
         }
     } else if (apply_z_hop_heading(z_hop(runtime), runtime.input, runtime.engine_time, angles)) {
+        ordinary_strafe = false;
         smoothing = 0;
+    }
+    if (ordinary_strafe && !runtime.config.avoid_collisions.value &&
+        !(simulation.player_flags & (on_ground | 2u)) && !simulation.ducking &&
+        simulation.stamina <= 0.0f && !(command.movement.buttons & duck_button) &&
+        command.movement.up_move == 0.0f && runtime.air_acceleration && runtime.environment.interval) {
+        const auto physics = capture_movement_command_physics(player, runtime.environment);
+        if (std::isfinite(physics.player_speed_limit) && std::isfinite(physics.player_max_speed) &&
+            std::isfinite(tuning.side_magnitude))
+            ideal_step = optimal_air_strafe_step(ideal_step, speed,
+                std::min(tuning.side_magnitude, std::min(physics.player_speed_limit, physics.player_max_speed)),
+                convar_float(runtime.air_acceleration), *runtime.environment.interval, simulation.surface_friction);
     }
     const AirSteeringInput steering{velocity_yaw, ideal_step,
                                     speed,        tuning.side_magnitude,

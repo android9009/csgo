@@ -1,5 +1,6 @@
 #include "skeet/movement/command_air.hpp"
 #include "skeet/movement/legit_air_strafe.hpp"
+#include "skeet/movement/optimal_air_strafe.hpp"
 #include "skeet/movement/command_bindings.hpp"
 #include "skeet/movement/air_feedback.hpp"
 #include "skeet/movement/air_input.hpp"
@@ -153,11 +154,13 @@ void raw(MovementCommandOwner& owner, void* player, void* weapon, client::Comman
          owner.brake_threshold, owner.angle_step}};
     steer_live_air_wall(wall, feedback, command, angles, wall_bindings);
     const float speed = horizontal_length(velocity);
-    const float ideal =
+    float ideal =
         minimum_number(owner.limits.maximum_angle, owner.limits.angle_scale / (speed + epsilon));
     const float velocity_yaw = planar_movement_yaw(velocity);
     auto smoothing = owner.config.air_strafe_smoothing.value;
+    bool ordinary_strafe = true;
     if (selection.pre_speed_requested) {
+        ordinary_strafe = false;
         if (!convar_self_integer(b.pre_speed_guard)) {
             if (pre_speed(owner, player, origin, velocity, live_velocity, speed, history, feedback,
                           command, angles, b))
@@ -168,8 +171,23 @@ void raw(MovementCommandOwner& owner, void* player, void* weapon, client::Comman
             apply_guarded_pre_speed_heading(speed, velocity_yaw, history.primary_heading,
                                             owner.limits.maximum_angle, angles);
         }
-    } else if (apply_z_hop_heading(z_hop_settings(owner), b.input, b.engine_time, angles))
+    } else if (apply_z_hop_heading(z_hop_settings(owner), b.input, b.engine_time, angles)) {
+        ordinary_strafe = false;
         smoothing = 0;
+    }
+    if (ordinary_strafe && !owner.config.avoid_collisions.value && !(flags & (on_ground | 2u)) &&
+        !(command.movement.buttons & duck_button) && command.movement.up_move == 0.0f &&
+        field<float>(player, b.fields.stamina_2f33c681) <= 0.0f &&
+        !field<std::uint8_t>(player, b.environment.fields.ducking_6b1a59b5) &&
+        owner.air_accelerate && b.environment.interval) {
+        const auto physics = capture_movement_command_speed(player, b);
+        if (std::isfinite(physics.player_speed_limit) && std::isfinite(physics.player_max_speed) &&
+            std::isfinite(owner.side_magnitude))
+            ideal = optimal_air_strafe_step(ideal, speed,
+                std::min(owner.side_magnitude, std::min(physics.player_speed_limit, physics.player_max_speed)),
+                movement_command_convar_float(owner.air_accelerate), *b.environment.interval,
+                field<float>(player, b.simulation.offsets.field_f3c10e80 + 0x14u));
+    }
     AirSteeringState state{feedback.side_flip != 0, feedback.primary_heading};
     write_air_strafe_step({velocity_yaw, ideal, speed, owner.side_magnitude, smoothing,
                            (selection.movement_key_mode & 0xffu) != 0},
