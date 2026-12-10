@@ -6,6 +6,9 @@ on:
     branches: [ arena/16778710-csgo ]
     paths-ignore: [ 'Build/**' ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -51,3 +54,19 @@ jobs:
           name: andromeda-build
           path: dist/
           if-no-files-found: error
+
+      - name: Commit binaries to Build/
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          Copy-Item dist/* Build/ -Force
+          git add -f Build
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host 'no binary changes to commit'
+            exit 0
+          }
+          git pull --rebase origin ${{ github.ref_name }}
+          git commit -m "Build: Andromeda-CS2-Base.dll + injector [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
