@@ -70,6 +70,12 @@ namespace GitMenu
 			ImGui::SetCursorScreenPos( ImVec2( rowMin.x , rowMin.y + rowHeight + 4.f * scale ) );
 		}
 
+		// Trailing item so the window boundary grows past the cursor move above.
+		// Zero spacing keeps the row seam exactly where it was placed.
+		ImGui::PushStyleVar( ImGuiStyleVar_ItemSpacing , ImVec2( 0.f , 0.f ) );
+		ImGui::Dummy( ImVec2( 0.f , 0.f ) );
+		ImGui::PopStyleVar();
+
 		ImGui::PopID();
 	}
 }
