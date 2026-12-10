@@ -1,69 +1,30 @@
-AsmJit
-------
+# Features:
+- There's a crashlog in case of an apocalypse (load the dll in x64dbg and hit home, then subtract 0x1000 from the starting address and add the crash offset and look at the location).
+- Schema dumper (in Common/Include/Config.hpp) -> DUMP_SCHEMA_ALL_OFFSET to 1
+- Blackbone mm support (I'll post the injector with the database when I have time).
+- There's a move_crc bypass (all actions are done in AndromedaClient.cpp -> OnCreateMove.GetCL_Bypass()->SetViewAngles).
+- There's everything you need for inventory management; you just need to save it from the UC, for example. All patterns, etc., are working (maybe if this becomes popular, I'll post an article on how to do it).
+- There are basic visuals with a visual check.
+- Easy logs via DEV_LOG("pasters server\n");
+- There's a protobuff message parser. An example for sound esp is in Hook_ParseMessage.cpp with sound positions.
+- Normal working rendering of all the [removed] and fonts (Example in AndromedaClient.cpp, CVIsual.cpp)
+- Possibly something else, but I can't remember. Good luck to everyone.
 
-AsmJit is a lightweight library for machine code generation written in C++ language.
+# Links:
+[UnknownCheats Thread](https://www.unknowncheats.me/forum/counter-strike-2-a/722929-andromeda-cs2-internal-base.html)<br>
+[Powered by Andromeda Cheats](https://forum.andromeda-cheats.com/)
+[Powered by Andromeda SDK](https://andromeda-sdk.com/)
 
-  * [Official Home Page (asmjit.com)](https://asmjit.com)
-  * [Official Repository (asmjit/asmjit)](https://github.com/asmjit/asmjit)
-  * [Public Chat Channel](https://gitter.im/asmjit/asmjit)
-  * [Zlib License](./LICENSE.md)
+[OFFICIAL Andromeda SDK DISCORD](https://discord.gg/mu6pZ27FdC)
 
-See [asmjit.com](https://asmjit.com) page for more details, examples, and documentation.
+[SHIT RU DISCORD GROUP FOR ANDROMEDA BASES](https://discord.gg/WWhSe7JbSR)
 
-Documentation
--------------
+# ScreenShots:
 
-  * [Documentation Index](https://asmjit.com/doc/index.html)
-  * [Build Instructions](https://asmjit.com/doc/group__asmjit__build.html)
-
-Breaking Changes
-----------------
-
-Breaking the API is sometimes inevitable, what to do?
-
-  * See [Breaking Changes Guide](https://asmjit.com/doc/group__asmjit__breaking__changes.html), which is now part of AsmJit documentation.
-  * See asmjit tests, they always compile and provide implementation of many use-cases:
-    * [asmjit_test_emitters.cpp](./test/asmjit_test_emitters.cpp) - Tests that demonstrate the purpose of emitters.
-    * [asmjit_test_assembler_x86.cpp](./test/asmjit_test_assembler_x86.cpp) - Tests targeting AsmJit's Assembler (x86/x64).
-    * [asmjit_test_compiler_x86.cpp](./test/asmjit_test_compiler_x86.cpp) - Tests targeting AsmJit's Compiler (x86/x64).
-    * [asmjit_test_instinfo.cpp](./test/asmjit_test_instinfo.cpp) - Tests that query instruction information.
-    * [asmjit_test_x86_sections.cpp](./test/asmjit_test_x86_sections.cpp) - Multiple sections test.
-  * Visit our [Official Chat](https://gitter.im/asmjit/asmjit) if you need a quick help.
-
-Project Organization
---------------------
-
-  * **`/`**        - Project root.
-    * **src**      - Source code.
-      * **asmjit** - Source code and headers (always point include path in here).
-        * **core** - Core API, backend independent except relocations.
-        * **arm**  - ARM specific API, used only by ARM and AArch64 backends.
-        * **x86**  - X86 specific API, used only by X86 and X64 backends.
-    * **test**     - Unit and integration tests (don't embed in your project).
-    * **tools**    - Tools used for configuring, documenting, and generating files.
-
-TODO
-----
-
-  * [ ] Core:
-    * [ ] Add support for user external buffers in CodeBuffer / CodeHolder.
-  * [ ] Ports:
-    * [ ] 32-bit ARM/Thumb port.
-    * [ ] 64-bit ARM (AArch64) port.
-    * [ ] RISC-V port.
-
-Support
--------
-
-  * AsmJit project has both community and commercial support, see [AsmJit's Support Page](https://asmjit.com/support.html)
-  * You can help the development and maintenance through Petr Kobalicek's [GitHub sponsors Profile](https://github.com/sponsors/kobalicek)
-
-Notable Donors List:
-
-  * [ZehMatt](https://github.com/ZehMatt)
-
-
-Authors & Maintainers
----------------------
-
-  * Petr Kobalicek <kobalicek.petr@gmail.com>
+<img width="1600" height="900" alt="image" src="https://github.com/user-attachments/assets/0f68ec06-cec5-4188-a668-62da16b979af" />
+<img width="1600" height="900" alt="image" src="https://github.com/user-attachments/assets/09f77648-5bff-40fe-82fe-01f11ffe04a7" />
+<img width="1600" height="900" alt="image" src="https://github.com/user-attachments/assets/41bc9635-6019-41a3-9135-a7246ce17a94" />
+<img width="1600" height="900" alt="image" src="https://github.com/user-attachments/assets/a1057f09-0c9d-4276-943c-d84ff4a1806b" />
+<img width="1600" height="900" alt="image" src="https://github.com/user-attachments/assets/c81763e6-0657-4011-8e6a-4827f6c2a29d" />
+<img width="1600" height="900" alt="image" src="https://github.com/user-attachments/assets/e78cd8f2-64d2-4eeb-8f14-748a5c0cbaef" />
+<img width="1600" height="900" alt="image" src="https://github.com/user-attachments/assets/08f79265-84c1-4f59-a67e-6d591d716b6f" />
