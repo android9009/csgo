@@ -34,9 +34,9 @@ namespace
 			wchar_t szPath[ 1024 ] = { 0 };
 
 			Components.lpszHostName = szHost;
-			Components.dwHostNameLength = _countof( szHost );
+			Components.dwHostNameLength = (DWORD)_countof( szHost );
 			Components.lpszUrlPath = szPath;
-			Components.dwUrlPathLength = _countof( szPath );
+			Components.dwUrlPathLength = (DWORD)_countof( szPath );
 
 			if ( !WinHttpCrackUrl( szUrl , 0 , 0 , &Components ) )
 				return false;
@@ -56,7 +56,7 @@ namespace
 				return false;
 
 			hRequest = WinHttpOpenRequest( hConnect , L"GET" , szPath , NULL , WINHTTP_NO_REFERER , WINHTTP_DEFAULT_ACCEPT_TYPES ,
-				( Components.nScheme == INTERNET_SCHEME_HTTPS ) ? WINHTTP_FLAG_SECURE : 0 );
+				WINHTTP_FLAG_SECURE );
 
 			if ( !hRequest )
 				return false;
@@ -176,7 +176,7 @@ auto CUpdater::FetchRemoteInfo( RemoteInfo_t& Info ) -> bool
 		{
 			DWORD dwRead = 0;
 
-			if ( !Request.Read( szBody + dwTotal , sizeof( szBody ) - 1 - dwTotal , &dwRead ) )
+			if ( !Request.Read( szBody + dwTotal , (DWORD)( sizeof( szBody ) - 1 - dwTotal ) , &dwRead ) )
 				break;
 
 			if ( dwRead == 0 )
@@ -261,7 +261,7 @@ auto CUpdater::DownloadDll( const char* szDllPath , const RemoteInfo_t& Info ) -
 		UCHAR pBuffer[ 64 * 1024 ];
 		DWORD dwRead = 0;
 
-		if ( !Request.Read( pBuffer , sizeof( pBuffer ) , &dwRead ) )
+		if ( !Request.Read( pBuffer , (DWORD)sizeof( pBuffer ) , &dwRead ) )
 		{
 			bWriteOk = false;
 			break;
