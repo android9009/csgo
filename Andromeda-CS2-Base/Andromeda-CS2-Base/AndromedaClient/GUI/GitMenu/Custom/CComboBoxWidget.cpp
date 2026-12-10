@@ -19,28 +19,23 @@ namespace GitMenu
 		auto* font = GetAndromedaGUI()->GetDefaultFont();
 
 		ImGui::PushID( this );
-		ImGui::BeginGroup();
-		ImGui::PushTextWrapPos( ImGui::GetCursorPosX() + ImMax( 1.f , ImGui::GetContentRegionAvail().x ) );
-		ImGui::PushStyleColor( ImGuiCol_Text , palette.Text );
+		ImGui::PushFont( font , 14.f * scale );
 
+		const auto rowHeight = 36.f * scale;
+		const auto availWidth = ImMax( 1.f , ImGui::GetContentRegionAvail().x );
+		const auto rowMin = ImGui::GetCursorScreenPos();
+
+		// Label on the left.
 		if ( !m_Name.empty() )
 		{
-			ImGui::PushFont( font , 16.f * scale );
-			ImGui::TextUnformatted( m_Name.c_str() );
+			ImGui::PushFont( font , 15.f * scale );
+			const auto textSize = ImGui::CalcTextSize( m_Name.c_str() );
 			ImGui::PopFont();
-		}
 
-		if ( !m_Description.empty() )
-		{
-			ImGui::PushFont( font , 14.f * scale );
-			ImGui::PushStyleColor( ImGuiCol_Text , palette.Muted );
-			ImGui::TextUnformatted( m_Description.c_str() );
-			ImGui::PopStyleColor();
-			ImGui::PopFont();
+			ImGui::GetWindowDrawList()->AddText( font , 15.f * scale ,
+				ImVec2( rowMin.x , rowMin.y + ( rowHeight - textSize.y ) * 0.5f ) ,
+				ImGui::GetColorU32( palette.Text ) , m_Name.c_str() );
 		}
-
-		ImGui::PopTextWrapPos();
-		ImGui::PushFont( font , 14.f * scale );
 
 		const auto drawIcon = [&]( ImDrawList* drawList , const std::u8string& icon , ImVec2 center )
 		{
@@ -61,9 +56,13 @@ namespace GitMenu
 
 		const auto validSelection = m_Value && *m_Value >= 0 && static_cast<size_t>( *m_Value ) < m_Items.size();
 		const auto* preview = validSelection ? m_Items[*m_Value].c_str() : "Select...";
-		const auto position = ImGui::GetCursorScreenPos();
-		const auto width = ImMin( ImGui::CalcTextSize( preview ).x + 40.f * scale , ImMax( 1.f , ImGui::GetContentRegionAvail().x ) );
+		const auto width = ImMin( ImMax( 120.f * scale , ImGui::CalcTextSize( preview ).x + 40.f * scale ) , availWidth );
 		const auto size = ImVec2( width , 28.f * scale );
+
+		// Combo button on the right.
+		const auto position = ImVec2( rowMin.x + availWidth - width , rowMin.y + ( rowHeight - size.y ) * 0.5f );
+
+		ImGui::SetCursorScreenPos( position );
 
 		ImGui::PushStyleVar( ImGuiStyleVar_FrameBorderSize , scale );
 		ImGui::PushStyleColor( ImGuiCol_Border , palette.Border );
@@ -158,16 +157,22 @@ namespace GitMenu
 		}
 
 		ImGui::PopFont();
-		ImGui::PopStyleColor();
+
+		// Description rides on the row hover.
+		if ( !m_Description.empty() && ImGui::IsMouseHoveringRect( rowMin , ImVec2( rowMin.x + availWidth , rowMin.y + rowHeight ) ) )
+			ImGui::SetTooltip( "%s" , m_Description.c_str() );
 
 		if ( m_SeparatorAfter )
 		{
-			ImGui::Dummy( ImVec2( 0.f , 12.f * scale ) );
+			ImGui::SetCursorScreenPos( ImVec2( rowMin.x , rowMin.y + rowHeight + 10.f * scale ) );
 			ImGui::Separator();
-			ImGui::Dummy( ImVec2( 0.f , 8.f * scale ) );
+			ImGui::SetCursorScreenPos( ImGui::GetCursorScreenPos() + ImVec2( 0.f , 10.f * scale ) );
+		}
+		else
+		{
+			ImGui::SetCursorScreenPos( ImVec2( rowMin.x , rowMin.y + rowHeight + 4.f * scale ) );
 		}
 
-		ImGui::EndGroup();
 		ImGui::PopID();
 	}
 }

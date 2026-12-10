@@ -56,7 +56,7 @@ public:
 	auto SetupColors() -> void;
 
 private:
-	ETheme m_Theme = ETheme::Light;
+	ETheme m_Theme = ETheme::Dark;
 	float m_flDpiScale = 1.f;
 	SNavigationColors m_NavigationColors{};
 	STooltipColors m_TooltipColors{};

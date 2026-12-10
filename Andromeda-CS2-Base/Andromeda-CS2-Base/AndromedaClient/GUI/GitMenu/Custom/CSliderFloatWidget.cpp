@@ -21,46 +21,55 @@ namespace GitMenu
 		auto* font = GetAndromedaGUI()->GetDefaultFont();
 
 		ImGui::PushID( this );
-		ImGui::BeginGroup();
-		ImGui::PushStyleColor( ImGuiCol_Text , palette.Text );
-		ImGui::PushTextWrapPos( ImGui::GetCursorPosX() + ImMax( 1.f , ImGui::GetContentRegionAvail().x ) );
 
+		const auto rowHeight = 34.f * scale;
+		const auto availWidth = ImMax( 1.f , ImGui::GetContentRegionAvail().x );
+		const auto rowMin = ImGui::GetCursorScreenPos();
+
+		auto* drawList = ImGui::GetWindowDrawList();
+
+		// Label on the left.
 		if ( !m_Name.empty() )
 		{
-			ImGui::PushFont( font , 16.f * scale );
-			ImGui::TextUnformatted( m_Name.c_str() );
+			ImGui::PushFont( font , 15.f * scale );
+			const auto textSize = ImGui::CalcTextSize( m_Name.c_str() );
 			ImGui::PopFont();
+
+			drawList->AddText( font , 15.f * scale ,
+				ImVec2( rowMin.x , rowMin.y + ( rowHeight - textSize.y ) * 0.5f ) ,
+				ImGui::GetColorU32( palette.Text ) , m_Name.c_str() );
 		}
 
-		if ( !m_Description.empty() )
-		{
-			ImGui::PushFont( font , 14.f * scale );
-			ImGui::PushStyleColor( ImGuiCol_Text , palette.Muted );
-			ImGui::TextUnformatted( m_Description.c_str() );
-			ImGui::PopStyleColor();
-			ImGui::PopFont();
-		}
+		// Slider on the right.
+		const auto sliderWidth = ImMin( 220.f * scale , availWidth * 0.5f );
+		const auto position = ImVec2( rowMin.x + availWidth - sliderWidth , rowMin.y + ( rowHeight - 22.f * scale ) * 0.5f );
 
-		ImGui::PopTextWrapPos();
+		ImGui::SetCursorScreenPos( position );
 		ImGui::PushFont( font , 14.f * scale );
 		ImGui::BeginDisabled( !m_Value || m_MinValue >= m_MaxValue );
-		ImGui::SetNextItemWidth( ImMax( 1.f , ImGui::GetContentRegionAvail().x ) );
+		ImGui::SetNextItemWidth( sliderWidth );
 
 		auto fallback = m_MinValue;
 		ImGui::SliderFloat( "##Value" , m_Value ? m_Value : &fallback , m_MinValue , m_MaxValue , m_Format.c_str() , ImGuiSliderFlags_AlwaysClamp );
 
 		ImGui::EndDisabled();
 		ImGui::PopFont();
-		ImGui::PopStyleColor();
+
+		// Description rides on the row hover.
+		if ( !m_Description.empty() && ImGui::IsMouseHoveringRect( rowMin , ImVec2( rowMin.x + availWidth , rowMin.y + rowHeight ) ) )
+			ImGui::SetTooltip( "%s" , m_Description.c_str() );
 
 		if ( m_SeparatorAfter )
 		{
-			ImGui::Dummy( ImVec2( 0.f , 12.f * scale ) );
+			ImGui::SetCursorScreenPos( ImVec2( rowMin.x , rowMin.y + rowHeight + 10.f * scale ) );
 			ImGui::Separator();
-			ImGui::Dummy( ImVec2( 0.f , 8.f * scale ) );
+			ImGui::SetCursorScreenPos( ImGui::GetCursorScreenPos() + ImVec2( 0.f , 10.f * scale ) );
+		}
+		else
+		{
+			ImGui::SetCursorScreenPos( ImVec2( rowMin.x , rowMin.y + rowHeight + 4.f * scale ) );
 		}
 
-		ImGui::EndGroup();
 		ImGui::PopID();
 	}
 }

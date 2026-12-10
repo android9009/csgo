@@ -23,7 +23,7 @@ namespace Settings
 	}
 	namespace Menu
 	{
-		inline auto MenuStyle = 0;
+		inline auto MenuStyle = 1;
 		inline auto MenuDPI = 1.f;
 	}
 	namespace Colors

@@ -20,26 +20,25 @@ namespace GitMenu
 		auto* font = GetAndromedaGUI()->GetDefaultFont();
 
 		ImGui::PushID( this );
-		ImGui::BeginGroup();
-		ImGui::PushTextWrapPos( ImGui::GetCursorPosX() + ImMax( 1.f , ImGui::GetContentRegionAvail().x ) );
 
+		const auto rowHeight = 34.f * scale;
+		const auto availWidth = ImMax( 1.f , ImGui::GetContentRegionAvail().x );
+		const auto rowMin = ImGui::GetCursorScreenPos();
+
+		auto* drawList = ImGui::GetWindowDrawList();
+
+		// Label on the left.
 		if ( !m_Name.empty() )
 		{
-			ImGui::PushFont( font , 16.f * scale );
-			ImGui::TextUnformatted( m_Name.c_str() );
+			ImGui::PushFont( font , 15.f * scale );
+			const auto textSize = ImGui::CalcTextSize( m_Name.c_str() );
 			ImGui::PopFont();
+
+			drawList->AddText( font , 15.f * scale ,
+				ImVec2( rowMin.x , rowMin.y + ( rowHeight - textSize.y ) * 0.5f ) ,
+				ImGui::GetColorU32( palette.Text ) , m_Name.c_str() );
 		}
 
-		if ( !m_Description.empty() )
-		{
-			ImGui::PushFont( font , 14.f * scale );
-			ImGui::PushStyleColor( ImGuiCol_Text , palette.Muted );
-			ImGui::TextUnformatted( m_Description.c_str() );
-			ImGui::PopStyleColor();
-			ImGui::PopFont();
-		}
-
-		ImGui::PopTextWrapPos();
 		ImGui::BeginDisabled( !m_Value );
 
 		const auto animationId = ImGui::GetID( "##ToggleAnimation" );
@@ -52,10 +51,12 @@ namespace GitMenu
 			m_AnimationInitialized = true;
 		}
 
-		const auto position = ImGui::GetCursorScreenPos();
-		const auto size = ImVec2( 48.f * scale , 24.f * scale );
+		// Animated pill toggle on the right.
+		const auto size = ImVec2( 40.f * scale , 20.f * scale );
+		const auto position = ImVec2( rowMin.x + availWidth - size.x , rowMin.y + ( rowHeight - size.y ) * 0.5f );
 
-		ImGui::PushStyleVar( ImGuiStyleVar_FrameRounding , 6.f * scale );
+		ImGui::SetCursorScreenPos( position );
+		ImGui::PushStyleVar( ImGuiStyleVar_FrameRounding , 10.f * scale );
 
 		if ( ImGui::Button( "##Toggle" , size ) && m_Value )
 			*m_Value = !*m_Value;
@@ -67,50 +68,35 @@ namespace GitMenu
 		const auto backgroundOff = ImGui::GetStyleColorVec4( ImGui::IsItemHovered() ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg );
 		const auto background = ImLerp( backgroundOff , ImGui::GetStyleColorVec4( ImGuiCol_CheckMark ) , progress );
 
-		auto* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled( position , position + size , ImGui::GetColorU32( background ) , 10.f * scale );
+		drawList->AddRect( position , position + size , ImGui::GetColorU32( ImLerp( palette.Border , background , progress ) ) , 10.f * scale );
 
-		drawList->AddRectFilled( position , position + size , ImGui::GetColorU32( background ) , 6.f * scale );
-		drawList->AddRect( position , position + size , ImGui::GetColorU32( ImLerp( palette.Border , background , progress ) ) , 6.f * scale );
+		const auto thumbMin = position + ImVec2( ImLerp( 3.f , 23.f , progress ) * scale , 3.f * scale );
+		const auto thumbMax = thumbMin + ImVec2( 14.f * scale , 14.f * scale );
 
-		drawList->AddLine( position + ImVec2( 12.f * scale , 7.f * scale ) , position + ImVec2( 12.f * scale , 17.f * scale ) , ImGui::GetColorU32( ImVec4( 1.f , 1.f , 1.f , progress ) ) , scale );
-		
-		auto offColor = palette.Muted;
-		offColor.w *= 1.f - progress;
-		
-		drawList->AddCircle( position + ImVec2( 36.f * scale , 12.f * scale ) , 4.f * scale , ImGui::GetColorU32( offColor ) , 16 , scale );
+		drawList->AddRectFilled( thumbMin , thumbMax , ImGui::GetColorU32( ImVec4( 1.f , 1.f , 1.f , 1.f ) ) , 7.f * scale );
 
-		const auto thumbMin = position + ImVec2( ImLerp( 3.f , 25.f , progress ) * scale , 3.f * scale );
-		const auto thumbMax = thumbMin + ImVec2( 20.f * scale , 18.f * scale );
-
-		drawList->AddRectFilled( thumbMin , thumbMax , ImGui::GetColorU32( ImVec4( 1.f , 1.f , 1.f , 1.f ) ) , 3.f * scale );
-		
 		auto thumbBorder = palette.Border;
-		
 		thumbBorder.w *= 1.f - progress;
-		drawList->AddRect( thumbMin , thumbMax , ImGui::GetColorU32( thumbBorder ) , 3.f * scale );
+		drawList->AddRect( thumbMin , thumbMax , ImGui::GetColorU32( thumbBorder ) , 7.f * scale );
 
-		ImGui::SameLine( 0.f , 8.f * scale );	
-		ImGui::PushFont( font , 12.f * scale );
-		
-		const auto* label = enabled ? "On" : "Off";
-		const auto labelSize = ImGui::CalcTextSize( label );
-		const auto labelPosition = ImVec2( ImGui::GetCursorScreenPos().x , position.y + ( size.y - labelSize.y ) * 0.5f );
-		
-		ImGui::Dummy( ImVec2( labelSize.x , size.y ) );
-		
-		drawList->AddText( ImGui::GetFont() , ImGui::GetFontSize() , labelPosition , ImGui::GetColorU32( ImGuiCol_Text ) , label );
-		
-		ImGui::PopFont();	
 		ImGui::EndDisabled();
+
+		// Description rides on the row hover.
+		if ( !m_Description.empty() && ImGui::IsMouseHoveringRect( rowMin , ImVec2( rowMin.x + availWidth , rowMin.y + rowHeight ) ) )
+			ImGui::SetTooltip( "%s" , m_Description.c_str() );
 
 		if ( m_SeparatorAfter )
 		{
-			ImGui::Dummy( ImVec2( 0.f , 12.f * scale ) );
+			ImGui::SetCursorScreenPos( ImVec2( rowMin.x , rowMin.y + rowHeight + 10.f * scale ) );
 			ImGui::Separator();
-			ImGui::Dummy( ImVec2( 0.f , 8.f * scale ) );
+			ImGui::SetCursorScreenPos( ImGui::GetCursorScreenPos() + ImVec2( 0.f , 10.f * scale ) );
+		}
+		else
+		{
+			ImGui::SetCursorScreenPos( ImVec2( rowMin.x , rowMin.y + rowHeight + 4.f * scale ) );
 		}
 
-		ImGui::EndGroup();
 		ImGui::PopID();
 	}
 }

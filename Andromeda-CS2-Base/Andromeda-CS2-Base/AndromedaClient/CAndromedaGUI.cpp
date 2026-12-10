@@ -202,8 +202,6 @@ void CAndromedaGUI::OnRender( IDXGISwapChain* pSwapChain )
 		if ( IsVisible() )
 		{
 			GetGitMenu()->ShowGitMenu( &m_bVisible );
-
-			ImGui::ShowDemoWindow();
 		}
 
 		ImGui::EndFrame();

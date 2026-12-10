@@ -16,7 +16,7 @@ auto CStyleManager::ApplyDarkTheme( float dpiScale ) -> void
 
 auto CStyleManager::ApplyTheme( ETheme theme , float dpiScale ) -> void
 {
-	accentColor = ImVec4( 0.06f , 0.45f , 0.86f , 1.f );
+	accentColor = ImVec4( 0.298f , 0.431f , 0.961f , 1.f );
 	m_Theme = theme;
 	ApplyDpiScale( dpiScale );
 }
@@ -132,23 +132,23 @@ auto CStyleManager::SetupDarkColors() -> void
 {
 	m_DebugLogColors = { ImColor( 255 , 123 , 114 ) , ImColor( 88 , 166 , 255 ) ,
 		ImColor( 227 , 179 , 65 ) , ImColor( 63 , 185 , 80 ) };
-	m_TooltipColors = { ImColor( 61 , 68 , 77 ) , ImColor( 240 , 246 , 252 ) ,
-		ImColor( 101 , 109 , 118 ) , ImColor( 240 , 246 , 252 ) };
+	m_TooltipColors = { ImColor( 42 , 45 , 53 ) , ImColor( 232 , 234 , 237 ) ,
+		ImColor( 154 , 160 , 168 ) , ImColor( 232 , 234 , 237 ) };
 
-	// GitHub dark palette; navigation uses the near-black header from the reference.
+	// Nightfall-style dark neutrals with a blue accent.
 	m_NavigationColors = {
-		ImColor( 1 , 4 , 9 ) , ImColor( 61 , 68 , 77 ) ,
-		ImColor( 145 , 152 , 161 ) , ImColor( 240 , 246 , 252 ) ,
-		ImColor( 21 , 27 , 35 ) , ImColor( 33 , 40 , 48 )
+		ImColor( 14 , 15 , 19 ) , ImColor( 42 , 45 , 53 ) ,
+		ImColor( 154 , 160 , 168 ) , ImColor( 232 , 234 , 237 ) ,
+		ImColor( 35 , 37 , 44 ) , ImColor( 44 , 47 , 56 )
 	};
 
 	auto* colors = ImGui::GetStyle().Colors;
 
-	const auto background = ImColor( 13 , 17 , 23 ).Value;
-	const auto surface = ImColor( 21 , 27 , 35 ).Value;
-	const auto hovered = ImColor( 33 , 40 , 48 ).Value;
-	const auto active = ImColor( 48 , 54 , 61 ).Value;
-	const auto border = ImColor( 61 , 68 , 77 ).Value;
+	const auto background = ImColor( 14 , 15 , 19 ).Value;
+	const auto surface = ImColor( 23 , 24 , 29 ).Value;
+	const auto hovered = ImColor( 35 , 37 , 44 ).Value;
+	const auto active = ImColor( 44 , 47 , 56 ).Value;
+	const auto border = ImColor( 42 , 45 , 53 ).Value;
 
 	colors[ImGuiCol_Text] = m_NavigationColors.Text;
 	colors[ImGuiCol_TextDisabled] = m_NavigationColors.Muted;
@@ -160,10 +160,10 @@ auto CStyleManager::SetupDarkColors() -> void
 	colors[ImGuiCol_FrameBg] = surface;
 	colors[ImGuiCol_FrameBgHovered] = hovered;
 	colors[ImGuiCol_FrameBgActive] = active;
-	colors[ImGuiCol_TitleBg] = m_NavigationColors.Background;
-	colors[ImGuiCol_TitleBgActive] = surface;
+	colors[ImGuiCol_TitleBg] = background;
+	colors[ImGuiCol_TitleBgActive] = background;
 	colors[ImGuiCol_TitleBgCollapsed] = background;
-	colors[ImGuiCol_MenuBarBg] = m_NavigationColors.Background;
+	colors[ImGuiCol_MenuBarBg] = background;
 	colors[ImGuiCol_ScrollbarBg] = background;
 	colors[ImGuiCol_ScrollbarGrab] = active;
 	colors[ImGuiCol_ScrollbarGrabHovered] = border;
@@ -194,7 +194,7 @@ auto CStyleManager::SetupRounding() -> void
 {
 	auto& style = ImGui::GetStyle();
 
-	style.FrameRounding = 5.0f;
+	style.FrameRounding = 8.0f;
 	style.GrabRounding = 10.0f;
 	style.WindowRounding = 10.0f;
 	style.ScrollbarRounding = 10.0f;
@@ -207,7 +207,7 @@ auto CStyleManager::SetupPadding() -> void
 	auto& style = ImGui::GetStyle();
 
 	style.FrameBorderSize = 1.0f;
-	style.FramePadding = ImVec2( 4.0f , 4.0f );
+	style.FramePadding = ImVec2( 8.0f , 6.0f );
 }
 
 auto CStyleManager::SetupScaling( float dpiScale ) -> void
