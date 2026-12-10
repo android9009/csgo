@@ -9,7 +9,7 @@ auto Hook_SOCacheSubscribed( CCSPlayerInventory* pCSPlayerInventory , GCSDK::SOI
 {
 	auto pResult = SOCacheSubscribed_o( pCSPlayerInventory , owner , unk );
 
-	if ( pCSPlayerInventory->GetOwner().m_type == owner.m_type && pCSPlayerInventory->GetOwner().m_id == owner.m_id )
+	if ( IsCheatReady() && pCSPlayerInventory->GetOwner().m_type == owner.m_type && pCSPlayerInventory->GetOwner().m_id == owner.m_id )
 	{
 #if DISABLE_INVENTORY == 0
 		GetInventoryItemsManager()->OnAddAllItems();

@@ -172,6 +172,10 @@ auto WINAPI CDllLauncher::StartCheatTheard( LPVOID lpThreadParameter ) -> DWORD
 
 	GetAndromedaClient()->OnInit();
 
+	SetCheatReady();
+
+	DEV_LOG( "[+] cheat ready\n" );
+
 	return 0;
 }
 
@@ -188,4 +192,19 @@ auto GetCS2Dir() -> std::string
 auto GetDllLauncher() -> CDllLauncher*
 {
 	return &g_CDllLauncher;
+}
+
+namespace
+{
+	std::atomic<bool> g_bCheatReady{ false };
+}
+
+auto IsCheatReady() -> bool
+{
+	return g_bCheatReady.load( std::memory_order_acquire );
+}
+
+auto SetCheatReady() -> void
+{
+	g_bCheatReady.store( true , std::memory_order_release );
 }

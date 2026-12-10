@@ -11,7 +11,7 @@ auto Hook_DrawGlow( CGlowProperty* pCGlowProperty ) -> void*
 {
 	auto pResult = DrawGlow_o( pCGlowProperty );
 
-	if ( SDK::Interfaces::EngineToClient()->IsInGame() )
+	if ( IsCheatReady() && SDK::Interfaces::EngineToClient() && SDK::Interfaces::EngineToClient()->IsInGame() )
 		GetVisual()->OnDrawGlow( pCGlowProperty );
 
 	return pResult;

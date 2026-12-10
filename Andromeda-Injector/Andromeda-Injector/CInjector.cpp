@@ -4,6 +4,111 @@
 
 #include <BlackBone/Process/Process.h>
 
+static auto IsModuleLoadedInProcess( DWORD dwProcessId , const char* szModuleName ) -> bool
+{
+	auto hSnapshot = CreateToolhelp32Snapshot( TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32 , dwProcessId );
+
+	if ( hSnapshot == INVALID_HANDLE_VALUE )
+		return false;
+
+	bool bFound = false;
+	MODULEENTRY32 ModuleEntry = { sizeof( ModuleEntry ) };
+
+	if ( Module32First( hSnapshot , &ModuleEntry ) )
+	{
+		do
+		{
+			if ( _stricmp( ModuleEntry.szModule , szModuleName ) == 0 )
+			{
+				bFound = true;
+				break;
+			}
+		} while ( Module32Next( hSnapshot , &ModuleEntry ) );
+	}
+
+	CloseHandle( hSnapshot );
+
+	return bFound;
+}
+
+struct FindWindowCtx_t
+{
+	DWORD dwProcessId = 0;
+	HWND hWindow = NULL;
+};
+
+static BOOL CALLBACK FindGameWindowProc( HWND hWnd , LPARAM lParam )
+{
+	auto pCtx = reinterpret_cast<FindWindowCtx_t*>( lParam );
+	DWORD dwWindowProcessId = 0;
+
+	GetWindowThreadProcessId( hWnd , &dwWindowProcessId );
+
+	if ( dwWindowProcessId == pCtx->dwProcessId && IsWindowVisible( hWnd ) && GetWindow( hWnd , GW_OWNER ) == NULL )
+	{
+		pCtx->hWindow = hWnd;
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+static auto IsGameWindowVisible( DWORD dwProcessId ) -> bool
+{
+	FindWindowCtx_t Ctx = { dwProcessId , NULL };
+
+	EnumWindows( FindGameWindowProc , reinterpret_cast<LPARAM>( &Ctx ) );
+
+	return Ctx.hWindow != NULL;
+}
+
+// The game must finish startup before the dll is mapped: injecting while cs2 is
+// still loading races its startup integrity check and half-initialized systems
+// (the game just closes). Wait for the main window plus the modules the hooks
+// and the SDK loader need.
+static auto WaitForGameReady( DWORD dwProcessId ) -> bool
+{
+	const char* RequiredModules[] = { "client.dll" , "engine2.dll" , "inputsystem.dll" , "networksystem.dll" , "navsystem.dll" };
+	DWORD dwWaitedSec = 0;
+
+	DEV_LOG( "[info] waiting for game startup...\n" );
+
+	for ( ;; )
+	{
+		bool bReady = IsGameWindowVisible( dwProcessId );
+
+		if ( bReady )
+		{
+			for ( const auto szModule : RequiredModules )
+			{
+				if ( !IsModuleLoadedInProcess( dwProcessId , szModule ) )
+				{
+					bReady = false;
+					break;
+				}
+			}
+		}
+
+		if ( bReady )
+		{
+			DEV_LOG( "[info] game is ready\n" );
+			return true;
+		}
+
+		if ( dwWaitedSec >= 180 )
+		{
+			DEV_LOG( "[warn] game did not become ready in 3 minutes, injecting anyway\n" );
+			return false;
+		}
+
+		Sleep( 1000 );
+		dwWaitedSec++;
+
+		if ( dwWaitedSec % 5 == 0 )
+			DEV_LOG( "[info] still waiting (%u sec)...\n" , dwWaitedSec );
+	}
+}
+
 auto CInjector::Init() -> bool
 {
 	GetModuleFileNameA( 0 , szDllFilePath , MAX_PATH );
@@ -87,6 +192,8 @@ auto CInjector::InjectManualMap( const char* szProcessName ) -> bool
 		PID = GetProcessIdByName( szProcessName );
 		Sleep( 100 );
 	}
+
+	WaitForGameReady( PID );
 
 	m_hProcess = OpenProcess( PROCESS_ALL_ACCESS , FALSE , PID );
 

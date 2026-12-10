@@ -4,7 +4,8 @@
 
 auto Hook_FireEventClientSide( IGameEventManager2* pGameEventManager2 , IGameEvent* pGameEvent ) -> bool
 {
-	GetAndromedaClient()->OnFireEventClientSide( pGameEvent );
+	if ( IsCheatReady() )
+		GetAndromedaClient()->OnFireEventClientSide( pGameEvent );
 
 	return FireEventClientSide_o( pGameEventManager2 , pGameEvent );
 }

@@ -20,7 +20,8 @@ static CAndromedaClient g_CAndromedaClient{};
 
 auto CAndromedaClient::OnInit() -> void
 {
-	SDK::Interfaces::EngineCvar()->UnlockHiddenCVars();
+	if ( auto pEngineCvar = SDK::Interfaces::EngineCvar() )
+		pEngineCvar->UnlockHiddenCVars();
 }
 
 auto CAndromedaClient::OnFrameStageNotify( int FrameStage ) -> void
@@ -48,7 +49,7 @@ auto CAndromedaClient::OnRender() -> void
 	GetFontManager()->FirstInitFonts();
 	GetFontManager()->m_VerdanaFont.DrawString( 1 , 1 , ImColor( 255 , 255 , 0 ) , FW1_LEFT , XorStr( CHEAT_NAME ) );
 
-	if ( SDK::Interfaces::EngineToClient()->IsInGame() )
+	if ( SDK::Interfaces::EngineToClient() && SDK::Interfaces::EngineToClient()->IsInGame() )
 	{
 		GetRenderStackSystem()->OnRenderStack();
 	}
@@ -56,7 +57,7 @@ auto CAndromedaClient::OnRender() -> void
 
 auto CAndromedaClient::OnClientOutput() -> void
 {
-	if ( SDK::Interfaces::EngineToClient()->IsInGame() )
+	if ( SDK::Interfaces::EngineToClient() && SDK::Interfaces::EngineToClient()->IsInGame() )
 	{
 		GetVisual()->OnClientOutput();
 	}

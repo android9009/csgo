@@ -4,7 +4,8 @@
 
 auto Hook_FrameStageNotify( CSource2Client* pCSource2Client , int FrameStage ) -> void
 {
-	GetAndromedaClient()->OnFrameStageNotify( FrameStage );
+	if ( IsCheatReady() )
+		GetAndromedaClient()->OnFrameStageNotify( FrameStage );
 
 	return FrameStageNotify_o( pCSource2Client , FrameStage );
 }

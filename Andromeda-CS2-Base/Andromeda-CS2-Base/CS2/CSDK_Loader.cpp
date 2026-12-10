@@ -74,11 +74,23 @@ auto CSDK_Loader::LoadSDK() -> bool
 
 	DEV_LOG( "CCSInventoryManager::Get: %p\n" , CCSInventoryManager::Get() );
 	DEV_LOG( "CCSPlayerInventory::Get: %p\n" , CCSPlayerInventory::Get() );
-	DEV_LOG( "CSource2Client::GetEconItemSchema: %p\n" , pSource2Client->GetEconItemSystem()->GetEconItemSchema() );
 
-	DEV_LOG( "GetSortedItemDefinitionMap: %p\n" , &pSource2Client->GetEconItemSystem()->GetEconItemSchema()->GetSortedItemDefinitionMap() );
-	DEV_LOG( "GetPaintKits: %p\n" , &pSource2Client->GetEconItemSystem()->GetEconItemSchema()->GetPaintKits() );
-	DEV_LOG( "GetMusicKitDefinitions: %p\n" , &pSource2Client->GetEconItemSystem()->GetEconItemSchema()->GetMusicKitDefinitions() );
+	// econ schema can still be unpopulated when the dll is injected during game startup
+	auto pEconItemSystem = pSource2Client->GetEconItemSystem();
+	auto pEconItemSchema = pEconItemSystem ? pEconItemSystem->GetEconItemSchema() : nullptr;
+
+	if ( pEconItemSchema )
+	{
+		DEV_LOG( "CSource2Client::GetEconItemSchema: %p\n" , pEconItemSchema );
+
+		DEV_LOG( "GetSortedItemDefinitionMap: %p\n" , &pEconItemSchema->GetSortedItemDefinitionMap() );
+		DEV_LOG( "GetPaintKits: %p\n" , &pEconItemSchema->GetPaintKits() );
+		DEV_LOG( "GetMusicKitDefinitions: %p\n" , &pEconItemSchema->GetMusicKitDefinitions() );
+	}
+	else
+	{
+		DEV_LOG( "[warn] econ item schema not ready yet, dump skipped\n" );
+	}
 
 	DEV_LOG( "\n" );
 #endif

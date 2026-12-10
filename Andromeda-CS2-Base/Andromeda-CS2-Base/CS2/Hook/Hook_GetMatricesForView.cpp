@@ -12,5 +12,6 @@ auto Hook_GetMatricesForView( void* rcx , void* view ,
 {
     GetMatricesForView_o( rcx , view , pWorldToView , pViewToProjection , pWorldToProjection , pWorldToPixels );
 
-    GetVisual()->CalculateBoundingBoxes();
+    if ( IsCheatReady() )
+        GetVisual()->CalculateBoundingBoxes();
 }

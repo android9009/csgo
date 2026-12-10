@@ -37,6 +37,10 @@ auto CHook_Loader::InstallFirstHook() -> bool
 {
 	m_Hooks =
 	{
+		// anti-tamper must be neutralized before the game runs its startup integrity
+		// check: injected too late the game simply kills itself ("closes"), so this
+		// hook goes in the very first batch
+		{ { XorStr( "Hook::AntiTamper" ) , XorStr( "40 53 41 57 48 83 EC ? 48 89 74 24 ? 48 8B F1" ) , CLIENT_DLL } , &Hook_AntiTamper , reinterpret_cast<LPVOID*>( &AntiTamper_o ) },
 #if DISABLE_INVENTORY == 0
 		{ { XorStr( "Hook::SOCacheSubscribed" ) , XorStr( "4C 8B DC 55 56 41 56 49 8D 6B" ) , CLIENT_DLL } , &Hook_SOCacheSubscribed , reinterpret_cast<LPVOID*>( &SOCacheSubscribed_o ) },
 #endif
@@ -75,7 +79,6 @@ auto CHook_Loader::InstallSecondHook() -> bool
 		{ { XorStr( "Hook::OnClientOutput" ) , XorStr( "4C 8B DC 49 89 5B ? 49 89 6B ? 49 89 73 ? 57 41 56 41 57 48 83 EC ? 49 C7" ) , ENGINE2_DLL } , &Hook_OnClientOutput , reinterpret_cast<LPVOID*>( &OnClientOutput_o ) },
 		{ { XorStr( "Hook::CNetworkMessages::Serialize" ) , XorStr( "48 89 74 24 20 57 41 55 41 57 48 83 EC 20 C6 81 88 02 00 00 00 4C 8B E9 49 8B 00 49 8B C8 4D 8B F8 48 8B FA FF 50 18 48 8B F0 F6 40 25 20 74 4F 8B ? ? ? ? ? BA 03 00 00 00 FF 15 ? ? ? ? 84 C0" ) , NETWORKSYSTEM_DLL } , &Hook_CNetworkMessages_Serialize , reinterpret_cast<LPVOID*>( &CNetworkMessages_Serialize_o ) },
 		{ { XorStr( "Hook::IsRelativeMouseMode" ) , XorStr( "48 89 6C 24 ? 48 89 74 24 ? 48 89 7C 24 ? 41 56 48 83 EC ? 0F B6 F2" ) , INPUTSYSTEM_DLL } , &Hook_IsRelativeMouseMode , reinterpret_cast<LPVOID*>( &IsRelativeMouseMode_o ) },
-		{ { XorStr( "Hook::AntiTamper" ) , XorStr( "40 53 41 57 48 83 EC ? 48 89 74 24 ? 48 8B F1" ) , CLIENT_DLL } , &Hook_AntiTamper , reinterpret_cast<LPVOID*>( &AntiTamper_o ) },
 		{ { XorStr( "Hook::IsLoadoutAllowed" ) , XorStr( "48 89 5C 24 ? 48 89 6C 24 ? 48 89 74 24 ? 57 48 83 EC ? 48 8B E9 48 8B 0D ? ? ? ? ? ? ? FF 50" ) , CLIENT_DLL } ,&Hook_IsLoadoutAllowed , reinterpret_cast<LPVOID*>( &IsLoadoutAllowed_o ) , true , true } ,
 		{ { XorStr( "Hook::EquipItemInLoadout" ) , XorStr( "48 89 5C 24 ? 48 89 6C 24 ? 48 89 74 24 ? 89 54 24 ? 57 41 54 41 55 41 56 41 57 48 83 EC ? 0F B7 FA" ) , CLIENT_DLL } ,&Hook_EquipItemInLoadout , reinterpret_cast<LPVOID*>( &EquipItemInLoadout_o ) },
 		{ { XorStr( "Hook::DrawGlow" ) , XorStr( "40 53 48 83 EC 20 48 8B 54 24 ? 48 8D 59 30 48 8B CB" ) , CLIENT_DLL } , &Hook_DrawGlow , reinterpret_cast<LPVOID*>( &DrawGlow_o ) },
