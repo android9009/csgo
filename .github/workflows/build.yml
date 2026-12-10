@@ -32,18 +32,12 @@ jobs:
             '/p:Configuration=Release',
             '/p:Platform=x64'
           )
-          $diag = @('=== vswhere ===', $vsinfo, '=== attempt 1: project toolset ===')
+          $diag = @('=== vswhere ===', $vsinfo, '=== build: project toolset ===')
           msbuild @msbuildArgs 2>&1 | Tee-Object -Variable out1 | Write-Host
           $diag += $out1
           if ($LASTEXITCODE -ne 0) {
-            Write-Host '::warning::build with the project toolset failed, retrying with PlatformToolset=v143'
-            $diag += '=== attempt 2: PlatformToolset=v143 ==='
-            msbuild @msbuildArgs /p:PlatformToolset=v143 2>&1 | Tee-Object -Variable out2 | Write-Host
-            $diag += $out2
-            if ($LASTEXITCODE -ne 0) {
-              $diag | Select-Object -Last 2000 | Set-Content -Encoding utf8 Build/last-build-errors.txt
-              exit 1
-            }
+            $diag | Select-Object -Last 2000 | Set-Content -Encoding utf8 Build/last-build-errors.txt
+            exit 1
           }
 
       - name: Collect outputs

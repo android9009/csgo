@@ -97,9 +97,13 @@ auto CUpdater::EnsureDll( const char* szDllPath ) -> bool
 	bool bHaveLocal = GetFileAttributesA( szDllPath ) != INVALID_FILE_ATTRIBUTES;
 
 	if ( bHaveLocal )
+	{
 		DEV_LOG( "[updater] local dll found\n" );
+	}
 	else
+	{
 		DEV_LOG( "[updater] local dll missing\n" );
+	}
 
 	if ( bHaveLocal && !Sha256File( szDllPath , szLocalSha ) )
 	{
