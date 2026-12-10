@@ -1,0 +1,300 @@
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages.pb.cc(503,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CMsgProtoBufHeader::_InternalParse'
+  
+  steammessages_gc.pb.cc
+  steammessages_helprequest.steamworkssdk.pb.cc
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages_cloud.steamworkssdk.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_cloud.steamworkssdk.pb.cc(452,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CCloud_GetUploadServerInfo_Request::_InternalParse'
+  
+  steammessages_oauth.steamworkssdk.pb.cc
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages_gamenetworkingui.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_gamenetworkingui.pb.cc(1080,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CGameNetworkingUI_ConnectionState::_InternalParse'
+  
+  steammessages_player.steamworkssdk.pb.cc
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages_helprequest.steamworkssdk.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_helprequest.steamworkssdk.pb.cc(329,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CHelpRequestLogs_UploadUserApplicationLog_Request::_InternalParse'
+  
+  steammessages_publishedfile.steamworkssdk.pb.cc
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages_oauth.steamworkssdk.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_oauth.steamworkssdk.pb.cc(243,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'COAuthToken_ImplicitGrantNoPrompt_Request::_InternalParse'
+  
+  steammessages_unified_base.steamworkssdk.pb.cc
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_gc.pb.cc(21848,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_gc.pb.cc(21861,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_gc.pb.cc(23809,17): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_gc.pb.cc(26873,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(972,22): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages_gc.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(972,22):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_gc.pb.cc(23817,52):
+          see reference to function template instantiation 'const char *google::protobuf::internal::PackedEnumParser<google::protobuf::UnknownFieldSet>(void *,const char *,google::protobuf::internal::ParseContext *,bool (__cdecl *)(int),google::protobuf::internal::InternalMetadata *,int)' being compiled
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(973,57): warning C4244: 'argument': conversion from 'uint64_t' to 'const Element', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(973,57): warning C4244:         with [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(973,57): warning C4244:         [ [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(973,57): warning C4244:             Element=int32_t [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(973,57): warning C4244:         ] [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages_gc.pb.cc')
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_player.steamworkssdk.pb.cc(4980,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_player.steamworkssdk.pb.cc(4993,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_player.steamworkssdk.pb.cc(5006,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_player.steamworkssdk.pb.cc(5019,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_player.steamworkssdk.pb.cc(5032,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_player.steamworkssdk.pb.cc(5045,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_player.steamworkssdk.pb.cc(5058,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages_gc.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_gc.pb.cc(3158,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CMsgWebAPIKey::_InternalParse'
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(836,18): warning C4244: 'initializing': conversion from '__int64' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages_gc.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(836,18):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_gc.pb.cc(23817,52):
+          see reference to function template instantiation 'const char *google::protobuf::internal::PackedEnumParser<google::protobuf::UnknownFieldSet>(void *,const char *,google::protobuf::internal::ParseContext *,bool (__cdecl *)(int),google::protobuf::internal::InternalMetadata *,int)' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(970,15):
+          see reference to function template instantiation 'const char *google::protobuf::internal::EpsCopyInputStream::ReadPackedVarint<google::protobuf::internal::PackedEnumParser::<lambda_1>>(const char *,Add)' being compiled
+          with
+          [
+              Add=google::protobuf::internal::PackedEnumParser::<lambda_1>
+          ]
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(840,17): warning C4244: 'initializing': conversion from '__int64' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages_gc.pb.cc')
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(861,30): warning C4244: '=': conversion from '__int64' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages_gc.pb.cc')
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages_player.steamworkssdk.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_player.steamworkssdk.pb.cc(1389,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CPlayer_IncomingInviteMutualFriendList::_InternalParse'
+  
+  steamnetworkingsockets_messages.pb.cc
+  steamnetworkingsockets_messages_certs.pb.cc
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steammessages_publishedfile.steamworkssdk.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steammessages_publishedfile.steamworkssdk.pb.cc(1242,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CPublishedFile_Subscribe_Request::_InternalParse'
+  
+  steamnetworkingsockets_messages_udp.pb.cc
+  te.pb.cc
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steamnetworkingsockets_messages_certs.pb.cc(770,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steamnetworkingsockets_messages.pb.cc(999,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steamnetworkingsockets_messages.pb.cc(1042,17): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steamnetworkingsockets_messages_certs.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steamnetworkingsockets_messages_certs.pb.cc(431,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CMsgSteamNetworkingIdentityLegacyBinary::_InternalParse'
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(972,22): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steamnetworkingsockets_messages.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(972,22):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steamnetworkingsockets_messages.pb.cc(1050,52):
+          see reference to function template instantiation 'const char *google::protobuf::internal::PackedEnumParser<google::protobuf::UnknownFieldSet>(void *,const char *,google::protobuf::internal::ParseContext *,bool (__cdecl *)(int),google::protobuf::internal::InternalMetadata *,int)' being compiled
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(973,57): warning C4244: 'argument': conversion from 'uint64_t' to 'const Element', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(973,57): warning C4244:         with [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(973,57): warning C4244:         [ [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(973,57): warning C4244:             Element=int32_t [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(973,57): warning C4244:         ] [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steamnetworkingsockets_messages.pb.cc')
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steamnetworkingsockets_messages.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steamnetworkingsockets_messages.pb.cc(1071,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CMsgSteamDatagramSessionCryptInfo::_InternalParse'
+  
+  uifontfile_format.pb.cc
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(836,18): warning C4244: 'initializing': conversion from '__int64' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steamnetworkingsockets_messages.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(836,18):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steamnetworkingsockets_messages.pb.cc(1050,52):
+          see reference to function template instantiation 'const char *google::protobuf::internal::PackedEnumParser<google::protobuf::UnknownFieldSet>(void *,const char *,google::protobuf::internal::ParseContext *,bool (__cdecl *)(int),google::protobuf::internal::InternalMetadata *,int)' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(970,15):
+          see reference to function template instantiation 'const char *google::protobuf::internal::EpsCopyInputStream::ReadPackedVarint<google::protobuf::internal::PackedEnumParser::<lambda_1>>(const char *,Add)' being compiled
+          with
+          [
+              Add=google::protobuf::internal::PackedEnumParser::<lambda_1>
+          ]
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(840,17): warning C4244: 'initializing': conversion from '__int64' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steamnetworkingsockets_messages.pb.cc')
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\parse_context.h(861,30): warning C4244: '=': conversion from '__int64' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steamnetworkingsockets_messages.pb.cc')
+  
+  usercmd.pb.cc
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/steamnetworkingsockets_messages_udp.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\steamnetworkingsockets_messages_udp.pb.cc(529,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CMsgSteamSockets_UDP_ChallengeRequest::_InternalParse'
+  
+  usermessages.pb.cc
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/uifontfile_format.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\uifontfile_format.pb.cc(288,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CUIFontFilePB::_InternalParse'
+  
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/te.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\te.pb.cc(1266,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CMsgTEArmorRicochet::_InternalParse'
+  
+  valveextensions.pb.cc
+  CFunctionList.cpp
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/usercmd.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\usercmd.pb.cc(415,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CInButtonStatePB::_InternalParse'
+  
+  CSchemaOffset.cpp
+  CCSInventoryManager.cpp
+  CCSPlayerInventory.cpp
+  CEconItem.cpp
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\usermessages.pb.cc(11211,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\usermessages.pb.cc(26200,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  CEconItemDefinition.cpp
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\usermessages.pb.cc(37288,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\usermessages.pb.cc(37610,15): warning C4244: 'argument': conversion from 'uint64_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+  (compiling source file 'Andromeda-CS2-Base/CS2/Protobuf/usermessages.pb.cc')
+      D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(74,66):
+      the template instantiation context (the oldest one first) is
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(84,25):
+          see reference to class template instantiation 'google::protobuf::internal::HasBits<1>' being compiled
+          D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\Common\Include\google\protobuf\has_bits.h(73,8):
+          while compiling class template member function 'void google::protobuf::internal::HasBits<1>::Or(const google::protobuf::internal::HasBits<1> &)'
+              D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\CS2\Protobuf\usermessages.pb.cc(4382,23):
+              see the first reference to 'google::protobuf::internal::HasBits<1>::Or' in 'CUserMessageAchievementEvent::_InternalParse'
+  
+  CEconItemSchema.cpp
+  CEconItemSystem.cpp
+  CGCClientSharedObjectCache.cpp
+  CGCClientSharedObjectTypeCache.cpp
+  IGameEvent.cpp
+  Interface.cpp
+  Math.cpp
+  Matrix.cpp
+  QAngle.cpp
+  Vector3.cpp
+  Vector4.cpp
+  SDK.cpp
+  SDL3_Functions.cpp
+  TIER0_Functions.cpp
+  CEntityData.cpp
+  CHandle.cpp
+  DllLauncher.cpp
+  DllMain.cpp
+  CEntityCache.cpp
+  CL_Bones.cpp
+  CL_Bypass.cpp
+  CL_ItemDefinition.cpp
+  CL_Players.cpp
+  CL_Trace.cpp
+  CL_VisibleCheck.cpp
+  CL_Weapons.cpp
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\GameClient\CL_Bypass.cpp(29,95): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base\GameClient\CL_Bypass.cpp(32,116): warning C4267: 'argument': conversion from 'size_t' to 'int', possible loss of data [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+LINK : fatal error C1047: The object or library file 'FW1FontWrapper.lib' was created by a different version of the compiler than other objects like 'x64\Release\CAndromedaClient.obj'; rebuild all objects and libraries with the same compiler [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
+LINK : fatal error LNK1257: code generation failed [D:\a\csgo\csgo\Andromeda-CS2-Base\Andromeda-CS2-Base.vcxproj]
