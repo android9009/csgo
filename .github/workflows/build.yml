@@ -30,11 +30,19 @@ jobs:
             '/p:Configuration=Release',
             '/p:Platform=x64'
           )
-          msbuild @msbuildArgs
+          $all = @()
+          msbuild @msbuildArgs 2>&1 | Tee-Object -Variable out1 | Write-Host
+          $all += $out1
           if ($LASTEXITCODE -ne 0) {
             Write-Host '::warning::build with the project toolset failed, retrying with PlatformToolset=v143'
-            msbuild @msbuildArgs /p:PlatformToolset=v143
-            if ($LASTEXITCODE -ne 0) { exit 1 }
+            msbuild @msbuildArgs /p:PlatformToolset=v143 2>&1 | Tee-Object -Variable out2 | Write-Host
+            $all += $out2
+            if ($LASTEXITCODE -ne 0) {
+              $tail = $all | Select-Object -Last 300
+              $tail | Set-Content -Encoding utf8 Build/last-build-errors.txt
+              $tail | Select-Object -Last 80 | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+              exit 1
+            }
           }
 
       - name: Collect outputs
@@ -68,12 +76,25 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+      - name: Commit build errors
+        if: failure()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path Build/last-build-errors.txt)) { exit 0 }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f Build/last-build-errors.txt
+          git pull --rebase origin ${{ github.ref_name }}
+          git commit -m "CI: last build errors [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
+
       - name: Commit binaries to Build/
         shell: pwsh
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           Copy-Item dist/* Build/ -Force
+          git rm -f --ignore-unmatch Build/last-build-errors.txt
           git add -f Build
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) {
