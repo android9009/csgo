@@ -55,10 +55,12 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Andromeda-Injector\CInjector.cpp" />
+    <ClCompile Include="Andromeda-Injector\CUpdater.cpp" />
     <ClCompile Include="Andromeda-Injector\Main.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Andromeda-Injector\CInjector.h" />
+    <ClInclude Include="Andromeda-Injector\CUpdater.h" />
     <ClInclude Include="Andromeda-Injector\Common\Common.h" />
     <ClInclude Include="Andromeda-Injector\Common\Singleton.h" />
     <ClInclude Include="Andromeda-Injector\Main.h" />

@@ -48,6 +48,19 @@ jobs:
           Copy-Item $exe.FullName dist/
           Get-ChildItem dist | Format-Table Name, Length
 
+      - name: Write version file
+        shell: pwsh
+        run: |
+          $sha = (Get-FileHash -Algorithm SHA256 dist/Andromeda-CS2-Base.dll).Hash.ToLower()
+          $ver = "run${{ github.run_number }}-" + $env:GITHUB_SHA.Substring(0, 7)
+          $size = (Get-Item dist/Andromeda-CS2-Base.dll).Length
+          @(
+            "version=$ver",
+            "sha256=$sha",
+            "size=$size"
+          ) | Set-Content -Encoding ascii dist/Andromeda-CS2-Base.version
+          Get-Content dist/Andromeda-CS2-Base.version
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

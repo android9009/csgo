@@ -1,5 +1,7 @@
 #include "CInjector.h"
 
+#include "CUpdater.h"
+
 #include <BlackBone/Process/Process.h>
 
 auto CInjector::Init() -> bool
@@ -13,10 +15,13 @@ auto CInjector::Init() -> bool
 	szDllFilePath[len - 2] = 'l';
 	szDllFilePath[len - 3] = 'd';
 
-	if ( GetPrivileges() && FileExist( szDllFilePath ) )
-		return true;
+	if ( !GetPrivileges() )
+		return false;
 
-	return false;
+	// download / update the dll from the repository before anything else touches it
+	CUpdater::EnsureDll( szDllFilePath );
+
+	return FileExist( szDllFilePath );
 }
 
 auto CInjector::GetPrivileges() -> bool

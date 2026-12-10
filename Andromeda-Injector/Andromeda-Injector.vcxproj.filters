@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Andromeda-Injector">
@@ -12,12 +12,18 @@
     <ClCompile Include="Andromeda-Injector\CInjector.cpp">
       <Filter>Andromeda-Injector</Filter>
     </ClCompile>
+    <ClCompile Include="Andromeda-Injector\CUpdater.cpp">
+      <Filter>Andromeda-Injector</Filter>
+    </ClCompile>
     <ClCompile Include="Andromeda-Injector\Main.cpp">
       <Filter>Andromeda-Injector</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Andromeda-Injector\CInjector.h">
+      <Filter>Andromeda-Injector</Filter>
+    </ClInclude>
+    <ClInclude Include="Andromeda-Injector\CUpdater.h">
       <Filter>Andromeda-Injector</Filter>
     </ClInclude>
     <ClInclude Include="Andromeda-Injector\Main.h">
