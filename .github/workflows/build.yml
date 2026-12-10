@@ -1,0 +1,53 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ arena/16778710-csgo ]
+    paths-ignore: [ 'Build/**' ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build solution (Release x64)
+        shell: pwsh
+        run: |
+          $msbuildArgs = @(
+            'Andromeda-CS2-Base.sln',
+            '/m',
+            '/nologo',
+            '/verbosity:minimal',
+            '/p:Configuration=Release',
+            '/p:Platform=x64'
+          )
+          msbuild @msbuildArgs
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '::warning::build with the project toolset failed, retrying with PlatformToolset=v143'
+            msbuild @msbuildArgs /p:PlatformToolset=v143
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
+      - name: Collect outputs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $dll = Get-ChildItem -Recurse -Filter 'Andromeda-CS2-Base.dll' | Where-Object { $_.FullName -match 'Release' } | Select-Object -First 1
+          $exe = Get-ChildItem -Recurse -Filter 'Andromeda-CS2-Base.exe' | Where-Object { $_.FullName -match 'Release' } | Select-Object -First 1
+          if (-not $dll -or -not $exe) { Write-Error 'build outputs not found'; exit 1 }
+          Copy-Item $dll.FullName dist/
+          Copy-Item $exe.FullName dist/
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: andromeda-build
+          path: dist/
+          if-no-files-found: error
