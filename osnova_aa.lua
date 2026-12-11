@@ -806,6 +806,7 @@ end
 
 -- Forward declarations for functions defined in inner do..end block below
 local buybot_exec
+local air_stop_target
 local rg_auto_refresh, logs_on_event, draw_screen_logs
 local log_player_name, log_is_local_userid
 local ASPECT -- separate no-checkbox aspect ratio control
@@ -2461,7 +2462,19 @@ local function as_enemy_in_shot_cone(lp)
     local my = origin_of(lp)
     if not my then return false end
 
-    -- Target geometry only: do not require an unobstructed trace. This lets the
+    -- Prefer Aimware's actual selected target. Its target callback accounts for
+    -- the ragebot's hitscan/autowall selection, unlike our geometric fallback.
+    local target = air_stop_target
+    if target and target ~= lp and is_live_player(target) then
+        local myteam, team = field_int(lp, "m_iTeamNum"), field_int(target, "m_iTeamNum")
+        local pos = origin_of(target)
+        if not (myteam ~= 0 and team ~= 0 and team == myteam) and pos then
+            local dx, dy, dz = pos.x - my.x, pos.y - my.y, (pos.z or 0) - (my.z or 0)
+            if math.sqrt(dx * dx + dy * dy + dz * dz) <= AIR_STOP_MAX_RANGE then return true end
+        end
+    end
+
+    -- Target geometry fallback: do not require an unobstructed trace. This lets the
     -- stop engage on a likely wallbang target when the crosshair is already on it.
     local candidates, seen = {}, {}
     local function add_candidate(e)
@@ -3779,6 +3792,9 @@ pcall(function() client.AllowListener("vote_failed") end)
 -- callbacks
 -- ============================================================
 callbacks.Register("PreMove", "aa_premove", pre_move)
+callbacks.Register("AimbotTarget", "aa_air_stop_target", function(target)
+	air_stop_target = target
+end)
 callbacks.Register("Draw", "aa_draw", on_draw)
 callbacks.Register("Draw", "osnova_viewmodel", function()
 	local ok, err = pcall(function()
@@ -3814,6 +3830,7 @@ end)
 -- ============================================================
 callbacks.Register("Unload", "osnova_aa_unload", function()
     pcall(function() callbacks.Unregister("PreMove", "aa_premove") end)
+    pcall(function() callbacks.Unregister("AimbotTarget", "aa_air_stop_target") end)
     pcall(function() callbacks.Unregister("Draw", "aa_draw") end)
     pcall(function() callbacks.Unregister("Draw", "osnova_viewmodel") end)
     pcall(function() callbacks.Unregister("DrawESP", "aa_esp") end)
