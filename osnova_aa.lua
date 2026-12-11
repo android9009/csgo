@@ -42,14 +42,6 @@ MISCTAB = MISCTAB or MISCROOT or TABM
 pcall(function() REGIONTAB = gui.Tab(MISCROOT, "aw_region_changer_tab", "Region") end)
 REGIONTAB = REGIONTAB or MISCROOT
 
--- Scripts settings (Lua Scripts section)
-local LUASCRIPTS_REF
-pcall(function() LUASCRIPTS_REF = gui.Reference("Lua Scripts") end)
-local scriptsgb = nil
-if LUASCRIPTS_REF then
-    scriptsgb = gui.Groupbox(LUASCRIPTS_REF, "Scripts", 510, 308, 222, 292)
-end
-
 -- ============================================================
 -- constants
 -- ============================================================
@@ -352,14 +344,6 @@ g.master = gui.Checkbox(TAB, "aa_master", "Enable AA Builder", false)
 g.builder_mode = gui.Combobox(TAB, "aa_builder_mode", "AA Builder", "Builder", "Defensive Builder", "Round End AA")
 g.defensive_enable = gui.Checkbox(TAB, "aa_defensive_enable", "Enable Defensive Builder", false)
 g.roundend_enable = gui.Checkbox(TAB, "aa_roundend_enable", "Enable Round End AA", false)
-
--- Scripts Listbox: helpers selection
-if scriptsgb then
-g.scripts_list = gui.Listbox(scriptsgb, "scripts_helpers", 152, "Wallbang Helper", "Grenade Helper", "Sync")
-g.wb_enable = gui.Checkbox(scriptsgb, "scripts_wb_enable", "Wallbang Helper - Enable", false)
-g.gr_enable = gui.Checkbox(scriptsgb, "scripts_gr_enable", "Grenade Helper - Enable", false)
-g.sync_enable = gui.Checkbox(scriptsgb, "scripts_sync_enable", "Sync - Enable", false)
-end
 
 -- Round End AA Yaw
 g.re_yaw = gui.Combobox(TAB, "aa_re_yaw", "Round End Yaw", "Off", "Static", "Random", "Spin")
@@ -3613,89 +3597,7 @@ end
 -- ============================================================
 -- on_draw — main draw callback (refactored to fix >200 locals)
 -- ============================================================
-local gh_was_enabled = false
-local wb_was_enabled = false
-local gh_base_url = "https://raw.githubusercontent.com/android9009/metason/main/"
-
 function on_draw()
-	-- Scripts: show/hide enable checkboxes based on listbox selection
-	if g.scripts_list and g.wb_enable then
-		local sel = g.scripts_list:GetValue()
-		g.wb_enable:SetInvisible(sel ~= 0)
-		g.gr_enable:SetInvisible(sel ~= 1)
-		g.sync_enable:SetInvisible(sel ~= 2)
-	end
-
-	-- Wallbang Helper: checkbox calls the regular OSNOVA loader.
-	-- WB cannot work without Grenade Helper enabled.
-	if g.wb_enable then
-		local gh_checkbox_on = (g.gr_enable and g.gr_enable:GetValue()) or false
-		local wb_on = g.wb_enable:GetValue()
-		local L = rawget(_G, "__OSNOVA")
-
-		if wb_on and not gh_checkbox_on then
-			-- force-disable WB when GH is off
-			g.wb_enable:SetValue(false)
-			wb_on = false
-			if L and L.unload_wb then pcall(L.unload_wb) end
-			_G.OSNOVA_WALLBANG_ENABLED = false
-			wb_was_enabled = false
-		end
-
-		if wb_on and not wb_was_enabled then
-			wb_was_enabled = true
-			if L and L.load_wb then
-				local ok = false
-				pcall(function() ok = L.load_wb() end)
-				if not ok then
-					g.wb_enable:SetValue(false)
-					wb_was_enabled = false
-				end
-			else
-				print("[osnova] loader WB api missing; reload via osnova_loader_gh_api.lua")
-				g.wb_enable:SetValue(false)
-				wb_was_enabled = false
-			end
-		elseif not wb_on and wb_was_enabled then
-			wb_was_enabled = false
-			if L and L.unload_wb then
-				pcall(L.unload_wb)
-			else
-				local WB_mod = rawget(_G, "WB")
-				if WB_mod and WB_mod.uninstall then pcall(WB_mod.uninstall) end
-				_G.OSNOVA_WALLBANG_ENABLED = false
-			end
-		end
-	end
-
-	-- Grenade Helper: checkbox only calls the regular OSNOVA loader.
-	-- GH is NOT downloaded/compiled inside osnova_aa anymore.
-	if g.gr_enable then
-		local gh_on = g.gr_enable:GetValue()
-		if gh_on and not gh_was_enabled then
-			gh_was_enabled = true
-			local L = rawget(_G, "__OSNOVA")
-			if L and L.load_gh then
-				pcall(L.load_gh)
-			else
-				print("[osnova] loader GH api missing; reload via osnova_loader_gh_api.lua")
-			end
-		elseif not gh_on and gh_was_enabled then
-			gh_was_enabled = false
-			local L = rawget(_G, "__OSNOVA")
-			-- turning GH off also turns WB off
-			if g.wb_enable then g.wb_enable:SetValue(false) end
-			wb_was_enabled = false
-			if L and L.unload_wb then pcall(L.unload_wb) end
-			if L and L.unload_gh then
-				pcall(L.unload_gh)
-			else
-				local GH_mod = rawget(_G, "GH")
-				if GH_mod and GH_mod.uninstall then pcall(GH_mod.uninstall) end
-			end
-		end
-	end
-
 	-- viewmodel easing
 	local tx, ty, tz = g.vm_x:GetValue(), g.vm_y:GetValue(), g.vm_z:GetValue()
 	local s = 0.15
@@ -3868,8 +3770,6 @@ callbacks.Register("PreMove", "aa_premove", pre_move)
 callbacks.Register("Draw", "aa_draw", on_draw)
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
-_G.__OSNOVA = _G.__OSNOVA or {}
-_G.__OSNOVA.aa_loaded = true
 callbacks.Register("Unload", "aa_air_stop_unload", function()
 	pcall(function() if AK and AK.enabled then AK.sync(false) end end)
 	as_auto_restore()
@@ -3899,7 +3799,6 @@ callbacks.Register("Unload", "osnova_aa_unload", function()
     local RG = rawget(_G, "RG")
     if RG and RG.uninstall then pcall(RG.uninstall) end
 
-    if _G.__OSNOVA then _G.__OSNOVA.aa_loaded = false end
     _G.__AA = nil
     _G.g = nil
     _G.AK = nil
