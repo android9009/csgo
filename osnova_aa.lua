@@ -804,203 +804,8 @@ function vote_on_event(ev)
 	end
 end
 
--- Anti-kick / reconnect bypass firewall toggle
-g.anti_kick = gui.Checkbox(MISCTAB, "misc_anti_kick", "Anti-kick", false)
-
-AK = AK or {
-    enabled = false,
-    ready = false,
-    steam = nil,
-    rule = "ReconnectBypass",
-    task_enable = "ReconnectBypass_Enable",
-    task_disable = "ReconnectBypass_Disable",
-    pending_task = nil,
-    install_requested = false,
-    next_task_check = 0,
-    reconnect_at = -1000,
-    reconnect_tries = 0,
-}
-
-function AK.init()
-    if AK.ready then return true end
-    AK.ffi = rawget(_G, "ffi")
-    if not AK.ffi then return false end
-    pcall(function()
-        AK.ffi.cdef[[
-            typedef void* HANDLE;
-            void* ShellExecuteA(void* hwnd, const char* lpOperation, const char* lpFile, const char* lpParameters, const char* lpDirectory, int nShowCmd);
-            int RegOpenKeyExA(void* hKey, const char* lpSubKey, unsigned long ulOptions, unsigned long samDesired, void** phkResult);
-            int RegQueryValueExA(void* hKey, const char* lpValueName, unsigned long* lpReserved, unsigned long* lpType, unsigned char* lpData, unsigned long* lpcbData);
-            int RegCloseKey(void* hKey);
-            int system(const char* command);
-        ]]
-    end)
-    pcall(function() AK.shell32 = AK.ffi.load("Shell32") end)
-    pcall(function() AK.advapi = AK.ffi.load("Advapi32") end)
-    pcall(function() AK.msvcrt = AK.ffi.load("msvcrt") end)
-    AK.ready = AK.shell32 ~= nil and AK.advapi ~= nil
-    return AK.ready
-end
-
-function AK.get_steam_path()
-    -- User-provided Steam location:
-    -- C:\Program Files (x86)\Steam
-    -- Force exact steam.exe path instead of relying on registry.
-    AK.steam = [[C:\Program Files (x86)\Steam\steam.exe]]
-    return AK.steam
-end
-
-function AK.b64(data)
-    local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-    local out = {}
-    for i = 1, #data, 3 do
-        local a = data:byte(i) or 0
-        local b = data:byte(i + 1) or 0
-        local c = data:byte(i + 2) or 0
-        local n = a * 65536 + b * 256 + c
-        out[#out + 1] = alphabet:sub(math.floor(n / 262144) % 64 + 1, math.floor(n / 262144) % 64 + 1)
-        out[#out + 1] = alphabet:sub(math.floor(n / 4096) % 64 + 1, math.floor(n / 4096) % 64 + 1)
-        out[#out + 1] = alphabet:sub(math.floor(n / 64) % 64 + 1, math.floor(n / 64) % 64 + 1)
-        out[#out + 1] = alphabet:sub(n % 64 + 1, n % 64 + 1)
-    end
-    local rem = #data % 3
-    if rem == 1 then
-        out[#out] = "="; out[#out - 1] = "="
-    elseif rem == 2 then
-        out[#out] = "="
-    end
-    return table.concat(out)
-end
-
-function AK.utf16le(str)
-    local t = {}
-    for i = 1, #str do
-        t[#t + 1] = str:sub(i, i)
-        t[#t + 1] = "\0"
-    end
-    return table.concat(t)
-end
-
-function AK.run_powershell(script, elevated)
-    if not AK.init() then return end
-    local encoded = AK.b64(AK.utf16le(script))
-    local verb = elevated and "runas" or "open"
-    pcall(function()
-        AK.shell32.ShellExecuteA(nil, verb, "powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " .. encoded, nil, 0)
-    end)
-end
-
-function AK.task_exists(name)
-    if not AK.init() or not AK.msvcrt then return false end
-    local cmd = 'schtasks /Query /TN "' .. tostring(name) .. '" >nul 2>&1'
-    local ok, code = pcall(function() return AK.msvcrt.system(cmd) end)
-    return ok and code == 0
-end
-
-function AK.install_script()
-    local steam = AK.get_steam_path():gsub("'", "''")
-    return ([[
-$ErrorActionPreference = 'SilentlyContinue'
-$rule = 'ReconnectBypass'
-$steam = '%s'
-$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-$principal = New-ScheduledTaskPrincipal -UserId $user -RunLevel Highest -LogonType Interactive
-$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-$enableCmd = "Remove-NetFirewallRule -DisplayName '$rule' -ErrorAction SilentlyContinue; New-NetFirewallRule -DisplayName '$rule' -Direction Outbound -Action Block -Program '$steam'"
-$disableCmd = "Remove-NetFirewallRule -DisplayName '$rule' -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700; Start-Process -FilePath '$steam' -ArgumentList '-silent'; Start-Process 'steam://open/main'"
-$enableArg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' + $enableCmd.Replace('"','\"') + '"'
-$disableArg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' + $disableCmd.Replace('"','\"') + '"'
-$actionEnable = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $enableArg
-$actionDisable = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $disableArg
-Register-ScheduledTask -TaskName 'ReconnectBypass_Enable' -Action $actionEnable -Principal $principal -Settings $settings -Force | Out-Null
-Register-ScheduledTask -TaskName 'ReconnectBypass_Disable' -Action $actionDisable -Principal $principal -Settings $settings -Force | Out-Null
-]]):format(steam)
-end
-
-function AK.install_tasks(pending_task)
-    if AK.install_requested then
-        AK.pending_task = pending_task or AK.pending_task
-        return
-    end
-    AK.install_requested = true
-    AK.pending_task = pending_task or AK.pending_task
-    AK.next_task_check = globals.TickCount() + 64
-    -- One-time UAC prompt to create scheduled tasks with highest privileges.
-    AK.run_powershell(AK.install_script(), true)
-end
-
-function AK.run_task(name)
-    if not AK.init() then return end
-    pcall(function()
-        AK.shell32.ShellExecuteA(nil, "open", "schtasks.exe", '/Run /TN "' .. tostring(name) .. '"', nil, 0)
-    end)
-end
-
-function AK.reconnect_steam()
-    -- No UAC. Just poke Steam after firewall rule removal so it reconnects faster.
-    if not AK.init() then return end
-    local steam = AK.get_steam_path()
-    pcall(function() AK.shell32.ShellExecuteA(nil, "open", steam, "-silent", nil, 0) end)
-    pcall(function() AK.shell32.ShellExecuteA(nil, "open", "steam://open/main", nil, nil, 0) end)
-    pcall(function() AK.shell32.ShellExecuteA(nil, "open", "steam://friends/status/online", nil, nil, 0) end)
-end
-
-function AK.schedule_reconnect(delay_ticks, tries)
-    AK.reconnect_at = globals.TickCount() + (delay_ticks or 96)
-    AK.reconnect_tries = tries or 3
-end
-
-function AK.poll_reconnect()
-    if not AK.reconnect_tries or AK.reconnect_tries <= 0 then return end
-    if globals.TickCount() < (AK.reconnect_at or 0) then return end
-    AK.reconnect_tries = AK.reconnect_tries - 1
-    AK.reconnect_at = globals.TickCount() + 64
-    AK.reconnect_steam()
-end
-
-function AK.ensure_task_and_run(name)
-    if AK.task_exists(name) then
-        AK.run_task(name)
-        return true
-    end
-    AK.install_tasks(name)
-    return false
-end
-
-function AK.poll_pending()
-    if not AK.pending_task then return end
-    if globals.TickCount() < (AK.next_task_check or 0) then return end
-    AK.next_task_check = globals.TickCount() + 64
-    if AK.task_exists(AK.pending_task) then
-        AK.run_task(AK.pending_task)
-        AK.pending_task = nil
-        AK.install_requested = false
-    end
-end
-
-function AK.enable()
-    AK.ensure_task_and_run(AK.task_enable)
-end
-
-function AK.disable()
-    -- Never use runas here, otherwise UAC can pop on disable/unload.
-    -- If the scheduled task exists, this runs without UAC; if it does not exist, it just fails silently.
-    AK.run_task(AK.task_disable)
-    -- Steam can stay offline after the rule is removed; poke it a few times after disable.
-    AK.schedule_reconnect(96, 4)
-end
-
-function AK.sync(on)
-    AK.poll_pending()
-    AK.poll_reconnect()
-    on = on and true or false
-    if on == AK.enabled then return end
-    AK.enabled = on
-    if on then AK.enable() else AK.disable() end
-end
-
 -- Forward declarations for functions defined in inner do..end block below
-local buybot_round_inc, buybot_on_death, buybot_exec
+local buybot_exec
 local rg_auto_refresh, logs_on_event, draw_screen_logs
 local log_player_name, log_is_local_userid
 local ASPECT -- separate no-checkbox aspect ratio control
@@ -1024,59 +829,22 @@ g.buybot_taser     = gui.Checkbox(g.buybot_utils, "misc_buybot_taser",     "Zeus
 
 local BUYBOT_PRIMARY   = {"", "buy ssg08; ", "buy scar20; buy g3sg1; ", "buy awp; "}
 local BUYBOT_SECONDARY = {"", "buy revolver; ", "buy deagle; "}
-local buybot_round = 0
-local buybot_died_early = false -- убили на 1-2 раунде → эко
-
-buybot_round_inc = function()
-	buybot_round = buybot_round + 1
-	if buybot_round > 2 then buybot_died_early = false end
-end
-
-buybot_on_death = function()
-	if buybot_round <= 2 then buybot_died_early = true end
-end
-
 buybot_exec = function()
 	if not g.buybot_enable:GetValue() then return end
-	local buy = ""
-	local r = buybot_round
-
-	-- Всегда: броня без шлема + основное оружие
-	buy = buy .. "buy vest; "
+	local buy = "buy vest; "
 	local pi = g.buybot_primary:GetValue() + 1
 	if pi > 1 and BUYBOT_PRIMARY[pi] then buy = buy .. BUYBOT_PRIMARY[pi] end
-
-	-- Пистолет: на 1 раунде и после 4
-	if r <= 1 or r > 4 then
-		local si = g.buybot_secondary:GetValue() + 1
-		if si > 1 and BUYBOT_SECONDARY[si] then buy = buy .. BUYBOT_SECONDARY[si] end
-	end
-
-	-- 3-4 раунд: гранаты (но не если убили на 1-2 раунде → эко)
-	-- 5+ раунд: гранаты всегда
-	if r >= 3 and not buybot_died_early then
-		if g.buybot_he:GetValue()       then buy = buy .. "buy hegrenade; " end
-		if g.buybot_smoke:GetValue()    then buy = buy .. "buy smokegrenade; " end
-		if g.buybot_molotov:GetValue()  then buy = buy .. "buy molotov; buy incgrenade; " end
-		if g.buybot_defuser:GetValue()  then buy = buy .. "buy defuser; " end
-		if g.buybot_taser:GetValue()    then buy = buy .. "buy taser; " end
-	end
-
-	-- После 4 раунда: шлем
-	if r > 4 then
-		buy = buy .. "buy vesthelm; "
-	end
-
-	if buy ~= "" then
-		client.Command(buy, true)
-	end
+	local si = g.buybot_secondary:GetValue() + 1
+	if si > 1 and BUYBOT_SECONDARY[si] then buy = buy .. BUYBOT_SECONDARY[si] end
+	if g.buybot_he:GetValue()       then buy = buy .. "buy hegrenade; " end
+	if g.buybot_smoke:GetValue()    then buy = buy .. "buy smokegrenade; " end
+	if g.buybot_molotov:GetValue()  then buy = buy .. "buy molotov; buy incgrenade; " end
+	if g.buybot_defuser:GetValue()  then buy = buy .. "buy defuser; " end
+	if g.buybot_taser:GetValue()    then buy = buy .. "buy taser; " end
+	if g.buybot_vesthelm:GetValue() then buy = buy .. "buy vesthelm; " end
+	if buy ~= "" then client.Command(buy, true) end
 end
 pcall(function() client.AllowListener("round_prestart") end)
-pcall(function() client.AllowListener("round_freeze_end") end)
-pcall(function() client.AllowListener("buytime_ended") end)
-pcall(function() client.AllowListener("announce_phase_end") end)
-pcall(function() client.AllowListener("cs_game_disconnected") end)
-pcall(function() client.AllowListener("game_newmap") end)
 
 -- Miscellaneous > Features: matchmaking region changer (direct controls, no custom boxes)
 local function rg_options()
@@ -3856,7 +3624,6 @@ function on_draw()
 	draw_custom_scope()
 	draw_screen_logs()
 	rg_sync()
-	pcall(function() AK.sync(g.anti_kick:GetValue()) end)
 
 	-- Buy Bot visibility
 	local bb_on = g.buybot_enable:GetValue()
@@ -3904,16 +3671,8 @@ function on_event(event)
 	local name = event:GetName()
 	pcall(function() vote_on_event(event) end)
 	pcall(function() logs_on_event(event) end)
-	-- Buy Bot: счётчик раундов + покупка
-	if name == "round_start" then
-		round_ended = false
-		pcall(buybot_round_inc)
-		pcall(buybot_exec)
-	elseif name == "round_prestart" or name == "round_freeze_end" then
-		pcall(buybot_exec)
-	elseif name == "announce_phase_end" or name == "cs_game_disconnected" or name == "game_newmap" then
-		buybot_round = 0; buybot_died_early = false
-	end
+	-- Buy Bot: run the configured loadout at freeze time; no round/death-based rules.
+	if name == "round_prestart" then pcall(buybot_exec) end
 	if name == "round_end" then round_ended = true end
 
 	if name == "weapon_fire" then
@@ -3965,12 +3724,10 @@ function on_event(event)
 			end
 		end)
 	elseif name == "player_death" then
-		-- Buy Bot: если нас убили на 1-2 раунде → эко
 		pcall(function()
 			local victim_idx = client.GetPlayerIndexByUserID(event:GetInt("userid"))
 			local attacker_idx = client.GetPlayerIndexByUserID(event:GetInt("attacker"))
 			local local_idx  = client.GetLocalPlayerIndex()
-			if victim_idx == local_idx then buybot_on_death() end
 			if victim_idx == local_idx or attacker_idx == local_idx then as_pause(AIR_STOP_KILL_DELAY) end
 		end)
 		-- мгновенный сброс At Target при смерти любого врага
@@ -4040,7 +3797,6 @@ end)
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
 callbacks.Register("Unload", "aa_air_stop_unload", function()
-	pcall(function() if AK and AK.enabled then AK.sync(false) end end)
 	as_auto_restore()
 	as_release(false)
 end)
@@ -4062,17 +3818,12 @@ callbacks.Register("Unload", "osnova_aa_unload", function()
     local VM = rawget(_G, "VM")
     if VM and VM.uninstall then pcall(VM.uninstall) end
 
-    -- Отключаем AK
-    local AK = rawget(_G, "AK")
-    if AK and AK.enabled and AK.sync then pcall(AK.sync, false) end
-
     -- Снимаем RG hook
     local RG = rawget(_G, "RG")
     if RG and RG.uninstall then pcall(RG.uninstall) end
 
     _G.__AA = nil
     _G.g = nil
-    _G.AK = nil
     _G.RG = nil
     _G.VM = nil
 
