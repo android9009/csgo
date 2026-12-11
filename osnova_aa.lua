@@ -12,10 +12,6 @@ local TAB  = gui.Reference("Ragebot", "Anti-Aim")
 local TAB2 = gui.Reference("Ragebot", "Auto Peek")
 -- extra duck peek assist keybox lives in Ragebot > Main
 local TABM = gui.Reference("Ragebot", "Main")
--- air stop checkbox lives in Ragebot > Automate
-local TABAUT
-pcall(function() TABAUT = gui.Reference("Ragebot", "Automate") end)
-TABAUT = TABAUT or TAB2 or TABM
 -- viewmodel offset sliders live in World > Camera. fall back to Ragebot > Main
 -- if that reference name differs in this build.
 local TABM1
@@ -593,7 +589,6 @@ g.rand_tick  = gui.Slider(TAB2, "aa_rand_tick",  "Random Tick",    0, 0, 128, 1)
 -- standing up automatically whenever an enemy is on screen (Shadow-style, but
 -- without bullet-trace damage which this API can't do)
 g.duck_peek    = gui.Keybox(TABM, "aa_duck_peek", "Duck Peek Assist+", 0)
-g.air_stop     = gui.Checkbox(TABAUT, "aa_air_stop", "Air Stop (Scout only)", false)
 
 -- Miscellaneous > Features: logs / hitlogs (only multibox; if nothing selected = logs off)
 local add_screen_log
@@ -806,8 +801,6 @@ end
 
 -- Forward declarations for functions defined in inner do..end block below
 local buybot_exec
-local air_stop_pre_move
-local air_stop_target
 local rg_auto_refresh, logs_on_event, draw_screen_logs
 local log_player_name, log_is_local_userid
 local ASPECT -- separate no-checkbox aspect ratio control
@@ -1185,7 +1178,7 @@ do
 		[4] = "l.arm", [5] = "r.arm", [6] = "l.leg", [7] = "r.leg", [10] = "gear" }
 
 	local function md_snapshot()
-		-- Force-refresh current active weapon min damage if the Air Stop block already exposed updater.
+		-- Force-refresh current active weapon min damage if the weapon-damage cache updater is available.
 		-- This makes the hitlog use the weapon that is actually in hands at shot/hit time,
 		-- not the currently selected Accuracy menu tab.
 		local upd = rawget(_G, "AW_FORCE_UPDATE_MIN_DAMAGE")
@@ -1721,7 +1714,7 @@ local GRENADE_DEFS = {
 
 local function active_weapon_def_safe(lp)
 	local def = nil
-	-- Resolve the live weapon directly; Air Stop must work without osnova_skin.lua.
+	-- Resolve the live weapon directly; weapon identification does not depend on osnova_skin.lua.
 	lp = lp or entities.GetLocalPlayer()
 	local weapon
 	pcall(function() if lp then weapon = lp:GetPropEntity("m_hActiveWeapon") end end)
@@ -2198,433 +2191,68 @@ end
 
 
 -- ============================================================
--- Air Stop (Ragebot > Automate)
--- Brakes horizontal velocity while airborne with the Scout, independent of aim/visibility.
--- Applies counter-movement to UserCmd rather than synthesizing keyboard events.
--- ============================================================
-AIR_STOP_SHOT_DELAY = 8
-AIR_STOP_KILL_DELAY = 14
-AIR_STOP_RESTORE_TICKS = 6
-
--- Air Stop target fallback bounds (Ragebot target callback takes priority).
-AIR_STOP_AIM_FOV = 6
-AIR_STOP_MAX_RANGE = 4096
-
-local AS = {
-    active = false,
-    auto_ref = nil,
-    auto_saved = nil,
-    pause_until = -1000,
-    restore_until = -1000,
-    saved = { w = false, a = false, s = false, d = false },
-    keys = { w = false, a = false, s = false, d = false, shift = false },
-    last_o = nil,
-    last_t = nil,
-    last_v = nil,
-
-    -- Current active weapon min damage cache. No drawing/logging, just read and store.
-    md_refs = {},
-    md_value = nil,
-    md_category = "Shared",
-    md_def = nil,
-    md_path = "",
+-- Active weapon min-damage cache used by the existing damage log helpers.
+local MD_CACHE = {
+    refs = {}, value = nil, category = "Shared", def = nil, path = "",
 }
-
-local AS_FFI = rawget(_G, "ffi")
-pcall(function()
-    if AS_FFI then
-        AS_FFI.cdef[[
-            void keybd_event(unsigned char bVk, unsigned char bScan, unsigned long dwFlags, unsigned long dwExtraInfo);
-            short GetAsyncKeyState(int vKey);
-        ]]
-    end
-end)
-
-local VK_SHIFT, VK_W, VK_A, VK_S, VK_D = 0x10, 0x57, 0x41, 0x53, 0x44
-local KEYUP = 0x0002
-
-local function as_key(vk, down)
-    if not AS_FFI then return end
-    pcall(function() AS_FFI.C.keybd_event(vk, 0, down and 0 or KEYUP, 0) end)
-end
-
-local function as_down(vk)
-    if not AS_FFI then return false end
-    local ok, v = pcall(function() return AS_FFI.C.GetAsyncKeyState(vk) end)
-    return ok and v and bit.band(v, 0x8000) ~= 0 or false
-end
-
-local function as_save_user_keys()
-    AS.saved.w = as_down(VK_W) and not AS.keys.w
-    AS.saved.a = as_down(VK_A) and not AS.keys.a
-    AS.saved.s = as_down(VK_S) and not AS.keys.s
-    AS.saved.d = as_down(VK_D) and not AS.keys.d
-end
-
-local function as_restore_user_keys(ticks)
-    if AS.saved.w then as_key(VK_W, true) end
-    if AS.saved.a then as_key(VK_A, true) end
-    if AS.saved.s then as_key(VK_S, true) end
-    if AS.saved.d then as_key(VK_D, true) end
-    AS.restore_until = globals.TickCount() + (ticks or AIR_STOP_RESTORE_TICKS)
-end
-
-local function as_keep_restore()
-    if globals.TickCount() > (AS.restore_until or -1000) then return end
-    if AS.saved.w then as_key(VK_W, true) end
-    if AS.saved.a then as_key(VK_A, true) end
-    if AS.saved.s then as_key(VK_S, true) end
-    if AS.saved.d then as_key(VK_D, true) end
-end
-
-local function as_set_script_keys(w, s, a, d)
-    if w or s or a or d then
-        as_save_user_keys()
-        -- force override physical WASD before pressing counter keys
-        as_key(VK_W, false); as_key(VK_A, false); as_key(VK_S, false); as_key(VK_D, false)
-        AS.keys.w, AS.keys.a, AS.keys.s, AS.keys.d = false, false, false, false
-        AS.active = true
-    end
-
-    if AS.keys.w and not w then as_key(VK_W, false); AS.keys.w = false end
-    if AS.keys.s and not s then as_key(VK_S, false); AS.keys.s = false end
-    if AS.keys.a and not a then as_key(VK_A, false); AS.keys.a = false end
-    if AS.keys.d and not d then as_key(VK_D, false); AS.keys.d = false end
-
-    if w then as_key(VK_W, true); AS.keys.w = true end
-    if s then as_key(VK_S, true); AS.keys.s = true end
-    if a then as_key(VK_A, true); AS.keys.a = true end
-    if d then as_key(VK_D, true); AS.keys.d = true end
-end
-
-local function as_release(restore)
-    local was_active = AS.active
-    as_set_script_keys(false, false, false, false)
-    if AS.keys.shift then as_key(VK_SHIFT, false); AS.keys.shift = false end
-    AS.active = false
-    if restore and was_active then as_restore_user_keys(AIR_STOP_RESTORE_TICKS) end
-end
-
-local function as_find_auto(obj)
-    if not obj then return nil end
-    local found
-    pcall(function()
-        for child in obj:Children() do
-            local nm = ""
-            pcall(function() nm = child:GetName() end)
-            local l = tostring(nm):lower()
-            if l == "auto strafe" or (l:find("auto", 1, true) and l:find("strafe", 1, true)) then
-                found = child; return
-            end
-            local sub = as_find_auto(child)
-            if sub then found = sub; return end
-        end
-    end)
-    return found
-end
-
-local function as_auto_ref()
-    if AS.auto_ref then return AS.auto_ref end
-    local refs = {
-        {"Miscellaneous", "Movement"}, {"MISC", "Movement"}, {"Misc", "Movement"},
-        {"Miscellaneous"}, {"MISC"}, {"Misc"}, {"MENU"},
-    }
-    for i = 1, #refs do
-        local r
-        pcall(function() r = gui.Reference(unpack(refs[i])) end)
-        local f = as_find_auto(r)
-        if f then AS.auto_ref = f; return f end
-    end
-    return nil
-end
-
-local function as_auto_off()
-    local r = as_auto_ref(); if not r then return end
-    if AS.auto_saved == nil then pcall(function() AS.auto_saved = r:GetValue() and true or false end) end
-    pcall(function() r:SetValue(false) end)
-end
-
-local function as_auto_restore()
-    local r = as_auto_ref(); if not r or AS.auto_saved == nil then return end
-    pcall(function() r:SetValue(AS.auto_saved and true or false) end)
-    AS.auto_saved = nil
-end
 
 local AS_DEF_TO_CATEGORY = {
     [31] = "Zeus",
-
     [2] = "Pistol", [3] = "Pistol", [4] = "Pistol", [30] = "Pistol",
     [32] = "Pistol", [36] = "Pistol", [61] = "Pistol", [63] = "Pistol",
-
-    [1] = "Heavy Pistol",
-    [64] = "Revolver",
-
+    [1] = "Heavy Pistol", [64] = "Revolver",
     [17] = "Submachine Gun", [19] = "Submachine Gun", [23] = "Submachine Gun",
     [24] = "Submachine Gun", [26] = "Submachine Gun", [33] = "Submachine Gun", [34] = "Submachine Gun",
-
     [7] = "Rifle", [8] = "Rifle", [10] = "Rifle", [13] = "Rifle",
     [16] = "Rifle", [39] = "Rifle", [60] = "Rifle",
-
     [25] = "Shotgun", [27] = "Shotgun", [29] = "Shotgun", [35] = "Shotgun",
-
-    [40] = "Scout",
-    [9] = "Sniper",
-    [11] = "Auto Sniper", [38] = "Auto Sniper",
-
+    [40] = "Scout", [9] = "Sniper", [11] = "Auto Sniper", [38] = "Auto Sniper",
     [14] = "Light Machine Gun", [28] = "Light Machine Gun",
 }
 
-local function as_weapon_category_from_def(def)
+local function weapon_category_from_def(def)
     return AS_DEF_TO_CATEGORY[def] or "Shared"
 end
 
 local function as_direct_mindmg_ref(category)
     category = category or "Shared"
-    if AS.md_refs[category] ~= nil then return AS.md_refs[category] end
-
+    if MD_CACHE.refs[category] ~= nil then return MD_CACHE.refs[category] end
     local obj = nil
     pcall(function()
         local root = gui.Reference("Ragebot", "Accuracy")
-        if not root then return end
-        local weapon = root:Reference(category)
-        if not weapon then return end
-        obj = weapon:Reference("Min Damage")
+        if root then
+            local weapon = root:Reference(category)
+            if weapon then obj = weapon:Reference("Min Damage") end
+        end
     end)
-
-    -- Cache false too, so wrong paths don't get retried/spammed every tick.
-    AS.md_refs[category] = obj or false
-    return AS.md_refs[category]
+    MD_CACHE.refs[category] = obj or false
+    return MD_CACHE.refs[category]
 end
 
-as_update_min_damage = function()
-    -- Read active weapon's min damage and cache it.
+_G.AW_FORCE_UPDATE_MIN_DAMAGE = function()
     local def = active_weapon_def_safe()
-    local category = as_weapon_category_from_def(def)
+    local category = weapon_category_from_def(def)
     local ref = as_direct_mindmg_ref(category)
-    local v = nil
-
-    if ref and ref ~= false then
-        pcall(function() v = tonumber(ref:GetValue()) end)
-    end
-
-    -- Fallback to Shared if the weapon category ref is missing.
-    if v == nil and category ~= "Shared" then
+    local value = nil
+    if ref and ref ~= false then pcall(function() value = tonumber(ref:GetValue()) end) end
+    if value == nil and category ~= "Shared" then
         local shared = as_direct_mindmg_ref("Shared")
-        if shared and shared ~= false then
-            pcall(function() v = tonumber(shared:GetValue()) end)
-        end
+        if shared and shared ~= false then pcall(function() value = tonumber(shared:GetValue()) end) end
     end
-
-    AS.md_def = def
-    AS.md_category = category
-    AS.md_value = v
-    AS.md_path = "Ragebot / Accuracy / " .. tostring(category) .. " / Min Damage"
-
+    MD_CACHE.def, MD_CACHE.category, MD_CACHE.value = def, category, value
+    MD_CACHE.path = "Ragebot / Accuracy / " .. tostring(category) .. " / Min Damage"
     _G.AW_ACTIVE_MIN_DAMAGE = {
-        def = AS.md_def,
-        category = AS.md_category,
-        value = AS.md_value,
-        path = AS.md_path,
+        def = def, category = category, value = value, path = MD_CACHE.path,
         source = "active_weapon_def_safe",
     }
 end
-
-_G.AW_FORCE_UPDATE_MIN_DAMAGE = as_update_min_damage
-
-local function as_vec(ent, name)
-    local v
-    pcall(function() v = ent:GetPropVector(name) end); if v and v.x then return v end
-    pcall(function() v = ent:GetFieldVector(name) end); if v and v.x then return v end
-    pcall(function() v = ent:GetProp(name) end); if v and v.x then return v end
-    pcall(function() v = ent:GetField(name) end); if v and v.x then return v end
-    pcall(function() v = ent[name] end); if v and v.x then return v end
-    return nil
-end
-
-local function as_velocity(lp)
-    local direct = as_vec(lp, "m_vecAbsVelocity") or as_vec(lp, "m_vecVelocity")
-    if direct and direct.x then return direct end
-
-    local o = origin_of(lp)
-    local t = globals.TickCount()
-    local v
-    if o and AS.last_o and AS.last_t and t > AS.last_t then
-        local dt = (t - AS.last_t) / 64
-        if dt > 0 then
-            v = { x = (o.x - AS.last_o.x) / dt, y = (o.y - AS.last_o.y) / dt, z = ((o.z or 0) - (AS.last_o.z or 0)) / dt }
-        end
-    end
-    if o then AS.last_o = { x = o.x, y = o.y, z = o.z or 0 }; AS.last_t = t end
-    return v
-end
-
-
-local function as_enemy_in_shot_cone(lp, cmd)
-    local my = origin_of(lp)
-    if not my then return false end
-
-    -- Prefer Aimware's actual selected target. Its target callback accounts for
-    -- the ragebot's hitscan/autowall selection, unlike our geometric fallback.
-    local target = air_stop_target
-    if target and target ~= lp and is_live_player(target) then
-        local myteam, team = field_int(lp, "m_iTeamNum"), field_int(target, "m_iTeamNum")
-        local pos = origin_of(target)
-        if not (myteam ~= 0 and team ~= 0 and team == myteam) and pos then
-            local dx, dy, dz = pos.x - my.x, pos.y - my.y, (pos.z or 0) - (my.z or 0)
-            if math.sqrt(dx * dx + dy * dy + dz * dz) <= AIR_STOP_MAX_RANGE then return true end
-        end
-    end
-
-    -- Target geometry fallback: do not require an unobstructed trace. This lets the
-    -- stop engage on a likely wallbang target when the crosshair is already on it.
-    local candidates, seen = {}, {}
-    local function add_candidate(e)
-        if not e or e == lp then return end
-        local idx
-        pcall(function() idx = e:GetIndex() end)
-        local key = idx or tostring(e)
-        if seen[key] then return end
-        seen[key] = true
-        if is_live_player(e) then candidates[#candidates + 1] = e end
-    end
-    for i = 1, #esp_targets do add_candidate(esp_targets[i]) end
-    for i = 1, 64 do
-        local e
-        pcall(function() e = entities.GetByIndex(i) end)
-        add_candidate(e)
-    end
-
-    local myteam = field_int(lp, "m_iTeamNum")
-    local from = Vector3(my.x, my.y, (my.z or 0) + STAND_EYE_Z)
-    local view = cmd:GetViewAngles()
-    local view_yaw, view_pitch = view.y or 0, view.x or 0
-    for i = 1, #candidates do
-        local e = candidates[i]
-        local team = field_int(e, "m_iTeamNum")
-        if not (myteam ~= 0 and team ~= 0 and team == myteam) then
-            for _, hb in ipairs(DUCK_BONES) do
-                local pos
-                pcall(function() pos = e:GetHitboxPosition(hb) end)
-                if pos then
-                    local dx, dy, dz = pos.x - from.x, pos.y - from.y, pos.z - from.z
-                    local flat = math.sqrt(dx * dx + dy * dy)
-                    local dist = math.sqrt(flat * flat + dz * dz)
-                    if dist > 1 and dist <= AIR_STOP_MAX_RANGE then
-                        local target_yaw = math.deg(math.atan2(dy, dx))
-                        local target_pitch = math.deg(math.atan2(-dz, flat))
-                        local dyaw = (target_yaw - view_yaw + 180) % 360 - 180
-                        local dpitch = target_pitch - view_pitch
-                        if math.sqrt(dyaw * dyaw + dpitch * dpitch) <= AIR_STOP_AIM_FOV then
-                            return true
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return false
-end
-
-local function as_is_scout(lp)
-    -- SSG 08 / Scout weapon definition index is 40.
-    -- If active def cannot be read, do NOT air-stop to avoid stopping on AWP/autos/pistols/nades/knife.
-    local def = active_weapon_def_safe(lp)
-    return def == 40
-end
-
-local function as_debug(reason, detail)
-    -- Keep diagnostics useful while airborne: the old reason-only dedupe printed
-    -- once ever, so repeated ticks looked like Air Stop had stopped running.
-    local tick = globals.TickCount()
-    if AS.debug_reason == reason and tick - (AS.debug_tick or -1000) < 32 then return end
-    AS.debug_reason, AS.debug_tick = reason, tick
-    local message = tostring(reason) .. (detail and (" | " .. tostring(detail)) or "")
-    pcall(print, "[osnova Air Stop] " .. message)
-end
-
-local function as_weapon_label(lp)
-    local weapon, name, class = nil, "", ""
-    pcall(function() weapon = lp:GetPropEntity("m_hActiveWeapon") end)
-    if weapon then
-        pcall(function() name = tostring(weapon:GetName() or "") end)
-        pcall(function() class = tostring(weapon:GetClass() or "") end)
-    end
-    return name .. "/" .. class
-end
-
-local function as_air_stop(cmd, lp)
-    if not g.air_stop:GetValue() then
-        as_debug("disabled")
-        as_auto_restore(); as_release(true); return
-    end
-
-    local def = active_weapon_def_safe(lp)
-    -- Only Scout/SSG 08. Do not air-stop with grenades, knife, pistols, AWP, autos, rifles, etc.
-    if def ~= 40 then
-        as_debug("wrong weapon", "def=" .. tostring(def) .. " name/class=" .. as_weapon_label(lp))
-        as_auto_restore(); as_release(true); AS.last_o = nil; AS.last_t = nil; return
-    end
-
-    local flags = field_int(lp, "m_fFlags")
-    local in_air = bit.band(flags, FL_ONGROUND) == 0
-    if not in_air then
-        as_debug("on ground", "flags=" .. tostring(flags))
-        as_auto_restore(); as_release(true); AS.last_o = nil; AS.last_t = nil; return
-    end
-
-    local now = globals.TickCount()
-    if now < AS.pause_until then
-        as_debug("shot pause", "ticks=" .. tostring(AS.pause_until - now))
-        as_auto_restore(); as_release(false); as_keep_restore(); return
-    end
-
-    -- Air Stop is an air-brake for Scout jumps, not an aim/visibility gate.
-    -- Requiring an enemy in the shot cone made it drop the counter-input as
-    -- soon as AA shifted the view, even while the player was still airborne.
-    as_auto_off()
-
-    local v = as_velocity(lp)
-    if not v or not v.x then
-        as_debug("velocity unavailable")
-        as_release(false); return
-    end
-
-    local final_va = cmd:GetViewAngles()
-    local yaw = math.rad(final_va.y or 0)
-    local fx, fy = math.cos(yaw), math.sin(yaw)
-    -- Source right-vector at yaw 0 points toward +Y; the previous basis was inverted.
-    local rx, ry = -math.sin(yaw), math.cos(yaw)
-    local rel_f = fx * v.x + fy * v.y
-    local rel_s = rx * v.x + ry * v.y
-    local speed = math.sqrt(rel_f * rel_f + rel_s * rel_s)
-
-    -- Apply maximum air-control directly opposite the horizontal velocity vector.
-    -- Normalize first so diagonal braking is not skewed by two independent full-scale axes.
-    local fmove, smove = 0, 0
-    if speed > 5 then
-        fmove = -rel_f / speed * 450
-        smove = -rel_s / speed * 450
-    end
-    local okf = pcall(function() cmd:SetForwardMove(fmove) end)
-    if not okf then pcall(function() cmd.forwardmove = fmove end) end
-    local oks = pcall(function() cmd:SetSideMove(smove) end)
-    if not oks then pcall(function() cmd.sidemove = smove end) end
-    AS.active = true
-    as_debug("counter-steering", string.format("speed=%.1f rel=(%.1f, %.1f) cmd=(%.0f, %.0f)", speed, rel_f, rel_s, fmove, smove))
-end
-
-local function as_pause(ticks)
-    AS.pause_until = globals.TickCount() + (ticks or AIR_STOP_SHOT_DELAY)
-    as_auto_restore()
-    as_release(false)
-    as_restore_user_keys(ticks or AIR_STOP_RESTORE_TICKS)
-end
+update_active_min_damage = _G.AW_FORCE_UPDATE_MIN_DAMAGE
 
 local function pre_move(cmd)
 	pre_va = cmd:GetViewAngles()
 
 	-- Read current active weapon Min Damage silently. No text/logs.
-	pcall(as_update_min_damage)
+	pcall(update_active_min_damage)
 
 	-- duck peek assist (bind held). stay crouched, and only stand to peek when
 	-- the cheat sees a target (enemy on screen) but we haven't been able to fire
@@ -3039,19 +2667,6 @@ local function pre_move(cmd)
 	cur_yaw = wrap180(va.y)
 	cur_target = has_target
 	cmd:SetViewAngles(va)
-end
-
-air_stop_pre_move = function(cmd)
-	local lp = entities.GetLocalPlayer()
-	local alive = false
-	if lp then pcall(function() alive = lp:IsAlive() end) end
-	if alive then
-		local ok, err = pcall(as_air_stop, cmd, lp)
-		if not ok then as_debug("runtime error", err) end
-	else
-		as_debug("dead or no local player")
-		as_auto_restore(); as_release(false)
-	end
 end
 
 -- ============================================================
@@ -3704,14 +3319,12 @@ function on_event(event)
 				duck_fire_tick = globals.TickCount()
 				duck_cd_until  = globals.TickCount() + DUCK_COOLDOWN_TICKS
 				anti_nix_last_shot_tick = globals.TickCount()
-				as_pause(AIR_STOP_SHOT_DELAY)
 			end
 		end)
 		if not ok then
 			duck_fire_tick = globals.TickCount()
 			duck_cd_until  = globals.TickCount() + DUCK_COOLDOWN_TICKS
 			anti_nix_last_shot_tick = globals.TickCount()
-			as_pause(AIR_STOP_SHOT_DELAY)
 		end
 		-- DT recharge: fired a shot with DT on → start cooldown
 		if duck_fire_tick == globals.TickCount() and dt_ref then
@@ -3730,7 +3343,6 @@ function on_event(event)
 			local by_me = client.GetPlayerIndexByUserID(event:GetInt("attacker")) == client.GetLocalPlayerIndex()
 			if by_me and event:GetInt("health") <= 0 then
 				duck_cd_until = 0 -- killed → can peek next
-				as_pause(AIR_STOP_KILL_DELAY)
 				-- сбрасываем At Target если убили текущего таргета
 				local victim_idx = client.GetPlayerIndexByUserID(event:GetInt("userid"))
 				if last_target then
@@ -3746,12 +3358,6 @@ function on_event(event)
 			end
 		end)
 	elseif name == "player_death" then
-		pcall(function()
-			local victim_idx = client.GetPlayerIndexByUserID(event:GetInt("userid"))
-			local attacker_idx = client.GetPlayerIndexByUserID(event:GetInt("attacker"))
-			local local_idx  = client.GetLocalPlayerIndex()
-			if victim_idx == local_idx or attacker_idx == local_idx then as_pause(AIR_STOP_KILL_DELAY) end
-		end)
 		-- мгновенный сброс At Target при смерти любого врага
 		pcall(function()
 			local victim_idx = client.GetPlayerIndexByUserID(event:GetInt("userid"))
@@ -3793,10 +3399,6 @@ pcall(function() client.AllowListener("vote_failed") end)
 -- callbacks
 -- ============================================================
 callbacks.Register("PreMove", "aa_premove", pre_move)
-callbacks.Register("PreMove", "aa_air_stop", air_stop_pre_move)
-callbacks.Register("AimbotTarget", "aa_air_stop_target", function(target)
-	air_stop_target = target
-end)
 callbacks.Register("Draw", "aa_draw", on_draw)
 callbacks.Register("Draw", "osnova_viewmodel", function()
 	local ok, err = pcall(function()
@@ -3822,23 +3424,16 @@ callbacks.Register("Draw", "osnova_viewmodel", function()
 end)
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
-callbacks.Register("Unload", "aa_air_stop_unload", function()
-	as_auto_restore()
-	as_release(false)
-end)
 
 -- ============================================================
 -- Unload: чистим всё при выгрузке скрипта
 -- ============================================================
 callbacks.Register("Unload", "osnova_aa_unload", function()
     pcall(function() callbacks.Unregister("PreMove", "aa_premove") end)
-    pcall(function() callbacks.Unregister("PreMove", "aa_air_stop") end)
-    pcall(function() callbacks.Unregister("AimbotTarget", "aa_air_stop_target") end)
     pcall(function() callbacks.Unregister("Draw", "aa_draw") end)
     pcall(function() callbacks.Unregister("Draw", "osnova_viewmodel") end)
     pcall(function() callbacks.Unregister("DrawESP", "aa_esp") end)
     pcall(function() callbacks.Unregister("FireGameEvent", "aa_event") end)
-    pcall(function() callbacks.Unregister("Unload", "aa_air_stop_unload") end)
     pcall(function() callbacks.Unregister("Unload", "osnova_aa_unload") end)
 
     -- Restore native camera aspect and viewmodel values/clamps on Lua unload.
