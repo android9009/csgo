@@ -56,19 +56,19 @@ local function load_script(filename, flag, busy_flag)
         return false
     end
 
-    local fn = rawget(_G, "LoadScript")
+    local run_fn = rawget(_G, "RunScript")
+    local load_fn = rawget(_G, "LoadScript")
     local ok, err
 
-    if type(fn) == "function" then
-        ok, err = pcall(fn, filename)
-    elseif client and type(client.Command) == "function" then
-        -- Use the game-console route documented by Aimware's Lua API.
-        ok, err = pcall(client.Command, "lua.load " .. filename, true)
+    if type(run_fn) == "function" then
+        ok, err = pcall(run_fn, filename)
+    elseif type(load_fn) == "function" then
+        ok, err = pcall(load_fn, filename)
     elseif gui and type(gui.Command) == "function" then
-        -- Fallback for builds that expose the menu command but not client.Command.
+        -- Aimware's API routes lua.load through gui.Command, not the game console.
         ok, err = pcall(gui.Command, "lua.load " .. filename)
     else
-        ok, err = false, "no supported Lua script-loading route is available"
+        ok, err = false, "RunScript, LoadScript, and gui.Command are unavailable"
     end
 
     if not ok then
