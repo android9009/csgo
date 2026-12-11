@@ -18,6 +18,31 @@ local function log(message)
     print("[osnova loader] " .. tostring(message))
 end
 
+local pending = {}
+
+local function now()
+    local ok, value = pcall(function() return common.Time() end)
+    if ok and type(value) == "number" then return value end
+    return os.clock()
+end
+
+local function verify_pending()
+    local t = now()
+    for flag, request in pairs(pending) do
+        if STATE[request.flag] == true then
+            STATE[request.busy_flag] = false
+            pending[flag] = nil
+            log("loaded " .. request.filename)
+        elseif t - request.started >= 10 then
+            STATE[request.busy_flag] = false
+            pending[flag] = nil
+            log("timed out waiting for " .. request.filename .. " to initialize; check Aimware's Lua error output and script path")
+        end
+    end
+end
+
+callbacks.Register("Draw", "osnova_loader_verify", verify_pending)
+
 local function load_script(filename, flag, busy_flag)
     if STATE.loader_stopping then
         log("refusing to load " .. filename .. " during shutdown")
@@ -34,7 +59,6 @@ local function load_script(filename, flag, busy_flag)
     local fn = rawget(_G, "LoadScript")
     local ok, err
 
-    STATE[busy_flag] = true
     if type(fn) == "function" then
         ok, err = pcall(fn, filename)
     elseif gui and type(gui.Command) == "function" then
@@ -44,21 +68,30 @@ local function load_script(filename, flag, busy_flag)
     else
         ok, err = false, "neither LoadScript nor gui.Command is available"
     end
-    STATE[busy_flag] = false
 
     if not ok then
+        STATE[busy_flag] = false
         log("failed to request " .. filename .. ": " .. tostring(err))
         return false
     end
 
-    -- Aimware's documented LoadScript has no return value. Each child script
-    -- sets its marker after its callbacks are registered, so verify startup.
-    if STATE[flag] ~= true then
-        log(filename .. " did not report successful initialization")
-        return false
+    -- lua.load may execute after this callback returns. Keep the request
+    -- pending and let the Draw verifier check the script's startup marker.
+    if STATE[flag] == true then
+        STATE[busy_flag] = false
+        pending[flag] = nil
+        log("loaded " .. filename)
+        return true
     end
 
-    log("loaded " .. filename)
+    STATE[busy_flag] = true
+    pending[flag] = {
+        filename = filename,
+        flag = flag,
+        busy_flag = busy_flag,
+        started = now(),
+    }
+    log("queued " .. filename .. "; waiting for its startup marker")
     return true
 end
 
