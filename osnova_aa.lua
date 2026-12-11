@@ -1141,9 +1141,9 @@ local function rg_options()
 	for i = 1, #RG.names do t[#t + 1] = RG.names[i] end
 	return t
 end
--- Region controls are inside a real groupbox, like Skin Changer in Visuals > Local.
--- Region box position from user: x=383, y=275, width=350.
-local RGBOX = gui.Groupbox(REGIONTAB, "Region Changer", 383, 275, 350, 200)
+-- Keep the box aligned to the left content edge and beneath the Movement section.
+-- Coordinates/size are matched to the visible menu panel so the controls stay in one column.
+local RGBOX = gui.Groupbox(REGIONTAB, "Region Changer", 16, 370, 436, 190)
 g.rg_enable = gui.Checkbox(RGBOX, "misc_region_enable", "Enabled", false)
 if not RG.ok then
     pcall(function() g.rg_enable:SetDisabled(true) end)
