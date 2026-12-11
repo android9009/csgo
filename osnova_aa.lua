@@ -1717,13 +1717,27 @@ local GRENADE_DEFS = {
 	[84] = true, -- snowball / misc grenade-like item on older builds
 }
 
-local function active_weapon_def_safe()
+local function active_weapon_def_safe(lp)
 	local def = nil
+	-- Resolve the live weapon directly; Air Stop must work without osnova_skin.lua.
+	lp = lp or entities.GetLocalPlayer()
+	local weapon
+	pcall(function() if lp then weapon = lp:GetPropEntity("m_hActiveWeapon") end end)
+	if weapon then
+		pcall(function() def = tonumber(weapon:GetWeaponID()) end)
+		if def and def > 0 then return def end
+		local name = ""
+		pcall(function() name = tostring(weapon:GetName() or "") end)
+		if name == "" then pcall(function() name = tostring(weapon:GetClass() or "") end) end
+		name = name:lower():gsub("_", "")
+		if name:find("ssg08", 1, true) then return 40 end
+	end
+	-- Optional fallback for builds where GetWeaponID is unavailable.
 	pcall(function()
 		local api = rawget(_G, "AWCHANGER_API")
-		if api and api.activeDef then def = api.activeDef() end
+		if api and api.activeDef then def = tonumber(api.activeDef()) end
 	end)
-	return def
+	return def and def > 0 and def or nil
 end
 
 local function is_grenade_weapon(lp)
