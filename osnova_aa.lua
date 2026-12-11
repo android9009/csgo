@@ -1110,11 +1110,17 @@ local function scope_effect_restore()
 	pcall(function() if st.no_scope then st.no_scope:SetDisabled(false) end end)
 	pcall(function() if st.no_overlay then st.no_overlay:SetDisabled(false) end end)
 	st.active = false
+	st.result_reported = false
 end
 
 local function scope_effect_sync()
-	if not g.scope_enable:GetValue() then scope_effect_restore(); return end
 	local st = scope_effect_state
+	local custom_on = g.scope_enable:GetValue()
+	if not st.started then
+		st.started = true
+		pcall(print, "[osnova] Scope sync callback active; Custom Scope=" .. tostring(custom_on))
+	end
+	if not custom_on then scope_effect_restore(); return end
 	if not st.active then
 		local ok1, value1 = pcall(gui.GetValue, SCOPE_NO_SCOPE_KEY)
 		local ok2, value2 = pcall(gui.GetValue, SCOPE_NO_OVERLAY_KEY)
@@ -1129,10 +1135,17 @@ local function scope_effect_sync()
 		st.no_scope, st.no_overlay = find_scope_effect_controls()
 		st.active = true
 	end
-	pcall(gui.SetValue, SCOPE_NO_SCOPE_KEY, true)
-	pcall(gui.SetValue, SCOPE_NO_OVERLAY_KEY, false)
+	local set1 = pcall(gui.SetValue, SCOPE_NO_SCOPE_KEY, true)
+	local set2 = pcall(gui.SetValue, SCOPE_NO_OVERLAY_KEY, false)
 	pcall(function() if st.no_scope then st.no_scope:SetDisabled(true) end end)
 	pcall(function() if st.no_overlay then st.no_overlay:SetDisabled(true) end end)
+	if not st.result_reported then
+		st.result_reported = true
+		local read1, value1 = pcall(gui.GetValue, SCOPE_NO_SCOPE_KEY)
+		local read2, value2 = pcall(gui.GetValue, SCOPE_NO_OVERLAY_KEY)
+		pcall(print, "[osnova] Scope sync set=" .. tostring(set1) .. "/" .. tostring(set2)
+			.. " read=" .. tostring(read1 and value1) .. "/" .. tostring(read2 and value2))
+	end
 end
 
 -- ============================================================
