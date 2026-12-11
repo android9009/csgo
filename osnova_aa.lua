@@ -3856,7 +3856,11 @@ pcall(function() client.AllowListener("vote_failed") end)
 callbacks.Register("PreMove", "aa_premove", pre_move)
 callbacks.Register("Draw", "aa_scope_effect_sync", function()
 	local ok, err = pcall(scope_effect_sync)
-	if not ok then pcall(print, "[osnova] Scope sync runtime error: " .. tostring(err)) end
+	if not ok then
+		local detail = tostring(err)
+		pcall(function() detail = debug.traceback(detail, 2) end)
+		pcall(print, "[osnova] Scope sync runtime error: " .. detail)
+	end
 end)
 callbacks.Register("Draw", "aa_draw", on_draw)
 callbacks.Register("Draw", "osnova_viewmodel", function()
