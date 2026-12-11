@@ -92,49 +92,89 @@ MANUAL = {
 }
 
 -- ============================================================
--- Viewmodel offsets (runtime convars, restored on unload)
+-- Viewmodel offsets (verified client.dll helper hook)
 -- ============================================================
--- Use the game's supported viewmodel_offset_* convars rather than patching an
--- unverified client.dll call site. Snapshot the original values once and put
--- them back when the script unloads so the script does not leave settings behind.
-local VM = { names = { "viewmodel_offset_x", "viewmodel_offset_y", "viewmodel_offset_z" },
-             original = {}, last = {}, active = false }
+-- Hook the helper that fills the viewmodel offset array, then override only the
+-- returned offsets. No game convars are changed; unloading restores the bytes.
+local ffi_vm = rawget(_G, "ffi")
+local VM = { original = {}, current = { 0, 0, 0 }, installed = false, failed = false }
 _G.VM = VM
+local VM_SIG = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 49 8B E8 48 8B F2 48 8B F9 E8 ? ? ? ? 48 8B D8 48 85 C0 74 ? 48 8B 00 48 8B CB FF 90 B8 0A 00 00"
+local VM_STEAL = 16 -- three 5-byte stores and push rdi; no relative instructions
+local function vm_u8(a, v) ffi_vm.cast("uint8_t*", a)[0] = v end
+local function vm_u32(a, v) ffi_vm.cast("uint32_t*", a)[0] = v end
+local function vm_u64(a, v) ffi_vm.cast("uint64_t*", a)[0] = ffi_vm.cast("uint64_t", v) end
+local function vm_abs_jmp(a, destination)
+    vm_u8(a, 0xFF); vm_u8(a + 1, 0x25); vm_u32(a + 2, 0)
+    vm_u64(a + 6, destination)
+end
+function VM.install()
+    if VM.installed or VM.failed then return VM.installed end
+    if not ffi_vm or type(mem) ~= "table" or type(mem.FindPattern) ~= "function" then VM.failed = true; return false end
+    pcall(function() ffi_vm.cdef[[
+        void* VirtualAlloc(void*, size_t, uint32_t, uint32_t);
+        int VirtualProtect(void*, size_t, uint32_t, uint32_t*);
+        void* GetCurrentProcess(void);
+        int FlushInstructionCache(void*, void*, size_t);
+    ]] end)
+    local scan_ok, address = pcall(mem.FindPattern, "client.dll", VM_SIG)
+    if not scan_ok or not address or address == 0 then VM.failed = true; return false end
+    local target = tonumber(address)
+    local target_bytes = ffi_vm.cast("uint8_t*", target)
+    local trampoline_ptr = ffi_vm.C.VirtualAlloc(nil, 64, 0x3000, 0x40)
+    if trampoline_ptr == nil then VM.failed = true; return false end
+    local trampoline = tonumber(ffi_vm.cast("uintptr_t", trampoline_ptr))
+    VM.saved = {}
+    for i = 0, VM_STEAL - 1 do
+        VM.saved[i] = target_bytes[i]
+        vm_u8(trampoline + i, target_bytes[i])
+    end
+    vm_abs_jmp(trampoline + VM_STEAL, target + VM_STEAL)
+    VM.original_fn = ffi_vm.cast("void(*)(void*, float*, float*)", ffi_vm.cast("void*", trampoline))
+    VM.callback = ffi_vm.cast("void(*)(void*, float*, float*)", function(this, offsets, fov)
+        VM.original_fn(this, offsets, fov)
+        if offsets ~= nil then
+            offsets[0] = VM.current[1]
+            offsets[1] = VM.current[2]
+            offsets[2] = VM.current[3]
+        end
+    end)
+    VM.hook_ptr = tonumber(ffi_vm.cast("uintptr_t", VM.callback))
+    local old = ffi_vm.new("uint32_t[1]")
+    if ffi_vm.C.VirtualProtect(ffi_vm.cast("void*", target), VM_STEAL, 0x40, old) == 0 then
+        VM.failed = true; return false
+    end
+    vm_abs_jmp(target, VM.hook_ptr)
+    for i = 14, VM_STEAL - 1 do vm_u8(target + i, 0x90) end
+    ffi_vm.C.VirtualProtect(ffi_vm.cast("void*", target), VM_STEAL, old[0], old)
+    pcall(function() ffi_vm.C.FlushInstructionCache(ffi_vm.C.GetCurrentProcess(), ffi_vm.cast("void*", target), VM_STEAL) end)
+    VM.target, VM.trampoline, VM.installed = target, trampoline, true
+    return true
+end
 function VM.set(on, x, y, z)
-    if type(client) ~= "table" or type(client.GetConVar) ~= "function" or type(client.SetConVar) ~= "function" then return end
-    if not VM.active then
-        for i, name in ipairs(VM.names) do
-            local ok, value = pcall(client.GetConVar, name)
-            if ok and value ~= nil then VM.original[i] = tostring(value) end
-        end
-        VM.active = true
-    end
     if not on then return VM.uninstall() end
-    local values = { x, y, z }
-    for i, name in ipairs(VM.names) do
-        local v = tonumber(values[i]) or 0
-        v = math.max(-10, math.min(10, v))
-        local text = string.format("%.3f", v)
-        if VM.last[i] ~= text then
-            local ok = pcall(client.SetConVar, name, text, true)
-            if ok then VM.last[i] = text end
-        end
-    end
+    VM.current[1] = math.max(-10, math.min(10, tonumber(x) or 0))
+    VM.current[2] = math.max(-10, math.min(10, tonumber(y) or 0))
+    VM.current[3] = math.max(-10, math.min(10, tonumber(z) or 0))
+    pcall(VM.install)
 end
 function VM.uninstall()
-    if not VM.active then return end
-    for i, name in ipairs(VM.names) do
-        if VM.original[i] ~= nil then pcall(client.SetConVar, name, VM.original[i], true) end
+    if not VM.installed then return end
+    local old = ffi_vm.new("uint32_t[1]")
+    if ffi_vm.C.VirtualProtect(ffi_vm.cast("void*", VM.target), VM_STEAL, 0x40, old) ~= 0 then
+        for i = 0, VM_STEAL - 1 do vm_u8(VM.target + i, VM.saved[i]) end
+        ffi_vm.C.VirtualProtect(ffi_vm.cast("void*", VM.target), VM_STEAL, old[0], old)
+        pcall(function() ffi_vm.C.FlushInstructionCache(ffi_vm.C.GetCurrentProcess(), ffi_vm.cast("void*", VM.target), VM_STEAL) end)
     end
-    VM.active, VM.last = false, {}
+    VM.installed = false
 end
--- Capture at script initialization so the controls can start at the current
--- game values instead of unexpectedly snapping the viewmodel to zero.
-for i, name in ipairs(VM.names) do
-    pcall(function() VM.original[i] = tostring(client.GetConVar(name)) end)
+-- Read current game values only for the initial slider positions. These convars
+-- are never written; the hook alters the render-time offset array instead.
+for i, name in ipairs({ "viewmodel_offset_x", "viewmodel_offset_y", "viewmodel_offset_z" }) do
+    pcall(function() VM.original[i] = tonumber(client.GetConVar(name)) end)
 end
 local function vm_initial(i)
-    return math.max(-10, math.min(10, tonumber(VM.original[i]) or 0))
+    return math.max(-10, math.min(10, VM.original[i] or 0))
 end
 
 -- ============================================================
@@ -1608,7 +1648,7 @@ local duck_fire_tick = -1000 -- Duck Peek: last tick we fired a shot
 local duck_prev_wt = -2     -- Duck Peek: previous weapon type (switch detect)
 local duck_prev_ground = true -- Duck Peek: previous on-ground state (land detect)
 local duck_peek_since = 0
-local vm_cur_x, vm_cur_y, vm_cur_z = 0, 0, 0 -- Viewmodel: smoothed offset
+local vm_cur_x, vm_cur_y, vm_cur_z = g.vm_x:GetValue(), g.vm_y:GetValue(), g.vm_z:GetValue() -- Viewmodel: smoothed offsets
 local manual = 0 -- 0 none, 1 right, 2 left, 3 forward
 local prev_manual = 0
 local switch_tick = -1000 -- tick of last manual switch (for the shake)
