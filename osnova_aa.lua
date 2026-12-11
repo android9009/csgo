@@ -91,108 +91,182 @@ MANUAL = {
 	other  = { { 124, -52 }, { 117, -67 }, { 108, -70 }, { 120, -62 } },
 }
 
--- ============================================================
--- Viewmodel offsets (verified client.dll helper hook)
--- ============================================================
--- Hook the helper that fills the viewmodel offset array, then override only the
--- returned offsets. No game convars are changed; unloading restores the bytes.
-local ffi_vm = rawget(_G, "ffi")
-local VM = { original = {}, current = { 0, 0, 0 }, installed = false, failed = false, reported = false }
+-- Viewmodel: чтение и запись ConVarRef из проверенного паттерна client.dll.
+-- SetConVar ограничивает стандартный диапазон; прямое значение позволяет больше.
+local VM = (function()
+	local H           = math.huge -- "ещё не писали": любое значение отличается -> первая запись пройдёт
+	local VM = { ok = false, why = nil, refs = nil, applied = false, last = { H, H, H }, tick = 0 }
+
+	local DLL         = "client.dll"
+	local GET_OFFSETS = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 49 8B E8 48 8B F2 48 8B F9 E8"
+		local VALUE_OFF   = 0x58 -- ConVar::m_fValue (как в ConVarRef::GetFloat)
+	local SCALE       = 1.0  -- слайдер -10..10: тот же диапазон, что раньше -100..100
+	local LIMIT       = 100.0  -- предохранитель от абсурдных значений
+
+	local function getFfi()
+		local f = rawget(_G, "ffi")
+		if not f then
+			local ok, lib = pcall(require, "ffi")
+			if ok then f = lib end
+		end
+		return f
+	end
+
+	local function convarOf(ref)
+		local f = getFfi()
+		if not f or not ref or ref == 0 then return nil end
+		local cv = f.cast("uint64_t*", ref + 8)[0] -- ConVarRef: +8 = ConVar*
+		if not cv or cv < 0x10000 then return nil end
+		return cv
+	end
+
+	local function valueOf(cv)
+		local v = getFfi().cast("float*", cv + VALUE_OFF)[0]
+		if v ~= v or v > 1e4 or v < -1e4 then return nil end -- NaN / мусор
+		return v
+	end
+
+	-- адреса трёх ConVarRef (x, y, z)
+	function VM.resolve()
+		if VM.refs then return VM.refs end
+		local f = getFfi()
+		if not f then VM.why = "нет LuaJIT ffi" return nil end
+		local refs, fn = {}, 0
+		pcall(function()
+			local a = mem.FindPattern(DLL, GET_OFFSETS)
+			if a and a ~= 0 then fn = a end
+		end)
+		if fn ~= 0 then
+			local p, off = f.cast("const uint8_t*", fn), 0
+			while off <= 0x100 and #refs < 3 do
+				if p[off] == 0x48 and p[off + 1] == 0x8D and p[off + 2] == 0x0D then
+					refs[#refs + 1] = fn + off + 7 + f.cast("int32_t*", fn + off + 3)[0]
+					off = off + 7
+				else
+					off = off + 1
+				end
+			end
+		end
+		-- три ConVarRef должны идти подряд с шагом 0x10, иначе отказываемся от записи
+		if not (#refs == 3 and (refs[2] - refs[1]) == 0x10 and (refs[3] - refs[2]) == 0x10) then
+			VM.why = "паттерн viewmodel не найден или изменился"
+			return nil
+		end
+		local axis = { "x", "y", "z" }
+		for i = 1, 3 do
+			local cv = convarOf(refs[i])
+			local v = cv and valueOf(cv)
+			if not v or v > 64 or v < -64 then
+				VM.why = "viewmodel_offset_" .. axis[i] .. ": конвар не читается"
+				return nil
+			end
+		end
+		VM.refs = refs
+		return refs
+	end
+
+	local function write(i, v)
+		local cv = VM.refs and convarOf(VM.refs[i])
+		if not cv then return false end
+		getFfi().cast("float*", cv + VALUE_OFF)[0] = v
+		VM.last[i] = v
+		return true
+	end
+
+	-- Проверенная последовательность трёх clamp-ов позиции в локальном client.dll.
+	-- Это общая функция проверки viewmodel (также вызывается другим путём).
+	-- FOV (четвёртый clamp) намеренно не меняем.
+	local CLAMP_PATTERN = "4C 8D 44 24 40 C7 44 24 40 00 00 20 40 48 8D 54 24 48 C7 44 24 48 00 00 00 C0 48 8B CB E8 ?? ?? ?? ?? 4C 8D 44 24 40 F3 0F 11 03 48 8D 54 24 48 C7 44 24 40 00 00 00 40 48 8B CE C7 44 24 48 00 00 00 C0 E8 ?? ?? ?? ?? 4C 8D 44 24 40 F3 0F 11 06 48 8D 54 24 48 C7 44 24 40 00 00 00 40 49 8B CE C7 44 24 48 00 00 00 C0 E8"
+	local CLAMP_OFFSETS = { 9, 22, 52, 63, 90, 101 }
+	local CLAMP_ORIGINAL = { 0x40200000, 0xC0000000, 0x40000000, 0xC0000000, 0x40000000, 0xC0000000 }
+	local CLAMP_WIDE = { 0x42C80000, 0xC2C80000, 0x42C80000, 0xC2C80000, 0x42C80000, 0xC2C80000 } -- +/-100
+	function VM.patch_clamp(enable)
+		if enable == (VM.clamp_addr ~= nil) then return true end
+		local f = getFfi()
+		if not f then return false end
+		local addr = VM.clamp_addr
+		if enable then
+			local ok, found = pcall(mem.FindPattern, DLL, CLAMP_PATTERN)
+			if not ok or not found or found == 0 then VM.why = "ограничитель viewmodel не найден; патч не применён" return false end
+			addr = tonumber(found)
+		end
+		local expected, replacement = enable and CLAMP_ORIGINAL or CLAMP_WIDE, enable and CLAMP_WIDE or CLAMP_ORIGINAL
+		for i, off in ipairs(CLAMP_OFFSETS) do
+			if tonumber(f.cast("uint32_t*", addr + off)[0]) ~= expected[i] then
+				VM.why = "байты ограничителя viewmodel изменились; патч отменён"
+				return false
+			end
+		end
+		pcall(function() f.cdef[[
+			int VirtualProtect(void*, size_t, uint32_t, uint32_t*);
+			void* GetCurrentProcess(void);
+			int FlushInstructionCache(void*, const void*, size_t);
+		]] end)
+		local old = f.new("uint32_t[1]")
+		if f.C.VirtualProtect(f.cast("void*", addr), 105, 0x40, old) == 0 then
+			VM.why = "не удалось изменить защиту ограничителя viewmodel"
+			return false
+		end
+		for i, off in ipairs(CLAMP_OFFSETS) do f.cast("uint32_t*", addr + off)[0] = replacement[i] end
+		local ignored = f.new("uint32_t[1]")
+		f.C.VirtualProtect(f.cast("void*", addr), 105, old[0], ignored)
+		pcall(function() f.C.FlushInstructionCache(f.C.GetCurrentProcess(), f.cast("void*", addr), 104) end)
+		VM.clamp_addr = enable and addr or nil
+		return true
+	end
+
+	-- вернуть игровые значения (то, что стояло до нас)
+	function VM.restore()
+		if not (VM.refs and VM.base) then return end
+		for i = 1, 3 do write(i, VM.base[i]) end
+		VM.applied = false
+	end
+
+	-- on = false -> ничего не делаем; x/y/z = сглаженные слайдеры, idle = слайдеры в нуле
+	function VM.set(on, x, y, z, idle)
+		if not on then return end
+		if not VM.resolve() then return end
+		if not VM.base then
+			VM.base = { 0, 0, 0 }
+			for i = 1, 3 do
+				local cv = convarOf(VM.refs[i])
+				VM.base[i] = (cv and valueOf(cv)) or 0
+			end
+			VM.ok = true
+		end
+		-- всё по нулям: не лезем в настройки игрока вообще
+		if idle or (math.abs(x) < 1e-3 and math.abs(y) < 1e-3 and math.abs(z) < 1e-3) then
+			if VM.applied then VM.restore() end
+			if VM.clamp_addr then VM.patch_clamp(false) end
+			return
+		end
+		if not VM.patch_clamp(true) then return end
+		local want = { VM.base[1] + x * SCALE, VM.base[2] + y * SCALE, VM.base[3] + z * SCALE }
+		-- раз в ~2 секунды переписываем даже неизменные значения: игра может
+		-- сбросить конвар сама (exec конфига, смена карты и т.п.)
+		VM.tick = VM.tick + 1
+		local force = (VM.tick % 120) == 0
+		for i = 1, 3 do
+			local w = want[i]
+			if w > LIMIT then w = LIMIT elseif w < -LIMIT then w = -LIMIT end
+			-- Движок или другие скрипты могут перезаписывать конвар в каждом кадре.
+			local cv = convarOf(VM.refs[i])
+			local actual = cv and valueOf(cv)
+			if force or not actual or math.abs(w - actual) > 0.0005 then write(i, w) end
+		end
+		VM.applied = true
+	end
+
+	function VM.uninstall()
+		pcall(VM.restore)
+		pcall(VM.patch_clamp, false)
+		VM.refs, VM.base, VM.applied, VM.ok = nil, nil, false, false
+		VM.last = { H, H, H }
+	end
+
+	return VM
+end)()
 _G.VM = VM
-local function vm_fail(message)
-    VM.failed = true
-    VM.error = tostring(message)
-    if not VM.reported then
-        VM.reported = true
-        pcall(print, "[osnova] Viewmodel hook unavailable: " .. VM.error)
-    end
-    return false
-end
-local VM_SIG = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 49 8B E8 48 8B F2 48 8B F9 E8 ? ? ? ? 48 8B D8 48 85 C0 74 ? 48 8B 00 48 8B CB FF 90 B8 0A 00 00"
-local VM_STEAL = 16 -- three 5-byte stores and push rdi; no relative instructions
-local function vm_u8(a, v) ffi_vm.cast("uint8_t*", a)[0] = v end
-local function vm_u32(a, v) ffi_vm.cast("uint32_t*", a)[0] = v end
-local function vm_u64(a, v) ffi_vm.cast("uint64_t*", a)[0] = ffi_vm.cast("uint64_t", v) end
-local function vm_abs_jmp(a, destination)
-    vm_u8(a, 0xFF); vm_u8(a + 1, 0x25); vm_u32(a + 2, 0)
-    vm_u64(a + 6, destination)
-end
-function VM.install()
-    if VM.installed or VM.failed then return VM.installed end
-    if not ffi_vm or not mem then return vm_fail("Aimware FFI/memory API unavailable") end
-    pcall(function() ffi_vm.cdef[[
-        void* VirtualAlloc(void*, size_t, uint32_t, uint32_t);
-        int VirtualProtect(void*, size_t, uint32_t, uint32_t*);
-        void* GetCurrentProcess(void);
-        int FlushInstructionCache(void*, void*, size_t);
-    ]] end)
-    local scan_ok, address = pcall(function() return mem.FindPattern("client.dll", VM_SIG) end)
-    if not scan_ok then return vm_fail(address) end
-    if not address or address == 0 then return vm_fail("build-14201 helper signature not found in client.dll") end
-    local target = tonumber(address)
-    local target_bytes = ffi_vm.cast("uint8_t*", target)
-    local alloc_ok, trampoline_ptr = pcall(function() return ffi_vm.C.VirtualAlloc(nil, 64, 0x3000, 0x40) end)
-    if not alloc_ok then return vm_fail(trampoline_ptr) end
-    if trampoline_ptr == nil then return vm_fail("VirtualAlloc failed") end
-    local trampoline = tonumber(ffi_vm.cast("uintptr_t", trampoline_ptr))
-    VM.saved = {}
-    for i = 0, VM_STEAL - 1 do
-        VM.saved[i] = target_bytes[i]
-        vm_u8(trampoline + i, target_bytes[i])
-    end
-    vm_abs_jmp(trampoline + VM_STEAL, target + VM_STEAL)
-    VM.original_fn = ffi_vm.cast("void(*)(void*, float*, float*)", ffi_vm.cast("void*", trampoline))
-    VM.callback = ffi_vm.cast("void(*)(void*, float*, float*)", function(this, offsets, fov)
-        VM.original_fn(this, offsets, fov)
-        if offsets ~= nil then
-            offsets[0] = VM.current[1]
-            offsets[1] = VM.current[2]
-            offsets[2] = VM.current[3]
-        end
-    end)
-    VM.hook_ptr = tonumber(ffi_vm.cast("uintptr_t", VM.callback))
-    local old = ffi_vm.new("uint32_t[1]")
-    local protect_ok, protect_result = pcall(function()
-        return ffi_vm.C.VirtualProtect(ffi_vm.cast("void*", target), VM_STEAL, 0x40, old)
-    end)
-    if not protect_ok then return vm_fail(protect_result) end
-    if protect_result == 0 then return vm_fail("VirtualProtect failed for hook target") end
-    vm_abs_jmp(target, VM.hook_ptr)
-    for i = 14, VM_STEAL - 1 do vm_u8(target + i, 0x90) end
-    ffi_vm.C.VirtualProtect(ffi_vm.cast("void*", target), VM_STEAL, old[0], old)
-    pcall(function() ffi_vm.C.FlushInstructionCache(ffi_vm.C.GetCurrentProcess(), ffi_vm.cast("void*", target), VM_STEAL) end)
-    VM.target, VM.trampoline, VM.installed = target, trampoline, true
-    if not VM.reported then
-        VM.reported = true
-        pcall(print, "[osnova] Viewmodel hook installed")
-    end
-    return true
-end
-function VM.set(on, x, y, z)
-    if not on then return VM.uninstall() end
-    VM.current[1] = math.max(-10, math.min(10, tonumber(x) or 0))
-    VM.current[2] = math.max(-10, math.min(10, tonumber(y) or 0))
-    VM.current[3] = math.max(-10, math.min(10, tonumber(z) or 0))
-    pcall(VM.install)
-end
-function VM.uninstall()
-    if not VM.installed then return end
-    local old = ffi_vm.new("uint32_t[1]")
-    if ffi_vm.C.VirtualProtect(ffi_vm.cast("void*", VM.target), VM_STEAL, 0x40, old) ~= 0 then
-        for i = 0, VM_STEAL - 1 do vm_u8(VM.target + i, VM.saved[i]) end
-        ffi_vm.C.VirtualProtect(ffi_vm.cast("void*", VM.target), VM_STEAL, old[0], old)
-        pcall(function() ffi_vm.C.FlushInstructionCache(ffi_vm.C.GetCurrentProcess(), ffi_vm.cast("void*", VM.target), VM_STEAL) end)
-    end
-    VM.installed = false
-end
--- Read current game values only for the initial slider positions. These convars
--- are never written; the hook alters the render-time offset array instead.
-for i, name in ipairs({ "viewmodel_offset_x", "viewmodel_offset_y", "viewmodel_offset_z" }) do
-    pcall(function() VM.original[i] = tonumber(client.GetConVar(name)) end)
-end
-local function vm_initial(i)
-    return math.max(-10, math.min(10, VM.original[i] or 0))
-end
 
 -- ============================================================
 -- Matchmaking region changer (ported from femka, silent/no prints)
@@ -1089,12 +1163,12 @@ rg_auto_refresh = function(force)
 	end
 end
 
--- Viewmodel offsets (Visuals > World > Camera), applied through supported
--- runtime convars and restored to their starting values when this script unloads.
--- Clamp/range is -10..10 on each axis; zero retains the game's current default.
-g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", vm_initial(1), -10, 10, 0.1)
-g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", vm_initial(2), -10, 10, 0.1)
-g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", vm_initial(3), -10, 10, 0.1)
+-- Viewmodel offsets (Visuals > World > Camera): direct relative adjustment
+-- to the game's native values, range -10..10. The VM block restores both values
+-- and the game's clamp code when the script unloads; zero leaves settings alone.
+g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -10, 10, 0.1)
+g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -10, 10, 0.1)
+g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -10, 10, 0.1)
 
 -- custom scope overlay. Works independently of AA master. UI is in World > Extra.
 -- Main checkbox has colorpicker. Combo controls which extra settings are shown:
@@ -3693,14 +3767,6 @@ end
 -- on_draw — main draw callback (refactored to fix >200 locals)
 -- ============================================================
 function on_draw()
-	-- viewmodel easing
-	local tx, ty, tz = g.vm_x:GetValue(), g.vm_y:GetValue(), g.vm_z:GetValue()
-	local s = 0.15
-	vm_cur_x = vm_cur_x + (tx - vm_cur_x) * s
-	vm_cur_y = vm_cur_y + (ty - vm_cur_y) * s
-	vm_cur_z = vm_cur_z + (tz - vm_cur_z) * s
-	VM.set(true, vm_cur_x, vm_cur_y, vm_cur_z)
-
 	draw_custom_scope()
 	draw_screen_logs()
 	rg_sync()
@@ -3863,6 +3929,23 @@ pcall(function() client.AllowListener("vote_failed") end)
 -- ============================================================
 callbacks.Register("PreMove", "aa_premove", pre_move)
 callbacks.Register("Draw", "aa_draw", on_draw)
+callbacks.Register("Draw", "osnova_viewmodel", function()
+	local ok, err = pcall(function()
+		local x, y, z = g.vm_x:GetValue(), g.vm_y:GetValue(), g.vm_z:GetValue()
+		local s = 0.15
+		vm_cur_x = vm_cur_x + (x - vm_cur_x) * s
+		vm_cur_y = vm_cur_y + (y - vm_cur_y) * s
+		vm_cur_z = vm_cur_z + (z - vm_cur_z) * s
+		VM.set(true, vm_cur_x, vm_cur_y, vm_cur_z, x == 0 and y == 0 and z == 0)
+	end)
+	if not ok and not VM.reported then
+		VM.reported = true
+		pcall(print, "[osnova] Viewmodel error: " .. tostring(err))
+	elseif VM.why and not VM.reported then
+		VM.reported = true
+		pcall(print, "[osnova] Viewmodel: " .. tostring(VM.why))
+	end
+end)
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
 callbacks.Register("Unload", "aa_air_stop_unload", function()
@@ -3877,6 +3960,7 @@ end)
 callbacks.Register("Unload", "osnova_aa_unload", function()
     pcall(function() callbacks.Unregister("PreMove", "aa_premove") end)
     pcall(function() callbacks.Unregister("Draw", "aa_draw") end)
+    pcall(function() callbacks.Unregister("Draw", "osnova_viewmodel") end)
     pcall(function() callbacks.Unregister("DrawESP", "aa_esp") end)
     pcall(function() callbacks.Unregister("FireGameEvent", "aa_event") end)
     pcall(function() callbacks.Unregister("Unload", "aa_air_stop_unload") end)
