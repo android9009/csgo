@@ -1085,7 +1085,7 @@ local function rg_options()
 	return t
 end
 -- Keep the box within the right column bounds (coordinates use Aimware's logical UI scale).
-local RGBOX = gui.Groupbox(REGIONTAB, "Region Changer", 384, 370, 350, 190)
+local RGBOX = gui.Groupbox(REGIONTAB, "Region Changer", 384, 250, 350, 190)
 g.rg_enable = gui.Checkbox(RGBOX, "misc_region_enable", "Enabled", false)
 if not RG.ok then
     pcall(function() g.rg_enable:SetDisabled(true) end)
