@@ -2533,8 +2533,11 @@ local function as_is_scout(lp)
 end
 
 local function as_debug(reason, detail)
-    if AS.debug_reason == reason then return end
-    AS.debug_reason = reason
+    -- Keep diagnostics useful while airborne: the old reason-only dedupe printed
+    -- once ever, so repeated ticks looked like Air Stop had stopped running.
+    local tick = globals.TickCount()
+    if AS.debug_reason == reason and tick - (AS.debug_tick or -1000) < 32 then return end
+    AS.debug_reason, AS.debug_tick = reason, tick
     local message = tostring(reason) .. (detail and (" | " .. tostring(detail)) or "")
     pcall(print, "[osnova Air Stop] " .. message)
 end
