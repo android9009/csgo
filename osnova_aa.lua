@@ -2643,23 +2643,25 @@ local function as_air_stop(cmd, lp)
 
     local yaw = math.rad(pre_va.y or 0)
     local fx, fy = math.cos(yaw), math.sin(yaw)
-    local rx, ry = math.sin(yaw), -math.cos(yaw)
+    -- Source right-vector at yaw 0 points toward +Y; the previous basis was inverted.
+    local rx, ry = -math.sin(yaw), math.cos(yaw)
     local rel_f = fx * v.x + fy * v.y
     local rel_s = rx * v.x + ry * v.y
+    local speed = math.sqrt(rel_f * rel_f + rel_s * rel_s)
 
-    -- Counter-steer through this UserCmd. keybd_event is ignored by CS2's input path.
-    local function counter_axis(speed)
-        if speed > 15 then return -450 end
-        if speed < -15 then return 450 end
-        return 0
+    -- Apply maximum air-control directly opposite the horizontal velocity vector.
+    -- Normalize first so diagonal braking is not skewed by two independent full-scale axes.
+    local fmove, smove = 0, 0
+    if speed > 5 then
+        fmove = -rel_f / speed * 450
+        smove = -rel_s / speed * 450
     end
-    local fmove, smove = counter_axis(rel_f), counter_axis(rel_s)
     local okf = pcall(function() cmd:SetForwardMove(fmove) end)
     if not okf then pcall(function() cmd.forwardmove = fmove end) end
     local oks = pcall(function() cmd:SetSideMove(smove) end)
     if not oks then pcall(function() cmd.sidemove = smove end) end
     AS.active = true
-    as_debug("counter-steering", string.format("vel=(%.1f, %.1f) cmd=(%.0f, %.0f)", rel_f, rel_s, fmove, smove))
+    as_debug("counter-steering", string.format("speed=%.1f rel=(%.1f, %.1f) cmd=(%.0f, %.0f)", speed, rel_f, rel_s, fmove, smove))
 end
 
 local function as_pause(ticks)
