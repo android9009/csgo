@@ -806,6 +806,7 @@ end
 
 -- Forward declarations for functions defined in inner do..end block below
 local buybot_exec
+local air_stop_pre_move
 local air_stop_target
 local rg_auto_refresh, logs_on_event, draw_screen_logs
 local log_player_name, log_is_local_userid
@@ -2205,7 +2206,7 @@ AIR_STOP_SHOT_DELAY = 8
 AIR_STOP_KILL_DELAY = 14
 AIR_STOP_RESTORE_TICKS = 6
 
--- Separate Air Stop autowall. Duck Peek keeps using its original get_aw_damage().
+-- Air Stop target fallback bounds (Ragebot target callback takes priority).
 AIR_STOP_AIM_FOV = 6
 AIR_STOP_MAX_RANGE = 4096
 
@@ -2458,7 +2459,7 @@ local function as_velocity(lp)
 end
 
 
-local function as_enemy_in_shot_cone(lp)
+local function as_enemy_in_shot_cone(lp, cmd)
     local my = origin_of(lp)
     if not my then return false end
 
@@ -2495,7 +2496,8 @@ local function as_enemy_in_shot_cone(lp)
 
     local myteam = field_int(lp, "m_iTeamNum")
     local from = Vector3(my.x, my.y, (my.z or 0) + STAND_EYE_Z)
-    local view_yaw, view_pitch = pre_va.y or 0, pre_va.x or 0
+    local view = cmd:GetViewAngles()
+    local view_yaw, view_pitch = view.y or 0, view.x or 0
     for i = 1, #candidates do
         local e = candidates[i]
         local team = field_int(e, "m_iTeamNum")
@@ -2575,7 +2577,7 @@ local function as_air_stop(cmd, lp)
 
     -- Engage whenever an enemy hitbox is tightly aligned with the view, even through cover.
     -- Duck Peek Assist retains its separate visibility-based target check.
-    if not as_enemy_in_shot_cone(lp) then
+    if not as_enemy_in_shot_cone(lp, cmd) then
         as_debug("no enemy in shot cone", "players ESP=" .. tostring(#esp_targets))
         as_auto_restore(); as_release(true); as_keep_restore(); return
     end
@@ -2588,7 +2590,8 @@ local function as_air_stop(cmd, lp)
         as_release(false); return
     end
 
-    local yaw = math.rad(pre_va.y or 0)
+    local final_va = cmd:GetViewAngles()
+    local yaw = math.rad(final_va.y or 0)
     local fx, fy = math.cos(yaw), math.sin(yaw)
     -- Source right-vector at yaw 0 points toward +Y; the previous basis was inverted.
     local rx, ry = -math.sin(yaw), math.cos(yaw)
@@ -2623,20 +2626,6 @@ local function pre_move(cmd)
 
 	-- Read current active weapon Min Damage silently. No text/logs.
 	pcall(as_update_min_damage)
-
-	-- Air Stop is independent of AA master. It uses Duck Peek Assist enemy check.
-	do
-		local alp = entities.GetLocalPlayer()
-		local alive = false
-		if alp then pcall(function() alive = alp:IsAlive() end) end
-		if alive then
-			local ok, err = pcall(as_air_stop, cmd, alp)
-			if not ok then as_debug("runtime error", err) end
-		else
-			as_debug("dead or no local player")
-			as_auto_restore(); as_release(false)
-		end
-	end
 
 	-- duck peek assist (bind held). stay crouched, and only stand to peek when
 	-- the cheat sees a target (enemy on screen) but we haven't been able to fire
@@ -3051,6 +3040,19 @@ local function pre_move(cmd)
 	cur_yaw = wrap180(va.y)
 	cur_target = has_target
 	cmd:SetViewAngles(va)
+end
+
+air_stop_pre_move = function(cmd)
+	local lp = entities.GetLocalPlayer()
+	local alive = false
+	if lp then pcall(function() alive = lp:IsAlive() end) end
+	if alive then
+		local ok, err = pcall(as_air_stop, cmd, lp)
+		if not ok then as_debug("runtime error", err) end
+	else
+		as_debug("dead or no local player")
+		as_auto_restore(); as_release(false)
+	end
 end
 
 -- ============================================================
@@ -3792,6 +3794,7 @@ pcall(function() client.AllowListener("vote_failed") end)
 -- callbacks
 -- ============================================================
 callbacks.Register("PreMove", "aa_premove", pre_move)
+callbacks.Register("PreMove", "aa_air_stop", air_stop_pre_move)
 callbacks.Register("AimbotTarget", "aa_air_stop_target", function(target)
 	air_stop_target = target
 end)
@@ -3830,6 +3833,7 @@ end)
 -- ============================================================
 callbacks.Register("Unload", "osnova_aa_unload", function()
     pcall(function() callbacks.Unregister("PreMove", "aa_premove") end)
+    pcall(function() callbacks.Unregister("PreMove", "aa_air_stop") end)
     pcall(function() callbacks.Unregister("AimbotTarget", "aa_air_stop_target") end)
     pcall(function() callbacks.Unregister("Draw", "aa_draw") end)
     pcall(function() callbacks.Unregister("Draw", "osnova_viewmodel") end)
