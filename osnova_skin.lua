@@ -13,7 +13,8 @@ local floor = math.floor
 
 local off = {}
 
-local DUMPER = "https://raw.githubusercontent.com/a2x/cs2-dumper/main/output/"
+-- Pinned to cs2-dumper commit 1ad41d1 (build 14201, 2026-12-08).
+local DUMPER = "https://raw.githubusercontent.com/a2x/cs2-dumper/1ad41d1083489663dfba419a0ca06cb2f9e27e96/output/"
 
 local FIELDS = {
     m_pWeaponServices      = "m_pWeaponServices",
@@ -67,9 +68,33 @@ pcall(function()
         if v then off[key] = v end
     end
 end)
-off.m_szWorldModel = 48
-off.m_modelState = off.m_modelState or 336
-off.m_hModel     = off.m_hModel     or 160
+-- Static fallbacks from a2x/cs2-dumper build 14201 (2026-12-08).
+-- The fetched client_dll.json remains preferred for schema fields.
+local BUILD_14201_FIELDS = {
+    m_pWeaponServices = 0x12F0, m_hMyWeapons = 0x48, m_hActiveWeapon = 0x60,
+    m_AttributeManager = 0x1290, m_Item = 0x50, m_pGameSceneNode = 0x330,
+    m_modelState = 0x140, m_hModel = 0xA0, m_nSubclassID = 0x380,
+    m_iTeamNum = 0x3E7, m_iHealth = 0x34C, m_lifeState = 0x354,
+    m_hOwnerEntity = 0x520, m_hPlayerPawn = 0x92C, m_steamID = 0x788,
+    m_iItemDefinitionIndex = 0x1BA, m_bRestoreCustomMat = 0x1B8,
+    m_iEntityQuality = 0x1BC, m_iItemIDLow = 0x1D4, m_iItemIDHigh = 0x1D0,
+    m_iAccountID = 0x1D8, m_OriginalOwnerXuidLow = 0x18A0,
+    m_bInitialized = 0x1E8, m_bDisallowSOC = 0x1E9,
+    m_AttributeList = 0x208, m_Attributes = 0x8,
+    m_nFallbackPaintKit = 0x18A8, m_nFallbackSeed = 0x18AC,
+    m_flFallbackWear = 0x18B0, m_nFallbackStatTrak = 0x18B4,
+    m_EconGloves = 0x17A0, m_bNeedToReApplyGloves = 0x179D,
+}
+for key, value in pairs(BUILD_14201_FIELDS) do
+    if off[key] == nil then off[key] = value end
+end
+off.m_szWorldModel = 40
+
+-- The engine2 signature is preferred; these fallbacks are build-14201 RVAs/field offsets.
+off.dwEntityList = off.dwEntityList or 0x27145B0
+off.dwLocalPlayerController = off.dwLocalPlayerController or 0x2536300
+off.dwNetworkGameClient = off.dwNetworkGameClient or 0x9AFB70
+off.dwNetworkGameClient_signOnState = 0x230
 
 local function r_u8 (a) return ffi.cast("uint8_t*",  a)[0] end
 local function r_u16(a) return ffi.cast("uint16_t*", a)[0] end
@@ -107,12 +132,10 @@ end
 do
     local cb = mem.GetModuleBase("client.dll")
     local eb = mem.GetModuleBase("engine2.dll")
-    off.dwEntityList            = sig_rva(cb, "client.dll",  "48 89 0D ?? ?? ?? ?? E9 ?? ?? ?? ?? CC", 7)
-    off.dwLocalPlayerController = sig_rva(cb, "client.dll",  "48 8B 05 ?? ?? ?? ?? 41 89 BE", 7)
-    off.dwNetworkGameClient     = sig_rva(eb, "engine2.dll", "48 89 3D ?? ?? ?? ?? FF 87", 7)
-    -- build 14165 dump does not include the old signOnState displacement pattern.
-    -- Leave nil so in_game() skips this optional gate instead of using a stale signature.
-    off.dwNetworkGameClient_signOnState = nil
+    off.dwEntityList            = sig_rva(cb, "client.dll",  "48 89 0D ?? ?? ?? ?? E9 ?? ?? ?? ?? CC", 7) or off.dwEntityList
+    off.dwLocalPlayerController = sig_rva(cb, "client.dll",  "48 8B 05 ?? ?? ?? ?? 41 89 BE", 7) or off.dwLocalPlayerController
+    off.dwNetworkGameClient     = sig_rva(eb, "engine2.dll", "48 89 3D ?? ?? ?? ?? FF 87", 7) or off.dwNetworkGameClient
+    -- Build-14201 signOnState field offset is initialized above from the latest available dumper output.
     if not off.dwLocalPlayerController or not off.dwEntityList or not off.m_hMyWeapons then
         -- silent
     else
@@ -155,17 +178,30 @@ local sig = {
     set_mesh_mask  = "48 89 5C 24 ? 48 89 74 24 ? 57 48 83 EC ? 48 8D 99 ? ? ? ? 48 8B 71", -- CSkeletonInstance mesh mask
     regen_skins    = "48 83 EC ? E8 ? ? ? ? 48 85 C0 0F 84 ? ? ? ? 48 8B 10",            -- regenerate custom skins
 }
--- build 14165: raw CBodyComponent::SetBodyGroup / SetBodygroup entry.
--- Old code resolved an E8 call-site; the current dump exposes the function start directly.
-local SBG_SIG = "85 D2 0F 88 ? ? ? ? 55 53 56 41 56 48 8B EC 48 83 EC 78"
+-- Keep both forms: the direct-entry signature is version-sensitive; the call-site
+-- fallback was found once in the supplied client.dll snapshot (2026-11-24).
+-- That snapshot is older than dumper build 14201, so this call-site is not claimed
+-- as verified for the latest game build.
+local SBG_ENTRY_SIG = "85 D2 0F 88 ? ? ? ? 55 53 56 41 56 48 8B EC 48 83 EC 78"
+local SBG_CALL_SIG = "E8 ? ? ? ? EB 0C 48 8B CF"
 local fn, fnptr = {}, {}
 local function resolve()
     for name, pattern in pairs(sig) do
         if not fn[name] then local a = mem.FindPattern(DLL, pattern); if a and a ~= 0 then fn[name] = a end end
     end
     if not fn.set_body_group then
-        local a = mem.FindPattern(DLL, SBG_SIG)
-        if a and a ~= 0 then fn.set_body_group = a end
+        local a = mem.FindPattern(DLL, SBG_ENTRY_SIG)
+        if a and a ~= 0 then
+            fn.set_body_group = a
+        else
+            local call = mem.FindPattern(DLL, SBG_CALL_SIG)
+            if call and call ~= 0 then
+                call = tonumber(call)
+                if r_u8(call) == 0xE8 then
+                    fn.set_body_group = call + 5 + r_i32(call + 1)
+                end
+            end
+        end
     end
     if fn.set_model       and not fnptr.set_model       then fnptr.set_model       = ffi.cast("void(*)(void*, const char*)", fn.set_model) end
     if fn.update_subclass and not fnptr.update_subclass then fnptr.update_subclass = ffi.cast("void(*)(void*)",              fn.update_subclass) end

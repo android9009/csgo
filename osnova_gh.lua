@@ -807,7 +807,18 @@ local function osnova_movement_feature_enabled()
     return (not ui.features) or ui.features.movement ~= false
 end
 
-local WD = { off = { dwEntityList = 38696576, dwLocalPlayerController = 36832624, m_hPlayerPawn = 2316, m_pWeaponServices = 4576, m_hActiveWeapon = 96, m_AttributeManager = 4480, m_Item = 80, m_iItemDefinitionIndex = 442 }, ready = false, tried = false }
+-- Schema/global offsets from a2x/cs2-dumper build 14201 (2026-12-08).
+-- m_hActiveWeapon, m_Item, and m_iItemDefinitionIndex are unchanged in this dump.
+local WD = { off = {
+    dwEntityList = 0x27145B0,
+    dwLocalPlayerController = 0x2536300,
+    m_hPlayerPawn = 0x92C,
+    m_pWeaponServices = 0x12F0,
+    m_hActiveWeapon = 0x60,
+    m_AttributeManager = 0x1290,
+    m_Item = 0x50,
+    m_iItemDefinitionIndex = 0x1BA,
+}, ready = false, tried = false }
 
 local function wd_setup()
     if WD.tried then return end

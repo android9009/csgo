@@ -152,10 +152,9 @@ do
 		]] end)
 
 		local IDX_COUNT, IDX_LIST = 10, 11
-		local TARGETS = {
-			{ rva = 0x13F050, steal = 17 },             -- GetPingToDataCenter
-			{ rva = 0x13EBB0, steal = 15, call = 10 },  -- GetDirectPingToPOP
-		}
+		-- Disabled: these old RVAs targeted a 2026-09-29 steamnetworkingsockets.dll.
+		-- No matching build-14201 module/signatures are available to verify safe patch sites.
+		local TARGETS = {}
 		local DLL  = "steamnetworkingsockets.dll"
 		local ACCS = { "SteamNetworkingUtils_LibV4", "SteamNetworkingUtils_LibV3", "SteamNetworkingUtils_LibV2" }
 
@@ -555,11 +554,13 @@ do
 	local VOFF = {}
 	pcall(function()
 		local CAPI = rawget(_G, "AWCHANGER_API") or {}
-		VOFF.dwEntityList = CAPI.offsets and CAPI.offsets.dwEntityList
-		VOFF.dwLocalPlayerController = CAPI.offsets and CAPI.offsets.dwLocalPlayerController
+        -- Fallback offsets from a2x/cs2-dumper build 14201 (2026-12-08);
+        -- standalone AA does not require osnova_skin.lua to provide AWCHANGER_API.
+        VOFF.dwEntityList = (CAPI.offsets and CAPI.offsets.dwEntityList) or 0x27145B0
+        VOFF.dwLocalPlayerController = (CAPI.offsets and CAPI.offsets.dwLocalPlayerController) or 0x2536300
 	end)
 	pcall(function()
-		local j = http.Get("https://raw.githubusercontent.com/a2x/cs2-dumper/main/output/client_dll.json")
+		local j = http.Get("https://raw.githubusercontent.com/a2x/cs2-dumper/1ad41d1083489663dfba419a0ca06cb2f9e27e96/output/client_dll.json")
 		VOFF.m_iszPlayerName = j and tonumber(j:match('"m_iszPlayerName"%s*:%s*(%d+)')) or nil
 	end)
 
@@ -980,6 +981,10 @@ end
 -- Region box position from user: x=383, y=275, width=350.
 local RGBOX = gui.Groupbox(REGIONTAB, "Region Changer", 383, 275, 350, 200)
 g.rg_enable = gui.Checkbox(RGBOX, "misc_region_enable", "Enabled", false)
+if not RG.ok then
+    pcall(function() g.rg_enable:SetDisabled(true) end)
+    pcall(function() g.rg_enable:SetDescription("Temporarily disabled: current module patch signatures are not verified for build 14201.") end)
+end
 g.rg_region = gui.Combobox(RGBOX, "misc_region_select", "Region", unpack(rg_options()))
 g.rg_penalty = gui.Slider(RGBOX, "misc_region_penalty", "Ping Penalty", 200, 50, 250, 1)
 g.rg_minimize = gui.Checkbox(RGBOX, "misc_region_minimize", "Minimize Selected Ping", true)
@@ -1114,11 +1119,12 @@ do
 	local DLL = "client.dll"
 	local CAPI = rawget(_G, "AWCHANGER_API") or {}
 	local hoff = {}
-	hoff.dwEntityList = CAPI.offsets and CAPI.offsets.dwEntityList
-	hoff.dwLocalPlayerController = CAPI.offsets and CAPI.offsets.dwLocalPlayerController
+    -- Same build-14201 fallback for standalone AA mode.
+    hoff.dwEntityList = (CAPI.offsets and CAPI.offsets.dwEntityList) or 0x27145B0
+    hoff.dwLocalPlayerController = (CAPI.offsets and CAPI.offsets.dwLocalPlayerController) or 0x2536300
 
 	pcall(function()
-		local j = http.Get("https://raw.githubusercontent.com/a2x/cs2-dumper/main/output/client_dll.json")
+		local j = http.Get("https://raw.githubusercontent.com/a2x/cs2-dumper/1ad41d1083489663dfba419a0ca06cb2f9e27e96/output/client_dll.json")
 		hoff.m_iszPlayerName = j and tonumber(j:match('"m_iszPlayerName"%s*:%s*(%d+)')) or nil
 	end)
 
