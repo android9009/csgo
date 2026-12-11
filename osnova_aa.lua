@@ -1084,9 +1084,8 @@ local function rg_options()
 	for i = 1, #RG.names do t[#t + 1] = RG.names[i] end
 	return t
 end
--- Keep the box aligned to the left content edge and beneath the Movement section.
--- Coordinates/size are matched to the visible menu panel so the controls stay in one column.
-local RGBOX = gui.Groupbox(REGIONTAB, "Region Changer", 16, 370, 436, 190)
+-- Align beneath the right-hand Movement column, matching its left edge and width.
+local RGBOX = gui.Groupbox(REGIONTAB, "Region Changer", 476, 370, 436, 190)
 g.rg_enable = gui.Checkbox(RGBOX, "misc_region_enable", "Enabled", false)
 if not RG.ok then
     pcall(function() g.rg_enable:SetDisabled(true) end)
