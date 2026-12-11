@@ -1171,8 +1171,8 @@ g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -10, 10, 0.1)
 g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -10, 10, 0.1)
 g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -10, 10, 0.1)
 
--- 0 = 1.30; диапазон 0.10–1.00 соответствует aspect 0.50–1.00.
-g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio (0 = 1.30)", 0, 0, 2.5, 0.01)
+-- 0 = default aspect 1.33; диапазон 0.10–1.00 соответствует aspect 0.50–1.00.
+g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio (0 = 1.33)", 0, 0, 2.5, 0.01)
 
 -- Native OverrideView detour, without calling Lua on the rendering thread.
 -- Verified against the client.dll in "cs2 file": CViewSetup fov +0x498,
@@ -1299,10 +1299,10 @@ function ASPECT.sync(value)
 		if not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(err)) ASPECT.warned = true end
 		return
 	end
-	-- Zero is an explicit reset to 1.30, not a disabled hook or last value.
+	-- Zero is an explicit reset to 1.33, not a disabled hook or last value.
 	local aspect
 	if value <= 0 then
-		aspect = 1.30
+		aspect = 1.33
 	elseif value < 1.0 then
 		-- 0.10 maps to 0.50; 1.00 remains 1.00. Values below 0.10
 		-- use the same minimum instead of the ineffective 0.01–0.49 range.
