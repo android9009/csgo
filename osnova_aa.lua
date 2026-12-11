@@ -2581,8 +2581,16 @@ local function as_air_stop(cmd, lp)
     -- Engage whenever an enemy hitbox is tightly aligned with the view, even through cover.
     -- Duck Peek Assist retains its separate visibility-based target check.
     if not as_enemy_in_shot_cone(lp, cmd) then
-        as_debug("no enemy in shot cone", "players ESP=" .. tostring(#esp_targets))
-        as_auto_restore(); as_release(true); as_keep_restore(); return
+        -- Keep the brake engaged briefly after acquiring a target. Aim/AA can
+        -- move the view off the target between ticks; dropping the brake on
+        -- that single miss makes the player carry most of their air velocity.
+        local now_tick = globals.TickCount()
+        if not AS.brake_until or now_tick > AS.brake_until then
+            as_debug("no enemy in shot cone", "players ESP=" .. tostring(#esp_targets))
+            as_auto_restore(); as_release(true); as_keep_restore(); return
+        end
+    else
+        AS.brake_until = globals.TickCount() + 16
     end
 
     as_auto_off()
