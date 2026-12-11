@@ -806,7 +806,6 @@ end
 
 -- Forward declarations for functions defined in inner do..end block below
 local buybot_exec
-local scope_effect_sync, scope_effect_restore
 local rg_auto_refresh, logs_on_event, draw_screen_logs
 local log_player_name, log_is_local_userid
 local ASPECT -- separate no-checkbox aspect ratio control
@@ -1065,120 +1064,6 @@ local native_duck
 pcall(function()
 	native_duck = find_child(gui.Reference("Ragebot", "Main"), "Duck Peek assist")
 end)
-
--- Keep the native scope-removal options aligned with Custom Scope while it is active.
-local scope_effect_state = { active = false, lookup_tick = -1000000, warned = false }
-local function find_scope_effect_controls()
-	local roots = {}
-	for _, path in ipairs({
-		{"MENU"}, {"Visuals"}, {"Visuals", "World"},
-		{"Visuals", "World", "Extra"}, {"Visuals", "World", "Effects"}, {"World"}
-	}) do
-		local root
-		pcall(function() root = gui.Reference(unpack(path)) end)
-		if root then roots[#roots + 1] = root end
-	end
-	local no_scope, no_overlay, visited, candidates = nil, nil, {}, {}
-	local candidate_seen = {}
-	local function scan(node, depth)
-		if not node or depth > 20 or visited[tostring(node)] then return end
-		visited[tostring(node)] = true
-		local labels = {}
-		for _, method in ipairs({"GetName", "GetLabel", "GetString"}) do
-			pcall(function()
-				local v = node[method](node)
-				if type(v) == "string" then labels[#labels + 1] = v:lower() end
-			end)
-		end
-		for _, label in ipairs(labels) do
-			local flat = label:gsub("[^%w]", "")
-			if (label:find("scope", 1, true) or label:find("effect", 1, true)) and not candidate_seen[label] then
-				candidate_seen[label] = true
-				candidates[#candidates + 1] = label
-			end
-			if not no_overlay and (label == "no scope overlay" or flat:find("noscopeoverlay", 1, true) or label:find("no_scope_overlay", 1, true)) then no_overlay = node end
-			if not no_scope and not label:find("overlay", 1, true) and (label == "no scope" or flat:find("noscope", 1, true) or label:find("no_scope", 1, true)) then no_scope = node end
-		end
-		pcall(function() for child in node:Children() do scan(child, depth + 1) end end)
-	end
-	for _, root in ipairs(roots) do scan(root, 0); if no_scope and no_overlay then break end end
-	return no_scope, no_overlay, candidates
-end
-
-local SCOPE_NO_SCOPE_KEY = "esp.other.noscope"
-local SCOPE_NO_OVERLAY_KEY = "esp.other.noscopeoverlay"
-
-scope_effect_restore = function()
-	local st = scope_effect_state
-	if not st.active then return end
-	if st.use_refs then
-		pcall(function() st.no_scope:SetValue(st.no_scope_value) end)
-		pcall(function() st.no_overlay:SetValue(st.no_overlay_value) end)
-	else
-		pcall(function() gui.SetValue(SCOPE_NO_SCOPE_KEY, st.no_scope_value) end)
-		pcall(function() gui.SetValue(SCOPE_NO_OVERLAY_KEY, st.no_overlay_value) end)
-	end
-	pcall(function() if st.no_scope then st.no_scope:SetDisabled(false) end end)
-	pcall(function() if st.no_overlay then st.no_overlay:SetDisabled(false) end end)
-	st.active = false
-	st.result_reported = false
-end
-
-scope_effect_sync = function()
-	local st = scope_effect_state
-	local custom_on = g.scope_enable:GetValue()
-	if not st.started then
-		st.started = true
-		pcall(print, "[osnova] Scope sync callback active; Custom Scope=" .. tostring(custom_on))
-	end
-	if not custom_on then scope_effect_restore(); return end
-	if not st.active then
-		local candidates
-		st.no_scope, st.no_overlay, candidates = find_scope_effect_controls()
-		local ok1, value1, ok2, value2
-		if st.no_scope and st.no_overlay then
-			ok1, value1 = pcall(function() return st.no_scope:GetValue() end)
-			ok2, value2 = pcall(function() return st.no_overlay:GetValue() end)
-		else
-			ok1, value1 = pcall(gui.GetValue, SCOPE_NO_SCOPE_KEY)
-			ok2, value2 = pcall(gui.GetValue, SCOPE_NO_OVERLAY_KEY)
-		end
-		if not ok1 or not ok2 or value1 == nil or value2 == nil then
-			if not st.warned then
-				st.warned = true
-				pcall(print, "[osnova] Scope lookup failed: values=" .. tostring(value1) .. "/" .. tostring(value2)
-					.. " GUI candidates=" .. table.concat(candidates or {}, " | "))
-			end
-			return
-		end
-		st.no_scope_value, st.no_overlay_value = value1, value2
-		st.use_refs = st.no_scope ~= nil and st.no_overlay ~= nil
-		st.active = true
-	end
-	local set1, set2
-	if st.use_refs then
-		set1 = pcall(function() st.no_scope:SetValue(true) end)
-		set2 = pcall(function() st.no_overlay:SetValue(false) end)
-	else
-		set1 = pcall(gui.SetValue, SCOPE_NO_SCOPE_KEY, true)
-		set2 = pcall(gui.SetValue, SCOPE_NO_OVERLAY_KEY, false)
-	end
-	pcall(function() if st.no_scope then st.no_scope:SetDisabled(true) end end)
-	pcall(function() if st.no_overlay then st.no_overlay:SetDisabled(true) end end)
-	if not st.result_reported then
-		st.result_reported = true
-		local read1, value1, read2, value2
-		if st.use_refs then
-			read1, value1 = pcall(function() return st.no_scope:GetValue() end)
-			read2, value2 = pcall(function() return st.no_overlay:GetValue() end)
-		else
-			read1, value1 = pcall(gui.GetValue, SCOPE_NO_SCOPE_KEY)
-			read2, value2 = pcall(gui.GetValue, SCOPE_NO_OVERLAY_KEY)
-		end
-		pcall(print, "[osnova] Scope sync set=" .. tostring(set1) .. "/" .. tostring(set2)
-			.. " read=" .. tostring(read1 and value1) .. "/" .. tostring(read2 and value2))
-	end
-end
 
 -- ============================================================
 -- screen logs / hitlogs
@@ -3886,14 +3771,6 @@ pcall(function() client.AllowListener("vote_failed") end)
 -- callbacks
 -- ============================================================
 callbacks.Register("PreMove", "aa_premove", pre_move)
-callbacks.Register("Draw", "aa_scope_effect_sync", function()
-	local ok, err = pcall(scope_effect_sync)
-	if not ok then
-		local detail = tostring(err)
-		pcall(function() detail = debug.traceback(detail, 2) end)
-		pcall(print, "[osnova] Scope sync runtime error: " .. detail)
-	end
-end)
 callbacks.Register("Draw", "aa_draw", on_draw)
 callbacks.Register("Draw", "osnova_viewmodel", function()
 	local ok, err = pcall(function()
@@ -3928,9 +3805,7 @@ end)
 -- Unload: чистим всё при выгрузке скрипта
 -- ============================================================
 callbacks.Register("Unload", "osnova_aa_unload", function()
-    pcall(scope_effect_restore)
     pcall(function() callbacks.Unregister("PreMove", "aa_premove") end)
-    pcall(function() callbacks.Unregister("Draw", "aa_scope_effect_sync") end)
     pcall(function() callbacks.Unregister("Draw", "aa_draw") end)
     pcall(function() callbacks.Unregister("Draw", "osnova_viewmodel") end)
     pcall(function() callbacks.Unregister("DrawESP", "aa_esp") end)
