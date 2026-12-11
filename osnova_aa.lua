@@ -806,6 +806,7 @@ end
 
 -- Forward declarations for functions defined in inner do..end block below
 local buybot_exec
+local scope_effect_sync, scope_effect_restore
 local rg_auto_refresh, logs_on_event, draw_screen_logs
 local log_player_name, log_is_local_userid
 local ASPECT -- separate no-checkbox aspect ratio control
@@ -1102,7 +1103,7 @@ end
 local SCOPE_NO_SCOPE_KEY = "esp.other.noscope"
 local SCOPE_NO_OVERLAY_KEY = "esp.other.noscopeoverlay"
 
-local function scope_effect_restore()
+scope_effect_restore = function()
 	local st = scope_effect_state
 	if not st.active then return end
 	pcall(function() gui.SetValue(SCOPE_NO_SCOPE_KEY, st.no_scope_value) end)
@@ -1113,7 +1114,7 @@ local function scope_effect_restore()
 	st.result_reported = false
 end
 
-local function scope_effect_sync()
+scope_effect_sync = function()
 	local st = scope_effect_state
 	local custom_on = g.scope_enable:GetValue()
 	if not st.started then
