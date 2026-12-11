@@ -3705,7 +3705,6 @@ end
 -- ============================================================
 function on_draw()
 	draw_custom_scope()
-	pcall(scope_effect_sync)
 	draw_screen_logs()
 	rg_sync()
 
@@ -3855,6 +3854,10 @@ pcall(function() client.AllowListener("vote_failed") end)
 -- callbacks
 -- ============================================================
 callbacks.Register("PreMove", "aa_premove", pre_move)
+callbacks.Register("Draw", "aa_scope_effect_sync", function()
+	local ok, err = pcall(scope_effect_sync)
+	if not ok then pcall(print, "[osnova] Scope sync runtime error: " .. tostring(err)) end
+end)
 callbacks.Register("Draw", "aa_draw", on_draw)
 callbacks.Register("Draw", "osnova_viewmodel", function()
 	local ok, err = pcall(function()
@@ -3891,6 +3894,7 @@ end)
 callbacks.Register("Unload", "osnova_aa_unload", function()
     pcall(scope_effect_restore)
     pcall(function() callbacks.Unregister("PreMove", "aa_premove") end)
+    pcall(function() callbacks.Unregister("Draw", "aa_scope_effect_sync") end)
     pcall(function() callbacks.Unregister("Draw", "aa_draw") end)
     pcall(function() callbacks.Unregister("Draw", "osnova_viewmodel") end)
     pcall(function() callbacks.Unregister("DrawESP", "aa_esp") end)
