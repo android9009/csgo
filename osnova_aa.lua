@@ -2205,9 +2205,8 @@ AIR_STOP_KILL_DELAY = 14
 AIR_STOP_RESTORE_TICKS = 6
 
 -- Separate Air Stop autowall. Duck Peek keeps using its original get_aw_damage().
-AIR_STOP_MIN_DAMAGE = 88
-AIR_STOP_MAX_WALL_SPAN = 48 -- rejects wall + gap + second wall baits
-AIR_STOP_WALL_EXIT_EPS = 6
+AIR_STOP_AIM_FOV = 6
+AIR_STOP_MAX_RANGE = 4096
 
 local AS = {
     active = false,
@@ -2458,82 +2457,12 @@ local function as_velocity(lp)
 end
 
 
-local function as_trace_line(a, b)
-    local tr = nil
-    pcall(function()
-        tr = engine.TraceLine(a, b)
-    end)
-    return tr
-end
-
-local function as_trace_reaches_enemy_or_end(tr, enemy)
-    if not tr then return false end
-    if tr.entity and same_entity(tr.entity, enemy) then return true end
-    if tr.fraction and tr.fraction > 0.97 then return true end
-    return false
-end
-
-local function as_point_along(from, dir, dist)
-    return Vector3(
-        (from.x or 0) + dir.x * dist,
-        (from.y or 0) + dir.y * dist,
-        (from.z or 0) + dir.z * dist
-    )
-end
-
-local function as_get_aw_damage(from, to, enemy)
-    -- Air Stop-only safer pseudo-autowall.
-    -- Duck Peek Assist still uses get_aw_damage() above.
-    -- This rejects cases where first wall is penetrable but another wall remains behind it.
-    local total_dist = dist3d(from, to)
-    if total_dist <= 1 then return 0 end
-
-    local dir = {
-        x = ((to.x or 0) - (from.x or 0)) / total_dist,
-        y = ((to.y or 0) - (from.y or 0)) / total_dist,
-        z = ((to.z or 0) - (from.z or 0)) / total_dist,
-    }
-
-    local tr = as_trace_line(from, to)
-    if as_trace_reaches_enemy_or_end(tr, enemy) then
-        return 100
-    end
-
-    if not tr or not tr.endpos then return 0 end
-
-    -- Reverse trace estimates the exit side of the obstructing material.
-    -- If there is wall + air gap + second wall, this span becomes too large.
-    local rev = as_trace_line(to, from)
-    if not rev or not rev.endpos then return 0 end
-
-    local wall_span = dist3d(tr.endpos, rev.endpos)
-    if wall_span <= 0 or wall_span > AIR_STOP_MAX_WALL_SPAN then
-        return 0
-    end
-
-    -- After the estimated wall exit, trace again to enemy.
-    -- If another wall remains, reject the bait.
-    local hit_dist = dist3d(from, tr.endpos)
-    local exit_dist = hit_dist + wall_span + AIR_STOP_WALL_EXIT_EPS
-    if exit_dist >= total_dist then return 0 end
-
-    local exit_point = as_point_along(from, dir, exit_dist)
-    local after = as_trace_line(exit_point, to)
-    if not as_trace_reaches_enemy_or_end(after, enemy) then
-        return 0
-    end
-
-    local dmg = 100 - wall_span * 0.25
-    if dmg < 0 then dmg = 0 end
-    if dmg > 100 then dmg = 100 end
-    return dmg
-end
-
-local function as_enemy_hittable_standing(lp)
+local function as_enemy_in_shot_cone(lp)
     local my = origin_of(lp)
     if not my then return false end
 
-    -- Do not rely only on DrawESP: it can be empty when ESP is disabled or hidden.
+    -- Target geometry only: do not require an unobstructed trace. This lets the
+    -- stop engage on a likely wallbang target when the crosshair is already on it.
     local candidates, seen = {}, {}
     local function add_candidate(e)
         if not e or e == lp then return end
@@ -2553,18 +2482,24 @@ local function as_enemy_hittable_standing(lp)
 
     local myteam = field_int(lp, "m_iTeamNum")
     local from = Vector3(my.x, my.y, (my.z or 0) + STAND_EYE_Z)
-
+    local view_yaw, view_pitch = pre_va.y or 0, pre_va.x or 0
     for i = 1, #candidates do
         local e = candidates[i]
-        if e and e ~= lp then
-            local team = field_int(e, "m_iTeamNum")
-            if not (myteam ~= 0 and team ~= 0 and team == myteam) then
-                for _, hb in ipairs(DUCK_BONES) do
-                    local pos = nil
-                    pcall(function() pos = e:GetHitboxPosition(hb) end)
-                    if pos then
-                        local dmg = as_get_aw_damage(from, pos, e)
-                        if dmg >= AIR_STOP_MIN_DAMAGE then
+        local team = field_int(e, "m_iTeamNum")
+        if not (myteam ~= 0 and team ~= 0 and team == myteam) then
+            for _, hb in ipairs(DUCK_BONES) do
+                local pos
+                pcall(function() pos = e:GetHitboxPosition(hb) end)
+                if pos then
+                    local dx, dy, dz = pos.x - from.x, pos.y - from.y, pos.z - from.z
+                    local flat = math.sqrt(dx * dx + dy * dy)
+                    local dist = math.sqrt(flat * flat + dz * dz)
+                    if dist > 1 and dist <= AIR_STOP_MAX_RANGE then
+                        local target_yaw = math.deg(math.atan2(dy, dx))
+                        local target_pitch = math.deg(math.atan2(-dz, flat))
+                        local dyaw = (target_yaw - view_yaw + 180) % 360 - 180
+                        local dpitch = target_pitch - view_pitch
+                        if math.sqrt(dyaw * dyaw + dpitch * dpitch) <= AIR_STOP_AIM_FOV then
                             return true
                         end
                     end
@@ -2572,7 +2507,6 @@ local function as_enemy_hittable_standing(lp)
             end
         end
     end
-
     return false
 end
 
@@ -2584,9 +2518,9 @@ local function as_is_scout(lp)
 end
 
 local function as_debug(reason, detail)
+    if AS.debug_reason == reason then return end
+    AS.debug_reason = reason
     local message = tostring(reason) .. (detail and (" | " .. tostring(detail)) or "")
-    if AS.debug_reason == message then return end
-    AS.debug_reason = message
     pcall(print, "[osnova Air Stop] " .. message)
 end
 
@@ -2626,10 +2560,10 @@ local function as_air_stop(cmd, lp)
         as_auto_restore(); as_release(false); as_keep_restore(); return
     end
 
-    -- Air Stop target check uses its own safer autowall.
-    -- Duck Peek Assist still uses the original enemy_hittable_standing().
-    if not as_enemy_hittable_standing(lp) then
-        as_debug("no hittable enemy", "players ESP=" .. tostring(#esp_targets))
+    -- Engage whenever an enemy hitbox is tightly aligned with the view, even through cover.
+    -- Duck Peek Assist retains its separate visibility-based target check.
+    if not as_enemy_in_shot_cone(lp) then
+        as_debug("no enemy in shot cone", "players ESP=" .. tostring(#esp_targets))
         as_auto_restore(); as_release(true); as_keep_restore(); return
     end
 
