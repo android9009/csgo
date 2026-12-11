@@ -812,8 +812,11 @@ end
 
 load_db()
 
+_G.__OSNOVA = _G.__OSNOVA or {}
+_G.__OSNOVA.wb_loaded = true
 callbacks.Register("Draw", "osnova_wb_world", render_wallbang_world)
 callbacks.Register("Unload", "osnova_wb_unload", function()
     if WB and WB.uninstall then pcall(WB.uninstall) end
+    if _G.__OSNOVA then _G.__OSNOVA.wb_loaded = false end
 end)
 

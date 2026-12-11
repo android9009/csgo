@@ -3868,6 +3868,8 @@ callbacks.Register("PreMove", "aa_premove", pre_move)
 callbacks.Register("Draw", "aa_draw", on_draw)
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
+_G.__OSNOVA = _G.__OSNOVA or {}
+_G.__OSNOVA.aa_loaded = true
 callbacks.Register("Unload", "aa_air_stop_unload", function()
 	pcall(function() if AK and AK.enabled then AK.sync(false) end end)
 	as_auto_restore()
@@ -3897,6 +3899,7 @@ callbacks.Register("Unload", "osnova_aa_unload", function()
     local RG = rawget(_G, "RG")
     if RG and RG.uninstall then pcall(RG.uninstall) end
 
+    if _G.__OSNOVA then _G.__OSNOVA.aa_loaded = false end
     _G.__AA = nil
     _G.g = nil
     _G.AK = nil

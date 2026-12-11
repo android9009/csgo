@@ -4462,6 +4462,12 @@ end
 
 callbacks.Register("Unload", "osnova_gh_autothrow_unload", osnova_gh_autothrow_cleanup)
 
+_G.__OSNOVA = _G.__OSNOVA or {}
+_G.__OSNOVA.gh_loaded = true
+callbacks.Register("Unload", "osnova_gh_loader_unload", function()
+    if _G.__OSNOVA then _G.__OSNOVA.gh_loaded = false end
+end)
+
 -- Initialize current locations
 sync_current_locations()
 
