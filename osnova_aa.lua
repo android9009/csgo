@@ -92,17 +92,49 @@ MANUAL = {
 }
 
 -- ============================================================
--- viewmodel offset hook
+-- Viewmodel offsets (runtime convars, restored on unload)
 -- ============================================================
--- DISABLED for build 14165 update.
--- The old code patched a specific E8 call-site. The attached ANDROMEDA dump
--- provides raw CalcViewmodel / CalcViewmodelView signatures, but not that exact
--- call-site. Patching a guessed call would be unsafe, so this feature is no-op
--- until a verified E8 call-site signature is provided.
-local VM = {}
-do
-    function VM.set(on, x, y, z) end
-    function VM.uninstall() end
+-- Use the game's supported viewmodel_offset_* convars rather than patching an
+-- unverified client.dll call site. Snapshot the original values once and put
+-- them back when the script unloads so the script does not leave settings behind.
+local VM = { names = { "viewmodel_offset_x", "viewmodel_offset_y", "viewmodel_offset_z" },
+             original = {}, last = {}, active = false }
+_G.VM = VM
+function VM.set(on, x, y, z)
+    if type(client) ~= "table" or type(client.GetConVar) ~= "function" or type(client.SetConVar) ~= "function" then return end
+    if not VM.active then
+        for i, name in ipairs(VM.names) do
+            local ok, value = pcall(client.GetConVar, name)
+            if ok and value ~= nil then VM.original[i] = tostring(value) end
+        end
+        VM.active = true
+    end
+    if not on then return VM.uninstall() end
+    local values = { x, y, z }
+    for i, name in ipairs(VM.names) do
+        local v = tonumber(values[i]) or 0
+        v = math.max(-10, math.min(10, v))
+        local text = string.format("%.3f", v)
+        if VM.last[i] ~= text then
+            local ok = pcall(client.SetConVar, name, text, true)
+            if ok then VM.last[i] = text end
+        end
+    end
+end
+function VM.uninstall()
+    if not VM.active then return end
+    for i, name in ipairs(VM.names) do
+        if VM.original[i] ~= nil then pcall(client.SetConVar, name, VM.original[i], true) end
+    end
+    VM.active, VM.last = false, {}
+end
+-- Capture at script initialization so the controls can start at the current
+-- game values instead of unexpectedly snapping the viewmodel to zero.
+for i, name in ipairs(VM.names) do
+    pcall(function() VM.original[i] = tostring(client.GetConVar(name)) end)
+end
+local function vm_initial(i)
+    return math.max(-10, math.min(10, tonumber(VM.original[i]) or 0))
 end
 
 -- ============================================================
@@ -1000,12 +1032,12 @@ rg_auto_refresh = function(force)
 	end
 end
 
--- viewmodel offset (Visuals > World > Camera). femka-style: an FFI trampoline
--- on client.dll adds these X/Y/Z offsets to the viewmodel position. always on
--- (0/0/0 = default), no checkbox / FOV.
-g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -30, 30, 0.1)
-g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -30, 30, 0.1)
-g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -30, 30, 0.1)
+-- Viewmodel offsets (Visuals > World > Camera), applied through supported
+-- runtime convars and restored to their starting values when this script unloads.
+-- Clamp/range is -10..10 on each axis; zero retains the game's current default.
+g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", vm_initial(1), -10, 10, 0.1)
+g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", vm_initial(2), -10, 10, 0.1)
+g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", vm_initial(3), -10, 10, 0.1)
 
 -- custom scope overlay. Works independently of AA master. UI is in World > Extra.
 -- Main checkbox has colorpicker. Combo controls which extra settings are shown:
