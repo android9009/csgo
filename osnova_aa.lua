@@ -314,18 +314,13 @@ do
 			int   FlushInstructionCache(void*, void*, size_t);
 		]] end)
 
-		local IDX_COUNT, IDX_LIST = 10, 11
-		-- Disabled: these old RVAs targeted a 2026-09-29 steamnetworkingsockets.dll.
-		-- No matching build-14201 module/signatures are available to verify safe patch sites.
-		local TARGETS = {}
-		local DLL  = "steamnetworkingsockets.dll"
-		local ACCS = { "SteamNetworkingUtils_LibV4", "SteamNetworkingUtils_LibV3", "SteamNetworkingUtils_LibV2" }
-
-		local hmod, base
+		-- LibV4 vtable: GetPingToDataCenter=8, GetPOPCount=10, GetPOPList=11 (0-based).
+		-- This changes only the returned estimate; it cannot guarantee a matchmaking region.
+		local IDX_PING, IDX_COUNT, IDX_LIST = 8, 10, 11
+		local DLL = "steamnetworkingsockets.dll"
+		local ACCS = { "SteamNetworkingUtils_LibV4" }
+		local hmod, utils, vtbl, getCount, getList, pingOrig
 		pcall(function() hmod = f.C.GetModuleHandleA(DLL) end)
-		base = hmod ~= nil and tonumber(f.cast("uintptr_t", hmod)) or nil
-
-		local utils, vtbl, getCount, getList
 		if hmod ~= nil then
 			local acc
 			for _, nm in ipairs(ACCS) do
@@ -342,57 +337,20 @@ do
 					vtbl = f.cast("void***", utils)[0]
 					if vtbl ~= nil then
 						getCount = f.cast("int(*)(void*)", vtbl[IDX_COUNT])
-						getList  = f.cast("int(*)(void*, uint32_t*, int)", vtbl[IDX_LIST])
+						getList = f.cast("int(*)(void*, uint32_t*, int)", vtbl[IDX_LIST])
+						pingOrig = f.cast("int(*)(void*, uint32_t, uint32_t*)", vtbl[IDX_PING])
 					end
 				end)
 			end
 		end
 
-		local function w_u8(a, v)  f.cast("uint8_t*",  a)[0] = v end
-		local function w_i32(a, v) f.cast("int32_t*",  a)[0] = v end
-		local function le64(a, v)  f.cast("uint64_t*", a)[0] = f.cast("uint64_t", v) end
-
-		local function alloc_near(target)
-			local gran = 0x10000
-			local b = target - (target % gran)
-			for i = 1, 0x8000 do
-				local lo = b - i * gran
-				if lo > 0x10000 then
-					local p2 = f.C.VirtualAlloc(f.cast("void*", lo), 64, 0x3000, 0x40)
-					if p2 ~= nil then return p2 end
-				end
-				local p3 = f.C.VirtualAlloc(f.cast("void*", b + i * gran), 64, 0x3000, 0x40)
-				if p3 ~= nil then return p3 end
-			end
-			return nil
-		end
-
-		local hooks, keeps = {}, {}
-
-		local function hookFunc(rva, steal, callOff)
-			if not base then return nil end
-			local T = base + rva
-			local b0 = f.cast("uint8_t*", T)
-			local p2 = alloc_near(T); if p2 == nil then return nil end
-			local TR = tonumber(f.cast("uintptr_t", p2))
-
-			local saved = {}
-			for i = 0, steal - 1 do saved[i] = b0[i]; w_u8(TR + i, b0[i]) end
-
-			if callOff then
-				local relOrig = f.cast("int32_t*", T + callOff + 1)[0]
-				local callTarget = (T + callOff + 5) + relOrig
-				local newRel = callTarget - (TR + callOff + 5)
-				if newRel < -2147483648 or newRel > 2147483647 then return nil end
-				w_i32(TR + callOff + 1, newRel)
-			end
-
-			w_u8(TR + steal, 0xFF); w_u8(TR + steal + 1, 0x25); w_i32(TR + steal + 2, 0)
-			le64(TR + steal + 6, T + steal)
-
-			local orig = f.cast("int(*)(void*, uint32_t, uint32_t*)", f.cast("void*", TR))
-			local cb = f.cast("int(*)(void*, uint32_t, uint32_t*)", function(self, popid, via)
-				local r = orig(self, popid, via)
+		local slotAddr, oldSlot, pingCallback, oldProtect
+		local function install()
+			if not utils or not vtbl or not pingOrig then return false end
+			slotAddr = f.cast("void**", vtbl) + IDX_PING
+			oldSlot = slotAddr[0]
+			pingCallback = f.cast("int(*)(void*, uint32_t, uint32_t*)", function(self, popid, via)
+				local r = pingOrig(self, popid, via)
 				if RG.enabled and r >= 0 and next(RG.allow) ~= nil then
 					if RG.allow[tonumber(popid)] then
 						if RG.minimize then return 1 end
@@ -402,54 +360,39 @@ do
 				end
 				return r
 			end)
-			keeps[#keeps + 1] = cb
-
-			local old = f.new("uint32_t[1]")
-			if f.C.VirtualProtect(f.cast("void*", T), steal, 0x40, old) == 0 then return nil end
-			w_u8(T, 0xFF); w_u8(T + 1, 0x25); w_i32(T + 2, 0); le64(T + 6, tonumber(f.cast("uintptr_t", cb)))
-			for i = 14, steal - 1 do w_u8(T + i, 0x90) end
-			f.C.VirtualProtect(f.cast("void*", T), steal, old[0], old)
-			pcall(function() f.C.FlushInstructionCache(f.C.GetCurrentProcess(), f.cast("void*", T), steal) end)
-
-			hooks[#hooks + 1] = { T = T, saved = saved, steal = steal }
-			return orig
-		end
-
-		local function install()
-			if not base then return false end
-			local any = false
-			for _, t in ipairs(TARGETS) do
-				local o = nil
-				pcall(function() o = hookFunc(t.rva, t.steal, t.call) end)
-				if o then
-					any = true
-					if not RG.ping then RG.ping = o end
-				end
-			end
-			RG.installed = any
-			return any
+			local protect = f.new("uint32_t[1]")
+			if f.C.VirtualProtect(f.cast("void*", slotAddr), f.sizeof("void*"), 0x04, protect) == 0 then return false end
+			oldProtect = protect[0]
+			slotAddr[0] = f.cast("void*", pingCallback)
+			local ignored = f.new("uint32_t[1]")
+			f.C.VirtualProtect(f.cast("void*", slotAddr), f.sizeof("void*"), oldProtect, ignored)
+			RG.ping = pingOrig
+			RG.installed = true
+			return true
 		end
 
 		function RG.uninstall()
-			for _, h in ipairs(hooks) do
+			if slotAddr and oldSlot and pingCallback then
 				pcall(function()
-					local old = f.new("uint32_t[1]")
-					f.C.VirtualProtect(f.cast("void*", h.T), h.steal, 0x40, old)
-					for i = 0, h.steal - 1 do w_u8(h.T + i, h.saved[i]) end
-					f.C.VirtualProtect(f.cast("void*", h.T), h.steal, old[0], old)
-					f.C.FlushInstructionCache(f.C.GetCurrentProcess(), f.cast("void*", h.T), h.steal)
+					local current = slotAddr[0]
+					if current == f.cast("void*", pingCallback) then
+						local protect = f.new("uint32_t[1]")
+						if f.C.VirtualProtect(f.cast("void*", slotAddr), f.sizeof("void*"), 0x04, protect) ~= 0 then
+							slotAddr[0] = oldSlot
+							local ignored = f.new("uint32_t[1]")
+							f.C.VirtualProtect(f.cast("void*", slotAddr), f.sizeof("void*"), protect[0], ignored)
+						end
+					end
 				end)
 			end
 			RG.installed = false
+			RG.ping = nil
 		end
 
 		local function pingOf(id)
 			if not RG.ping then return nil end
 			local r
-			pcall(function()
-				local via = f.new("uint32_t[1]")
-				r = RG.ping(nil, id, via)
-			end)
+			pcall(function() local via = f.new("uint32_t[1]"); r = RG.ping(utils, id, via) end)
 			if r and r >= 0 and r < 100000 then return r end
 			return nil
 		end
@@ -1147,7 +1090,7 @@ local RGBOX = gui.Groupbox(REGIONTAB, "Region Changer", 16, 370, 436, 190)
 g.rg_enable = gui.Checkbox(RGBOX, "misc_region_enable", "Enabled", false)
 if not RG.ok then
     pcall(function() g.rg_enable:SetDisabled(true) end)
-    pcall(function() g.rg_enable:SetDescription("Temporarily disabled: current module patch signatures are not verified for build 14201.") end)
+    pcall(function() g.rg_enable:SetDescription("Unavailable: the Steam NetworkingUtils interface could not be acquired, so the ping-estimate hook was not installed.") end)
 end
 g.rg_region = gui.Combobox(RGBOX, "misc_region_select", "Region", unpack(rg_options()))
 g.rg_penalty = gui.Slider(RGBOX, "misc_region_penalty", "Ping Penalty", 200, 50, 250, 1)
