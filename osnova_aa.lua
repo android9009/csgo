@@ -1066,20 +1066,36 @@ pcall(function()
 end)
 
 -- Keep the native scope-removal options aligned with Custom Scope while it is active.
-local scope_effect_state = { active = false, lookup_tick = -1000000 }
+local scope_effect_state = { active = false, lookup_tick = -1000000, warned = false }
 local function find_scope_effect_controls()
 	local roots = {}
-	for _, path in ipairs({ {"Visuals"}, {"Visuals", "World"}, {"World"} }) do
+	for _, path in ipairs({
+		{"MENU"}, {"Visuals"}, {"Visuals", "World"},
+		{"Visuals", "World", "Extra"}, {"Visuals", "World", "Effects"}, {"World"}
+	}) do
 		local root
 		pcall(function() root = gui.Reference(unpack(path)) end)
 		if root then roots[#roots + 1] = root end
 	end
-	local no_scope, no_overlay
-	for _, root in ipairs(roots) do
-		no_scope = no_scope or find_child(root, "No Scope")
-		no_overlay = no_overlay or find_child(root, "No Scope Overlay")
-		if no_scope and no_overlay then break end
+	local no_scope, no_overlay, visited = nil, nil, {}
+	local function scan(node, depth)
+		if not node or depth > 20 or visited[tostring(node)] then return end
+		visited[tostring(node)] = true
+		local labels = {}
+		for _, method in ipairs({"GetName", "GetLabel", "GetString"}) do
+			pcall(function()
+				local v = node[method](node)
+				if type(v) == "string" then labels[#labels + 1] = v:lower() end
+			end)
+		end
+		for _, label in ipairs(labels) do
+			local flat = label:gsub("[^%w]", "")
+			if not no_overlay and (label == "no scope overlay" or flat == "noscopeoverlay" or label:find("no_scope_overlay", 1, true)) then no_overlay = node end
+			if not no_scope and (label == "no scope" or flat == "noscope" or label:find("no_scope", 1, true)) then no_scope = node end
+		end
+		pcall(function() for child in node:Children() do scan(child, depth + 1) end end)
 	end
+	for _, root in ipairs(roots) do scan(root, 0); if no_scope and no_overlay then break end end
 	return no_scope, no_overlay
 end
 
@@ -1105,7 +1121,13 @@ local function scope_effect_sync()
 			st.no_scope, st.no_overlay = find_scope_effect_controls()
 		end
 		local no_scope, no_overlay = st.no_scope, st.no_overlay
-		if not no_scope or not no_overlay then return end
+		if not no_scope or not no_overlay then
+			if not st.warned then
+				st.warned = true
+				pcall(print, "[osnova] Custom Scope: native No Scope / No Scope Overlay controls were not found in the GUI tree.")
+			end
+			return
+		end
 		local ok1, value1 = pcall(function() return no_scope:GetValue() end)
 		local ok2, value2 = pcall(function() return no_overlay:GetValue() end)
 		if not ok1 or not ok2 then st.no_scope, st.no_overlay = nil, nil; return end
