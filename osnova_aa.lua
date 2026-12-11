@@ -2195,7 +2195,7 @@ end
 -- ============================================================
 -- Air Stop (Ragebot > Automate)
 -- Uses the same enemy check as Duck Peek Assist: ESP cache + TraceLine hitbox check.
--- No SetForwardMove/SetSideMove and no +movement client commands.
+-- Applies counter-movement to UserCmd rather than synthesizing keyboard events.
 -- ============================================================
 AIR_STOP_SHOT_DELAY = 8
 AIR_STOP_KILL_DELAY = 14
@@ -2590,7 +2590,6 @@ local function as_air_stop(cmd, lp)
     end
 
     as_auto_off()
-    if not AS.keys.shift then as_key(VK_SHIFT, true); AS.keys.shift = true end
 
     local v = as_velocity(lp)
     if not v or not v.x then as_release(false); return end
@@ -2600,14 +2599,19 @@ local function as_air_stop(cmd, lp)
     local rx, ry = math.sin(yaw), -math.cos(yaw)
     local rel_f = fx * v.x + fy * v.y
     local rel_s = rx * v.x + ry * v.y
-    local th = 1
 
-    -- velocity vector -> opposite keys
-    local press_s = rel_f > th
-    local press_w = rel_f < -th
-    local press_a = rel_s > th
-    local press_d = rel_s < -th
-    as_set_script_keys(press_w, press_s, press_a, press_d)
+    -- Counter-steer through this UserCmd. keybd_event is ignored by CS2's input path.
+    local function counter_axis(speed)
+        if speed > 15 then return -450 end
+        if speed < -15 then return 450 end
+        return 0
+    end
+    local fmove, smove = counter_axis(rel_f), counter_axis(rel_s)
+    local okf = pcall(function() cmd:SetForwardMove(fmove) end)
+    if not okf then pcall(function() cmd.forwardmove = fmove end) end
+    local oks = pcall(function() cmd:SetSideMove(smove) end)
+    if not oks then pcall(function() cmd.sidemove = smove end) end
+    AS.active = true
 end
 
 local function as_pause(ticks)
