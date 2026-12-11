@@ -15,13 +15,11 @@ local function event_player_name(event)
     local userid = nil
     pcall(function() userid = event:GetInt("userid") end)
     if not userid or userid == 0 then return nil end
+    local player = nil
+    pcall(function() player = entities.GetByUserID(userid) end)
+    if not player then return nil end
     local name = nil
-    pcall(function() name = client.GetPlayerNameByUserID(userid) end)
-    if (not name or name == "") then
-        local idx = nil
-        pcall(function() idx = client.GetPlayerIndexByUserID(userid) end)
-        if idx and idx > 0 then pcall(function() name = client.GetPlayerName(idx) end) end
-    end
+    pcall(function() name = player:GetName() end)
     if not name or name == "" then return nil end
     return name
 end
