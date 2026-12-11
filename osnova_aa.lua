@@ -2199,7 +2199,7 @@ end
 
 -- ============================================================
 -- Air Stop (Ragebot > Automate)
--- Uses the same enemy check as Duck Peek Assist: ESP cache + TraceLine hitbox check.
+-- Brakes horizontal velocity while airborne with the Scout, independent of aim/visibility.
 -- Applies counter-movement to UserCmd rather than synthesizing keyboard events.
 -- ============================================================
 AIR_STOP_SHOT_DELAY = 8
@@ -2578,21 +2578,9 @@ local function as_air_stop(cmd, lp)
         as_auto_restore(); as_release(false); as_keep_restore(); return
     end
 
-    -- Engage whenever an enemy hitbox is tightly aligned with the view, even through cover.
-    -- Duck Peek Assist retains its separate visibility-based target check.
-    if not as_enemy_in_shot_cone(lp, cmd) then
-        -- Keep the brake engaged briefly after acquiring a target. Aim/AA can
-        -- move the view off the target between ticks; dropping the brake on
-        -- that single miss makes the player carry most of their air velocity.
-        local now_tick = globals.TickCount()
-        if not AS.brake_until or now_tick > AS.brake_until then
-            as_debug("no enemy in shot cone", "players ESP=" .. tostring(#esp_targets))
-            as_auto_restore(); as_release(true); as_keep_restore(); return
-        end
-    else
-        AS.brake_until = globals.TickCount() + 16
-    end
-
+    -- Air Stop is an air-brake for Scout jumps, not an aim/visibility gate.
+    -- Requiring an enemy in the shot cone made it drop the counter-input as
+    -- soon as AA shifted the view, even while the player was still airborne.
     as_auto_off()
 
     local v = as_velocity(lp)
