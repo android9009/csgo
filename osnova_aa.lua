@@ -1065,6 +1065,59 @@ pcall(function()
 	native_duck = find_child(gui.Reference("Ragebot", "Main"), "Duck Peek assist")
 end)
 
+-- Keep the native scope-removal options aligned with Custom Scope while it is active.
+local scope_effect_state = { active = false, lookup_tick = -1000000 }
+local function find_scope_effect_controls()
+	local roots = {}
+	for _, path in ipairs({ {"Visuals"}, {"Visuals", "World"}, {"World"} }) do
+		local root
+		pcall(function() root = gui.Reference(unpack(path)) end)
+		if root then roots[#roots + 1] = root end
+	end
+	local no_scope, no_overlay
+	for _, root in ipairs(roots) do
+		no_scope = no_scope or find_child(root, "No Scope")
+		no_overlay = no_overlay or find_child(root, "No Scope Overlay")
+		if no_scope and no_overlay then break end
+	end
+	return no_scope, no_overlay
+end
+
+local function scope_effect_restore()
+	local st = scope_effect_state
+	if not st.active then return end
+	pcall(function() st.no_scope:SetValue(st.no_scope_value) end)
+	pcall(function() st.no_overlay:SetValue(st.no_overlay_value) end)
+	pcall(function() st.no_scope:SetDisabled(false) end)
+	pcall(function() st.no_overlay:SetDisabled(false) end)
+	st.active = false
+end
+
+local function scope_effect_sync()
+	if not g.scope_enable:GetValue() then scope_effect_restore(); return end
+	local st = scope_effect_state
+	if not st.active then
+		if not st.no_scope or not st.no_overlay then
+			local tick = globals.TickCount()
+			if tick < st.lookup_tick then st.lookup_tick = -1000000 end
+			if tick - st.lookup_tick < 64 then return end
+			st.lookup_tick = tick
+			st.no_scope, st.no_overlay = find_scope_effect_controls()
+		end
+		local no_scope, no_overlay = st.no_scope, st.no_overlay
+		if not no_scope or not no_overlay then return end
+		local ok1, value1 = pcall(function() return no_scope:GetValue() end)
+		local ok2, value2 = pcall(function() return no_overlay:GetValue() end)
+		if not ok1 or not ok2 then st.no_scope, st.no_overlay = nil, nil; return end
+		st.no_scope_value, st.no_overlay_value = value1, value2
+		st.active = true
+	end
+	pcall(function() st.no_scope:SetValue(true) end)
+	pcall(function() st.no_overlay:SetValue(false) end)
+	pcall(function() st.no_scope:SetDisabled(true) end)
+	pcall(function() st.no_overlay:SetDisabled(true) end)
+end
+
 -- ============================================================
 -- screen logs / hitlogs
 -- ============================================================
@@ -3622,6 +3675,7 @@ end
 -- ============================================================
 function on_draw()
 	draw_custom_scope()
+	pcall(scope_effect_sync)
 	draw_screen_logs()
 	rg_sync()
 
@@ -3805,6 +3859,7 @@ end)
 -- Unload: чистим всё при выгрузке скрипта
 -- ============================================================
 callbacks.Register("Unload", "osnova_aa_unload", function()
+    pcall(scope_effect_restore)
     pcall(function() callbacks.Unregister("PreMove", "aa_premove") end)
     pcall(function() callbacks.Unregister("Draw", "aa_draw") end)
     pcall(function() callbacks.Unregister("Draw", "osnova_viewmodel") end)
