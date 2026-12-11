@@ -15,13 +15,22 @@ local function event_player_name(event)
     local userid = nil
     pcall(function() userid = event:GetInt("userid") end)
     if not userid or userid == 0 then return nil end
-    local player = nil
-    pcall(function() player = entities.GetByUserID(userid) end)
-    if not player then return nil end
-    local name = nil
-    pcall(function() name = player:GetName() end)
-    if not name or name == "" then return nil end
-    return name
+    -- This Aimware build does not expose the older GetByUserID helpers.
+    -- Resolve the event userid from the supported player-info table instead.
+    local max_clients = 64
+    pcall(function() max_clients = globals.MaxClients() end)
+    for index = 1, max_clients do
+        local info = nil
+        pcall(function() info = client.GetPlayerInfo(index) end)
+        if info and tonumber(info.UserID or info["UserID"]) == userid then
+            local name = info.Name or info["Name"]
+            if not name or name == "" then
+                pcall(function() name = client.GetPlayerNameByIndex(index) end)
+            end
+            if name and name ~= "" then return name end
+        end
+    end
+    return nil
 end
 
 local function weapon_icon_name(raw)
