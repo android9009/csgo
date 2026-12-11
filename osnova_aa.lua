@@ -1060,6 +1060,7 @@ end
 local buybot_round_inc, buybot_on_death, buybot_exec
 local rg_auto_refresh, logs_on_event, draw_screen_logs
 local log_player_name, log_is_local_userid
+local ASPECT -- separate no-checkbox aspect ratio control
 
 do
 -- ============================================================
@@ -1169,6 +1170,149 @@ end
 g.vm_x = gui.Slider(VMTAB, "aa_vm_x", "Viewmodel X", 0, -10, 10, 0.1)
 g.vm_y = gui.Slider(VMTAB, "aa_vm_y", "Viewmodel Y", 0, -10, 10, 0.1)
 g.vm_z = gui.Slider(VMTAB, "aa_vm_z", "Viewmodel Z", 0, -10, 10, 0.1)
+
+-- 0 = 1.30; диапазон 0.10–1.00 соответствует aspect 0.50–1.00.
+g.aspect_ratio = gui.Slider(VMTAB, "aa_aspect_ratio", "Aspect Ratio (0 = 1.30)", 0, 0, 2.5, 0.01)
+
+-- Native OverrideView detour, without calling Lua on the rendering thread.
+-- Verified against the client.dll in "cs2 file": CViewSetup fov +0x498,
+-- ratio +0x4D4, flags +0x551. No hardcoded RVA or fallback.
+ASPECT = { warned = false, installed = false }
+function ASPECT.install()
+	if ASPECT.installed then return true end
+	local f = rawget(_G, "ffi")
+	if not f then local ok, lib = pcall(require, "ffi"); if ok then f = lib end end
+	if not f then return false, "нет LuaJIT ffi" end
+	local pattern = "40 53 57 48 83 EC 58 48 8B FA E8 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 80 78 58 00 0F 84"
+	local ok, found = pcall(mem.FindPattern, "client.dll", pattern)
+	if not ok or not found or found == 0 then return false, "паттерн OverrideView не найден" end
+	local addr = tonumber(found)
+	local bytes = f.cast("uint8_t*", addr)
+	local prefix = {0x40, 0x53, 0x57, 0x48, 0x83, 0xec, 0x58, 0x48, 0x8b, 0xfa, 0xe8}
+	for i = 1, #prefix do if bytes[i - 1] ~= prefix[i] then return false, "пролог OverrideView изменился" end end
+	for _, decl in ipairs({
+		"void* VirtualAlloc(void*, size_t, uint32_t, uint32_t);",
+		"int VirtualProtect(void*, size_t, uint32_t, uint32_t*);",
+		"void* GetCurrentProcess(void);",
+		"int FlushInstructionCache(void*, const void*, size_t);"
+	}) do pcall(f.cdef, decl) end
+	local memptr = f.C.VirtualAlloc(nil, 4096, 0x3000, 0x40)
+	if memptr == nil or memptr == f.NULL then return false, "VirtualAlloc не удался" end
+	local block = tonumber(f.cast("uintptr_t", memptr))
+	local data, trampoline = block + 2048, block + 1024
+	local saved = f.string(f.cast("const char*", addr), 15)
+	-- Trampoline: 10 original position-independent bytes, relocated CALL, jump back.
+	f.copy(f.cast("void*", trampoline), saved, 10)
+	local target = addr + 15 + tonumber(f.cast("int32_t*", addr + 11)[0])
+	local tramp = f.cast("uint8_t*", trampoline + 10)
+	tramp[0], tramp[1] = 0x48, 0xb8 -- mov rax, original call target
+	f.cast("uint64_t*", trampoline + 12)[0] = target
+	tramp[10], tramp[11] = 0xff, 0xd0 -- call rax
+	tramp[12], tramp[13], tramp[14], tramp[15], tramp[16], tramp[17] = 0xff, 0x25, 0, 0, 0, 0
+	f.cast("uint64_t*", trampoline + 28)[0] = addr + 15
+	-- Restore prior setup before calling the original; then apply the aspect.
+	-- Win64 native detour uses volatile XMM0-3 and preserves RBX/RSI/RDI.
+	local stub = {
+		0x53,0x56,0x57,0x48,0x83,0xec,0x20,0x48,0x89,0xd6,0x48,0xbf,
+		0,0,0,0,0,0,0,0,0x48,0x85,0xf6,0x74,0x39,0x48,0x39,0x77,0x08,0x75,0x33,
+		0xf3,0x0f,0x10,0x47,0x10,0xf3,0x0f,0x11,0x86,0x98,0x04,0x00,0x00,
+		0xf3,0x0f,0x10,0x47,0x14,0xf3,0x0f,0x11,0x86,0xd4,0x04,0x00,0x00,
+		0x8a,0x86,0x51,0x05,0x00,0x00,0x24,0xfd,0x0a,0x47,0x18,0x88,0x86,0x51,0x05,0x00,0x00,
+		0x48,0xc7,0x47,0x08,0x00,0x00,0x00,0x00,0x48,0xb8,0,0,0,0,0,0,0,0,
+		0xff,0xd0,
+		0x48,0x85,0xf6,0x74,0x6e,0xf3,0x0f,0x10,0x07,0x0f,0x57,0xdb,0x0f,0x2f,0xc3,0x76,0x62,
+		0xf3,0x0f,0x10,0x8e,0xd4,0x04,0x00,0x00,0x0f,0x2f,0xcb,0x76,0x55,
+		0xf3,0x0f,0x10,0x96,0x98,0x04,0x00,0x00,0x0f,0x2f,0xd3,0x76,0x48,
+		0x48,0x89,0x77,0x08,0xf3,0x0f,0x11,0x57,0x10,0xf3,0x0f,0x11,0x4f,0x14,
+		0x8a,0x86,0x51,0x05,0x00,0x00,0x24,0x02,0x88,0x47,0x18,
+		0xf3,0x0f,0x11,0x86,0xd4,0x04,0x00,0x00,0x80,0x8e,0x51,0x05,0x00,0x00,0x02,
+		-- Aspect only: leave the post-original FOV unchanged.
+		0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,
+		0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,
+		0xf3,0x0f,0x11,0x96,0x98,0x04,0x00,0x00,
+		0x48,0x83,0xc4,0x20,0x5f,0x5e,0x5b,0xc3
+	}
+	local out = f.cast("uint8_t*", block)
+	for i = 1, #stub do out[i - 1] = stub[i] end
+	f.cast("uint64_t*", block + 84)[0] = trampoline
+	f.cast("uint64_t*", block + 12)[0] = data
+	f.cast("float*", data)[0] = 0
+	f.cast("uint32_t*", data + 4)[0] = 0
+	pcall(function() f.C.FlushInstructionCache(f.C.GetCurrentProcess(), f.cast("void*", block), 2048) end)
+	local old = f.new("uint32_t[1]")
+	if f.C.VirtualProtect(f.cast("void*", addr), 15, 0x40, old) == 0 then return false, "VirtualProtect не удался" end
+	bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5] = 0xff, 0x25, 0, 0, 0, 0
+	f.cast("uint64_t*", addr + 6)[0] = block
+	bytes[14] = 0x90
+	local ignored = f.new("uint32_t[1]")
+	f.C.VirtualProtect(f.cast("void*", addr), 15, old[0], ignored)
+	pcall(function() f.C.FlushInstructionCache(f.C.GetCurrentProcess(), f.cast("void*", addr), 15) end)
+	ASPECT.ffi, ASPECT.addr, ASPECT.block, ASPECT.data, ASPECT.saved = f, addr, block, data, saved
+	ASPECT.installed = true
+	return true
+end
+function ASPECT.restore()
+	if not ASPECT.installed then return end
+	local f, addr = ASPECT.ffi, ASPECT.addr
+	f.cast("float*", ASPECT.data)[0] = 0
+	-- If the camera instance is still live, restore its cached pre-override FOV,
+	-- aspect and flags before unhooking. The engine may later replace this setup.
+	-- Only touch committed writable memory; view objects can disappear on map changes.
+	local last = tonumber(f.cast("uint64_t*", ASPECT.data + 8)[0])
+	if last and last ~= 0 then
+		local ok, restored = pcall(function()
+			pcall(f.cdef, "size_t VirtualQuery(const void*, void*, size_t);")
+			local mbi = f.new("struct { void* BaseAddress; void* AllocationBase; uint32_t AllocationProtect; uint32_t alignment; size_t RegionSize; uint32_t State; uint32_t Protect; uint32_t Type; uint32_t padding; }[1]")
+			if f.C.VirtualQuery(f.cast("void*", last), mbi, f.sizeof(mbi[0])) == 0 then return false end
+			local region = tonumber(f.cast("uintptr_t", mbi[0].BaseAddress))
+			local protect = tonumber(mbi[0].Protect)
+			local writable = bit.band(protect, 0xcc) ~= 0 and bit.band(protect, 0x100) == 0
+			if mbi[0].State ~= 0x1000 or not writable or last + 0x552 > region + tonumber(mbi[0].RegionSize) then return false end
+			f.cast("float*", last + 0x498)[0] = f.cast("float*", ASPECT.data + 16)[0]
+			-- The native detour cached the pre-override aspect and flags in data+20/+24.
+			f.cast("float*", last + 0x4d4)[0] = f.cast("float*", ASPECT.data + 20)[0]
+			local flags = f.cast("uint8_t*", last + 0x551)
+			flags[0] = f.cast("uint8_t*", ASPECT.data + 24)[0]
+			f.cast("uint64_t*", ASPECT.data + 8)[0] = 0
+			return true
+		end)
+		if not ok or not restored then print("[osnova camera] Снимок камеры недоступен при выгрузке; перезайди на карту") end
+	end
+	local p = f.cast("uint8_t*", addr)
+	if p[0] ~= 0xff or p[1] ~= 0x25 or tonumber(f.cast("uint64_t*", addr + 6)[0]) ~= ASPECT.block then
+		print("[osnova camera] OverrideView изменён другим хуком; автоматическое восстановление отменено")
+		return
+	end
+	local old = f.new("uint32_t[1]")
+	if f.C.VirtualProtect(f.cast("void*", addr), 15, 0x40, old) == 0 then return end
+	f.copy(f.cast("void*", addr), ASPECT.saved, 15)
+	local ignored = f.new("uint32_t[1]")
+	f.C.VirtualProtect(f.cast("void*", addr), 15, old[0], ignored)
+	pcall(function() f.C.FlushInstructionCache(f.C.GetCurrentProcess(), f.cast("void*", addr), 15) end)
+	-- Do not free: another thread could still be executing the detour.
+	ASPECT.installed = false
+end
+function ASPECT.sync(value)
+	value = tonumber(value) or 0
+	local ok, err = ASPECT.install()
+	if not ok then
+		if not ASPECT.warned then print("[osnova camera] Aspect Ratio: " .. tostring(err)) ASPECT.warned = true end
+		return
+	end
+	-- Zero is an explicit reset to 1.30, not a disabled hook or last value.
+	local aspect
+	if value <= 0 then
+		aspect = 1.30
+	elseif value < 1.0 then
+		-- 0.10 maps to 0.50; 1.00 remains 1.00. Values below 0.10
+		-- use the same minimum instead of the ineffective 0.01–0.49 range.
+		aspect = 0.50 + (math.max(0.10, value) - 0.10) * (0.50 / 0.90)
+	else
+		aspect = math.min(2.5, value)
+	end
+	ASPECT.ffi.cast("float*", ASPECT.data)[0] = aspect
+end
+
 
 -- custom scope overlay. Works independently of AA master. UI is in World > Extra.
 -- Main checkbox has colorpicker. Combo controls which extra settings are shown:
@@ -3945,6 +4089,11 @@ callbacks.Register("Draw", "osnova_viewmodel", function()
 		VM.reported = true
 		pcall(print, "[osnova] Viewmodel: " .. tostring(VM.why))
 	end
+	local aspect_ok, aspect_err = pcall(function() ASPECT.sync(g.aspect_ratio:GetValue()) end)
+	if not aspect_ok and not ASPECT.warned then
+		ASPECT.warned = true
+		pcall(print, "[osnova] Aspect Ratio error: " .. tostring(aspect_err))
+	end
 end)
 callbacks.Register("DrawESP", "aa_esp", on_draw_esp)
 callbacks.Register("FireGameEvent", "aa_event", on_event)
@@ -3966,7 +4115,8 @@ callbacks.Register("Unload", "osnova_aa_unload", function()
     pcall(function() callbacks.Unregister("Unload", "aa_air_stop_unload") end)
     pcall(function() callbacks.Unregister("Unload", "osnova_aa_unload") end)
 
-    -- Снимаем VM hook
+    -- Restore native camera aspect and viewmodel values/clamps on Lua unload.
+    if ASPECT and ASPECT.restore then pcall(ASPECT.restore) end
     local VM = rawget(_G, "VM")
     if VM and VM.uninstall then pcall(VM.uninstall) end
 
