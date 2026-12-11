@@ -97,8 +97,17 @@ MANUAL = {
 -- Hook the helper that fills the viewmodel offset array, then override only the
 -- returned offsets. No game convars are changed; unloading restores the bytes.
 local ffi_vm = rawget(_G, "ffi")
-local VM = { original = {}, current = { 0, 0, 0 }, installed = false, failed = false }
+local VM = { original = {}, current = { 0, 0, 0 }, installed = false, failed = false, reported = false }
 _G.VM = VM
+local function vm_fail(message)
+    VM.failed = true
+    VM.error = tostring(message)
+    if not VM.reported then
+        VM.reported = true
+        pcall(print, "[osnova] Viewmodel hook unavailable: " .. VM.error)
+    end
+    return false
+end
 local VM_SIG = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 49 8B E8 48 8B F2 48 8B F9 E8 ? ? ? ? 48 8B D8 48 85 C0 74 ? 48 8B 00 48 8B CB FF 90 B8 0A 00 00"
 local VM_STEAL = 16 -- three 5-byte stores and push rdi; no relative instructions
 local function vm_u8(a, v) ffi_vm.cast("uint8_t*", a)[0] = v end
@@ -110,19 +119,21 @@ local function vm_abs_jmp(a, destination)
 end
 function VM.install()
     if VM.installed or VM.failed then return VM.installed end
-    if not ffi_vm or type(mem) ~= "table" or type(mem.FindPattern) ~= "function" then VM.failed = true; return false end
+    if not ffi_vm or not mem then return vm_fail("Aimware FFI/memory API unavailable") end
     pcall(function() ffi_vm.cdef[[
         void* VirtualAlloc(void*, size_t, uint32_t, uint32_t);
         int VirtualProtect(void*, size_t, uint32_t, uint32_t*);
         void* GetCurrentProcess(void);
         int FlushInstructionCache(void*, void*, size_t);
     ]] end)
-    local scan_ok, address = pcall(mem.FindPattern, "client.dll", VM_SIG)
-    if not scan_ok or not address or address == 0 then VM.failed = true; return false end
+    local scan_ok, address = pcall(function() return mem.FindPattern("client.dll", VM_SIG) end)
+    if not scan_ok then return vm_fail(address) end
+    if not address or address == 0 then return vm_fail("build-14201 helper signature not found in client.dll") end
     local target = tonumber(address)
     local target_bytes = ffi_vm.cast("uint8_t*", target)
-    local trampoline_ptr = ffi_vm.C.VirtualAlloc(nil, 64, 0x3000, 0x40)
-    if trampoline_ptr == nil then VM.failed = true; return false end
+    local alloc_ok, trampoline_ptr = pcall(function() return ffi_vm.C.VirtualAlloc(nil, 64, 0x3000, 0x40) end)
+    if not alloc_ok then return vm_fail(trampoline_ptr) end
+    if trampoline_ptr == nil then return vm_fail("VirtualAlloc failed") end
     local trampoline = tonumber(ffi_vm.cast("uintptr_t", trampoline_ptr))
     VM.saved = {}
     for i = 0, VM_STEAL - 1 do
@@ -141,14 +152,20 @@ function VM.install()
     end)
     VM.hook_ptr = tonumber(ffi_vm.cast("uintptr_t", VM.callback))
     local old = ffi_vm.new("uint32_t[1]")
-    if ffi_vm.C.VirtualProtect(ffi_vm.cast("void*", target), VM_STEAL, 0x40, old) == 0 then
-        VM.failed = true; return false
-    end
+    local protect_ok, protect_result = pcall(function()
+        return ffi_vm.C.VirtualProtect(ffi_vm.cast("void*", target), VM_STEAL, 0x40, old)
+    end)
+    if not protect_ok then return vm_fail(protect_result) end
+    if protect_result == 0 then return vm_fail("VirtualProtect failed for hook target") end
     vm_abs_jmp(target, VM.hook_ptr)
     for i = 14, VM_STEAL - 1 do vm_u8(target + i, 0x90) end
     ffi_vm.C.VirtualProtect(ffi_vm.cast("void*", target), VM_STEAL, old[0], old)
     pcall(function() ffi_vm.C.FlushInstructionCache(ffi_vm.C.GetCurrentProcess(), ffi_vm.cast("void*", target), VM_STEAL) end)
     VM.target, VM.trampoline, VM.installed = target, trampoline, true
+    if not VM.reported then
+        VM.reported = true
+        pcall(print, "[osnova] Viewmodel hook installed")
+    end
     return true
 end
 function VM.set(on, x, y, z)
