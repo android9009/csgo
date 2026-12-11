@@ -2530,12 +2530,30 @@ local function as_enemy_hittable_standing(lp)
     local my = origin_of(lp)
     if not my then return false end
 
+    -- Do not rely only on DrawESP: it can be empty when ESP is disabled or hidden.
+    local candidates, seen = {}, {}
+    local function add_candidate(e)
+        if not e or e == lp then return end
+        local idx
+        pcall(function() idx = e:GetIndex() end)
+        local key = idx or tostring(e)
+        if seen[key] then return end
+        seen[key] = true
+        if is_live_player(e) then candidates[#candidates + 1] = e end
+    end
+    for i = 1, #esp_targets do add_candidate(esp_targets[i]) end
+    for i = 1, 64 do
+        local e
+        pcall(function() e = entities.GetByIndex(i) end)
+        add_candidate(e)
+    end
+
     local myteam = field_int(lp, "m_iTeamNum")
     local from = Vector3(my.x, my.y, (my.z or 0) + STAND_EYE_Z)
 
-    for i = 1, #esp_targets do
-        local e = esp_targets[i]
-        if e and e ~= lp and is_live_player(e) then
+    for i = 1, #candidates do
+        local e = candidates[i]
+        if e and e ~= lp then
             local team = field_int(e, "m_iTeamNum")
             if not (myteam ~= 0 and team ~= 0 and team == myteam) then
                 for _, hb in ipairs(DUCK_BONES) do
