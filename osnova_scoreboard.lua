@@ -2,6 +2,19 @@
 -- Shows only weapons reported by ordinary client game events (item_purchase,
 -- item_equip, weapon_fire). It does not inspect player inventory/entity memory.
 
+-- This Aimware build's dump shows client.GetPlayerInfo is absent. Fail closed:
+-- don't register events or call Panorama until every API this module needs exists.
+if type(client) ~= "table" or type(client.GetPlayerInfo) ~= "function"
+    or type(client.GetPlayerNameByIndex) ~= "function"
+    or type(client.AllowListener) ~= "function"
+    or type(globals) ~= "table" or type(globals.MaxClients) ~= "function"
+    or type(globals.TickCount) ~= "function"
+    or type(panorama) ~= "table" or type(panorama.RunScript) ~= "function"
+    or type(callbacks) ~= "table" or type(callbacks.Register) ~= "function" then
+    pcall(print, "[osnova Scoreboard] disabled: required Aimware Lua API unavailable")
+    return
+end
+
 local known = {}
 local last_push = -1000
 local cached_json = nil
