@@ -1090,8 +1090,8 @@ local function find_scope_effect_controls()
 		end
 		for _, label in ipairs(labels) do
 			local flat = label:gsub("[^%w]", "")
-			if not no_overlay and (label == "no scope overlay" or flat == "noscopeoverlay" or label:find("no_scope_overlay", 1, true)) then no_overlay = node end
-			if not no_scope and (label == "no scope" or flat == "noscope" or label:find("no_scope", 1, true)) then no_scope = node end
+			if not no_overlay and (label == "no scope overlay" or flat:find("noscopeoverlay", 1, true) or label:find("no_scope_overlay", 1, true)) then no_overlay = node end
+			if not no_scope and not label:find("overlay", 1, true) and (label == "no scope" or flat:find("noscope", 1, true) or label:find("no_scope", 1, true)) then no_scope = node end
 		end
 		pcall(function() for child in node:Children() do scan(child, depth + 1) end end)
 	end
@@ -1099,13 +1099,16 @@ local function find_scope_effect_controls()
 	return no_scope, no_overlay
 end
 
+local SCOPE_NO_SCOPE_KEY = "esp.other.noscope"
+local SCOPE_NO_OVERLAY_KEY = "esp.other.noscopeoverlay"
+
 local function scope_effect_restore()
 	local st = scope_effect_state
 	if not st.active then return end
-	pcall(function() st.no_scope:SetValue(st.no_scope_value) end)
-	pcall(function() st.no_overlay:SetValue(st.no_overlay_value) end)
-	pcall(function() st.no_scope:SetDisabled(false) end)
-	pcall(function() st.no_overlay:SetDisabled(false) end)
+	pcall(function() gui.SetValue(SCOPE_NO_SCOPE_KEY, st.no_scope_value) end)
+	pcall(function() gui.SetValue(SCOPE_NO_OVERLAY_KEY, st.no_overlay_value) end)
+	pcall(function() if st.no_scope then st.no_scope:SetDisabled(false) end end)
+	pcall(function() if st.no_overlay then st.no_overlay:SetDisabled(false) end end)
 	st.active = false
 end
 
@@ -1113,31 +1116,23 @@ local function scope_effect_sync()
 	if not g.scope_enable:GetValue() then scope_effect_restore(); return end
 	local st = scope_effect_state
 	if not st.active then
-		if not st.no_scope or not st.no_overlay then
-			local tick = globals.TickCount()
-			if tick < st.lookup_tick then st.lookup_tick = -1000000 end
-			if tick - st.lookup_tick < 64 then return end
-			st.lookup_tick = tick
-			st.no_scope, st.no_overlay = find_scope_effect_controls()
-		end
-		local no_scope, no_overlay = st.no_scope, st.no_overlay
-		if not no_scope or not no_overlay then
+		local ok1, value1 = pcall(gui.GetValue, SCOPE_NO_SCOPE_KEY)
+		local ok2, value2 = pcall(gui.GetValue, SCOPE_NO_OVERLAY_KEY)
+		if not ok1 or not ok2 or value1 == nil or value2 == nil then
 			if not st.warned then
 				st.warned = true
-				pcall(print, "[osnova] Custom Scope: native No Scope / No Scope Overlay controls were not found in the GUI tree.")
+				pcall(print, "[osnova] Custom Scope: failed to read esp.other.noscope / esp.other.noscopeoverlay.")
 			end
 			return
 		end
-		local ok1, value1 = pcall(function() return no_scope:GetValue() end)
-		local ok2, value2 = pcall(function() return no_overlay:GetValue() end)
-		if not ok1 or not ok2 then st.no_scope, st.no_overlay = nil, nil; return end
 		st.no_scope_value, st.no_overlay_value = value1, value2
+		st.no_scope, st.no_overlay = find_scope_effect_controls()
 		st.active = true
 	end
-	pcall(function() st.no_scope:SetValue(true) end)
-	pcall(function() st.no_overlay:SetValue(false) end)
-	pcall(function() st.no_scope:SetDisabled(true) end)
-	pcall(function() st.no_overlay:SetDisabled(true) end)
+	pcall(gui.SetValue, SCOPE_NO_SCOPE_KEY, true)
+	pcall(gui.SetValue, SCOPE_NO_OVERLAY_KEY, false)
+	pcall(function() if st.no_scope then st.no_scope:SetDisabled(true) end end)
+	pcall(function() if st.no_overlay then st.no_overlay:SetDisabled(true) end end)
 end
 
 -- ============================================================
