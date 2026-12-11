@@ -1726,12 +1726,15 @@ local function active_weapon_def_safe(lp)
 	if weapon then
 		pcall(function() def = tonumber(weapon:GetWeaponID()) end)
 		if def and def > 0 then return def end
-		local name = ""
+		local name, class = "", ""
 		pcall(function() name = tostring(weapon:GetName() or "") end)
-		if name == "" then pcall(function() name = tostring(weapon:GetClass() or "") end) end
-		name = name:lower():gsub("_", "")
-		if name:find("ssg08", 1, true) then return 40 end
+		pcall(function() class = tostring(weapon:GetClass() or "") end)
+		local function norm(s) return s:lower():gsub("[^%w]", "") end
+		if norm(name):find("ssg08", 1, true) or norm(class):find("ssg08", 1, true) then return 40 end
 	end
+	-- Some Aimware builds expose the held weapon ID on the player instead.
+	pcall(function() if lp then def = tonumber(lp:GetWeaponID()) end end)
+	if def and def > 0 then return def end
 	-- Optional fallback for builds where GetWeaponID is unavailable.
 	pcall(function()
 		local api = rawget(_G, "AWCHANGER_API")
@@ -2581,9 +2584,20 @@ local function as_is_scout(lp)
 end
 
 local function as_debug(reason, detail)
-    if AS.debug_reason == reason then return end
-    AS.debug_reason = reason
-    pcall(print, "[osnova Air Stop] " .. tostring(reason) .. (detail and (" | " .. tostring(detail)) or ""))
+    local message = tostring(reason) .. (detail and (" | " .. tostring(detail)) or "")
+    if AS.debug_reason == message then return end
+    AS.debug_reason = message
+    pcall(print, "[osnova Air Stop] " .. message)
+end
+
+local function as_weapon_label(lp)
+    local weapon, name, class = nil, "", ""
+    pcall(function() weapon = lp:GetPropEntity("m_hActiveWeapon") end)
+    if weapon then
+        pcall(function() name = tostring(weapon:GetName() or "") end)
+        pcall(function() class = tostring(weapon:GetClass() or "") end)
+    end
+    return name .. "/" .. class
 end
 
 local function as_air_stop(cmd, lp)
@@ -2595,7 +2609,7 @@ local function as_air_stop(cmd, lp)
     local def = active_weapon_def_safe(lp)
     -- Only Scout/SSG 08. Do not air-stop with grenades, knife, pistols, AWP, autos, rifles, etc.
     if def ~= 40 then
-        as_debug("wrong weapon", "def=" .. tostring(def))
+        as_debug("wrong weapon", "def=" .. tostring(def) .. " name/class=" .. as_weapon_label(lp))
         as_auto_restore(); as_release(true); AS.last_o = nil; AS.last_t = nil; return
     end
 
