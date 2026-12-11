@@ -32,13 +32,18 @@ local function load_script(filename, flag, busy_flag)
     end
 
     local fn = rawget(_G, "LoadScript")
-    if type(fn) ~= "function" then
-        log("LoadScript API is unavailable; cannot load " .. filename)
-        return false
-    end
+    local ok, err
 
     STATE[busy_flag] = true
-    local ok, err = pcall(fn, filename)
+    if type(fn) == "function" then
+        ok, err = pcall(fn, filename)
+    elseif gui and type(gui.Command) == "function" then
+        -- Aimware V5 documents lua.load through its command interface; some
+        -- builds do not expose the documented global LoadScript function.
+        ok, err = pcall(gui.Command, "lua.load " .. filename)
+    else
+        ok, err = false, "neither LoadScript nor gui.Command is available"
+    end
     STATE[busy_flag] = false
 
     if not ok then
@@ -63,12 +68,15 @@ local function unload_script(filename, flag)
     end
 
     local fn = rawget(_G, "UnloadScript")
-    if type(fn) ~= "function" then
-        log("UnloadScript API is unavailable; cannot unload " .. filename)
-        return false
+    local ok, err
+    if type(fn) == "function" then
+        ok, err = pcall(fn, filename)
+    elseif gui and type(gui.Command) == "function" then
+        ok, err = pcall(gui.Command, "lua.unload " .. filename)
+    else
+        ok, err = false, "neither UnloadScript nor gui.Command is available"
     end
 
-    local ok, err = pcall(fn, filename)
     if not ok then
         log("failed to unload " .. filename .. ": " .. tostring(err))
         return false
