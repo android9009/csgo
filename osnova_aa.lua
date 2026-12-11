@@ -2576,41 +2576,56 @@ end
 local function as_is_scout(lp)
     -- SSG 08 / Scout weapon definition index is 40.
     -- If active def cannot be read, do NOT air-stop to avoid stopping on AWP/autos/pistols/nades/knife.
-    local def = active_weapon_def_safe()
+    local def = active_weapon_def_safe(lp)
     return def == 40
+end
+
+local function as_debug(reason, detail)
+    if AS.debug_reason == reason then return end
+    AS.debug_reason = reason
+    pcall(print, "[osnova Air Stop] " .. tostring(reason) .. (detail and (" | " .. tostring(detail)) or ""))
 end
 
 local function as_air_stop(cmd, lp)
     if not g.air_stop:GetValue() then
+        as_debug("disabled")
         as_auto_restore(); as_release(true); return
     end
 
+    local def = active_weapon_def_safe(lp)
     -- Only Scout/SSG 08. Do not air-stop with grenades, knife, pistols, AWP, autos, rifles, etc.
-    if not as_is_scout(lp) then
+    if def ~= 40 then
+        as_debug("wrong weapon", "def=" .. tostring(def))
         as_auto_restore(); as_release(true); AS.last_o = nil; AS.last_t = nil; return
     end
 
     local flags = field_int(lp, "m_fFlags")
     local in_air = bit.band(flags, FL_ONGROUND) == 0
     if not in_air then
+        as_debug("on ground", "flags=" .. tostring(flags))
         as_auto_restore(); as_release(true); AS.last_o = nil; AS.last_t = nil; return
     end
 
     local now = globals.TickCount()
     if now < AS.pause_until then
+        as_debug("shot pause", "ticks=" .. tostring(AS.pause_until - now))
         as_auto_restore(); as_release(false); as_keep_restore(); return
     end
 
     -- Air Stop target check uses its own safer autowall.
     -- Duck Peek Assist still uses the original enemy_hittable_standing().
     if not as_enemy_hittable_standing(lp) then
+        as_debug("no hittable enemy", "players ESP=" .. tostring(#esp_targets))
         as_auto_restore(); as_release(true); as_keep_restore(); return
     end
 
     as_auto_off()
 
     local v = as_velocity(lp)
-    if not v or not v.x then as_release(false); return end
+    if not v or not v.x then
+        as_debug("velocity unavailable")
+        as_release(false); return
+    end
 
     local yaw = math.rad(pre_va.y or 0)
     local fx, fy = math.cos(yaw), math.sin(yaw)
@@ -2630,6 +2645,7 @@ local function as_air_stop(cmd, lp)
     local oks = pcall(function() cmd:SetSideMove(smove) end)
     if not oks then pcall(function() cmd.sidemove = smove end) end
     AS.active = true
+    as_debug("counter-steering", string.format("vel=(%.1f, %.1f) cmd=(%.0f, %.0f)", rel_f, rel_s, fmove, smove))
 end
 
 local function as_pause(ticks)
@@ -2650,7 +2666,13 @@ local function pre_move(cmd)
 		local alp = entities.GetLocalPlayer()
 		local alive = false
 		if alp then pcall(function() alive = alp:IsAlive() end) end
-		if alive then as_air_stop(cmd, alp) else as_auto_restore(); as_release(false) end
+		if alive then
+			local ok, err = pcall(as_air_stop, cmd, alp)
+			if not ok then as_debug("runtime error", err) end
+		else
+			as_debug("dead or no local player")
+			as_auto_restore(); as_release(false)
+		end
 	end
 
 	-- duck peek assist (bind held). stay crouched, and only stand to peek when
