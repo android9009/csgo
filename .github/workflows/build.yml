@@ -1,0 +1,62 @@
+# Rebuild the Windows x86 client DLL from source on GitHub-hosted runners.
+#
+# The native pipeline (build.ps1 + CMake + LLVM-MinGW) is Windows-only, so this
+# workflow drives build-linux.sh, which compiles the same translation-unit list
+# from cmake/client-sources.cmake with `zig cc -target x86-windows-gnu -m32`.
+# build-linux.sh already refuses to publish an image that is not PE32/i386; the
+# step below additionally resolves the exported entry points through the
+# export directory, so a host executable or a DLL without the startup
+# interface cannot pass.
+#
+# Every run publishes a `skeet-windows-x86` artifact (DLL, PDB, SHA-256).
+# To ship a reviewed build, copy the DLL over the committed binary in
+# skeet/binaries/ on the target branch; the loader fetches that path from raw
+# GitHub and validates the PE header before it loads anything.
+name: Build skeet.dll (Windows x86)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows x86 (zig cross-compile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Zig toolchain
+        uses: actions/cache@v4
+        with:
+          path: skeet/.toolchain
+          key: zig-0.14.1-linux-x86_64
+          restore-keys: |
+            zig-0.14.1-
+
+      - name: Build
+        working-directory: skeet
+        run: bash build-linux.sh
+
+      - name: Verify PE32 i386 image and exports
+        working-directory: skeet
+        run: python3 tools/check_pe.py build/bin/skeet.dll
+
+      - name: Record checksum
+        working-directory: skeet
+        run: |
+          sha256sum build/bin/skeet.dll > build/bin/skeet.dll.sha256
+          cat build/bin/skeet.dll.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skeet-windows-x86
+          path: |
+            skeet/build/bin/skeet.dll
+            skeet/build/bin/skeet.dll.sha256
+            skeet/build/bin/skeet.pdb
+          if-no-files-found: error
