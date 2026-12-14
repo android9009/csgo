@@ -44,6 +44,9 @@ std::int32_t subtract(std::int32_t a, std::int32_t b) noexcept {
 std::uint32_t address(const void* object) noexcept {
     return std::uint32_t(reinterpret_cast<std::uintptr_t>(object));
 }
+// Разница «следующий выстрел − текущее время» выше этого порога — уже не
+// интервал огня, а устаревшее значение; такой замер не принимаем.
+constexpr float max_fire_interval = 1.0f;
 float multiply(float a, float b) noexcept {
     return _mm_cvtss_f32(_mm_mul_ss(_mm_set_ss(a), _mm_set_ss(b)));
 }
@@ -189,8 +192,10 @@ void capture_generated_frame(client::CommandFrame& frame, void* player, client::
 
 void run_generated_player(void* player, client::Command& command,
                           const client::CommandFrame& original, TickShiftPhase7Bindings& bindings,
-                          float current_time) {
-    WeaponTime weapon_time(frame_weapon(original), bindings.capture_offsets, current_time);
+                          float current_time, std::ptrdiff_t next_primary_offset,
+                          float* observed_interval) {
+    auto* weapon = frame_weapon(original);
+    WeaponTime weapon_time(weapon, bindings.capture_offsets, current_time);
     if (bindings.prediction_bindings.flag_head)
         prediction::set_prediction_flags(*bindings.prediction_bindings.flag_head, 1);
     client::save_final_command(command);
@@ -204,6 +209,18 @@ void run_generated_player(void* player, client::Command& command,
     engine::invoke<void>(player, 155);
     engine::invoke<const void*>(player, 10);
     guard.restore();
+    // Инжекция могла проставить время следующего выстрела: разница до
+    // текущего времени и есть интервал огня. Замер нужен, чтобы заряд DT
+    // не успевал наполниться быстрее, чем стреляет оружие. Берём его только
+    // на шаге, где нажат огневой бит — иначе это остаток прошлого выстрела.
+    if (weapon && observed_interval && (command.movement.buttons & 1U)) {
+        const auto next = read<float>(weapon, next_primary_offset);
+        const auto delta = next - current_time;
+        // Берём максимум: следующие генерируемые шаги видят уже отсчитанный
+        // интервал и выглядят на тик короче.
+        if (delta > 0.0f && delta <= max_fire_interval && delta > *observed_interval)
+            *observed_interval = delta;
+    }
     if (bindings.prediction_bindings.flag_head)
         prediction::set_prediction_flags(*bindings.prediction_bindings.flag_head, 0);
     weapon_time.restore();
@@ -280,6 +297,9 @@ void process_tick_shift_phase7(TickShiftRuntimeState& runtime, TickShiftPhaseSta
     bool clear = false;
     auto number = frame.previous_command.number;
     auto clone_choked = frame.choked_15c;
+    // Замер интервала огня и время шага, на котором он получить удалось.
+    auto observed_interval = 0.0f;
+    auto observed_at = saved_time;
     for (std::int32_t i = 0; i < count; ++i) {
         const auto previous_clear = clear;
         clone_choked = add(clone_choked, 1);
@@ -352,7 +372,10 @@ void process_tick_shift_phase7(TickShiftRuntimeState& runtime, TickShiftPhaseSta
                                           bindings.trigonometry);
         environment.shared_player = script_data.native_cell<void**>(0x4346A3A4u);
         client::sanitize_command(generated, (cloned.flags & 8U) != 0, environment);
-        run_generated_player(player, generated, frame, bindings, *live.current_time);
+        run_generated_player(player, generated, frame, bindings, *live.current_time,
+                              live.firing.offsets.next_primary, &observed_interval);
+        if (observed_interval > 0.0f)
+            observed_at = *live.current_time;
         write(player, live.offsets.tick_base_3d10b94c,
               subtract(read<std::int32_t>(player, live.offsets.tick_base_3d10b94c), 1));
         generated.predicted = 0;
@@ -373,7 +396,17 @@ void process_tick_shift_phase7(TickShiftRuntimeState& runtime, TickShiftPhaseSta
     }
     bindings.attack_mask = UINT32_MAX;
     notify_tick_shift_generated_observers(bindings.generated_observers, player, number, count);
-    state.available = state.mode ? (std::max)(subtract(state.available, count), 0) : 0;
+    if (state.mode == 1) {
+        // DT-выстрел тратил всю зарядку: остаток неполного сдвига нельзя
+        // переносить, иначе следующий двойной выстрел готов почти сразу.
+        state.available = 0;
+        if (observed_interval > 0.0f) {
+            phase.charge_interval = observed_interval;
+            phase.charge_next_time = observed_at + observed_interval;
+        }
+    } else {
+        state.available = state.mode ? (std::max)(subtract(state.available, count), 0) : 0;
+    }
     if (auto* const history = live.prediction_history_owner)
         history->state.prediction_stamp = *live.history_stamp_4346a334;
     bindings.next_generated_command = add(number, 1);

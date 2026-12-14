@@ -5,8 +5,9 @@
 
 namespace skeet::network {
 // The local charge can be full while the command budget or the acknowledged
-// history still limits phase 7 to fewer commands. Do not spend a full charge
-// as though a full shift were possible in that case.
+// history still limits phase 7 to fewer commands. Such a burst is not a full
+// double tap, so it is not armed here; whenever a shift does run, phase 7 spends
+// the whole charge and the leftover is never carried into the next one.
 inline bool full_double_tap_shift_available(const TickShiftState& state,
                                             std::int32_t choked) noexcept {
     if (state.limit <= 0 || state.available < state.limit || choked < 0 ||
