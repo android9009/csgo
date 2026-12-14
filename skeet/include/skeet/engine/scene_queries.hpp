@@ -64,6 +64,10 @@ public:
     const NativeOffsetGlobals& offsets() const noexcept {
         return bindings_.offsets;
     }
+    // Model-info slot 3 maps a studio model handle back to its path string.
+    void* const& model_info() noexcept {
+        return bindings_.model_info;
+    }
     const esp::GrenadeEnvironmentBindings& environment() const noexcept {
         return grenade_environment_;
     }

@@ -1,5 +1,6 @@
 # Changelog
 
+- В главном меню справа от вкладок появилась отдельная панель превью: у каждого врага и союзника — своя карточка с моделью/скином, состоянием и командой.
 - Fixed the original Skeet bug with Cyrillic characters in ESP/SPECTATORS (�).
 - Small DT/OSAA quality-of-life change.
 - Possible fix for the Lua system; needs testing.

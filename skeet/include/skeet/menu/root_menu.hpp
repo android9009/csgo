@@ -30,6 +30,9 @@ class ScriptOwner;
 namespace skeet::input {
 class Runtime;
 }
+namespace skeet::engine {
+class SceneQueries;
+}
 namespace skeet::rage {
 class GroupStorage;
 }
@@ -98,6 +101,7 @@ struct RootMenuBindings {
     void* engine;
     const void* accuracy_variable; // decoded43468EA4 ConVar
     input::Runtime& input;
+    engine::SceneQueries& queries;
 };
 
 // 4348704A..4348D40C. The initialized window owns the allocated concrete tabs.

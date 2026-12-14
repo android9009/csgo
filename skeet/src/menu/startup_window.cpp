@@ -123,7 +123,8 @@ RootMenu& MainMenuWindowOwner::compose(MainMenuFeatureOwners owners, StartupRend
                               menu.root_globals(),
                               engine,
                               variables.accuracy_variable().get(),
-                              storage_.input_runtime()};
+                              storage_.input_runtime(),
+                              owners.queries};
     auto result = std::make_unique<RootMenu>(window_, bindings);
     storage_.config_storage().bind_source_menu_registry(*result, registry_name_);
     controller_ = std::move(result);
