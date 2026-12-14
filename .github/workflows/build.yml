@@ -9,15 +9,26 @@
 # interface cannot pass.
 #
 # Every run publishes a `skeet-windows-x86` artifact (DLL, PDB, SHA-256).
-# To ship a reviewed build, copy the DLL over the committed binary in
-# skeet/binaries/ on the target branch; the loader fetches that path from raw
-# GitHub and validates the PE header before it loads anything.
+# A manual run with the `publish_binaries` input additionally replaces
+# skeet/binaries/skeet.dll on that branch — the path the loader downloads from
+# raw GitHub — and commits it with `[skip ci]`, so the binary-only commit does
+# not trigger another build. Ordinary pushes never touch the committed binary:
+# shipping a rebuilt image stays an explicit decision.
 name: Build skeet.dll (Windows x86)
 
 on:
   push:
+    paths-ignore:
+      - skeet/binaries/**
   pull_request:
+    paths-ignore:
+      - skeet/binaries/**
   workflow_dispatch:
+    inputs:
+      publish_binaries:
+        description: Replace skeet/binaries/skeet.dll on this branch with the built image
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -60,3 +71,38 @@ jobs:
             skeet/build/bin/skeet.dll.sha256
             skeet/build/bin/skeet.pdb
           if-no-files-found: error
+
+  publish:
+    name: Publish DLL into the branch
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: skeet-windows-x86
+          path: dist
+
+      - name: Replace the committed DLL
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --quiet origin "$GITHUB_REF_NAME"
+          git rebase --quiet "origin/$GITHUB_REF_NAME"
+          install -m 0644 dist/skeet.dll skeet/binaries/skeet.dll
+          install -m 0644 dist/skeet.dll.sha256 skeet/binaries/skeet.dll.sha256
+          git add skeet/binaries/skeet.dll skeet/binaries/skeet.dll.sha256
+          if git diff --cached --quiet; then
+            echo "Committed binary is already up to date"
+            exit 0
+          fi
+          git commit -q -m "Build: skeet.dll ${{ github.sha }} [skip ci]"
+          git push origin "HEAD:$GITHUB_REF_NAME"
