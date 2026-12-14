@@ -64,11 +64,28 @@ void WorldEntityEngine::planted_bomb(ui::RenderQueue& queue, EspFrameOwner& owne
                                      std::int32_t& cursor, const EspFrameContext& frame,
                                      RuntimePlayer& view, void* entity) {
     auto* const target = view.engine_entity;
-    std::memset(&owner.frame.timer, 0, sizeof owner.frame.timer);
     if (!frame.world_config.bomb.enabled.value) return;
     const auto& offsets = bindings_.offsets;
-    if (!field<std::uint8_t>(entity, offsets.bomb_ticking)) return;
+    // Box, text and distance are independent of the countdown and of the
+    // arming byte: a freshly planted C4 must remain visible while it is still
+    // being armed. The timer and damage indicators below are the only parts
+    // that need a live countdown.
     if (frame.world_config.bomb_box.value) bomb_box(queue, frame, entity);
+    if (frame.world_config.bomb_text.value || frame.world_config.bomb_distance.value) {
+        const auto* origin = engine::invoke<const Vector3*>(entity, 10);
+        Point screen;
+        if (origin && project_point(frame.draw.projection, *origin, screen)) {
+            if (frame.world_config.bomb_text.value)
+                queue.text(screen.x, screen.y, frame.world_config.bomb_text_color.value, 0x14, 0,
+                           owner.dropped_bomb_label);
+            if (frame.world_config.bomb_distance.value)
+                distance(queue, {screen.x,
+                                  detail::add(screen.y, frame.world_config.bomb_text.value ? 10 : 0)},
+                         squared(bindings_.view_origin, *origin),
+                         frame.world_config.bomb_distance_color.value);
+        }
+    }
+    if (!field<std::uint8_t>(entity, offsets.bomb_ticking)) return;
     if (!frame.world_config.bomb_timer.value) return;
     const auto now = bindings_.current_time;
     const auto detonation = field<float>(entity, offsets.bomb_detonation_time);

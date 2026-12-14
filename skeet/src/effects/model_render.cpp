@@ -465,13 +465,18 @@ bool ModelRenderRuntime::teammate(void* entity, const ModelEntityBindings& b) {
 }
 bool ModelRenderRuntime::draw_weapon(void* studio, const ModelDrawArguments& args,
                                      RenderedModel category, const ModelEntityBindings& b, bool thirdperson) {
-    if (category == RenderedModel::unowned_weapon) {
-        auto* renderable = read<std::byte*>(args.info, 0x18);
-        auto* entity = renderable ? renderable - 4 : nullptr;
+    auto* renderable = read<std::byte*>(args.info, 0x18);
+    auto* entity = renderable ? renderable - 4 : nullptr;
+    const auto definition =
+        entity && b.weapon_definition ? read<std::uint16_t>(entity, b.weapon_definition) : 0;
+    const bool grenade = esp::is_dropped_grenade(definition);
+    const bool bomb = definition == 49;
+    // World weapon models (grenades, dropped C4, ...) share a renderable table
+    // with ordinary world weapons. Definition-specific entities must use the
+    // grenade/bomb passes instead of the generic weapon chams.
+    if (category == RenderedModel::unowned_weapon ||
+        (category == RenderedModel::world_weapon_model && (grenade || bomb))) {
         if (!entity || !b.weapon_definition) return false;
-        const auto definition = read<std::uint16_t>(entity, b.weapon_definition);
-        const bool grenade = esp::is_dropped_grenade(definition);
-        const bool bomb = definition == 49;
         if (world_items) {
             const bool enabled = grenade ? world_items->grenade_dropped_enable.value :
                                  bomb ? world_items->bomb.enabled.value : world_items->dropped_weapon_enable.value;
@@ -510,8 +515,6 @@ bool ModelRenderRuntime::draw_weapon(void* studio, const ModelDrawArguments& arg
     if (category != RenderedModel::owned_weapon && category != RenderedModel::world_weapon_model)
         return false;
     const auto saved = save_state(studio);
-    auto* renderable = read<std::byte*>(args.info, 0x18);
-    auto* entity = renderable ? renderable - 4 : nullptr;
     while (entity) {
         if (invoke<bool>(entity, 158))
             break;
