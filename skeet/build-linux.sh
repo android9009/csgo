@@ -36,12 +36,14 @@ if [ -z "${ZIG:-}" ]; then
     ZIG_VERSION=0.14.1
     url="https://ziglang.org/download/$ZIG_VERSION/zig-linux-x86_64-$ZIG_VERSION.tar.xz"
     tmp="$(mktemp -d)"
-    if ! curl -fsSL "$url" -o "$tmp/zig.tar.xz"; then
+    # Bound every attempt so a stalled download cannot hang a CI job; the PyPI
+    # fallback below takes over instead of waiting on ziglang.org indefinitely.
+    if ! curl -fsSL --max-time 180 --retry 2 "$url" -o "$tmp/zig.tar.xz"; then
       # ziglang.org may be unreachable; codeload is not needed, pip is allowed.
       log "ziglang.org unreachable, using the ziglang wheel from PyPI"
       python3 -m pip download --no-deps --only-binary=:all: \
         --platform manylinux2014_x86_64 --python-version 311 \
-        --implementation py --abi none \
+        --implementation py --abi none --timeout 60 --retries 2 \
         -d "$tmp" "ziglang==$ZIG_VERSION" >/dev/null
       python3 - "$tmp" "$TOOLCHAIN/zig-install" <<'PY'
 import sys, zipfile, pathlib, glob, shutil, os
