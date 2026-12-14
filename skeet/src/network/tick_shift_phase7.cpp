@@ -372,9 +372,11 @@ void process_tick_shift_phase7(TickShiftRuntimeState& runtime, TickShiftPhaseSta
                                           bindings.trigonometry);
         environment.shared_player = script_data.native_cell<void**>(0x4346A3A4u);
         client::sanitize_command(generated, (cloned.flags & 8U) != 0, environment);
+        const auto measured_before = observed_interval;
         run_generated_player(player, generated, frame, bindings, *live.current_time,
                               live.firing.offsets.next_primary, &observed_interval);
-        if (observed_interval > 0.0f)
+        // Время шага, на котором замер удался (не последнего шага рывка).
+        if (observed_interval > measured_before)
             observed_at = *live.current_time;
         write(player, live.offsets.tick_base_3d10b94c,
               subtract(read<std::int32_t>(player, live.offsets.tick_base_3d10b94c), 1));

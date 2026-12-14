@@ -198,7 +198,7 @@ VISUALS выглядит и ведёт себя ровно как до этих 
 ### sha256
 
 ```
-skeet.dll          7ec8eba3e6f13550ab01aeff764fdec60de962eec2226618692e2f2d834031e6
+skeet.dll          0339d7a7f770684a930ea7ae400645dac874d26bb4afa50c293f06b0ac3923bf
 skeet-loader.exe   9bcb69cc0d10d035a21e1043160e01fe6e06a75d4a79945d9eaf238665227a30
 ```
 
