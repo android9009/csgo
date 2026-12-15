@@ -1343,7 +1343,15 @@ struct RootMiscTab final : Tab {
                 if(!same_gear) { c.reset_input(); open_popup=-1; }
             }
         }
-        return Tab::mouse(message,cursor);
+        const bool handled=Tab::mouse(message,cursor);
+        // While the panel is open keep keyboard focus on the tab. The gear row
+        // is a normal category child, so clicking it would otherwise move focus
+        // to the row and ESC would stop reaching RootMiscTab::keyboard. Assign
+        // the path directly: a reset here would clear the row's held state
+        // between the press and the release that toggles the panel.
+        if(open_popup>=0 && navigation && navigation->active_tab==identity)
+            focus = path_to(this);
+        return handled;
     }
     bool keyboard(const InputMessage& message) override {
         if (navigation && navigation->active_tab == identity && selector.selected == 1 && open_popup >= 0) {

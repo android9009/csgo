@@ -362,7 +362,12 @@ FocusPath Tab::path_to(const Widget* target) const noexcept { // 0x4332AA08
 void Tab::focus_widget(Widget* target) { // 0x433B1444
     auto* previous = focused_widget();
     if (!target || previous != target) {
-        if (previous)
+        // Only the old widget's own input state may be cleared when focus moves
+        // between the tab and one of its controls: View gear panels keep the
+        // tab focused after every handled click, and routing that through the
+        // tab's reset_input() override would close the open panel mid-click.
+        // An explicit defocus (target == nullptr) still performs the tab reset.
+        if (previous && (previous != this || !target))
             previous->reset_input();
         focus = path_to(target);
     }
