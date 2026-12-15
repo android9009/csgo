@@ -230,6 +230,9 @@ void draw_live_prepared_player(ui::RenderQueue& queue, const PlayerEspConfig& co
             weapon = source.weapon(handle);
         Rectangle box;
         if (player_box(c.projection, geometry.upper, geometry.lower, box)) {
+            // Reserve a column to the right of the box for the engine-rendered
+            // portrait; the side column keeps its native offsets.
+            const bool preview_thumb = c.preview && config.enabled.value;
             if (config.health_bar.value) {
                 const auto value = health(player, source);
                 const auto number = threshold(player, *prepared.view_player, source, c.cache);
@@ -245,7 +248,7 @@ void draw_live_prepared_player(ui::RenderQueue& queue, const PlayerEspConfig& co
                         draw_name(queue, box, wide, config.name_color.value, normal);
                 }
             }
-            Point side{add(add(box.x, box.width), 2), box.y};
+            Point side{add(add(box.x, box.width), preview_thumb ? 56 : 2), box.y};
             auto baseline = add(box.y, box.height);
             if (c.money && !prepared.dormant) {
                 const auto value = std::u16string(u"$") + decimal(source.money(player));
@@ -287,6 +290,8 @@ void draw_live_prepared_player(ui::RenderQueue& queue, const PlayerEspConfig& co
                 draw_weapon_icon(queue, c.icons, prepared.cache_state->cached_definition,
                                  {add(box.x, box.width / 2), add(icon_baseline, 5)},
                                  config.weapon_icon_color.value);
+            if (preview_thumb)
+                draw_model_preview(queue, *c.preview, prepared.entity_index, box);
             if (config.bounding_box.value)
                 draw_box(queue, box, config.box_color.value);
         }

@@ -32,11 +32,8 @@ PlayerWeaponMetadata weapon_metadata(const RuntimeWeapon& weapon, const PlayerDr
     return output;
 }
 
-// Portrait thumbnail to the right of the ESP box. The render target is filled
-// by the preview renderer immediately before the quad is queued, so the draw
-// uses the frame the engine produced for this agent.
-void draw_preview(ui::RenderQueue& queue, ModelPreviewRenderer& preview, std::int32_t entity_index,
-                  Rectangle box) {
+void draw_preview(ui::RenderQueue& queue, ModelPreviewRenderer& preview,
+                  std::int32_t entity_index, Rectangle box) {
     constexpr std::int32_t width = 48;
     constexpr std::int32_t height = 64;
     if (entity_index <= 0 || entity_index > 64)
@@ -66,6 +63,10 @@ bool view_is_player(void* raw) {
     const auto& value = *static_cast<ViewPredicate*>(raw);
     return value.engine->is_player(value.engine->context, *value.player);
 }
+}
+void draw_model_preview(ui::RenderQueue& queue, ModelPreviewRenderer& preview,
+                        std::int32_t entity_index, Rectangle box) {
+    draw_preview(queue, preview, entity_index, box);
 }
 
 float player_reload_cycle(const RuntimePlayer& player, const PlayerReloadBindings& bindings) {
@@ -326,7 +327,7 @@ void draw_prepared_player(ui::RenderQueue& queue, const PlayerEspConfig& config,
                                  {add(box.x, box.width / 2), add(icon_baseline, 5)},
                                  config.weapon_icon_color.value);
             if (preview_thumb)
-                draw_preview(queue, *c.preview, prepared.entity_index, box);
+                draw_model_preview(queue, *c.preview, prepared.entity_index, box);
             if (config.bounding_box.value)
                 draw_box(queue, box, config.box_color.value);
         }

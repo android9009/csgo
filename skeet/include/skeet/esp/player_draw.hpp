@@ -164,5 +164,9 @@ std::uint32_t player_overlay_flags(const RuntimePlayer&, const PlayerDrawState&,
 void draw_prepared_player(ui::RenderQueue&, const PlayerEspConfig&, const WorldEspConfig&,
                           const PreparedPlayer&, PlayerDrawState& target_state,
                           const PlayerDrawState& view_state, const PlayerDrawSnapshotContext&);
+// Engine-rendered portrait drawn to the right of an ESP box. The render target is
+// filled by the preview renderer immediately before the quad is queued.
+void draw_model_preview(ui::RenderQueue&, ModelPreviewRenderer&, std::int32_t entity_index,
+                        Rectangle box);
 
 } // namespace skeet::esp
