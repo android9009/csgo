@@ -186,10 +186,9 @@ void process_tick_shift_phase1(TickShiftRuntimeState& runtime, TickShiftPhaseSta
     // Working 433AC224 -> 434230A7 preserves weapon changes as real commands.
     if (command.weapon_select != 0)
         return;
-    // Заряд не быстрее интервала огня: одно звено — один интервал.
-    // До измерения (первый выстрел) работает прежнее чередование пакетов.
-    if (recharge_pacing_window(state.mode == 1, phases.recharge_charge_next, *native.current_time,
-                               phases.charge_interval, phases.charge_next_time))
+    // Заряд добавляется по чередованию пакетных циклов, без проверки
+    // интервала/готовности оружия к выстрелу.
+    if (recharge_attack_window(state.mode == 1, phases.recharge_charge_next))
         return;
     command.tick = 0x7F7FFFFF;
     state.available = add(state.available, 1);

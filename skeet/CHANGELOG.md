@@ -4,7 +4,7 @@
 - Small DT/OSAA quality-of-life change.
 - Possible fix for the Lua system; needs testing.
 - Fixed planted C4 ESP (box, label and distance now render before arming) and grenade/dropped-C4 chams.
-- DT recharge is now paced by the weapon's fire interval (measured on the shot), and a double-tap spends the whole charge instead of leaving a leftover that would make the next one almost instant.
+- DT recharge is no longer gated by the weapon's fire interval: the charge is added at every eligible packet boundary, and a double-tap spends the whole charge instead of leaving a leftover that would make the next one almost instant.
 - Рендер-путь: текст в очереди читается без временной строки (`u16string_view` поверх payload), полилинии и наборы вершин переиспользуют буферы вместо локальных векторов на команду, `font_height` мемоизируется по провайдеру и scale, поиск текстур — по карте вместо линейного обхода; ключи ESP для dropped-weapon считаются один раз за кадр.
 - Скан рейджа: запрос оружия и данные цели считаются один раз на кандидата вместо раза на точку, индекс цели берётся из кандидата, альтернативные геометрии цели перестрояются только когда включены safe-точки; в refine эти же вызовы убраны из цикла.
 - Движок: ограничение шага угла после выстрела сравнивает квадрат шага с квадратом допустимого (`sqrt` не считается в частом случае «шаг не превышен»), обёртка костей читается один раз вместо двух вызовов, а предыдущая команда углов берётся из кэша лямбды; углы и направление отрыва не изменились.

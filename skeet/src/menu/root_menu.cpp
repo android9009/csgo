@@ -1326,7 +1326,15 @@ struct RootMiscTab final : Tab {
                 focus_widget(this);
                 return true;
             }
-            if(message.message==0x201 && !c.hit_test(cursor)) {
+            if(c.hit_test(cursor)) {
+                // Клик/колесо по самой панели (фон, отступы между контролами)
+                // не должен проваливаться в категории под ней: иначе
+                // window_left_down вызывает Tab::reset_input() и панель
+                // закрывается. Закрываем только по клику вне панели и вне её шестерёнки.
+                if(message.message==0x201 || message.message==0x202 || message.message==0x200 ||
+                   message.message==0x204 || message.message==0x205 || message.message==0x20a)
+                    return true;
+            } else if(message.message==0x201) {
                 const auto& b=gear[open_popup]->geometry.bounds;
                 const auto& v=view.geometry.bounds;
                 const Point local{cursor.x-v.x,cursor.y-v.y};
