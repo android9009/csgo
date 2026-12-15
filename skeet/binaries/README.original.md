@@ -3,7 +3,7 @@
 Готовая сборка из ветки `arena/a51e008c-csgo` (путь в репозитории — `skeet/binaries/`).
 
 ```
-skeet.dll          PE32, machine 0x14c (i386), 5 537 792 байт
+skeet.dll          PE32, machine 0x14c (i386), 5 538 304 байт
 skeet-loader.exe   PE32, machine 0x14c (i386), 465 920 байт
 cs2_collect.exe    PE32+, machine 0x8664 (x64),  276 480 байт
 cs2_collect.bat    батник, UTF-8/CRLF, 6 402 байта
@@ -198,7 +198,7 @@ VISUALS выглядит и ведёт себя ровно как до этих 
 ### sha256
 
 ```
-skeet.dll          5f9127cc9469104518c69a91d236bf8c7b7c2cd68f1736e91bd11902ed54f263
+skeet.dll          e3755aabb67fd8b907fa9cbedfd77c6900c5399e0fa2f0f87b54ba5122331541
 skeet-loader.exe   9bcb69cc0d10d035a21e1043160e01fe6e06a75d4a79945d9eaf238665227a30
 ```
 

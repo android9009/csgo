@@ -66,9 +66,10 @@ bool limit_firing_angle_step(MovementAngles& aim, const MovementAngles& referenc
     aim.roll = 0;
     auto pitch = normalize_movement_angle(aim.pitch - reference.pitch);
     auto yaw = normalize_movement_angle(aim.yaw - reference.yaw);
-    const auto distance = std::sqrt(pitch * pitch + yaw * yaw);
-    if (maximum_step > distance)
+    const auto squared = pitch * pitch + yaw * yaw;
+    if (maximum_step > 0.0f && maximum_step * maximum_step > squared)
         return false;
+    const auto distance = std::sqrt(squared);
     const auto scale = maximum_step / distance;
     pitch *= scale;
     yaw *= scale;
@@ -95,9 +96,11 @@ template <class BoneBuild>
 bool evaluate_post_angles(FiringState& state, const TargetCandidate& target,
                           FiringBranchState& branch, client::Command& command,
                           const FiringPostAngleBindings& bindings, const BoneBuild& bones) {
+    MovementAngles saved{};
+    const MovementAngles* reference = nullptr;
     const auto limit = [&] {
-        MovementAngles saved;
-        const auto reference = reference_angles(state, command, bindings, saved);
+        if (!reference)
+            reference = reference_angles(state, command, bindings, saved);
         auto aim = angles(command);
         const bool limited = limit_firing_angle_step(aim, *reference, state.angle_step);
         angles(command, aim);
@@ -122,10 +125,7 @@ bool evaluate_post_angles(FiringState& state, const TargetCandidate& target,
     if (!firing_animation_ready(animation_data,
                                 field<std::uint8_t>(player, offsets.animation_guard)))
         return true;
-    // Both original433FD30D calls are simple decoded-field reads.
-    if (!studio_wrapper(bindings))
-        return true;
-    const auto wrapper = studio_wrapper(bindings);
+    const auto* wrapper = studio_wrapper(bindings);
     if (!wrapper)
         return true;
     const auto header = field<const std::byte*>(wrapper, 0);
