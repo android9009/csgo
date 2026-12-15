@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 #include <atomic>
+#include <unordered_map>
 
 namespace skeet::ui {
 class FontRuntime;
@@ -141,6 +142,13 @@ private:
     IDirect3DBaseTexture9* saved_texture_ = nullptr;
     DWORD saved_fvf_ = 0x142;
     std::vector<TextureRecord> textures_;
+    // key -> first record index; textures_ is never erased, so indices stay
+    // stable and texture commands no longer scan the whole table.
+    std::unordered_map<std::uint32_t, std::int32_t> texture_keys_;
+    // Scratch payloads reused across commands; consume() runs on the render
+    // thread and is not reentrant, so one buffer per shape is enough.
+    std::vector<LinePoint> line_scratch_;
+    std::vector<ColoredVertex> vertex_scratch_;
     struct FontTexture {
         FontLink* link;
         IDirect3DTexture9* texture;

@@ -88,8 +88,10 @@ std::uint32_t RendererBackend::create_texture(std::uint32_t key, std::int32_t wi
     record.height = height;
     record.pixels.assign(pixels.begin(), pixels.end());
     record.timestamp = static_cast<std::uint32_t>(__rdtsc());
+    const auto index = static_cast<std::uint32_t>(textures_.size());
     textures_.push_back(std::move(record));
-    return static_cast<std::uint32_t>(textures_.size() - 1);
+    texture_keys_.emplace(key, static_cast<std::int32_t>(index));
+    return index;
 }
 void RendererBackend::update_texture(std::uint32_t index, std::int32_t width, std::int32_t height,
                                      std::span<const std::byte> pixels) { // 4335BC40
@@ -103,10 +105,8 @@ void RendererBackend::update_texture(std::uint32_t index, std::int32_t width, st
     record.dirty = true;
 }
 std::int32_t RendererBackend::find_texture(std::uint32_t key) const noexcept { // 4331E088
-    for (std::size_t i = 0; i < textures_.size(); ++i)
-        if (textures_[i].key == key)
-            return static_cast<std::int32_t>(i);
-    return -1;
+    const auto found = texture_keys_.find(key);
+    return found == texture_keys_.end() ? -1 : found->second;
 }
 void RendererBackend::texture_size(std::uint32_t index, std::int32_t* width,
                                    std::int32_t* height) const noexcept { // 433D7503

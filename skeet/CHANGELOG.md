@@ -5,3 +5,4 @@
 - Possible fix for the Lua system; needs testing.
 - Fixed planted C4 ESP (box, label and distance now render before arming) and grenade/dropped-C4 chams.
 - DT recharge is now paced by the weapon's fire interval (measured on the shot), and a double-tap spends the whole charge instead of leaving a leftover that would make the next one almost instant.
+- Рендер-путь: текст в очереди читается без временной строки (`u16string_view` поверх payload), полилинии и наборы вершин переиспользуют буферы вместо локальных векторов на команду, `font_height` мемоизируется по провайдеру и scale, поиск текстур — по карте вместо линейного обхода; ключи ESP для dropped-weapon считаются один раз за кадр.

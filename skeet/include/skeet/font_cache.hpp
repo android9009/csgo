@@ -23,10 +23,21 @@ struct FontLink {
     FontLink* next = nullptr;
 };
 using FontSet = std::array<FontLink, 7>;
+struct HeightCacheEntry {
+    const void* cache = nullptr;
+    const void* context = nullptr;
+    float scale = 0.0f;
+    std::int32_t height = 0;
+    bool valid = false;
+};
 struct FontBackend {
     float scale = 1.0f;
     FontSet default_fonts;
     FontSet scaled_fonts;
+    // Per-slot metric memo. Entries are keyed by the provider/context pointers so
+    // a font replacement invalidates them; the scale guards the two font sets.
+    std::array<HeightCacheEntry, 7> default_heights;
+    std::array<HeightCacheEntry, 7> scaled_heights;
 };
 FontSet& select_fonts(FontBackend& backend, std::uint32_t flags) noexcept;
 void prepare_glyphs(FontBackend* backend, std::u16string_view text, std::uint32_t flags);

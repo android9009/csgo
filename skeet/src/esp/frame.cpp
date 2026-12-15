@@ -36,6 +36,12 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
     std::array<WorldEntity, 65> dropped_entities;
     const auto highest = c.entities.highest_entity_index();
     const auto world_maximum_players = c.entities.maximum_players();
+    // Key state is one snapshot for the whole frame; resolve the dropped-weapon
+    // scan once instead of once per world entity.
+    const auto dropped_scan_options = c.world_config.dropped_weapon_enable.value &&
+            hotkey_active(c.world_config.dropped_weapon_key.value.binding, c.keys)
+        ? std::uint32_t(c.world_config.dropped_weapons.value)
+        : 0u;
     for (auto index = world_maximum_players + 1; index < highest; ++index) {
         if (std::uint32_t(index) & 0xFFFF0000u)
             continue;
@@ -55,14 +61,11 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
             c.entities.dispatch(queue, owner, cursor, c, *initial_view, entity, handler);
             continue;
         }
-        const auto scan_options = c.world_config.dropped_weapon_enable.value &&
-            hotkey_active(c.world_config.dropped_weapon_key.value.binding, c.keys)
-            ? std::uint32_t(c.world_config.dropped_weapons.value) : 0u;
         // This branch already captured an absent class handler. The native
         // owner has no deferred specialized vector and does not look it up
         // again after the IsWeapon engine call.
-        c.entities.collect_dropped(collected, dropped_grenades, dropped_entities, entity, index, scan_options, owner,
-                                   c);
+        c.entities.collect_dropped(collected, dropped_grenades, dropped_entities, entity, index,
+                                   dropped_scan_options, owner, c);
     }
     draw_dropped_entities(queue, collected, c.world_config, c.dropped, c.entities);
     draw_dropped_grenades(queue, dropped_grenades, c.world_config, c.dropped, c.entities);
