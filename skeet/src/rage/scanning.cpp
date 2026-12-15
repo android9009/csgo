@@ -26,6 +26,7 @@ std::vector<RageAimPoint> descriptors(const ScanContext& context, const ScanPoli
                                        context.accuracy_percent,
                                        (context.configuration_flags & 4U) != 0};
     std::vector<RageAimPoint> result;
+    result.reserve(local.hitboxes.size() * 2 + 32);
     for (const auto index : order) {
         append_rage_regular_hitbox_points(result, settings, index, local.hitboxes,
                                            geometry.primary);
@@ -73,8 +74,8 @@ std::vector<RageAimPoint> descriptors(const ScanContext& context, const ScanPoli
     return result;
 }
 float safe_multiplier(const ScanContext& context, const ScanPolicy& policy, std::int32_t health,
-                      BallisticEntity target, const BallisticQuery& bullet,
-                      const scan_detail::ProjectedPoint& point) {
+                      const BallisticQuery& bullet, std::int32_t target_armor,
+                      std::uint8_t target_helmet, const scan_detail::ProjectedPoint& point) {
     if (context.weapon_id == 31)
         return 0.0f;
     const auto delta = rage_point_detail::subtract(point.position, context.origin);
@@ -82,8 +83,7 @@ float safe_multiplier(const ScanContext& context, const ScanPolicy& policy, std:
         std::sqrt((delta[0] * delta[0] + delta[1] * delta[1]) + delta[2] * delta[2]);
     auto damage = float(std::pow(double(bullet.range_modifier), double(distance * 0.002f)) *
                         double(bullet.base_damage));
-    const auto info = context.ballistics.entity_info(target);
-    if (hitgroup_armored(info.armor, info.helmet, point.hitgroup))
+    if (hitgroup_armored(target_armor, target_helmet, point.hitgroup))
         damage = (bullet.armor_ratio * 0.5f) * damage;
     const auto integer = _mm_cvttss_si32(_mm_set_ss(damage));
     const auto shots = rage_detail::shots_to_kill(health, integer);
@@ -98,11 +98,10 @@ RageSpreadBasis spread_basis(const RageVector& axis) noexcept {
     const auto basis = rage_point_detail::basis_from_axis(axis);
     return {axis, basis.side, basis.upper};
 }
-RageHitchance normal_chance(const ScanContext& context, void* player, const Geometry& geometry,
-                            const RageSpreadBasis& basis, float range, std::int32_t hitgroup,
-                            float minimum) {
-    const auto index = engine::invoke<std::int32_t>(static_cast<std::byte*>(player) + 8, 10);
-    (void)context.players.get(std::uint32_t(index));
+RageHitchance normal_chance(const ScanContext& context, std::uint32_t entity_index,
+                            const Geometry& geometry, const RageSpreadBasis& basis, float range,
+                            std::int32_t hitgroup, float minimum) {
+    (void)context.players.get(entity_index);
     return evaluate_rage_hitchance(
         {context.origin, basis, range, geometry.primary, context.record_count, hitgroup, minimum},
         context.samples, context.box_clipper);
@@ -147,7 +146,9 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     scan_detail::Geometry geometry;
     geometry.primary = prepare_rage_scan_hitboxes(local.hitboxes, evaluation.record.matrices,
                                                   context.trigonometry);
-    if (!geometry.primary.empty() && (evaluation.record.header.flags & 0x80U))
+    // The alternative matrices feed only safe-point validation; with no safe
+    // hitboxes enabled the three extra geometries are dead weight.
+    if (!geometry.primary.empty() && policy.hitboxes.safe && (evaluation.record.header.flags & 0x80U))
         for (std::size_t i = 0; i != 3; ++i)
             geometry.alternatives[i] = prepare_rage_scan_hitboxes(
                 local.hitboxes, evaluation.record.alternatives[i].matrices, context.trigonometry);
@@ -179,20 +180,24 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
     std::vector<float> estimated_chances;
     accepted.reserve(points.size());
     estimated_chances.reserve(points.size());
+    // Query and target armor/helmet are point-invariant; preparing them once
+    // removes a large struct copy and a virtual entity_info call per point.
+    auto bullet = prepare_target_bullet(context.weapon, context.weapon_item_offset,
+                                        context.allow_penetration);
+    const auto target_info = context.ballistics.entity_info(target);
     for (const auto& descriptor : points) {
         TargetPoint point{};
         float estimated_chance = -1.0f;
         point.hitbox = point.hitgroup = -1;
-        auto bullet = prepare_target_bullet(context.weapon, context.weapon_item_offset,
-                                            context.allow_penetration);
         const auto projected =
             scan_detail::project(context, geometry, descriptor.position, bullet.range);
         const auto flags = descriptor.flags | request.descriptor_flags;
         if (projected.found && projected.hitgroup == descriptor.hitgroup) {
             bool safe = true;
             if (flags & 1U) {
-                const auto minimum =
-                    safe_multiplier(context, policy, candidate.health, target, bullet, projected);
+                const auto minimum = safe_multiplier(context, policy, candidate.health, bullet,
+                                                      target_info.armor, target_info.helmet,
+                                                      projected);
                 RageVector direction;
                 for (std::size_t axis = 0; axis != 3; ++axis)
                     direction[axis] = bullet.range * projected.direction[axis];
@@ -213,12 +218,11 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                     // extra traces or changes to the actual shot selection.
                     if (bullet.trace.end == projected.position)
                         publish_rage_peek(true);
-                    const auto info = context.ballistics.entity_info(target);
                     point.position = descriptor.position;
                     point.damage = final_bullet_damage(bullet.damage, bullet.armor_ratio,
                                                        std::bit_cast<std::int32_t>(bullet.reserved),
                                                        bullet.weapon_id, projected.hitgroup,
-                                                       info.armor, info.helmet);
+                                                       target_info.armor, target_info.helmet);
                     point.hitbox = projected.hitbox;
                     point.hitgroup = projected.hitgroup;
                     point.flags = flags;
@@ -240,9 +244,9 @@ void scan_candidate(ScanContext& context, ScanRequest& request) {
                                                                 point.hitgroup, minimum,
                                                                 geometry.views()},
                                                                context.samples, context.box_clipper)
-                                : scan_detail::normal_chance(context, request.target_player,
-                                                             geometry, basis, bullet.range,
-                                                             point.hitgroup, minimum);
+                                : scan_detail::normal_chance(context, candidate.entity_index, geometry,
+                                                         basis, bullet.range, point.hitgroup,
+                                                         minimum);
                         //433604A7 writes evaluation+38. The temporary point's
                         //chance remains1 until selection/refinement copies it.
                         candidate.primary.chance = chance.fraction;

@@ -11,6 +11,9 @@ void refine(const ScanContext& context, const ScanPolicy& policy, std::int32_t h
     const auto reference = point.reference_position;
     const auto damage = point.damage;
     const auto shots = rage_detail::shots_to_kill(health, damage);
+    const auto info = context.ballistics.entity_info(target);
+    const auto entity_index =
+        std::uint32_t(engine::invoke<std::int32_t>(static_cast<std::byte*>(player) + 8, 10));
     float fraction = 0.5f;
     auto reference_damage = point.reference_damage;
     bool interpolate = rage_detail::shots_to_kill(health, reference_damage) == shots;
@@ -37,7 +40,6 @@ void refine(const ScanContext& context, const ScanPolicy& policy, std::int32_t h
                 trace_ballistic_bullet(context.ballistics, context.source, context.origin,
                                        hit.position, filter, bullet);
                 if (_mm_cvttss_si32(_mm_set_ss(bullet.damage)) != 0) {
-                    const auto info = context.ballistics.entity_info(target);
                     const auto trial = final_bullet_damage(
                         bullet.damage, bullet.armor_ratio,
                         std::bit_cast<std::int32_t>(bullet.reserved), bullet.weapon_id,
@@ -79,7 +81,7 @@ void refine(const ScanContext& context, const ScanPolicy& policy, std::int32_t h
             ? evaluate_scan_safe_hitchance(
                   {context.origin, basis, bullet.range, point.hitgroup, minimum, geometry.views()},
                   context.samples, context.box_clipper)
-            : normal_chance(context, player, geometry, basis, bullet.range, point.hitgroup,
+            : normal_chance(context, entity_index, geometry, basis, bullet.range, point.hitgroup,
                             minimum);
     point.chance = chance.fraction;
 }
