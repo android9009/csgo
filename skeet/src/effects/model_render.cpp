@@ -728,6 +728,12 @@ void ModelRenderRuntime::apply_gated_player(void* studio, const ModelDrawState& 
     }
     apply_player_passes(studio, saved, args, pass, frame.wall_transparency);
 }
+ModelPreviewSink* ModelRenderRuntime::preview_sink = nullptr;
+void ModelRenderRuntime::capture_preview(void* studio_render, const ModelDrawArguments& arguments,
+                                         void* entity) noexcept {
+    if (preview_sink && studio_render && entity)
+        preview_sink->capture(studio_render, arguments, entity);
+}
 void ModelRenderRuntime::draw_model(void* studio, const ModelDrawArguments& args,
                                     const ModelDrawFrame& frame) {
     const auto saved = save_state(studio);
@@ -784,6 +790,8 @@ void ModelRenderRuntime::draw_model(void* studio, const ModelDrawArguments& args
                                frame.history_available, ragdoll);
         };
         if (category == RenderedModel::player) {
+            if (entity)
+                capture_preview(studio, args, entity);
             if (entity && invoke<bool>(entity, 158) &&
                 read<std::uint8_t>(entity, frame.entities.life_state) == 0 &&
                 invoke<std::int32_t>(entity, 122) > 0 && !invoke<bool>(entity + 8, 9) &&

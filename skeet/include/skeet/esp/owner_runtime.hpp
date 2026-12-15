@@ -11,6 +11,8 @@
 #include <optional>
 #include <string>
 
+#include "skeet/esp/model_preview.hpp"
+
 namespace skeet::esp {
 // The linked class records returned by native43467470 virtual10. Class IDs
 // are the traversal counter, not a field read from these records.
@@ -45,6 +47,7 @@ struct EspOwnerBindings {
     LineOfSightInputs line_of_sight;
     const PacketTracerBindings& packet;
     events::DeathBindings& death;
+    ModelPreviewRenderer::Bindings preview;
     const void* const& engine_globals;
     const float* const& tick_interval;
     std::int32_t* const& event_frame;
@@ -55,7 +58,7 @@ struct EspOwnerBindings {
 
 // Complete source owner43482632, primary vtable434725A0. Every secondary
 // endpoint borrows state; none allocates a second ESP/player/sound cache.
-class EspOwnerRuntime {
+class EspOwnerRuntime : public skeet::effects::ModelPreviewSink {
 public:
 #if defined(_M_IX86) || defined(__i386__)
     using PrimaryEntry = void(__thiscall*)(void*);
@@ -79,6 +82,11 @@ public:
     PacketTracerState& tracers() noexcept {
         return tracers_;
     }
+    ModelPreviewRenderer& preview() noexcept {
+        return preview_;
+    }
+    void capture(void* studio_render,
+                 const skeet::effects::ModelDrawArguments& arguments, void* entity) noexcept override;
     EnginePlayers& player_engine() noexcept {
         return players_;
     }
@@ -118,6 +126,7 @@ private:
     EnginePlayers players_;
     WorldEntityEngine world_;
     EspFrameContext frame_;
+    ModelPreviewRenderer preview_;
     SoundOverlayContext sound_;
     LineOfSightContext line_of_sight_;
     const std::int32_t* override_fov_ = nullptr; //+6D4, canonical MISC FC225A4F

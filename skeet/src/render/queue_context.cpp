@@ -2,6 +2,11 @@
 #include "skeet/render/backend_container.hpp"
 
 namespace skeet::ui {
+RendererBackend& RenderQueue::backend() {
+    if (!renderer_)
+        throw std::logic_error("Render queue has no renderer container");
+    return renderer_->backend();
+}
 Point RenderQueue::screen() const {
     // Like native433F49E6, this getter requires the supplied queue's live
     // embedded renderer/context. Standalone command writers have no viewport.

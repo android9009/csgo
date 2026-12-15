@@ -256,6 +256,7 @@ target_sources(skeet_core PRIVATE
   src/esp/grenade_prediction_runtime.cpp
   src/esp/grenade_warning_owner.cpp
   src/esp/player_draw.cpp
+  src/esp/model_preview.cpp
   src/hud/movement_indicators.cpp
   src/hud/penetration_reticle.cpp
   src/hud/penetration_runtime.cpp

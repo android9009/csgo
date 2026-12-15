@@ -95,6 +95,14 @@ struct ModelDrawArguments {
     void* origin;
     std::uint32_t flags;
 };
+// Optional observer for engine-rendered player draws. The ESP preview owner
+// implements it to snapshot the draw arguments of a live agent; the studio draw
+// path itself never depends on the observer.
+class ModelPreviewSink {
+public:
+    virtual ~ModelPreviewSink() = default;
+    virtual void capture(void* studio_render, const ModelDrawArguments& arguments, void* entity) = 0;
+};
 enum class RenderedModel : std::uint32_t {
     player = 0,
     viewmodel = 1,
@@ -340,6 +348,17 @@ public:
                              const ModelDrawArguments& args, const ModelPassSettings& pass,
                              std::int32_t wall_transparency = 100);
     void apply_single_pass(void* studio_render, std::size_t group);
+    // Optional preview observer; null unless the ESP preview owner is bound.
+    // Static because exactly one ESP owner exists and every studio draw reaches
+    // this runtime through it.
+    static ModelPreviewSink* preview_sink;
+    static void bind_preview_sink(ModelPreviewSink* sink) noexcept {
+        preview_sink = sink;
+    }
+    static void unbind_preview_sink() noexcept {
+        preview_sink = nullptr;
+    }
+    void capture_preview(void* studio_render, const ModelDrawArguments& arguments, void* entity) noexcept;
     // Complete hands/viewmodel branches of 0x433E655C, including the two
     // material-index overrides and save/draw/restore owner sequence.
     bool draw_viewmodel(void* studio_render, const ModelDrawArguments&, RenderedModel category, bool thirdperson);

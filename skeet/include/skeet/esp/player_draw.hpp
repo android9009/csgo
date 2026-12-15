@@ -15,6 +15,8 @@ struct ReferenceStrings;
 }
 namespace skeet::esp {
 
+class ModelPreviewRenderer;
+
 struct RuntimeWeapon {
     void* engine_entity = nullptr;
     std::uint16_t definition = 0;
@@ -138,6 +140,7 @@ struct PlayerDrawSnapshotContext {
     std::span<const FlagEntry, 18> flag_entries;
     script::Bridge* scripts = nullptr;
     script::ReferenceStrings* script_flags = nullptr;
+    ModelPreviewRenderer* preview = nullptr;
 };
 struct PlayerDrawContext {
     const Projection& projection;
@@ -149,6 +152,7 @@ struct PlayerDrawContext {
     const WeaponTextProvider& names;
     script::Bridge* scripts = nullptr;
     script::ReferenceStrings* script_flags = nullptr;
+    ModelPreviewRenderer* preview = nullptr;
 };
 // Full 43417468 binding: actual index/dormancy/weapon/time calls and shared
 // ring/correction storage, followed by the independently recovered bit rules.
