@@ -217,11 +217,11 @@ namespace
         debug_log("Downloading DLL from GitHub raw content.\n");
         // The loader follows the published branch that carries the reviewed DLL.
         if (!fetch_dll_bytes(session.value, L"raw.githubusercontent.com",
-                L"/android9009/csgo/refs/heads/arena/a51e008c-csgo/skeet/binaries/skeet.dll",
+                L"/android9009/csgo/refs/heads/arena/d8d7ed61-csgo/skeet/binaries/skeet.dll",
                 L"application/octet-stream", bytes)) {
             debug_log("Raw download failed; trying GitHub API.\n");
             if (!fetch_dll_bytes(session.value, L"api.github.com",
-                    L"/repos/android9009/csgo/contents/skeet/binaries/skeet.dll?ref=arena%2Fa51e008c-csgo",
+                    L"/repos/android9009/csgo/contents/skeet/binaries/skeet.dll?ref=arena%2Fd8d7ed61-csgo",
                     L"application/vnd.github.raw+json", bytes))
                 return false;
         }
