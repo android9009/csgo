@@ -5,7 +5,6 @@
 namespace skeet::ui {
 class MenuWindow;
 class PopupMenu;
-class PlayerPreviewPanel;
 struct WindowMessage {
     std::uintptr_t window = 0;
     InputMessage input;
@@ -46,9 +45,6 @@ public:
     std::uint32_t& button_flags = input.button_flags;
     std::vector<Tab*> tabs;
     PopupMenu* tab_context_menu = nullptr;
-    // Separate panel drawn to the right of this window; owned by the menu
-    // controller and cleared before the window outlives it.
-    PlayerPreviewPanel* preview_panel = nullptr;
     Menu navigation{};
     std::uint32_t transition_started = 0;
     std::int32_t transition_state = 0;

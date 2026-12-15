@@ -1,5 +1,4 @@
 #include "skeet/menu/window_render.hpp"
-#include "skeet/menu/player_preview_panel.hpp"
 #include "skeet/menu_window.hpp"
 #include "skeet/popup_menu.hpp"
 #include <bit>
@@ -115,11 +114,6 @@ void MenuWindow::draw(RenderQueue& queue, std::uint32_t accent) { // 0x433AC5E2
     for (auto* tab : std::span(tabs))
         if (tab->visible)
             tab->draw(queue, position, accent);
-    if (preview_panel) {
-        const auto gap = round_layout_coordinate(10.0f * input.scale);
-        preview_panel->draw(queue, {add(position.x, add(geometry.size.x, gap)), position.y},
-                            geometry.size.y, input.scale, accent);
-    }
     if (tab_context_menu && tab_context_menu->open && tab_context_menu->parent->visible) {
         const auto& bounds = tab_context_menu->parent->geometry.bounds;
         tab_context_menu->draw(queue, {add(position.x, bounds.x), add(position.y, bounds.y)}, accent);

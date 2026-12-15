@@ -22,7 +22,6 @@ target_sources(skeet_core PRIVATE
   src/menu/window_layout.cpp
   src/menu/window_input.cpp
   src/menu/window_render.cpp
-  src/menu/player_preview_panel.cpp
   src/menu/window_events.cpp
   src/menu/rage_menu.cpp
   src/menu/rage_other_menu.cpp

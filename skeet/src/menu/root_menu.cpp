@@ -15,7 +15,6 @@
 #include "skeet/engine/interface_call.hpp"
 #include "skeet/esp/local_esp_config.hpp"
 #include "skeet/menu/root_menu.hpp"
-#include "skeet/menu/player_preview_panel.hpp"
 #include "skeet/menu/weapon_esp_flags.hpp"
 #include "skeet/esp/team_esp_config.hpp"
 #include "config_binding.hpp"
@@ -2197,7 +2196,6 @@ struct RootMenu::Data {
     std::optional<TabConfigPopup> tab_config_popup;
     MenuWindow* window_address;
     PlayersMenu* player_menu_address = nullptr;
-    std::optional<PlayerPreviewPanel> preview_panel;
     MainMenuAssets assets;
     std::optional<RendererDpiBridge> renderer_dpi;
     std::array<MenuTab, 9> navigation{};
@@ -2349,8 +2347,6 @@ RootMenu::RootMenu(MenuWindow& window, RootMenuBindings bindings)
         throw std::invalid_argument("Main menu DPI must use the shared settings value");
     bindings.input.bind_configuration(bindings.configuration, bindings.settings_values.menu_key);
     auto& d = *data_;
-    d.preview_panel.emplace(bindings.queries, bindings.skins_catalog, bindings.icons,
-                            bindings.player_bindings);
     d.renderer_dpi.emplace(bindings.dpi, bindings.renderer);
     bindings.settings_runtime.gui_dpi = &bindings.dpi;
     bindings.settings_runtime.main_menu = &window;
@@ -2382,7 +2378,6 @@ RootMenu::RootMenu(MenuWindow& window, RootMenuBindings bindings)
     for (std::size_t i = 0; i < d.navigation.size(); ++i)
         d.navigation[i] = {window.tabs[i], reset_tab, activate_tab};
     window.navigation.tabs = d.navigation;
-    window.preview_panel = &*d.preview_panel;
     modules.bind_menu(window, bindings.configuration, bindings.identities, bindings.player_state,
                       bindings.input, d.players->menu);
     auto& popup = d.tab_config_popup.emplace(d, bindings.identities);
@@ -2391,7 +2386,6 @@ RootMenu::RootMenu(MenuWindow& window, RootMenuBindings bindings)
 }
 RootMenu::~RootMenu() {
     auto& d = *data_;
-    d.window.preview_panel = nullptr;
     if (d.tab_config_popup && d.window.tab_context_menu == &*d.tab_config_popup)
         d.window.tab_context_menu = nullptr;
     if (d.bindings.input.main_menu == d.window_address &&
