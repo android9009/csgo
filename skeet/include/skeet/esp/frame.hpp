@@ -10,7 +10,6 @@
 #include "skeet/players/state.hpp"
 
 namespace skeet::esp {
-class ModelPreviewRenderer;
 class WorldEntityEngine;
 class EnginePlayers;
 struct FramePlantedBomb {
@@ -36,7 +35,6 @@ struct EspFrameOwner {
         : frame{0, 0, PlayerFrameActivation{activation}}, players(shared) {}
     PlayerFrameState frame;
     PlayerRuntimeState players;
-    ModelPreviewRenderer* preview = nullptr; // engine-rendered per-agent portraits
     SoundOverlay sounds; // same owner: model +5C and conditional listener bytes
     float bomb_peak_damage = 500.0f; // constructor +6B0, next to frame.timer (+6AC)
     std::uint32_t state_6b4 = 0;

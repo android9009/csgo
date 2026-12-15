@@ -2,7 +2,6 @@
 #include "skeet/esp/owner_runtime.hpp"
 #include "skeet/esp/team_esp_config.hpp"
 #include "skeet/engine/interface_call.hpp"
-#include "skeet/effects/model_render.hpp"
 #include "skeet/engine/owner_allocation.hpp"
 #include <cstring>
 #include <new>
@@ -16,12 +15,9 @@ EspOwnerRuntime::EspOwnerRuntime(EspOwnerBindings bindings, EspOwnerRuntime*& ac
              players_, bindings_.state.players, bindings_.state.pickups),
       line_of_sight_(bindings_.line_of_sight, players_),
       events_(bindings.state, bindings.player, players_.runtime_engine(), bindings.event_frame),
-      death_{bindings.death, bindings.state.players},
-      preview_{bindings_.preview} {
+      death_{bindings.death, bindings.state.players} {
     auto& r = bindings_.registries;
     auto& owner = bindings_.state;
-    owner.preview = &preview_;
-    skeet::effects::ModelRenderRuntime::bind_preview_sink(this);
     r.owners.append(this);
     hud_.emplace(r.hud, owner, frame_);
     histories_.emplace(r.histories, owner.pickups, bindings_.engine_globals,
@@ -166,13 +162,7 @@ void EspOwnerRuntime::initialize_classes() {
     }
     owner.class_handlers = class_handlers_;
 }
-void EspOwnerRuntime::capture(void* studio_render,
-                               const skeet::effects::ModelDrawArguments& arguments,
-                               void* entity) noexcept {
-    preview_.capture(studio_render, arguments, entity);
-}
 EspOwnerRuntime::~EspOwnerRuntime() { //4338580A exact owned-field teardown order
-    skeet::effects::ModelRenderRuntime::unbind_preview_sink();
     std::string{}.swap(radius_prefix_);
     for (auto index = labels_.size(); index; --index)
         std::u16string{}.swap(labels_[index - 1]);

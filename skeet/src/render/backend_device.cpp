@@ -79,25 +79,6 @@ HRESULT RendererBackend::upload_texture(std::int32_t width, std::int32_t height,
     staging->Release();
     return result;
 }
-std::uint32_t RendererBackend::register_external_texture(IDirect3DTexture9* texture,
-                                                         std::int32_t width, std::int32_t height) {
-    if (!texture || width <= 0 || height <= 0)
-        return UINT32_MAX;
-    // One record per engine texture: the ESP preview re-registers the same render
-    // target every frame and must not grow the registry.
-    for (std::size_t index = 0; index < textures_.size(); ++index) {
-        const auto& existing = textures_[index];
-        if (existing.texture == texture && existing.pixels.empty() && !existing.dirty)
-            return static_cast<std::uint32_t>(index);
-    }
-    TextureRecord record;
-    record.width = width;
-    record.height = height;
-    record.texture = texture;
-    record.dirty = false;
-    textures_.push_back(std::move(record));
-    return static_cast<std::uint32_t>(textures_.size() - 1);
-}
 std::uint32_t RendererBackend::create_texture(std::uint32_t key, std::int32_t width,
                                               std::int32_t height,
                                               std::span<const std::byte> pixels) { // 4336B39C

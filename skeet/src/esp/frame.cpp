@@ -1,5 +1,4 @@
 #include "skeet/esp/frame.hpp"
-#include "skeet/esp/model_preview.hpp"
 #include "skeet/esp/world_engine.hpp"
 #include "skeet/esp/player_engine.hpp"
 #include "skeet/engine/interface_call.hpp"
@@ -11,8 +10,6 @@
 namespace skeet::esp {
 void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& cursor,
                     const EspFrameContext& c) {
-    if (owner.preview)
-        owner.preview->begin_frame();
     begin_player_frame(owner.frame, c.player_config.activation.value.binding, c.keys,
                        c.players.absolute_frame_time());
     owner.frame.activation = owner.frame.activation && c.player_config.enabled.value;
@@ -96,7 +93,7 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
                 const std::uint8_t no_money = 0;
                 const PlayerDrawContext draw{c.draw.projection, c.draw.cache, c.draw.camera_fov,
                     no_money, c.draw.flags, c.draw.icons, c.draw.names, c.draw.scripts,
-                    c.draw.script_flags, owner.preview};
+                    c.draw.script_flags};
                 queue.set_alpha(1.0f);
                 draw_live_prepared_player(queue, *c.local_config, c.world_config, prepared, draw, c.players);
               }
@@ -124,7 +121,7 @@ void draw_esp_frame(ui::RenderQueue& queue, EspFrameOwner& owner, std::int32_t& 
                 const std::uint8_t no_money = 0;
                 const PlayerDrawContext draw{c.draw.projection, c.draw.cache, c.draw.camera_fov,
                     no_money, c.draw.flags, c.draw.icons, c.draw.names, c.draw.scripts,
-                    c.draw.script_flags, owner.preview};
+                    c.draw.script_flags};
                 draw_live_prepared_player(queue, config, c.world_config, prepared, draw, c.players);
             } else {
                 draw_live_prepared_player(queue, config, c.world_config, prepared, c.draw, c.players);

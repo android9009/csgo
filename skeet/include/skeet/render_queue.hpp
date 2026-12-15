@@ -69,9 +69,6 @@ struct RenderQueue {
     float alpha = 1.0f;
     FontBackend* fonts = nullptr;
     Point screen() const; //433B0530 -> 433F49E6, supplied queue's renderer
-    // Backend that owns the texture registry referenced by TextureCommand.
-    RendererBackend& backend();
-
     // Header: low 27 bits are the absolute end offset, high 5 bits the opcode.
     std::byte* append(std::uint32_t opcode, std::uint32_t payload_size);
     void rectangle(RectangleCommand command);

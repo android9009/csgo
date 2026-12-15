@@ -107,11 +107,6 @@ public:
 
     std::uint32_t create_texture(std::uint32_t key, std::int32_t width, std::int32_t height,
                                  std::span<const std::byte> pixels);
-    // Registers a texture owned by the engine (for example a render target
-    // created by CreateNamedRenderTargetTextureEx) so TextureCommand entries can
-    // sample it. The engine keeps ownership; the record never releases it.
-    std::uint32_t register_external_texture(IDirect3DTexture9* texture, std::int32_t width,
-                                            std::int32_t height);
     void update_texture(std::uint32_t index, std::int32_t width, std::int32_t height,
                         std::span<const std::byte> pixels);
     std::int32_t find_texture(std::uint32_t key) const noexcept;

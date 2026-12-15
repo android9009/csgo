@@ -1,6 +1,4 @@
 #include "skeet/esp/player_draw.hpp"
-#include "skeet/esp/model_preview.hpp"
-#include "skeet/render/backend.hpp"
 #include "skeet/esp/entity_overlay.hpp"
 #include "skeet/esp/history_corrections.hpp"
 #include "skeet/font_metrics.hpp"
@@ -32,25 +30,6 @@ PlayerWeaponMetadata weapon_metadata(const RuntimeWeapon& weapon, const PlayerDr
     return output;
 }
 
-void draw_preview(ui::RenderQueue& queue, ModelPreviewRenderer& preview,
-                  std::int32_t entity_index, Rectangle box) {
-    constexpr std::int32_t width = 48;
-    constexpr std::int32_t height = 64;
-    if (entity_index <= 0 || entity_index > 64)
-        return;
-    const auto slot = static_cast<std::uint32_t>(entity_index);
-    if (!preview.render(slot, width, height))
-        return;
-    auto* texture = preview.d3d_texture(slot);
-    if (!texture)
-        return;
-    const auto id = queue.backend().register_external_texture(
-        reinterpret_cast<IDirect3DTexture9*>(texture), width, height);
-    if (id == UINT32_MAX)
-        return;
-    queue.texture({detail::add(detail::add(box.x, box.width), 4), box.y, id, 0xFFFFFFFFu,
-                   0, 0, width, height, 0, 1.0f});
-}
 bool needs_box(const PlayerEspConfig& c) noexcept {
     return c.bounding_box.value || c.health_bar.value || c.name.value || c.weapon_text.value ||
            c.weapon_icon.value || c.distance.value || c.flags.value || c.ammo.value;
@@ -64,11 +43,6 @@ bool view_is_player(void* raw) {
     return value.engine->is_player(value.engine->context, *value.player);
 }
 }
-void draw_model_preview(ui::RenderQueue& queue, ModelPreviewRenderer& preview,
-                        std::int32_t entity_index, Rectangle box) {
-    draw_preview(queue, preview, entity_index, box);
-}
-
 float player_reload_cycle(const RuntimePlayer& player, const PlayerReloadBindings& bindings) {
     const auto* descriptor = static_cast<const std::byte*>(player.engine_entity) + bindings.layers;
     if (field<std::int32_t>(descriptor, 0xc) < 1)
@@ -268,9 +242,6 @@ void draw_prepared_player(ui::RenderQueue& queue, const PlayerEspConfig& config,
             weapon = engine.weapon_by_handle(engine.context, state.active_weapon_handle);
         Rectangle box;
         if (player_box(c.projection, geometry.upper, geometry.lower, box)) {
-            // Reserve a column to the right of the box for the engine-rendered
-            // portrait; the side column keeps its native offsets.
-            const bool preview_thumb = c.preview && config.enabled.value;
             if (config.health_bar.value) {
                 const auto health = overlay_player_health(&player, engine, c.rules);
                 const auto threshold = player_health_number_threshold(
@@ -287,7 +258,7 @@ void draw_prepared_player(ui::RenderQueue& queue, const PlayerEspConfig& config,
                         draw_name(queue, box, wide, config.name_color.value, normal_height);
                 }
             }
-            Point side{add(add(box.x, box.width), preview_thumb ? 56 : 2), box.y};
+            Point side{add(add(box.x, box.width), 2), box.y};
             auto baseline = add(box.y, box.height);
             if (c.money && !prepared.dormant) {
                 auto value = std::u16string(u"$") + decimal(state.money);
@@ -326,8 +297,6 @@ void draw_prepared_player(ui::RenderQueue& queue, const PlayerEspConfig& config,
                 draw_weapon_icon(queue, engine.icons, prepared.cache_state->cached_definition,
                                  {add(box.x, box.width / 2), add(icon_baseline, 5)},
                                  config.weapon_icon_color.value);
-            if (preview_thumb)
-                draw_model_preview(queue, *c.preview, prepared.entity_index, box);
             if (config.bounding_box.value)
                 draw_box(queue, box, config.box_color.value);
         }
