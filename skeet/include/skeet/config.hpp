@@ -6,6 +6,7 @@
 #include <functional>
 #include <iterator>
 #include <memory>
+#include <span>
 #include <type_traits>
 #include <variant>
 
@@ -64,6 +65,19 @@ using IntegerArrayConfig = ConfigValue<std::array<std::int32_t, 9>>;
 using BooleanArrayConfig = ConfigValue<std::array<std::uint8_t, 9>>;
 using ScriptHashArrayConfig = ConfigValue<std::array<std::uint32_t, 128>>;
 using MenuControlArrayConfig = ConfigValue<std::array<std::int32_t, 21>>;
+
+// A reversible view of the registered Boolean descriptors. The test switch
+// snapshots the current bytes, forces every feature toggle on, and restores
+// the exact previous values when it is turned off again.
+struct BooleanConfigSnapshot {
+    BooleanConfig* descriptor = nullptr;
+    std::uint8_t value = 0;
+};
+
+std::vector<BooleanConfigSnapshot> capture_boolean_configs(
+    ConfigLink& registry, std::span<const std::uint32_t> preserved = {});
+void apply_boolean_configs(std::span<const BooleanConfigSnapshot> snapshot, std::uint8_t value);
+void restore_boolean_configs(std::span<const BooleanConfigSnapshot> snapshot);
 
 class NativeBlobBytes;
 struct SemanticBlobStorageTag {

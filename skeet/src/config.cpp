@@ -19,6 +19,44 @@ ConfigLink* find_config(ConfigLink& sentinel, std::uint32_t hash) noexcept {
     return nullptr;
 }
 
+// The stress-test switch needs to override every ordinary feature toggle at
+// once. It walks the live registry rather than a copied list, so descriptors
+// registered after the menu was constructed are included as well. `preserved`
+// names hashes whose "on" state removes rendering or starts unrelated
+// background work; those keep the user's value.
+std::vector<BooleanConfigSnapshot> capture_boolean_configs(
+    ConfigLink& registry, std::span<const std::uint32_t> preserved) {
+    std::vector<BooleanConfigSnapshot> snapshot;
+    for (auto* link = registry.next; link && link != &registry; link = link->next) {
+        auto* descriptor = static_cast<ConfigDescriptor*>(link);
+        if (descriptor->type != ConfigType::boolean || descriptor->serialized_size != 1)
+            continue;
+        bool keep = false;
+        for (std::uint32_t hash : preserved)
+            if (hash == descriptor->hash) {
+                keep = true;
+                break;
+            }
+        if (keep)
+            continue;
+        auto* config = static_cast<BooleanConfig*>(link);
+        snapshot.push_back({config, config->value});
+    }
+    return snapshot;
+}
+
+void apply_boolean_configs(std::span<const BooleanConfigSnapshot> snapshot, std::uint8_t value) {
+    for (const auto& entry : snapshot)
+        if (entry.descriptor)
+            entry.descriptor->value = value;
+}
+
+void restore_boolean_configs(std::span<const BooleanConfigSnapshot> snapshot) {
+    for (const auto& entry : snapshot)
+        if (entry.descriptor)
+            entry.descriptor->value = entry.value;
+}
+
 namespace {
 void initialize_descriptor(ConfigLink& registry, ConfigDescriptor& descriptor, std::uint32_t hash,
                            std::uint16_t size, ConfigType type) noexcept {
