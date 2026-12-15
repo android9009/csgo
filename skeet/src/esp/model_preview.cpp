@@ -127,15 +127,17 @@ void* ModelPreviewRenderer::d3d_texture(std::uint32_t slot) noexcept {
     auto* const engine_texture = texture(slot);
     if (!valid_pointer(engine_texture))
         return nullptr;
-    // ITexture::pTextureHandles is a Texture_t** table; the first entry owns the
-    // raw D3D9 texture at +0xC (Fatality's IMatRenderContext.h ITexture).
+    // Fatality's ITexture exposes pTextureHandles at 0x50; the raw D3D9 object
+    // sits at +0xC of the entry it points at. Accept the single-entry spelling
+    // too, because the archived header names the field in the plural but the
+    // engine's older header used it for one Texture_t.
     auto* const table = read<void*>(engine_texture, texture_handle_table_offset);
     if (!valid_pointer(table))
         return nullptr;
     auto* const entry = read<void*>(table, 0);
-    if (!valid_pointer(entry))
-        return nullptr;
-    return read<void*>(entry, texture_raw_handle_offset);
+    auto* const raw = valid_pointer(entry) ? read<void*>(entry, texture_raw_handle_offset)
+                                           : read<void*>(table, texture_raw_handle_offset);
+    return valid_pointer(raw) ? raw : nullptr;
 }
 void ModelPreviewRenderer::release(std::uint32_t slot) noexcept {
     if (slot > maximum_slots)
