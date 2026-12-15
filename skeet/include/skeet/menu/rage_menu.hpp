@@ -1,8 +1,6 @@
 #pragma once
 #include "skeet/client_menu.hpp"
-#include "skeet/config.hpp"
 #include "skeet/menu/rage_weapon_selector.hpp"
-#include <vector>
 
 namespace skeet::ui {
 // 0x43480054 / 0x4333C703. Values above 100 render as HP+N.
@@ -80,16 +78,10 @@ public:
     }
 
 private:
-    static void test_cheat_changed(void* context, Widget& source);
     Tab& tab_;
     Category category_;
     std::unique_ptr<QuickPeekMenu> quick_peek_;
     std::array<VisibilityLink, 2> dependencies_{};
-    ConfigRegistries* settings_ = nullptr;
-    std::uint8_t test_mode_ = 0;
-    bool test_seen_ = false;
-    bool test_active_ = false;
-    std::vector<BooleanConfigSnapshot> test_snapshot_;
 };
 // Старые (gamesense) имена строк, которых в переработанном меню RAGE нет:
 // для скриптов они читают и пишут настоящие настройки, на экране их не видно.
