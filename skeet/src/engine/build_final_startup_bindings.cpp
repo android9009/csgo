@@ -4,7 +4,6 @@
 #include <initializer_list>
 #include <cstdio>
 #include <stdexcept>
-#include <string>
 
 namespace skeet::engine {
 namespace {
@@ -16,23 +15,6 @@ template <class T> T read(const std::byte* bytes, std::size_t offset = 0) {
 void require(bool value, const char* message) {
     if (!value)
         throw std::runtime_error(message);
-}
-// Failure messages carry the expected bytes so a Steam update that moves the
-// instruction can be reported (and re-pinned) without a debugger.
-template <class Pattern>
-std::string describe_pattern(const Pattern& pattern) {
-    static constexpr char hex[] = "0123456789ABCDEF";
-    std::string text;
-    text.reserve(pattern.size() * 3);
-    for (int value : pattern) {
-        if (value < 0) {
-            text += "?? ";
-        } else {
-            const char token[3] = {hex[(value >> 4) & 0xF], hex[value & 0xF], ' '};
-            text.append(token, 3);
-        }
-    }
-    return text;
 }
 struct Image {
     std::byte* base;
@@ -74,16 +56,11 @@ struct Image {
                 ++index;
             }
             if (matches) {
-                if (found)
-                    throw std::runtime_error(
-                        "Final startup instruction pattern is ambiguous: " +
-                        describe_pattern(pattern));
+                require(!found, "Final startup instruction pattern is ambiguous");
                 found = base + offset;
             }
         }
-        if (!found)
-            throw std::runtime_error("A required final startup instruction pattern is absent: " +
-                                     describe_pattern(pattern));
+        require(found != nullptr, "A required final startup instruction pattern is absent");
         return found;
     }
 };
@@ -120,11 +97,7 @@ Image checked(void* pointer, std::uint32_t nt_offset, std::uint32_t timestamp, s
 }
 Image checked_overlay(void* pointer) {
     const auto identity = require_overlay_build_identity(static_cast<const std::byte*>(pointer));
-    // The timestamp/size/checksum arguments are this image's own header
-    // fields: this revalidates the PE structure, the patterns below verify
-    // the content of whichever Steam build is loaded.
-    return checked(pointer, identity.nt_offset, identity.timestamp, identity.image_size,
-                   identity.checksum);
+    return checked(pointer, 0x130, identity.timestamp, 0x190000, identity.checksum);
 }
 }
 BuildFinalStartupBindings initialize_build_final_startup_bindings(NativeDataImage& data) {
