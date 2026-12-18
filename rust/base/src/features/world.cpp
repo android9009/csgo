@@ -1,8 +1,9 @@
-﻿#include "world.h"
+#include "world.h"
 
 #include "../core/memory.h"
 #include "../sdk/offsets.h"
 #include "../sdk/rust.h"
+#include "cache.h"
 #include <algorithm>
 #include <atomic>
 #include <cstring>
@@ -15,9 +16,10 @@ namespace world
     namespace
     {
 
-        constexpr std::uint64_t kCycle = 0x40;
+        // myrust240: TOD_Sky.Cycle@+0x38 (field #9), TOD_CycleParameters.Hour@+0x10
+        constexpr std::uint64_t kCycle = 0x38;
         constexpr std::uint64_t kHour = 0x10;
-        constexpr std::uint64_t kManualCycle = 0x43E;   
+        // в myrust240 у TOD_Sky (instance_size=648) нет manual-флага — Hour пишется каждый кадр
         constexpr std::uint64_t kStaticFields = 0xB8;
 
         std::atomic<std::uint64_t> g_hour{ 0 };   
@@ -37,7 +39,8 @@ namespace world
             if (!valid_addr(statics))
                 return 0;
 
-            const std::uint64_t list = mem.read<std::uint64_t>(statics + 0x58);
+            // myrust240: instances = List<TOD_Sky> — единственный реальный статик TOD_Sky
+            const std::uint64_t list = mem.read<std::uint64_t>(statics + 0x0);
             if (!valid_addr(list))
                 return 0;
 
@@ -50,47 +53,26 @@ namespace world
             return valid_addr(sky) ? sky : 0;
         }
 
-        std::uint64_t projectile_list(std::uint64_t instance_slot)
+        int thick_one(std::uint64_t projectile, float value)
         {
-            const std::uint64_t statics = rust::statics(mem.base(), off::klass::ListComponentProjectile);
-            if (!statics)
+            if (!valid_addr(projectile))
                 return 0;
-            const std::uint64_t wrapper = mem.read<std::uint64_t>(statics + instance_slot);
-            if (!valid_addr(wrapper))
-                return 0;
-
-            const std::uint64_t list = mem.read<std::uint64_t>(wrapper + 0x10);
-            return valid_addr(list) ? list : 0;
-        }
-
-        int thick_one(std::uint64_t list, float value)
-        {
-            if (!list)
-                return 0;
-
-            const std::uint64_t items = mem.read<std::uint64_t>(list + off::projectiles::list_items);
-            const std::int32_t count = mem.read<std::int32_t>(list + off::projectiles::list_count);
-            if (!valid_addr(items) || count <= 0 || count > 512)
-                return 0;
-
-            int written = 0;
-            for (std::int32_t i = 0; i < count; ++i)
-            {
-                const std::uint64_t projectile =
-                    mem.read<std::uint64_t>(items + off::projectiles::array_data + (std::uint64_t)i * 8);
-                if (!valid_addr(projectile))
-                    continue;
-                if (mem.write<float>(projectile + off::projectile::thickness, value))
-                    ++written;
-            }
-            return written;
+            return mem.write<float>(projectile + off::projectile::thickness, value) ? 1 : 0;
         }
 
         int apply_thick()
         {
+            // myrust240: статического списка снарядов нет (ListComponentProjectile в BCL
+            // отсутствует) — обходим entity-буфер clientEntities через cache
             const float value = thick_on ? thick_value : 0.0f;
-            return thick_one(projectile_list(off::projectiles::instance_list), value)
-                 + thick_one(projectile_list(0x18), value);
+            const auto snap = cache::get();
+            if (!snap)
+                return 0;
+
+            int written = 0;
+            for (const cache::entity& e : snap->projectiles)
+                written += thick_one(e.address, value);
+            return written;
         }
 
 
@@ -159,14 +141,11 @@ namespace world
 
                 if (time_on)
                 {
-                    const std::uint64_t sky = g_sky.load(std::memory_order_relaxed);
                     const std::uint64_t hour_addr = g_hour.load(std::memory_order_relaxed);
-                    if (sky && hour_addr)
+                    if (hour_addr)
                     {
-
-                        mem.write<unsigned char>(sky + kManualCycle, 1);
+                        // myrust240: manual-флага у TOD_Sky нет — пишем Hour каждый кадр
                         mem.write<float>(hour_addr, hour);
-
                     }
                 }
 

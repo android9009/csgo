@@ -1,4 +1,4 @@
-﻿#include "cache.h"
+#include "cache.h"
 #include "world.h"
 
 #include <algorithm>
@@ -51,6 +51,8 @@ namespace
                 cat = 2;
             else if (name.find("Collectible") != std::string::npos)
                 cat = 3;
+            else if (name.find("Projectile") != std::string::npos)
+                cat = 5; // снаряд — для thick (world)
         }
 
         g_klass_cache[klass] = { name, cat };
@@ -465,8 +467,10 @@ namespace
         const std::uint64_t lp_statics = rust::statics(snap->game_assembly, off::klass::LocalPlayer);
         if (lp_statics)
         {
-            const std::uint64_t wrapper = mem.read<std::uint64_t>(lp_statics + 0x8);
-            snap->local = rust::decrypt_wrapper(wrapper, rust::unscramble_client_entities);
+            // myrust240: LocalPlayer statics+0 = Entity (BasePlayer*) напрямую, без обёртки
+            const std::uint64_t entity = mem.read<std::uint64_t>(lp_statics + 0x0);
+            if (valid_addr(entity))
+                snap->local = entity;
         }
 
         const std::size_t total = static_cast<std::size_t>(std::min<std::int32_t>(count, static_cast<std::int32_t>(max_entities)));
@@ -525,6 +529,14 @@ namespace
                 ore.has_position = ore.position.sane();
 
                 snap->ores.push_back(std::move(ore));
+                continue;
+            }
+
+            if (cat == 5) // projectile (thick)
+            {
+                cache::entity proj;
+                proj.address = address;
+                snap->projectiles.push_back(std::move(proj));
                 continue;
             }
 

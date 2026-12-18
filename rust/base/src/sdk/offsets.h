@@ -21,13 +21,11 @@ namespace off
         inline constexpr std::uint64_t LocalPlayer    = 0x2FFA950;  // 824 хита
         inline constexpr std::uint64_t MainCamera     = 0x2FFA3F8;  // 152 хита
         inline constexpr std::uint64_t TODSky         = 0x2FFB4A0;  // 7 хитов
-        // TODO: класса ListComponentProjectile в мете240 НЕТ (проверено по всем
-        // typeDef'ам) — найти holder списка снарядов (Projectile/BaseProjectile
-        // statics либо обход через clientEntities) при рантайм-верификации
-        inline constexpr std::uint64_t ListComponentProjectile = 0;
+        // класса ListComponentProjectile в мете240 НЕТ (сканы holder-ов исчерпаны) —
+        // thick перенесён на entity-скан clientEntities (cache, cat="Projectile")
         inline constexpr std::uint64_t PlayerEyes     = 0x2FECC40;  // 11 хитов
-        // вспомогательные (не обязательны для порта):
-        // BasePlayer=0x2FF96F0 (36 хитов), Projectile=0x2FF0BC8 (9 хитов)
+        inline constexpr std::uint64_t BasePlayer     = 0x2FF96F0;  // 36 хитов
+        inline constexpr std::uint64_t Projectile     = 0x2FF0BC8;  // 9 хитов (необязателен)
     }
 
     namespace net
@@ -130,9 +128,7 @@ namespace off
 
     namespace projectiles
     {
-        // слот в statics holder-а списка (см. klass::ListComponentProjectile TODO)
-        inline constexpr std::uint64_t instance_list = 0x8;
-        // структура List<T> (стабильна): items@0x10, size@0x18, data-корпус@0x20
+        // структура List<T> (стабильна) — оставлено на случай прямого списка
         inline constexpr std::uint64_t list_items    = 0x10;
         inline constexpr std::uint64_t list_count    = 0x18;
         inline constexpr std::uint64_t array_data    = 0x20;

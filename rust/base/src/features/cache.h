@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -55,6 +55,7 @@ namespace cache
         entity local_entity{};
         std::vector<entity> players;
         std::vector<entity> ores;
+        std::vector<entity> projectiles; // cat=5, для world::thick
     };
 
     std::shared_ptr<const snapshot> get();
