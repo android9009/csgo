@@ -56,6 +56,29 @@ namespace
         fflush(stderr);
     }
 
+    // Each phase owns the screen: wipe the previous one before the next starts.
+    // The log keeps the full transcript because clearing only touches stdout.
+    void clear_screen()
+    {
+        HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD mode = 0;
+        if (!out || !GetConsoleMode(out, &mode)) return; // redirected output
+        if (g_ansi) {
+            fputs("\x1b[2J\x1b[H", stdout);
+            fflush(stdout);
+            return;
+        }
+        CONSOLE_SCREEN_BUFFER_INFO info{};
+        if (!GetConsoleScreenBufferInfo(out, &info)) return;
+        const COORD origin{0, 0};
+        const DWORD cells = static_cast<DWORD>(info.dwSize.X) *
+                            static_cast<DWORD>(info.dwSize.Y);
+        DWORD written = 0;
+        FillConsoleOutputCharacterA(out, ' ', cells, origin, &written);
+        FillConsoleOutputAttribute(out, info.wAttributes, cells, origin, &written);
+        SetConsoleCursorPosition(out, origin);
+    }
+
     void draw_progress(std::uint64_t done, std::uint64_t total)
     {
         if (total && done > total) total = done;
@@ -96,6 +119,7 @@ namespace
         if (std::strncmp(text, "[-]", 3) == 0) return C_RED;
         if (std::strncmp(text, "[+]", 3) == 0) return C_GREEN;
         if (std::strncmp(text, "[*]", 3) == 0) return C_CYAN;
+        if (std::strncmp(text, "[>]", 3) == 0) return C_YELLOW;
         return "";
     }
 
@@ -981,12 +1005,19 @@ int main()
 {
     enable_console();
     SessionLog log;
+    // Phase 1: the title alone, then it leaves the screen.
     print_banner();
+    Sleep(800);
+    clear_screen();
+    // Phase 2: only the DLL check (text + download slider) lives here.
     puts("[*] Checking DLL update...");
     if (!download_latest_dll(true)) {
         puts("[-] DLL update failed; injection cancelled. See skeet-loader.log.");
+        Sleep(2500);
         return 1;
     }
+    Sleep(700); // the verdict is readable, then the screen becomes the menu
+    clear_screen();
     // Try to get headless launch choice from environment variable
     char headless_env[32] = {0};
     GetEnvironmentVariableA("INJECTOR_HEADLESS", headless_env, sizeof(headless_env));
@@ -1045,8 +1076,7 @@ int main()
     if (headless_choice > 0) {
         choice = headless_choice;
     } else {
-        // Phase 2: the DLL check already passed, now ask how to start the game.
-        puts("");
+        // Phase 3: the DLL check already passed, the screen shows only the menu.
         printf("%s----------------------------------------------------------------%s\n", C_DIM, C_RESET);
         printf("   %sHow do you want to start CS:GO?%s\n", C_BOLD, C_RESET);
         printf("%s----------------------------------------------------------------%s\n", C_DIM, C_RESET);
@@ -1091,10 +1121,15 @@ int main()
             Sleep(2000);
             return 1;
         }
+        // Phase 4: the menu is gone; keep only the pick and the live activity.
+        clear_screen();
+        printf("[>] %s\n", choice == 1 ? "Launch CS:GO Legacy and inject" :
+                           choice == 2 ? "Launch CS:GO and inject" :
+                                        "Inject into a running csgo.exe");
     }
 
     if (choice == 3) {
-        puts("[*] Manual mode selected. Waiting for csgo.exe to be launched...");
+        puts("[*] Waiting for csgo.exe to be launched...");
         DWORD pid = 0;
         while (pid == 0) {
             pid = FindProcessId(L"csgo.exe");
@@ -1105,11 +1140,11 @@ int main()
         debug_log("Found csgo.exe (PID: %lu).\n", pid);
         if (wait_and_inject(pid)) {
             debug_log("Injection completed.\n");
-            Sleep(2000);
+            Sleep(3000); // keep the final verdict on screen
             return 0;
         } else {
             puts("[-] Injection failed.");
-            Sleep(2000);
+            Sleep(3000);
             return 1;
         }
     }
