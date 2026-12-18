@@ -321,16 +321,22 @@ namespace
 
     std::string collectible_item(std::uint64_t entity)
     {
-        const std::uint64_t list = mem.read<std::uint64_t>(entity + 0x210);
+        // myrust240: CollectibleEntity.itemList@+0x150 (List<ItemAmount>*),
+        // _items@+0x10 -> arr.data@+0x20, ItemAmount.itemDef@+0x10,
+        // ItemDefinition.shortname@+0x20
+        const std::uint64_t list = mem.read<std::uint64_t>(entity + 0x150);
         if (!valid_addr(list))
             return {};
-        const std::uint64_t first = mem.read<std::uint64_t>(list + 0x20);
+        const std::uint64_t items = mem.read<std::uint64_t>(list + 0x10);
+        if (!valid_addr(items))
+            return {};
+        const std::uint64_t first = mem.read<std::uint64_t>(items + 0x20);
         if (!valid_addr(first))
             return {};
         const std::uint64_t def = mem.read<std::uint64_t>(first + 0x10);
         if (!valid_addr(def))
             return {};
-        return read_string(mem.read<std::uint64_t>(def + 0x28));
+        return read_string(mem.read<std::uint64_t>(def + 0x20));
     }
 
     cache::entity build_entity(std::uint64_t address, std::uint64_t local,
@@ -517,8 +523,11 @@ namespace
                 }
                 else
                 {
-                    const std::uint32_t ore_hash = mem.read<std::uint32_t>(address + 0x58);
-                    ore.kind = (int)resources::classify_ore_hash(ore_hash);
+                    // myrust240: shortPrefabID@0x58 нет — классификация по _prefabName
+                    // (BaseNetworkable._prefabName@+0x60)
+                    const std::uint64_t name_str = mem.read<std::uint64_t>(address + 0x60);
+                    const std::string prefab = read_string(name_str);
+                    ore.kind = (int)resources::classify_ore_prefab(prefab.c_str());
                 }
 
                 ore.position = world_position(address, ore.kind);

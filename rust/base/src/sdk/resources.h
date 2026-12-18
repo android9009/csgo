@@ -66,6 +66,19 @@ namespace resources
         }
     }
 
+    // myrust240: shortPrefabID отсутствует — руды/пилы классифицируем по префабу
+    inline kind classify_ore_prefab(const char* prefab)
+    {
+        if (!prefab || !prefab[0]) return unknown_node;
+        if (std::strstr(prefab, "ore_metal"))  return ore_metal;
+        if (std::strstr(prefab, "ore_stone"))  return ore_stone;
+        if (std::strstr(prefab, "ore_sulfur")) return ore_sulfur;
+        if (std::strstr(prefab, "ore_hqm"))    return ore_hqm;
+        if (std::strstr(prefab, "wood-pile") || std::strstr(prefab, "tree")) return collect_wood;
+        if (std::strstr(prefab, "stone-pile")) return collect_stone;
+        return unknown_node;
+    }
+
     inline bool is_ore(kind k)
     {
         return k >= ore_sulfur && k <= ore_hqm;
