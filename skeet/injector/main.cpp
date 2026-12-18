@@ -687,6 +687,191 @@ namespace
         return result;
     }
 
+    // ---- post-injection watcher --------------------------------------------
+    // After a successful inject the loader stays with the game: DLL status
+    // transitions and a crash of the client must be reported here instead of
+    // losing the console the moment LoadLibrary returns.
+    FARPROC remote_export(HANDLE process, const wchar_t* module_name, const char* export_name)
+    {
+        const auto base = reinterpret_cast<std::uintptr_t>(
+            GetModBase(GetProcessId(process), module_name));
+        if (!base) return nullptr;
+        IMAGE_DOS_HEADER dos{};
+        if (!read_remote(process, base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE)
+            return nullptr;
+        IMAGE_NT_HEADERS32 nt{};
+        if (!read_remote(process, base + dos.e_lfanew, nt) ||
+            nt.Signature != IMAGE_NT_SIGNATURE)
+            return nullptr;
+        const auto directory = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+        if (!directory.VirtualAddress || !directory.Size || directory.Size > 0x100000)
+            return nullptr;
+        IMAGE_EXPORT_DIRECTORY exports{};
+        if (!read_remote(process, base + directory.VirtualAddress, exports) ||
+            !exports.NumberOfNames || exports.NumberOfNames > 0x10000)
+            return nullptr;
+        const auto names = base + exports.AddressOfNames;
+        const auto ordinals = base + exports.AddressOfNameOrdinals;
+        const auto functions = base + exports.AddressOfFunctions;
+        for (std::uint32_t index = 0; index < exports.NumberOfNames; ++index) {
+            std::uint32_t name_rva = 0, ordinal = 0;
+            if (!read_remote(process, names + index * 4, name_rva) ||
+                !read_remote(process, ordinals + index * 2, ordinal))
+                return nullptr;
+            char name[64]{};
+            SIZE_T received = 0;
+            if (!ReadProcessMemory(process, reinterpret_cast<const void*>(base + name_rva),
+                                   name, sizeof(name) - 1, &received))
+                return nullptr;
+            name[received < sizeof(name) ? received : sizeof(name) - 1] = '\0';
+            if (std::strcmp(name, export_name) != 0) continue;
+            std::uint32_t function_rva = 0;
+            if (ordinal >= exports.NumberOfFunctions ||
+                !read_remote(process, functions + ordinal * 4, function_rva) ||
+                !function_rva)
+                return nullptr;
+            if (function_rva >= directory.VirtualAddress &&
+                function_rva < directory.VirtualAddress + directory.Size)
+                return nullptr; // forwarded export, not a callable address
+            return reinterpret_cast<FARPROC>(base + function_rva);
+        }
+        return nullptr;
+    }
+
+    // __cdecl no-argument probe: the remote thread exit code is the status.
+    DWORD remote_status(HANDLE process, FARPROC entry)
+    {
+        if (!entry) return 0;
+        HANDLE thread = CreateRemoteThread(
+            process, nullptr, 0, reinterpret_cast<LPTHREAD_START_ROUTINE>(entry),
+            nullptr, 0, nullptr);
+        if (!thread) return 0;
+        const DWORD waited = WaitForSingleObject(thread, 2000);
+        DWORD code = 0;
+        if (waited == WAIT_OBJECT_0) GetExitCodeThread(thread, &code);
+        CloseHandle(thread);
+        return waited == WAIT_OBJECT_0 ? code : 0;
+    }
+
+    std::string read_startup_error()
+    {
+        std::wstring directory, path;
+        if (!dll_path(directory, path)) return {};
+        const std::wstring report = directory + L"\\skeet-error.log";
+        FILE* file = _wfopen(report.c_str(), L"rb");
+        if (!file) return {};
+        char buffer[4096]{};
+        const std::size_t got = fread(buffer, 1, sizeof(buffer) - 1, file);
+        fclose(file);
+        return std::string(buffer, got);
+    }
+
+    void report_dll_status(DWORD value)
+    {
+        switch (value) {
+        case 2: puts("[+] DLL is ready."); break;
+        case 3: puts("[!] DLL initialization failed."); break;
+        case 4: puts("[!] DLL cleanup failed; partial state retained."); break;
+        case 5: puts("[*] DLL is stopping."); break;
+        case 6: puts("[*] DLL stopped."); break;
+        default: return;
+        }
+        if (value == 3 || value == 4) {
+            const std::string reason = read_startup_error();
+            if (!reason.empty())
+                printf("[-] %s\n", reason.c_str());
+            else
+                puts("[-] See the skeet error window for the reason.");
+        }
+    }
+
+    void report_game_exit(DWORD code)
+    {
+        const char* exception = nullptr;
+        switch (code) {
+        case 0xC0000005ul: exception = "ACCESS_VIOLATION"; break;
+        case 0xC0000017ul: exception = "NO_MEMORY"; break;
+        case 0xC000001Dul: exception = "ILLEGAL_INSTRUCTION"; break;
+        case 0xC0000025ul: exception = "NONCONTINUABLE_EXCEPTION"; break;
+        case 0xC0000094ul: exception = "INTEGER_DIVIDE_BY_ZERO"; break;
+        case 0xC0000096ul: exception = "PRIVILEGED_INSTRUCTION"; break;
+        case 0xC00000FDul: exception = "STACK_OVERFLOW"; break;
+        case 0xC0000135ul: exception = "DLL_NOT_FOUND"; break;
+        case 0xC0000138ul: exception = "ORDINAL_NOT_FOUND"; break;
+        case 0xC0000142ul: exception = "DLL_INIT_FAILED"; break;
+        case 0xC0000374ul: exception = "HEAP_CORRUPTION"; break;
+        case 0xC0000409ul: exception = "STACK_BUFFER_OVERRUN (fail-fast)"; break;
+        case 0xC000041Dul: exception = "FATAL_USER_CALLBACK_EXCEPTION"; break;
+        case 0xE06D7363ul: exception = "uncaught C++ exception"; break;
+        default: break;
+        }
+        if (code == 0xC000013Aul) {
+            puts("[*] csgo.exe was terminated (console close or Ctrl+C).");
+        } else if (exception) {
+            printf("[-] csgo.exe crashed with 0x%08lX (%s)\n", code, exception);
+            puts("[-] Check skeet-loader.log and Event Viewer (Application) for the faulting module.");
+        } else if (code == 0) {
+            puts("[+] csgo.exe exited normally.");
+        } else {
+            printf("[*] csgo.exe exited with code 0x%08lX.\n", code);
+        }
+    }
+
+    void watch_injected_game(HANDLE process)
+    {
+        puts("[*] Watching csgo.exe; the loader stays open until the game exits.");
+        const ULONGLONG started = GetTickCount64();
+        ULONGLONG last_resolve = 0, last_probe = 0, last_beat = started;
+        FARPROC status_entry = nullptr;
+        bool announced = false, resolve_gave_up = false, probe_lost = false;
+        unsigned probe_failures = 0;
+        for (;;) {
+            const DWORD alive = WaitForSingleObject(process, 500);
+            if (alive == WAIT_OBJECT_0) break;
+            if (alive == WAIT_FAILED) {
+                error_status("Lost access to the game process.", GetLastError());
+                Sleep(3000);
+                return;
+            }
+            const ULONGLONG now = GetTickCount64();
+            if (!announced && !probe_lost) {
+                if (!status_entry && !resolve_gave_up && now - last_resolve >= 1000) {
+                    last_resolve = now;
+                    status_entry = remote_export(process, L"skeet.dll", "SkeetGetStatus");
+                    if (!status_entry && now - started > 15000) {
+                        resolve_gave_up = true;
+                        debug_log("SkeetGetStatus never resolved; process watch only.\n");
+                    }
+                }
+                if (status_entry && now - last_probe >= 700) {
+                    last_probe = now;
+                    const DWORD value = remote_status(process, status_entry);
+                    if (value >= 2 && value <= 6) {
+                        announced = true;
+                        report_dll_status(value);
+                    } else if (value != 1 && ++probe_failures >= 5) {
+                        probe_lost = true;
+                        debug_log("DLL status probe failed repeatedly; process watch only.\n");
+                    }
+                }
+            }
+            if (now - last_beat >= 60000) {
+                printf("[*] csgo.exe still running (%lu min)...\n",
+                       static_cast<unsigned long>((now - started) / 60000));
+                last_beat = now;
+            }
+        }
+        DWORD exit_code = 0;
+        if (!GetExitCodeProcess(process, &exit_code)) {
+            error_status("Cannot read the game exit code.", GetLastError());
+            Sleep(3000);
+            return;
+        }
+        debug_log("csgo.exe exited with code 0x%08lX.\n", exit_code);
+        report_game_exit(exit_code);
+        Sleep(3000); // the verdict must stay readable
+    }
+
     const char* CLIENT_VERSION = "2000258";
 
     LPSTR skip_token(LPSTR p) {
@@ -1054,8 +1239,10 @@ int main()
         }
 
         const bool injected = wait_and_inject(pi.dwProcessId);
-
-        WaitForSingleObject(pi.hProcess, 40000);
+        if (injected)
+            watch_injected_game(pi.hProcess);
+        else
+            Sleep(4000); // the failure message must stay readable
         if (dir[0]) delete_steam_appid(dir);
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
@@ -1140,7 +1327,17 @@ int main()
         debug_log("Found csgo.exe (PID: %lu).\n", pid);
         if (wait_and_inject(pid)) {
             debug_log("Injection completed.\n");
-            Sleep(3000); // keep the final verdict on screen
+            HANDLE game = OpenProcess(kProcessAccess, FALSE, pid);
+            if (game) {
+                watch_injected_game(game);
+                CloseHandle(game);
+            } else if (GetLastError() == ERROR_INVALID_PARAMETER) {
+                puts("[-] The game process exited right after injection.");
+                Sleep(3000);
+            } else {
+                error_status("Cannot reopen the game for monitoring.", GetLastError());
+                Sleep(3000);
+            }
             return 0;
         } else {
             puts("[-] Injection failed.");
@@ -1221,6 +1418,10 @@ int main()
     debug_log("Game process spawned.\n");
     const bool injected = wait_and_inject(pi.dwProcessId);
     delete_steam_appid(game_dir);
+    if (injected)
+        watch_injected_game(pi.hProcess);
+    else
+        Sleep(4000); // the failure message must stay readable
 
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);

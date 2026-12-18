@@ -17,6 +17,38 @@ std::atomic<SourceDllStatus> status{SourceDllStatus::initializing};
 std::atomic<SourceApplication*> application{nullptr};
 char startup_error[4096]{};
 
+// The in-game MessageBox only lives while the game has focus; persisting the
+// reason beside the DLL lets an external loader report it after the fact.
+bool startup_error_log_path(wchar_t* path, DWORD capacity) noexcept {
+    HMODULE self = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(&startup_error_log_path), &self) ||
+        !GetModuleFileNameW(self, path, capacity))
+        return false;
+    wchar_t* slash = wcsrchr(path, L'\\');
+    constexpr wchar_t name[] = L"skeet-error.log";
+    if (!slash || static_cast<std::size_t>(slash - path) + sizeof(name) + 1 > capacity)
+        return false;
+    std::memcpy(slash + 1, name, sizeof(name));
+    return true;
+}
+void write_startup_error_log(const char* reason) noexcept {
+    wchar_t path[MAX_PATH]{};
+    if (!startup_error_log_path(path, MAX_PATH)) return;
+    const HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    const auto length = static_cast<DWORD>(std::strlen(reason));
+    WriteFile(file, reason, length, &written, nullptr);
+    CloseHandle(file);
+}
+void clear_startup_error_log() noexcept {
+    wchar_t path[MAX_PATH]{};
+    if (startup_error_log_path(path, MAX_PATH)) DeleteFileW(path);
+}
+
 SourceDllShutdownReadiness shutdown_readiness(void*) noexcept {
     switch (status.load(std::memory_order_acquire)) {
     case SourceDllStatus::initializing:
@@ -34,6 +66,9 @@ void finish_application(void*) noexcept {
 }
 void publish_failure(const char* reason) noexcept {
     std::snprintf(startup_error, sizeof(startup_error), "%s", reason);
+    // Persist the reason before the status flip so an external loader that
+    // observes the failure can already read the file.
+    write_startup_error_log(reason);
     // Publish failure before cancelling a pending UI unload request. The
     // request gate must never admit new teardown during startup rollback.
     status.store(SourceDllStatus::initialization_failed, std::memory_order_release);
@@ -74,6 +109,7 @@ DWORD WINAPI initialize_source_application(void* loaded_module) noexcept {
         // This is the last application access on the worker. Publishing ready
         // admits deferred menu unload; its completion may now delete created.
         status.store(SourceDllStatus::ready, std::memory_order_release);
+        clear_startup_error_log(); // a successful start invalidates a stale report
         result = 0;
     } catch (const std::exception& error) {
         publish_failure(error.what());
