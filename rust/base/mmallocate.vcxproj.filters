@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <ItemGroup>
+    <Filter Include="app">
+      <UniqueIdentifier>{a1b2c3d4-0001-4a1a-9f01-000000000001}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core">
+      <UniqueIdentifier>{a1b2c3d4-0002-4a1a-9f01-000000000002}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="sdk">
+      <UniqueIdentifier>{a1b2c3d4-0003-4a1a-9f01-000000000003}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="features">
+      <UniqueIdentifier>{a1b2c3d4-0004-4a1a-9f01-000000000004}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="features\visuals">
+      <UniqueIdentifier>{a1b2c3d4-0005-4a1a-9f01-000000000005}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="menu">
+      <UniqueIdentifier>{a1b2c3d4-0006-4a1a-9f01-000000000006}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="menu\imgui">
+      <UniqueIdentifier>{a1b2c3d4-0007-4a1a-9f01-000000000007}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="menu\resources">
+      <UniqueIdentifier>{a1b2c3d4-0008-4a1a-9f01-000000000008}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="overlay">
+      <UniqueIdentifier>{a1b2c3d4-0009-4a1a-9f01-000000000009}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClCompile Include="src\app\main.cpp">
+      <Filter>app</Filter>
+    </ClCompile>
+    <ClCompile Include="src\core\memory.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\sdk\rust.cpp">
+      <Filter>sdk</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\cache.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\aim.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\world.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\overlay\overlay.cpp">
+      <Filter>overlay</Filter>
+    </ClCompile>
+    <ClCompile Include="src\menu\imgui\imgui.cpp">
+      <Filter>menu\imgui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\menu\imgui\imgui_draw.cpp">
+      <Filter>menu\imgui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\menu\imgui\imgui_tables.cpp">
+      <Filter>menu\imgui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\menu\imgui\imgui_widgets.cpp">
+      <Filter>menu\imgui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\menu\imgui\imgui_impl_dx11.cpp">
+      <Filter>menu\imgui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\menu\imgui\imgui_impl_win32.cpp">
+      <Filter>menu\imgui</Filter>
+    </ClCompile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <MASM Include="src\core\rax.asm">
+      <Filter>core</Filter>
+    </MASM>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClInclude Include="src\core\memory.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sdk\offsets.h">
+      <Filter>sdk</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sdk\resources.h">
+      <Filter>sdk</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sdk\rust.h">
+      <Filter>sdk</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\cache.h">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\aim.h">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\world.h">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\visuals\box.h">
+      <Filter>features\visuals</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\visuals\health.h">
+      <Filter>features\visuals</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\visuals\name.h">
+      <Filter>features\visuals</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\menu.h">
+      <Filter>menu</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\res_icons.h">
+      <Filter>menu\resources</Filter>
+    </ClInclude>
+    <ClInclude Include="src\overlay\overlay.h">
+      <Filter>overlay</Filter>
+    </ClInclude>
+  </ItemGroup>
+
+</Project>

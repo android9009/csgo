@@ -1,47 +1,64 @@
-# rust/ — новое направление на Rust
+# rust/ — база под игру Rust (Facepunch)
 
 Скит (C++, `skeet/`) не тронут — лежит как есть. Эта папка — точка старта
-для нового кода на Rust.
+для чита под **игру Rust** (не под язык Rust).
 
-## База: `rust/proext`
+## База: `rust/base`
 
-Взято из [snipcola/ProExt](https://github.com/snipcola/ProExt) — MIT,
-★121, последний коммит 30.12.2025. Open-source **external-чит на CS2**:
-ESP, aimbot, RCS, triggerbot, radar, bomb timer, spectator list; меню на
-imgui в прозрачном оверлей-окне поверх игры; чтение памяти процесса через
-Win32 (`windows` crate), конфиги в TOML.
+Взято из [MmAllocateIndependentPages/rust-external](https://github.com/MmAllocateIndependentPages/rust-external)
+(последний коммит **11.12.2026** — свежая, оффсеты под текущую игру).
+External-чит на **C++**: прозрачный DX11-оверлей с imgui, чтение памяти
+процесса syscall'ами.
+
+### Фичи из коробки
+
+- **aimbot** — smoothing, FOV-круг, выбор костей, предсказание, recoil
+  control, приоритет видимых целей;
+- **ESP** — box, имя, хп (бар и текст), скелет, дистанция, свои цвета;
+- **world ESP** — руда, лут (едента/компоненты), stash, tool cupboard;
+- **оверлей** — fullscreen borderless с per-pixel alpha, click-through,
+  пока меню закрыто; Insert — вкл/выкл меню; stream-proof (по умолчанию
+  скрыт от захвата экрана, есть capture-mode);
+- **конфиги** — сохранение/загрузка нескольких `.ini`;
+- **производительность** — кэш сущностей (имена классов), batch-чтение,
+  frame limiter.
 
 ### Структура
 
-- `src/cheat/classes/` — модель игры (entity, bone, game, view)
-- `src/cheat/features/` — фичи: `esp.rs`, `aimbot.rs`, `rcs.rs`, `radar.rs`, …
-- `src/cheat/thread.rs` — основной цикл чита (~27 КБ)
-- `src/ui/` — меню на imgui + glutin/glow (оверлей-окно)
-- `src/utils/cheat/` — `process.rs` (поиск процесса, память), конфиги, апдейтер
-- `src/config.rs` — все константы: цели, ссылки, задержки
-- `scripts/deploy.ps1` — сборка `x86_64-pc-windows-msvc` → `bin/`
+- `src/app/main.cpp` — точка входа, attach к процессу, главный цикл;
+- `src/core/memory.*` + `rax.asm` — память процесса (syscall RPM);
+- `src/features/` — `aim.cpp`, `cache.cpp`, `world.cpp`,
+  `visuals/{box,health,name}.h` — всё по фичам;
+- `src/menu/` — imgui (вендорнутый) + бэкенды `imgui_impl_dx11/win32`,
+  `components.h` — виджеты меню;
+- `mmallocate.sln` — сборка в Visual Studio.
 
-### Отличия от апстрима (сделано при переносе)
+### Отличия от апстрима
 
 - удалена вложенная `.git` — проект живёт в этом репозитории;
-- удалена предсборка `bin/proext.exe` — в базе только исходники;
-- `src/config.rs`: `Update::Enabled = false` — автоапдейтер, который тянул
-  бы exe с чужого сервера (`code.snipcola.st`), выключен.
+- больше ничего не менялось (исходники как есть).
 
-### Сборка
+### Сборка (Windows)
 
-В песочнице Arena нет `cargo`/`rustc`, а сеть ограничена (crates.io
-недоступен) — здесь проект не собирается. На твоей машине (Windows):
+1. Visual Studio 2022+ (Desktop development with C++).
+2. Открыть `rust/base/mmallocate.sln` → **Release x64** → Build.
+3. Артефакт: `build/mmallocate.exe`.
 
-1. [rustup](https://rustup.rs) + Visual Studio Build Tools (MSVC).
-2. `cd rust/proext && cargo build --release`
-   или `./scripts/deploy.ps1` (кладёт `proext.exe` в `bin/`).
+В песочнице Arena нет ни MSVC, ни cargo — здесь проект не собирается;
+собирается на твоей машине.
 
-Проект чисто Windows-целевой (Win32 API, glutin-оверлей, MSVC-таргет).
+### Важно
 
-### Статус и следующий шаг
+- **Лицензии у апстрима нет** (все права у автора) — база взята под
+  обучение/референс, не под публичную редистрибуцию. Если понадобится
+  лицензируемая — смотри `Master-Dream404/Cidia-Rust-Cheat` (GPL-2.0,
+  тоже external под эту игру, но с драйвером).
+- **EAC не обходится само по себе**: чтение — обычный RPM (без драйвера),
+  в апстриме драйвера нет; для «UD» нужен свой. Это база для разработки,
+  а не готовый невидимый чит.
 
-База как есть, без адаптации: написана под **CS2** (поиск адресов по
-паттернам в `game.rs`/`functions.rs` под конкретную версию игры).
-Дальше — решить, под что её двигать (своя игра/фичи), и уже там править
-`config.rs` и адресные сканы.
+### Прежняя база
+
+ProExt (external-чит на **CS2**, MIT) был здесь до этого и удалён как
+не относящийся к игре Rust; вернуть: `git show 5064d7e --stat` (коммит
+`5064d7e`, файлы в истории).
