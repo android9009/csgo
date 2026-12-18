@@ -2,6 +2,12 @@
 # Cross-build skeet.dll (Windows x86) on Linux with zig cc.
 # See BUILD-LINUX.md for the rationale and the deviations from build.ps1.
 #
+# Incremental: objects and LuaJIT survive between runs. A translation unit is
+# recompiled only when its object or a dependency recorded in its .d file is
+# missing or older than the object; the link is skipped when nothing changed.
+# Editing build-linux.sh itself, the toolchain or the flags invalidates all
+# objects (stamp below), so a full rebuild is always one CLEAN=1 away.
+#
 # Usage:  bash skeet/build-linux.sh [-j N]
 # Env:    ZIG=/path/to/zig        use an existing zig (>= 0.14) instead of
 #                                 downloading one into .toolchain/
@@ -71,10 +77,10 @@ fi
 "$ZIG" version >/dev/null || { echo "zig at $ZIG is not usable" >&2; exit 1; }
 log "zig $("$ZIG" version) at $ZIG"
 
-rm -rf "$BUILD"
 mkdir -p "$BUILD/obj" "$BUILD/bin" "$BUILD/luajit"
 
 if [ "${CLEAN:-0}" = "1" ]; then
+  log "CLEAN=1: wiping objects and LuaJIT"
   rm -rf "$BUILD/obj" "$BUILD/luajit"
   mkdir -p "$BUILD/obj" "$BUILD/luajit"
 fi
@@ -149,34 +155,130 @@ log "${#TU[@]} translation units"
 export ZIG SRC BUILD LJ_OUT
 export CXXFLAGS_STR="${CXXFLAGS[*]}"
 compile_one() {
-  local rel="$1" out
+  local rel="$1" out dep
   out="$BUILD/obj/$(printf '%s' "$rel" | tr '/' '_' | sed 's/\.c\(pp\)\?$/.o/')"
-  [ -f "$out" ] && return 0
+  dep="$out.d"
   read -r -a flags <<< "$CXXFLAGS_STR"
   cd "$SRC" || exit 1
+  # -MMD records the real prerequisites so the freshness scan below can skip
+  # this TU until the source or any included header actually changes.
   case "$rel" in
     *.c) "$ZIG" cc -target x86-windows-gnu -m32 -O2 \
            -DMINIZ_NO_STDIO -DMINIZ_NO_ARCHIVE_APIS -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES \
-           -Wno-unused-function -c "$rel" -o "$out" >"$out.log" 2>&1 ;;
-    src/client/source_dll.cpp) "$ZIG" c++ "${flags[@]}" -DSKEET_SOURCE_DLL_BUILD \
+           -Wno-unused-function -MMD -MF "$dep" -MT "$out" \
            -c "$rel" -o "$out" >"$out.log" 2>&1 ;;
-    *) "$ZIG" c++ "${flags[@]}" -c "$rel" -o "$out" >"$out.log" 2>&1 ;;
+    src/client/source_dll.cpp) "$ZIG" c++ "${flags[@]}" -DSKEET_SOURCE_DLL_BUILD \
+           -MMD -MF "$dep" -MT "$out" \
+           -c "$rel" -o "$out" >"$out.log" 2>&1 ;;
+    *) "$ZIG" c++ "${flags[@]}" -MMD -MF "$dep" -MT "$out" \
+           -c "$rel" -o "$out" >"$out.log" 2>&1 ;;
   esac
   local rc=$?
-  if [ $rc -eq 0 ]; then rm -f "$out.log"; else echo "FAILED: $rel ($out.log)"; fi
+  if [ $rc -eq 0 ]; then rm -f "$out.log"
+  else rm -f "$out" "$dep"; echo "FAILED: $rel ($out.log)"; fi
   return $rc
 }
 export -f compile_one
 
-log "compiling (jobs=$JOBS)"
-printf '%s\n' "${TU[@]}" | xargs -P "$JOBS" -n 1 bash -c 'compile_one "$1"' _
-if compgen -G "$BUILD/obj/*.log" >/dev/null; then
-  echo "compilation failed:" >&2
-  for f in "$BUILD"/obj/*.log; do echo "--- $f" >&2; head -20 "$f" >&2; done
-  exit 1
+# ------------------------------------------- incremental freshness scan -----
+# Rebuild only the TUs whose object/dep state is stale. The stamp ties the
+# object cache to this script, the compiler version and the flags, so any of
+# those changing still forces a full rebuild.
+STAMP="$BUILD/.build-stamp"
+stamp_content="script=$(sha256sum "${BASH_SOURCE[0]}" | cut -d' ' -f1)
+zig=$("$ZIG" version)
+flags=$CXXFLAGS_STR"
+if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" != "$stamp_content" ]; then
+  log "build script, toolchain or flags changed: invalidating objects"
+  rm -f "$BUILD"/obj/*.o "$BUILD"/obj/*.d
+fi
+printf '%s\n' "$stamp_content" > "$STAMP"
+
+printf '%s\n' "${TU[@]}" > "$BUILD/.tu"
+scan_report="$(python3 - "$SRC" "$BUILD" <<'PY'
+import pathlib, sys
+src, build = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+obj_dir = build / 'obj'
+
+def obj_name(rel):
+    name = rel.replace('/', '_')
+    return name[:-4] + '.o' if name.endswith('.cpp') else name[:-2] + '.o'
+
+def parse_deps(path):
+    # make-style depfile: "target: prereq1 prereq2 \\" with continuations
+    text = path.read_text(errors='replace').replace('\\\n', ' ')
+    _, sep, rest = text.partition(':')
+    return rest.split() if sep else None
+
+tu = [line for line in (build / '.tu').read_text().splitlines() if line]
+expected = {obj_name(rel) for rel in tu}
+
+# translation units that left cmake/client-sources.cmake must leave too
+removed = 0
+for obj in sorted(obj_dir.glob('*.o')):
+    if obj.name in expected:
+        continue
+    obj.unlink()
+    dep = pathlib.Path(str(obj) + '.d')
+    if dep.exists():
+        dep.unlink()
+    removed += 1
+for dep in sorted(obj_dir.glob('*.o.d')):
+    if not (obj_dir / dep.name[:-2]).exists():
+        dep.unlink()
+
+need = []
+for rel in tu:
+    obj = obj_dir / obj_name(rel)
+    dep = pathlib.Path(str(obj) + '.d')
+    if not obj.is_file() or not dep.is_file():
+        need.append(rel)                      # never built, or built pre-.d
+        continue
+    prereqs = parse_deps(dep)
+    if prereqs is None:
+        need.append(rel)
+        continue
+    obj_mtime = obj.stat().st_mtime
+    for prereq in prereqs:
+        path = pathlib.Path(prereq)
+        if not path.is_absolute():
+            path = src / prereq               # sources are compiled from $SRC
+        try:
+            fresh = path.stat().st_mtime <= obj_mtime
+        except OSError:
+            fresh = False                     # a dependency disappeared
+        if not fresh:
+            need.append(rel)
+            break
+(build / '.needed').write_text('\n'.join(need) + ('\n' if need else ''))
+report = f'{len(need)} of {len(tu)} translation units need compiling'
+if removed:
+    report += f'; {removed} orphan object(s) removed'
+print(report)
+PY
+)" || { echo "freshness scan failed" >&2; exit 1; }
+log "$scan_report"
+mapfile -t NEED < "$BUILD/.needed"
+
+if [ "${#NEED[@]}" -gt 0 ]; then
+  log "compiling (jobs=$JOBS)"
+  printf '%s\n' "${NEED[@]}" | xargs -P "$JOBS" -n 1 bash -c 'compile_one "$1"' _
+  if compgen -G "$BUILD/obj/*.log" >/dev/null; then
+    echo "compilation failed:" >&2
+    for f in "$BUILD"/obj/*.log; do echo "--- $f" >&2; head -20 "$f" >&2; done
+    exit 1
+  fi
 fi
 
 # ------------------------------------------------------------------- link ----
+dll="$BUILD/bin/skeet.dll"
+if [ "${#NEED[@]}" -eq 0 ] && [ -f "$dll" ] && [ -f "$LJ_OUT/src/libluajit.a" ] && \
+   [ -z "$(find "$BUILD/obj" -maxdepth 1 -name '*.o' -newer "$dll" -print -quit)" ] && \
+   [ -z "$(find "$LJ_OUT/src/libluajit.a" -newer "$dll" -print -quit)" ]; then
+  log "up to date: $dll (nothing to recompile or relink)"
+  exit 0
+fi
+
 log "linking skeet.dll"
 "$ZIG" c++ -target x86-windows-gnu -m32 -shared \
   -o "$BUILD/bin/skeet.dll" \

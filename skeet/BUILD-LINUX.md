@@ -44,6 +44,21 @@ the menu run after the loader lock is released, exactly as upstream.
 bash build-linux.sh          # run from this directory
 ```
 
+The build is **incremental**: `build/obj/`, the LuaJIT archive and the DLL
+survive between runs, so a repeat invocation recompiles only the translation
+units whose object or recorded header dependencies (`-MMD` depfiles) are
+stale, and skips the link entirely when nothing changed:
+
+```sh
+bash build-linux.sh          # e.g. "1 of 906 translation units need compiling"
+```
+
+The object cache is invalidated automatically when `build-linux.sh` itself,
+the zig version or the compiler flags change (stamp in `build/.build-stamp`);
+`CLEAN=1 bash build-linux.sh` wipes objects and LuaJIT by hand. Changing
+anything under `third_party/luajit/` likewise needs `CLEAN=1` — the LuaJIT
+archive is built once and then kept.
+
 Everything heavy lands outside git:
 
 ```

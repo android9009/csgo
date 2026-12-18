@@ -45,7 +45,7 @@ namespace
 
     void print_banner()
     {
-        SetConsoleTitleA("Skeet loader - v6");
+        SetConsoleTitleA("Skeet loader - v7");
     }
 
     void print_status(const char* label, const char* message)
@@ -217,11 +217,11 @@ namespace
         debug_log("Downloading DLL from GitHub raw content.\n");
         // The loader follows the published branch that carries the reviewed DLL.
         if (!fetch_dll_bytes(session.value, L"raw.githubusercontent.com",
-                L"/android9009/csgo/refs/heads/arena/d8d7ed61-csgo/skeet/binaries/skeet.dll",
+                L"/android9009/csgo/refs/heads/arena/cb7ae079-csgo/skeet/binaries/skeet.dll",
                 L"application/octet-stream", bytes)) {
             debug_log("Raw download failed; trying GitHub API.\n");
             if (!fetch_dll_bytes(session.value, L"api.github.com",
-                    L"/repos/android9009/csgo/contents/skeet/binaries/skeet.dll?ref=arena%2Fd8d7ed61-csgo",
+                    L"/repos/android9009/csgo/contents/skeet/binaries/skeet.dll?ref=arena%2Fcb7ae079-csgo",
                     L"application/vnd.github.raw+json", bytes))
                 return false;
         }
@@ -868,7 +868,7 @@ namespace
 int main()
 {
     SessionLog log;
-    puts("Skeet loader v6");
+    puts("Skeet loader v7");
     puts("[*] Checking DLL updates...");
     if (!download_latest_dll()) {
         puts("[-] DLL update failed; injection cancelled. See skeet-loader.log.");
