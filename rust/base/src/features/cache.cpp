@@ -73,54 +73,50 @@ namespace
 
     bool resolve_entity_list(std::uint64_t statics, std::uint64_t& buffer, std::int32_t& count)
     {
-        static constexpr std::uint64_t wrappers[] = { 0x18, 0x28, 0x30, 0x10, 0x38 };
-        static constexpr std::uint64_t hops[]     = { 0x18, 0x10, 0x20, 0x28 };
-        static constexpr std::uint64_t vals[]     = { 0x20, 0x18, 0x10 };
+        // myrust240 (обфускации сети нет — прямые указатели):
+        //   BaseNetworkable.clientEntities = statics+0x0        (EntityRealm)
+        //   EntityRealm.entityList         = +0x10             (ListDictionary`2)
+        //   ListDictionary.vals/keys       = +0x28 / +0x20     (BufferList`1)
+        //   BufferList.count@+0x10, buffer@+0x18 -> Il2CppArray, data@+0x20
+        // generic-таблица оффсетов для открытых джериков даёт 0 — раскладка
+        // логическая (заголовок объекта 16Б, поля подряд), пара vals/keys — рантайм
+        const std::uint64_t realm = mem.read<std::uint64_t>(statics + 0x0);
+        if (!valid_addr(realm))
+            return false;
 
-        for (const std::uint64_t wf : wrappers)
+        const std::uint64_t list = mem.read<std::uint64_t>(realm + 0x10);
+        if (!valid_addr(list))
+            return false;
+
+        for (const std::uint64_t bl : { 0x28ull, 0x20ull }) // vals, keys
         {
-            const std::uint64_t w = mem.read<std::uint64_t>(statics + wf);
-            if (!valid_addr(w))
+            const std::uint64_t container = mem.read<std::uint64_t>(list + bl);
+            if (!valid_addr(container))
                 continue;
 
-            const std::uint64_t realm = rust::decrypt_wrapper(w, rust::unscramble_client_entities);
-            if (!valid_addr(realm))
+            const std::int32_t n = mem.read<std::int32_t>(container + 0x10);
+            if (n <= 0 || n > 20000)
                 continue;
 
-            for (const std::uint64_t hop : hops)
-            {
-                const std::uint64_t h = mem.read<std::uint64_t>(realm + hop);
-                if (!valid_addr(h))
-                    continue;
+            const std::uint64_t arr = mem.read<std::uint64_t>(container + 0x18);
+            if (!valid_addr(arr))
+                continue;
 
-                const std::uint64_t list = rust::decrypt_wrapper(h, rust::unscramble_entity_list);
-                if (!valid_addr(list))
-                    continue;
+            const std::uint64_t data = mem.read<std::uint64_t>(arr + 0x20);
+            if (!valid_addr(data))
+                continue;
 
-                for (const std::uint64_t vf : vals)
-                {
-                    const std::uint64_t container = mem.read<std::uint64_t>(list + vf);
-                    if (!valid_addr(container))
-                        continue;
+            const std::uint64_t first = mem.read<std::uint64_t>(data);
+            if (!valid_addr(first))
+                continue;
 
-                    const std::uint64_t arr = mem.read<std::uint64_t>(container + off::net::buffer);
-                    const std::int32_t n = mem.read<std::int32_t>(container + off::net::count);
-                    if (!valid_addr(arr) || n <= 0 || n > 20000)
-                        continue;
+            const std::uint64_t klass = mem.read<std::uint64_t>(first);
+            if (rust::class_name_of(klass).empty())
+                continue;
 
-                    const std::uint64_t first = mem.read<std::uint64_t>(arr);
-                    if (!valid_addr(first))
-                        continue;
-
-                    const std::uint64_t klass = mem.read<std::uint64_t>(first);
-                    if (rust::class_name_of(klass).empty())
-                        continue;
-
-                    buffer = arr;
-                    count = n;
-                    return true;
-                }
-            }
+            buffer = data;
+            count = n;
+            return true;
         }
 
         return false;
