@@ -13,16 +13,118 @@
 namespace
 {
     FILE* log_file = nullptr;
+
+    // ---- console presentation ------------------------------------------------
+    // Colors and the progress bar exist on the console only; skeet-loader.log
+    // receives the same text with ANSI sequences stripped.
+    bool g_ansi = false;
+    const char* C_RESET = "";
+    const char* C_BOLD = "";
+    const char* C_DIM = "";
+    const char* C_CYAN = "";
+    const char* C_GREEN = "";
+    const char* C_YELLOW = "";
+    const char* C_RED = "";
+    bool g_bar_active = false;
+    int g_bar_columns = 0;
+
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
+#endif
+
+    void enable_console()
+    {
+        SetConsoleTitleA("Skeet loader");
+        SetConsoleOutputCP(CP_UTF8);
+        HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD mode = 0;
+        if (out && GetConsoleMode(out, &mode) &&
+            SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            g_ansi = true;
+        if (g_ansi) {
+            C_RESET = "\x1b[0m"; C_BOLD = "\x1b[1m"; C_DIM = "\x1b[2m";
+            C_CYAN = "\x1b[36m"; C_GREEN = "\x1b[32m";
+            C_YELLOW = "\x1b[33m"; C_RED = "\x1b[31m";
+        }
+    }
+
+    void finish_progress()
+    {
+        if (!g_bar_active) return;
+        g_bar_active = false;
+        fputc('\n', stderr);
+        fflush(stderr);
+    }
+
+    void draw_progress(std::uint64_t done, std::uint64_t total)
+    {
+        if (total && done > total) total = done;
+        char line[320];
+        int length;
+        if (total) {
+            const unsigned pct = static_cast<unsigned>((done * 100) / total);
+            const int width = 28;
+            const int filled = static_cast<int>((pct * static_cast<unsigned>(width)) / 100);
+            length = snprintf(line, sizeof line,
+                "    %s[%s%.*s%s%.*s%s]%s %s%u%%%s  %.1f/%.1f MB (%.1f MB left)",
+                C_DIM, C_GREEN, filled, "============================",
+                C_DIM, width - filled, "----------------------------",
+                C_DIM, C_RESET, C_CYAN, pct, C_RESET,
+                done / 1048576.0, total / 1048576.0, (total - done) / 1048576.0);
+        } else {
+            length = snprintf(line, sizeof line, "    %s%.1f MB downloaded%s",
+                C_CYAN, done / 1048576.0, C_RESET);
+        }
+        if (length <= 0) return;
+        if (length > static_cast<int>(sizeof line) - 1)
+            length = static_cast<int>(sizeof line) - 1;
+        if (g_ansi) {
+            fputs("\r\x1b[2K", stderr);
+        } else {
+            fputc('\r', stderr);
+            for (int i = 0; i < g_bar_columns; ++i) fputc(' ', stderr);
+            fputc('\r', stderr);
+        }
+        fputs(line, stderr);
+        fflush(stderr);
+        g_bar_columns = g_ansi ? 0 : length;
+        g_bar_active = true;
+    }
+
+    const char* message_color(const char* text)
+    {
+        if (std::strncmp(text, "[-]", 3) == 0) return C_RED;
+        if (std::strncmp(text, "[+]", 3) == 0) return C_GREEN;
+        if (std::strncmp(text, "[*]", 3) == 0) return C_CYAN;
+        return "";
+    }
+
+    void log_stripped(const char* text)
+    {
+        for (const char* p = text; *p;) {
+            if (*p == '\x1b') { // skip ANSI CSI sequences in the log file
+                while (*p && *p != 'm') ++p;
+                if (*p) ++p;
+                continue;
+            }
+            fputc(*p++, log_file);
+        }
+    }
+
     int log_printf(const char* format, ...) {
+        char buffer[4096];
         va_list args;
         va_start(args, format);
-        va_list copy;
-        va_copy(copy, args);
-        const int result = vprintf(format, args);
+        const int result = vsnprintf(buffer, sizeof buffer, format, args);
         va_end(args);
+        if (result < 0) return result;
+        finish_progress(); // a real message always ends the progress line
+        const char* color = message_color(buffer);
+        fputs(color, stdout);
+        fputs(buffer, stdout);
+        if (*color) fputs(C_RESET, stdout);
         fflush(stdout);
-        if (log_file) { vfprintf(log_file, format, copy); fflush(log_file); }
-        va_end(copy);
+        if (log_file) { log_stripped(buffer); fflush(log_file); }
         return result;
     }
     // Diagnostics remain in the file without cluttering the interactive console.
@@ -45,7 +147,11 @@ namespace
 
     void print_banner()
     {
-        SetConsoleTitleA("Skeet loader - v7");
+        printf("%s"
+               "╔════════════════════════════════════════╗\n"
+               "║        S K E E T   L O A D E R         ║\n"
+               "╚════════════════════════════════════════╝%s\n",
+               C_CYAN, C_RESET);
     }
 
     void print_status(const char* label, const char* message)
@@ -142,9 +248,10 @@ namespace
     // Each source is an explicit HTTPS host and fixed repository path. Do not
     // follow arbitrary redirects or use an old local DLL if both sources fail.
     bool fetch_dll_bytes(HINTERNET session, const wchar_t* host, const wchar_t* resource,
-                         const wchar_t* accept, std::vector<std::uint8_t>& bytes)
+                         const wchar_t* accept, std::vector<std::uint8_t>& bytes, bool progress)
     {
         bytes.clear();
+        struct BarGuard { ~BarGuard() { finish_progress(); } } bar_guard;
         HttpHandle connection(WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0));
         if (!connection.value) { error_status("Cannot connect to download host.", GetLastError()); return false; }
         HttpHandle request(WinHttpOpenRequest(connection.value, L"GET", resource, nullptr,
@@ -187,6 +294,7 @@ namespace
                 print_status("[-]", "Downloaded file is too large."); return false;
             }
             bytes.insert(bytes.end(), buffer, buffer + received);
+            if (progress) draw_progress(bytes.size(), has_length ? content_length : 0);
         }
         if (has_length && bytes.size() != content_length) {
             print_status("[-]", "Download length did not match HTTP response."); return false;
@@ -197,7 +305,9 @@ namespace
         return true;
     }
 
-    bool download_latest_dll()
+    // announce=true shows the console verdict (startup check); announce=false
+    // re-runs the same verification silently before the actual injection.
+    bool download_latest_dll(bool announce)
     {
         std::wstring directory, path;
         if (!dll_path(directory, path)) {
@@ -218,15 +328,16 @@ namespace
         // The loader follows the published branch that carries the reviewed DLL.
         if (!fetch_dll_bytes(session.value, L"raw.githubusercontent.com",
                 L"/android9009/csgo/refs/heads/arena/cb7ae079-csgo/skeet/binaries/skeet.dll",
-                L"application/octet-stream", bytes)) {
+                L"application/octet-stream", bytes, announce)) {
             debug_log("Raw download failed; trying GitHub API.\n");
             if (!fetch_dll_bytes(session.value, L"api.github.com",
                     L"/repos/android9009/csgo/contents/skeet/binaries/skeet.dll?ref=arena%2Fcb7ae079-csgo",
-                    L"application/vnd.github.raw+json", bytes))
+                    L"application/vnd.github.raw+json", bytes, announce))
                 return false;
         }
         if (file_matches_download(path, bytes)) {
             debug_log("Local skeet.dll matches the latest DLL from GitHub.\n");
+            if (announce) puts("[+] DLL is up to date.");
             return true;
         }
         debug_log("Local DLL is missing or different; installing downloaded version.\n");
@@ -251,6 +362,7 @@ namespace
             return false;
         }
         debug_log("Local skeet.dll updated from GitHub and validated.\n");
+        if (announce) puts("[+] DLL updated to the latest build.");
         return true;
     }
 
@@ -545,7 +657,7 @@ namespace
             return false;
         }
         menu_gate::Sample stable_sample{};
-        const bool result = wait_for_menu(process, pid, stable_sample) && download_latest_dll() &&
+        const bool result = wait_for_menu(process, pid, stable_sample) && download_latest_dll(false) &&
                             do_inject(process, pid, stable_sample);
         CloseHandle(process);
         return result;
@@ -867,10 +979,11 @@ namespace
 
 int main()
 {
+    enable_console();
     SessionLog log;
-    puts("Skeet loader v7");
-    puts("[*] Checking DLL updates...");
-    if (!download_latest_dll()) {
+    print_banner();
+    puts("[*] Checking DLL update...");
+    if (!download_latest_dll(true)) {
         puts("[-] DLL update failed; injection cancelled. See skeet-loader.log.");
         return 1;
     }
@@ -932,29 +1045,34 @@ int main()
     if (headless_choice > 0) {
         choice = headless_choice;
     } else {
-        print_banner();
-        puts("\nChoose an option:");
+        // Phase 2: the DLL check already passed, now ask how to start the game.
+        puts("");
+        printf("%s----------------------------------------------------------------%s\n", C_DIM, C_RESET);
+        printf("   %sHow do you want to start CS:GO?%s\n", C_BOLD, C_RESET);
+        printf("%s----------------------------------------------------------------%s\n", C_DIM, C_RESET);
 
         int item_num = 1;
         int opt1_map = 0;
         int opt2_map = 0;
 
         if (found_legacy) {
-            printf("%d. Launch CS:GO Legacy and inject\n", item_num);
+            printf("   %s[%d]%s Launch CS:GO Legacy and inject\n", C_CYAN, item_num, C_RESET);
             opt1_map = item_num;
             item_num++;
         }
         if (found_normal) {
-            printf("%d. Launch CS:GO and inject\n", item_num);
+            printf("   %s[%d]%s Launch CS:GO and inject\n", C_CYAN, item_num, C_RESET);
             opt2_map = item_num;
             item_num++;
         }
 
-        printf("%d. Inject into running CS:GO\n", item_num);
+        printf("   %s[%d]%s Inject into a running csgo.exe\n", C_CYAN, item_num, C_RESET);
         int opt3_map = item_num;
         item_num++;
 
-        printf("Choice (1-%d): ", item_num - 1);
+        printf("%s----------------------------------------------------------------%s\n", C_DIM, C_RESET);
+        printf("   %sYour choice (1-%d)%s > ", C_BOLD, item_num - 1, C_RESET);
+        fflush(stdout);
         char input[16] = {0};
         int user_select = 0;
         if (fgets(input, sizeof(input), stdin)) {
