@@ -111,10 +111,12 @@ void** overlay_bridge_holder(const engine::NativeDataImage& data) {
     const auto image =
         checked_image(module, 0x130, identity.timestamp, 0x190000, identity.checksum);
     // CD3D9Renderer's genuine frame producer reads the active renderer slot,
-    // tests it, and publishes EBX to that SAME slot before copying+A4/+A8.
+    // tests it, and publishes EBX to that SAME slot before copying the
+    // trailing float pair (disp32 moved from +0xA4 to +0x1F14 after the
+    // Steam update).
     static constexpr std::array<int, 32> pattern{
         0x8B, 0x0D, -1, -1, -1, -1, 0x85, 0xC9, 0x0F, 0x85, -1,   -1, -1, -1, 0xDD, 0xD8,
-        0x89, 0x1D, -1, -1, -1, -1, 0xF3, 0x0F, 0x10, 0x83, 0xA4, 0,  0,  0,  0xF3, 0x0F};
+        0x89, 0x1D, -1, -1, -1, -1, 0xF3, 0x0F, 0x10, 0x83, 0x14, 0x1F, 0, 0, 0xF3, 0x0F};
     const std::byte* found = nullptr;
     for (std::size_t i = 0; i + pattern.size() <= image.text.size; ++i) {
         const auto* code = image.text.first + i;
