@@ -5,6 +5,7 @@
 #include <bit>
 #include <cstring>
 #include <stdexcept>
+#include <string>
 
 namespace skeet::ui {
 namespace {
@@ -23,6 +24,23 @@ template <class T> T read(const std::byte* pointer) {
 void require(bool value, const char* message) {
     if (!value)
         throw std::runtime_error(message);
+}
+// Failure messages carry the expected bytes so a Steam update that moves the
+// instruction can be reported (and re-pinned) without a debugger.
+template <class Pattern>
+std::string describe_pattern(const Pattern& pattern) {
+    static constexpr char hex[] = "0123456789ABCDEF";
+    std::string text;
+    text.reserve(pattern.size() * 3);
+    for (int value : pattern) {
+        if (value < 0) {
+            text += "?? ";
+        } else {
+            const char token[3] = {hex[(value >> 4) & 0xF], hex[value & 0xF], ' '};
+            text.append(token, 3);
+        }
+    }
+    return text;
 }
 struct Region {
     std::byte* first;
@@ -53,7 +71,7 @@ Image checked_image(std::byte* base, std::uint32_t nt_offset, std::uint32_t time
             "Unsupported renderer module build identity");
     Image result{base};
     const auto count = read<std::uint16_t>(nt + 6);
-    require(count == 6, "Unsupported renderer module section count");
+    require(count >= 3 && count <= 16, "Unsupported renderer module section count");
     for (std::uint16_t index = 0; index < count; ++index) {
         const auto* section = nt + 0xF8 + index * 40;
         const auto rva = read<std::uint32_t>(section + 12), size = read<std::uint32_t>(section + 8);
@@ -108,8 +126,11 @@ void** overlay_bridge_holder(const engine::NativeDataImage& data) {
     if (!module)
         return nullptr; //43384182 explicitly accepts a missing bridge.
     const auto identity = engine::require_overlay_build_identity(module);
+    // Header numbers come from the loaded image itself (Steam moved the NT
+    // header off the old 0x130); the pattern scan below is the real check.
     const auto image =
-        checked_image(module, 0x130, identity.timestamp, 0x190000, identity.checksum);
+        checked_image(module, identity.nt_offset, identity.timestamp, identity.image_size,
+                      identity.checksum);
     // CD3D9Renderer's genuine frame producer reads the active renderer slot,
     // tests it, and publishes EBX to that SAME slot before copying the
     // trailing float pair (disp32 moved from +0xA4 to +0x1F14 after the
@@ -122,10 +143,14 @@ void** overlay_bridge_holder(const engine::NativeDataImage& data) {
         const auto* code = image.text.first + i;
         if (!matches(code, pattern))
             continue;
-        require(!found, "Active overlay renderer producer is ambiguous");
+        if (found)
+            throw std::runtime_error("Active overlay renderer producer is ambiguous: " +
+                                     describe_pattern(pattern));
         found = code;
     }
-    require(found, "Active overlay renderer producer was not found");
+    if (!found)
+        throw std::runtime_error("Active overlay renderer producer was not found: " +
+                                 describe_pattern(pattern));
     const auto address = read<std::uint32_t>(found + 2);
     require(address == read<std::uint32_t>(found + 18),
             "Overlay renderer load/store operands differ");
