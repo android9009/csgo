@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -71,49 +72,106 @@ namespace
         published = std::move(snap);
     }
 
+    // Диагностика resolve_entity_list: какое звено цепочки не прочиталось.
+    // Ставится в snap->status при неудаче — по значению видно, где рвётся.
+    char g_res_diag[200] = "resolve not run";
+
     bool resolve_entity_list(std::uint64_t statics, std::uint64_t& buffer, std::int32_t& count)
     {
-        // myrust240 (обфускации сети нет — прямые указатели):
-        //   BaseNetworkable.clientEntities = statics+0x0        (EntityRealm)
-        //   EntityRealm.entityList         = +0x10             (ListDictionary`2)
-        //   ListDictionary.vals/keys       = +0x28 / +0x20     (BufferList`1)
-        //   BufferList.count@+0x10, buffer@+0x18 -> Il2CppArray, data@+0x20
-        // generic-таблица оффсетов для открытых джериков даёт 0 — раскладка
-        // логическая (заголовок объекта 16Б, поля подряд), пара vals/keys — рантайм
+        // myrust240 (обфускации сети нет — прямые указатели), layout проверен
+        // по global-metadata/GameAssembly (fieldOffsets + типы полей):
+        //   BaseNetworkable.clientEntities = statics+0x0    (1-й статик, EntityRealm)
+        //   EntityRealm.entityList         = +0x10          (единственное поле)
+        //   ListDictionary<u4,BaseNetworkable>: key2idx@+0x10 idx2key@+0x18
+        //     keys@+0x20 vals@+0x28  (все class-ссылки, 8Б)
+        //   BufferList.count i32@+0x10, buffer@+0x18 -> Il2CppArray data@+0x20
+        //   vals = BaseNetworkable*[] (элементы-указатели), keys = u4[]
         const std::uint64_t realm = mem.read<std::uint64_t>(statics + 0x0);
         if (!valid_addr(realm))
+        {
+            std::snprintf(g_res_diag, sizeof(g_res_diag),
+                          "FAIL realm@statics+0 (statics=%llx)=%llx",
+                          static_cast<unsigned long long>(statics),
+                          static_cast<unsigned long long>(realm));
             return false;
+        }
 
         const std::uint64_t list = mem.read<std::uint64_t>(realm + 0x10);
         if (!valid_addr(list))
+        {
+            std::snprintf(g_res_diag, sizeof(g_res_diag),
+                          "FAIL list@realm+10 (realm=%llx)=%llx",
+                          static_cast<unsigned long long>(realm),
+                          static_cast<unsigned long long>(list));
             return false;
+        }
 
         for (const std::uint64_t bl : { 0x28ull, 0x20ull }) // vals, keys
         {
             const std::uint64_t container = mem.read<std::uint64_t>(list + bl);
             if (!valid_addr(container))
+            {
+                std::snprintf(g_res_diag, sizeof(g_res_diag),
+                              "FAIL container@list+%llx (list=%llx)=%llx",
+                              static_cast<unsigned long long>(bl),
+                              static_cast<unsigned long long>(list),
+                              static_cast<unsigned long long>(container));
                 continue;
+            }
 
             const std::int32_t n = mem.read<std::int32_t>(container + 0x10);
             if (n <= 0 || n > 20000)
+            {
+                std::snprintf(g_res_diag, sizeof(g_res_diag),
+                              "FAIL n@bl+10 (bl=%llx)=%d",
+                              static_cast<unsigned long long>(container), n);
                 continue;
+            }
 
             const std::uint64_t arr = mem.read<std::uint64_t>(container + 0x18);
             if (!valid_addr(arr))
+            {
+                std::snprintf(g_res_diag, sizeof(g_res_diag),
+                              "FAIL arr@bl+18 (bl=%llx, n=%d)=%llx",
+                              static_cast<unsigned long long>(container), n,
+                              static_cast<unsigned long long>(arr));
                 continue;
+            }
 
             const std::uint64_t data = mem.read<std::uint64_t>(arr + 0x20);
             if (!valid_addr(data))
+            {
+                std::snprintf(g_res_diag, sizeof(g_res_diag),
+                              "FAIL data@arr+20 (arr=%llx)=%llx",
+                              static_cast<unsigned long long>(arr),
+                              static_cast<unsigned long long>(data));
                 continue;
+            }
 
             const std::uint64_t first = mem.read<std::uint64_t>(data);
             if (!valid_addr(first))
+            {
+                std::snprintf(g_res_diag, sizeof(g_res_diag),
+                              "FAIL first@data+0 (data=%llx)=%llx n=%d",
+                              static_cast<unsigned long long>(data),
+                              static_cast<unsigned long long>(first), n);
                 continue;
+            }
 
             const std::uint64_t klass = mem.read<std::uint64_t>(first);
             if (rust::class_name_of(klass).empty())
+            {
+                std::snprintf(g_res_diag, sizeof(g_res_diag),
+                              "FAIL klass/имя (first=%llx)klass=%llx n=%d",
+                              static_cast<unsigned long long>(first),
+                              static_cast<unsigned long long>(klass), n);
                 continue;
+            }
 
+            std::snprintf(g_res_diag, sizeof(g_res_diag),
+                          "OK bl=%llx n=%d klass=%llx",
+                          static_cast<unsigned long long>(bl), n,
+                          static_cast<unsigned long long>(klass));
             buffer = data;
             count = n;
             return true;
@@ -437,7 +495,7 @@ namespace
             {
                 g_cached_buffer = 0;
                 g_cached_count = 0;
-                snap->status = "statics up, entity list not resolved";
+                snap->status = std::string("entity list: ") + g_res_diag;
                 publish(std::move(snap));
                 return;
             }
