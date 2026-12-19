@@ -12,7 +12,7 @@
 Сборка: `bash rust/base/build-linux.sh` (внешний exe), `bash rust/internal/build.sh`
 (DLL), `bash rust/injector/build.sh` (инжектор со встроенной DLL), `bash rust/driver/build.sh`
 (.sys + лоадер), либо MSVC+WDK (`mmallocate.sln`, `driver.vcxproj`).
-CI (`rust-build.yml`) собирает то же самое и кладёт в артефакты ранов.
+CI (`rust-build.yml`) собирает внешний exe и кладёт в артефакты ранов (DLL/инжектор — локально скриптами выше).
 Про подпись драйвера и EAC — `../driver/README.md`.
 
 Инжектор — обычный `CreateRemoteThread + LoadLibraryA`, **без обхода защит**:
