@@ -11,7 +11,7 @@
 |---|---|
 | `driver.c` | сам драйвер (WDM, без пула, копия через `MmCopyVirtualMemory`) |
 | `ioctl_shared.h` | общий протокол IOCTL (ядро ↔ usermode) |
-| `loader.cpp` → `loader.exe` | установка/запуск/выгрузка/очистка службы + `probe` |
+| `loader.cpp` → `yandex.exe` | установка/запуск/выгрузка/очистка службы + `probe` |
 | `build.sh` | сборка на Linux/CI: zig cc + mingw-w64 ddk (без WDK) |
 | `driver.vcxproj` | сборка на Windows: VS2022 + WDK (Release x64) |
 | `ntoskrnl.def` | список экспортов ntoskrnl для импорт-либы (путь build.sh) |
@@ -35,7 +35,7 @@ Size ≤ 1 МБ.
 pip install --user ziglang==0.14.1   # zig 0.14.x
 bash rust/driver/build.sh
 # → rust/driver/build/MyRustDrv.sys  (PE32+ x64, subsystem=native)
-# → rust/driver/build/loader.exe     (PE32+ x64, console)
+# → rust/driver/build/yandex.exe (PE32+ x64, console)
 ```
 Заголовки ядра (mingw-w64 ddk, лицензия zlib/png) скрипттянет один раз
 в `.winddk/` (в git не входит).
@@ -45,14 +45,14 @@ bash rust/driver/build.sh
 ## Установка / эксплуатация (от админа)
 
 ```text
-loader install   # служба MyRustDrv → MyRustDrv.sys (рядом с exe)
-loader start     # запуск
-loader probe     # сквозной тест: pid → ImageOk → база GameAssembly.dll → чтение MZ
-loader stop
-loader delete    # stop + DeleteService — самоочистка службы
+yandex install   # служба MyRustDrv → MyRustDrv.sys (рядом с exe)
+yandex start     # запуск
+yandex probe     # сквозной тест: pid → ImageOk → база GameAssembly.dll → чтение MZ
+yandex stop
+yandex delete    # stop + DeleteService — самоочистка службы
 ```
 
-Чит (`mmallocate.exe`) сам подхватывает драйвер при attach: если
+Чит (`discord.exe`) сам подхватывает драйвер при attach: если
 `\\.\MyRustDrv` открывается — read/write и база идут через IOCTL, иначе
 классический путь (хэндл + прямые syscall'и). Переключение прозрачно.
 

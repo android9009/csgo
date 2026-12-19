@@ -1,11 +1,11 @@
-/* loader.exe — установка/запуск/выгрузка/очистка службы MyRustDrv
+/* yandex.exe — установка/запуск/выгрузка/очистка службы MyRustDrv
  * и сквозной probe: статус цели → база GameAssembly.dll → чтение MZ.
  *
  * Команды:
- *   loader install | start | stop | delete | status | probe
+ *   yandex install | start | stop | delete | status | probe
  *
  * delete = stop + DeleteService (самоочистка следов службы).
- * MyRustDrv.sys должен лежать рядом с loader.exe.
+ * MyRustDrv.sys должен лежать рядом с yandex.exe.
  */
 #include <windows.h>
 #include <tlhelp32.h>
@@ -56,7 +56,7 @@ static int cmd_install()
 {
     wchar_t path[MAX_PATH]{};
     if (!driver_path(path, MAX_PATH)) {
-        std::printf("MyRustDrv.sys не найден рядом с loader.exe\n");
+        std::printf("MyRustDrv.sys не найден рядом с yandex.exe\n");
         return 1;
     }
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ALL_ACCESS);
@@ -263,7 +263,7 @@ static int cmd_probe()
 int main(int argc, char** argv)
 {
     if (argc < 2) {
-        std::printf("usage: loader install|start|stop|delete|status|probe\n");
+        std::printf("usage: yandex install|start|stop|delete|status|probe\n");
         return 2;
     }
     const char* c = argv[1];

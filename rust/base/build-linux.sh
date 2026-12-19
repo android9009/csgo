@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Собрать rust/base (mmallocate.exe) на Linux без MSVC — zig cc, x86_64-windows-gnu.
+# Собрать rust/base (discord.exe) на Linux без MSVC — zig cc, x86_64-windows-gnu.
 # Инструмент: zig 0.14.x (как в CI скита) — либо zig в PATH, либо pip: ziglang==0.14.1.
 # MSVC-сборка (mmallocate.sln, Release x64) остаётся основной на Windows;
 # этот скрипт — для песочницы/CI: полный кодоген + линк + проверка PE.
@@ -16,7 +16,7 @@ else
 fi
 
 TARGET=x86_64-windows-gnu
-OUT=build/mmallocate.exe
+OUT=build/discord.exe
 mkdir -p build/obj
 
 # Кейс-шимы: mingw-заголовки в нижнем регистре, исходники пишут <Windows.h>

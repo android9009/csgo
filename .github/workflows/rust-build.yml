@@ -1,8 +1,8 @@
-# Собрать mmallocate.exe (rust/base) на ubuntu-раннере через zig cc —
+# Собрать discord.exe (rust/base) на ubuntu-раннере через zig cc —
 # тот же путь, что rust/base/build-linux.sh в песочнице. MSVC-сборка
 # (mmallocate.sln) остаётся основной на Windows; этот workflow даёт
 # проверяемый PE-артефакт на каждый коммит, трогающий rust/**.
-name: Build mmallocate.exe (rust/base, x64)
+name: Build discord.exe (rust/base, x64)
 
 on:
   push:
@@ -38,19 +38,19 @@ jobs:
 
       - name: Record checksum
         run: |
-          sha256sum rust/base/build/mmallocate.exe > rust/base/build/mmallocate.exe.sha256
-          cat rust/base/build/mmallocate.exe.sha256
+          sha256sum rust/base/build/discord.exe > rust/base/build/discord.exe.sha256
+          cat rust/base/build/discord.exe.sha256
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mmallocate-x64
+          name: discord-x64
           path: |
-            rust/base/build/mmallocate.exe
-            rust/base/build/mmallocate.exe.sha256
+            rust/base/build/discord.exe
+            rust/base/build/discord.exe.sha256
           if-no-files-found: error
 
   driver:
-    name: zig build MyRustDrv.sys + loader (linux)
+    name: zig build MyRustDrv.sys + yandex (linux)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -63,19 +63,19 @@ jobs:
       - name: Install zig toolchain
         run: pip install ziglang==0.14.1
 
-      - name: Build driver + loader
+      - name: Build driver + yandex
         run: bash rust/driver/build.sh
 
       - name: Record checksums
         run: |
           cd rust/driver/build
-          sha256sum MyRustDrv.sys loader.exe | tee SHA256SUMS
+          sha256sum MyRustDrv.sys yandex.exe | tee SHA256SUMS
 
       - uses: actions/upload-artifact@v4
         with:
           name: myrustdrv-x64
           path: |
             rust/driver/build/MyRustDrv.sys
-            rust/driver/build/loader.exe
+            rust/driver/build/yandex.exe
             rust/driver/build/SHA256SUMS
           if-no-files-found: error

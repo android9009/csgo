@@ -6,7 +6,7 @@
 ## Драйвер: `rust/driver`
 
 `MyRustDrv` — минимальный WDM-драйвер (read/write памяти только
-`RustClient.exe` + поиск базы GameAssembly.dll) и `loader.exe`
+`RustClient.exe` + поиск базы GameAssembly.dll) и `yandex.exe`
 (установка/запуск/выгрузка/очистка службы + сквозной `probe`). Чит
 подхватывает его прозрачно: при наличии `\\.\MyRustDrv` работает через
 IOCTL (без хэндла `PROCESS_VM_READ` на игру), без драйвера — как раньше.
@@ -53,14 +53,14 @@ External-чит на **C++**: прозрачный DX11-оверлей с imgui,
 
 **Windows (основная):** Visual Studio 2022+ (Desktop development with C++)
 → открыть `rust/base/mmallocate.sln` → **Release x64** → Build →
-`build/mmallocate.exe`.
+`build/discord.exe`.
 
 **Linux (песочница/CI, без MSVC):** `bash rust/base/build-linux.sh` —
 zig cc (`pip install --user ziglang==0.14.1`), тот же список TU, что в
 vcxproj, + `src/core/rax.S` (GAS-порт `rax.asm`). Линк под
 `x86_64-windows-gnu` (d3d11/dxgi/d3dcompiler_47/dwmapi/winmm/…), на выходе
 проверка PE32+ x64 Console. Проверено: полный кодоген + линк проходят,
-`build/mmallocate.exe` — валидный PE (2.1 МБ).
+`build/discord.exe` — валидный PE (2.1 МБ).
 
 ### Важно
 

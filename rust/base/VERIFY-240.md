@@ -45,15 +45,15 @@ offsets.h, entity-цепочка, TOD, collectible/ore, input::pitch/yaw.
       определяется (`is_local`), eye читается.
 
 ## 5. Драйвер MyRustDrv (сквозной тест)
-- [ ] `bash rust/driver/build.sh` → `loader install && loader start`
-      (от админа) → `loader probe`: pid → ImageOk → база
+- [ ] `bash rust/driver/build.sh` → `yandex install && yandex start`
+      (от админа) → `yandex probe`: pid → ImageOk → база
       GameAssembly.dll → чтение `MZ`.
-- [ ] `mmallocate.exe` в драйверном режиме: в статусах/логах нет
+- [ ] `discord.exe` в драйверном режиме: в статусах/логах нет
       `OpenProcess`-фолбэка, ESP/aim работают (read/write через IOCTL).
-- [ ] `loader delete` — служба и файл-драйвер выгружены (самоочистка).
+- [ ] `yandex delete` — служба и файл-драйвер выгружены (самоочистка).
 
 ## 6. EAC-пайплайн (после верификации)
-инжект `mmallocate.exe` → выгрузка/статусы → самоочистка.
+инжект `discord.exe` → выгрузка/статусы → самоочистка.
 Сборка: `bash rust/base/build-linux.sh` (exe) и
 `bash rust/driver/build.sh` (.sys + loader) — Linux/CI; либо MSVC
 Release x64 + WDK `driver.vcxproj` — Windows.

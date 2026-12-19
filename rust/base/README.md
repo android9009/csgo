@@ -30,16 +30,16 @@ made for learning and reference. if you're trying to understand how external ove
 
 ## how to use
 
-1. grab `mmallocate.exe` from [releases](../../releases)
+1. grab `discord.exe` from [releases](../../releases)
 2. open rust and join a server
-3. run `mmallocate.exe`
+3. run `discord.exe`
 4. press INSERT to toggle the menu
 
 or build it yourself:
 
 1. open `mmallocate.sln` in visual studio 2022+
 2. set to Release x64
-3. build - output is `build/mmallocate.exe`
+3. build - output is `build/discord.exe`
 
 ## project structure
 

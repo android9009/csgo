@@ -1,5 +1,5 @@
 #pragma once
-/* Общий протокол MyRustDrv: usermode (mmallocate.exe / loader) <-> ядро.
+/* Общий протокол MyRustDrv: usermode (discord.exe / yandex.exe) <-> ядро.
    Заголовок компилируется и в WDK/mingw-ddk (kernel), и в usermode. */
 
 #ifndef CTL_CODE

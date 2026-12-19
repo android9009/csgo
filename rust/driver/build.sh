@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Собрать MyRustDrv.sys + loader.exe на Linux без WDK — zig cc + mingw-w64 ddk.
+# Собрать MyRustDrv.sys + yandex.exe на Linux без WDK — zig cc + mingw-w64 ddk.
 # Заголовки ядра (mingw-w64 ddk, лицензия zlib/png) скачиваются один раз в .winddk.
 # Тот же результат на Windows даёт driver.vcxproj (WDK) — но этот путь
 # воспроизводим и в CI, и в песочнице.
@@ -55,7 +55,7 @@ echo "LD   MyRustDrv.sys"
 
 # --- usermode-загрузчик ---
 echo "CXX  loader.cpp"
-"${ZIG[@]}" c++ -target "$TARGET" -O2 loader.cpp -o build/loader.exe -ladvapi32
+"${ZIG[@]}" c++ -target "$TARGET" -O2 loader.cpp -o build/yandex.exe -ladvapi32
 
 # --- проверка PE ---
 python3 - <<'PY'
@@ -105,7 +105,7 @@ def pe(path, want_subsys):
     return dlls
 
 sys_dlls = pe('build/MyRustDrv.sys', 1)          # native
-pe('build/loader.exe', 3)                        # console
+pe('build/yandex.exe', 3)                   # console
 assert any('ntoskrnl' in d.lower() for d in sys_dlls), 'нет импорта ntoskrnl'
 print('ВСЁ ОК')
 PY
