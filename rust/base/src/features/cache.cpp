@@ -138,56 +138,50 @@ namespace
                 continue;
             }
 
-            const std::uint64_t data = mem.read<std::uint64_t>(arr + 0x20);
-            if (!valid_addr(data))
+            // Данные Il2CppArray ИНЛАЙНОВЫЕ (гибкий массив в конце объекта) —
+            // указателя на data нет, читать arr+off как указатель нельзя (то
+            // и было багом: за "указатель" брались два элемента-ключa).
+            // Пробуем оба расклада: max_length@+0x10/data@+0x18 (без bounds)
+            // и bounds@+0x10/max_length@+0x18/data@+0x20. Санити: maxlen>=n,
+            // первый ненулевой элемент должен иметь валидный klass.
+            std::uint64_t data = 0;
+            for (const std::uint64_t data_off : { 0x18ull, 0x20ull })
             {
+                const std::uint64_t maxlen = mem.read<std::uint64_t>(arr + data_off - 8);
+                if (maxlen < static_cast<std::uint64_t>(n) || maxlen > 0x1000000ull)
+                    continue;
+
+                const std::uint64_t base = arr + data_off;
+                std::uint64_t probe = 0;
+                for (int i = 0; i < 8 && !probe; ++i)
+                {
+                    const std::uint64_t e = mem.read<std::uint64_t>(base + static_cast<std::uint64_t>(i) * 8);
+                    if (!valid_addr(e))
+                        continue;
+                    const std::uint64_t e_klass = mem.read<std::uint64_t>(e);
+                    if (!rust::class_name_of(e_klass).empty())
+                        probe = e;
+                }
+                if (probe)
+                {
+                    data = base;
+                    break;
+                }
                 std::snprintf(g_res_diag, sizeof(g_res_diag),
-                              "FAIL data@arr+20 (bl=%llx arr=%llx, n=%d)=%llx",
+                              "FAIL probe bl=%llx arr=%llx off=%llx maxlen=%llx n=%d",
                               static_cast<unsigned long long>(bl),
-                              static_cast<unsigned long long>(arr), n,
-                              static_cast<unsigned long long>(data));
-                continue;
+                              static_cast<unsigned long long>(arr),
+                              static_cast<unsigned long long>(data_off),
+                              static_cast<unsigned long long>(maxlen), n);
             }
 
-            const std::uint64_t first = mem.read<std::uint64_t>(data);
-            if (!valid_addr(first))
-            {
-                // детали: arr вообще объект-массив? каков max_length? что в первых слотах?
-                const std::uint64_t arr_klass = mem.read<std::uint64_t>(arr);
-                const std::string arr_name = rust::class_name_of(arr_klass);
-                const std::uint64_t maxlen = mem.read<std::uint64_t>(arr + 0x18);
-                const std::uint64_t e0 = first;
-                const std::uint64_t e1 = mem.read<std::uint64_t>(data + 8);
-                const std::uint64_t e2 = mem.read<std::uint64_t>(data + 16);
-                char name16[24];
-                std::snprintf(name16, sizeof(name16), "%s",
-                              arr_name.empty() ? "?" : arr_name.c_str());
-                std::snprintf(g_res_diag, sizeof(g_res_diag),
-                              "FAIL first bl=%llx arr=%llx[%s] maxlen=%llx data=%llx e=%llx,%llx,%llx n=%d",
-                              static_cast<unsigned long long>(bl),
-                              static_cast<unsigned long long>(arr), name16,
-                              static_cast<unsigned long long>(maxlen),
-                              static_cast<unsigned long long>(data),
-                              static_cast<unsigned long long>(e0),
-                              static_cast<unsigned long long>(e1),
-                              static_cast<unsigned long long>(e2), n);
+            if (!data)
                 continue;
-            }
-
-            const std::uint64_t klass = mem.read<std::uint64_t>(first);
-            if (rust::class_name_of(klass).empty())
-            {
-                std::snprintf(g_res_diag, sizeof(g_res_diag),
-                              "FAIL klass/имя (first=%llx)klass=%llx n=%d",
-                              static_cast<unsigned long long>(first),
-                              static_cast<unsigned long long>(klass), n);
-                continue;
-            }
 
             std::snprintf(g_res_diag, sizeof(g_res_diag),
-                          "OK bl=%llx n=%d klass=%llx",
+                          "OK bl=%llx n=%d data=%llx",
                           static_cast<unsigned long long>(bl), n,
-                          static_cast<unsigned long long>(klass));
+                          static_cast<unsigned long long>(data));
             buffer = data;
             count = n;
             return true;
