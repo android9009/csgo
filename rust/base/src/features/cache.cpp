@@ -531,8 +531,13 @@ namespace
     }
 
     // Структурная проверка row-major view [R|t] (строки0-2) + разбор
-    bool view_rows(const float* v, rust::vector3& campos,
-                   rust::vector3& fwd, rust::vector3& up, rust::vector3& right)
+    // Ортонормальность строк3x3, низ матрицы, |t| — общая проверка:
+    // ортонормальность строк ⇔ столбцов, структура не различает
+    // интерпретации — различает только eye-якорь (см. build_view).
+    //  A (world→view): базис = строки3x3, campos = -R^T·t
+    //  B (view→world): базис = столбцы3x3, campos = t
+    bool view_parse(const float* v, rust::vector3 (&rows)[3], rust::vector3& posA,
+                    rust::vector3 (&cols)[3], rust::vector3& posB)
     {
         const float r0[3] = { v[0], v[1], v[2] };
         const float r1[3] = { v[4], v[5], v[6] };
@@ -549,28 +554,26 @@ namespace
             || std::fabs(d3(r0, r2)) > 0.15f
             || std::fabs(d3(r1, r2)) > 0.15f)
             return false;
-
-        // низ матрицы: пустой (3x4 хранение) или [0,0,-1,0]
         if (std::fabs(v[12]) > 0.05f || std::fabs(v[13]) > 0.05f
             || std::fabs(v[15]) > 0.05f)
             return false;
         if (!(std::fabs(v[14]) < 0.05f || std::fabs(v[14] + 1.0f) < 0.05f))
             return false;
-
         const float t[3] = { v[3], v[7], v[11] };
         const float tm = std::fabs(t[0]) + std::fabs(t[1]) + std::fabs(t[2]);
         if (!(tm > 1.0f && tm < 200000.0f))
             return false;
 
-        // campos = -R^T * t (R строки r0,r1,r2)
-        campos = rust::vector3{ -d3(r0, t), -d3(r1, t), -d3(r2, t) };
-        if (!campos.sane())
-            return false;
+        rows[0] = rust::vector3{ r0[0], r0[1], r0[2] };
+        rows[1] = rust::vector3{ r1[0], r1[1], r1[2] };
+        rows[2] = rust::vector3{ r2[0], r2[1], r2[2] };
+        posA = rust::vector3{ -d3(r0, t), -d3(r1, t), -d3(r2, t) };
 
-        fwd = rust::vector3{ r2[0], r2[1], r2[2] };
-        up = rust::vector3{ r1[0], r1[1], r1[2] };
-        right = rust::vector3{ r0[0], r0[1], r0[2] };
-        return true;
+        cols[0] = rust::vector3{ v[0], v[4], v[8] };
+        cols[1] = rust::vector3{ v[1], v[5], v[9] };
+        cols[2] = rust::vector3{ v[2], v[6], v[10] };
+        posB = rust::vector3{ t[0], t[1], t[2] };
+        return posA.sane() && posB.sane();
     }
 
     void pack_vp(const rust::vector3& right, const rust::vector3& up,
@@ -582,13 +585,10 @@ namespace
         const float oy = up.x * eye.x + up.y * eye.y + up.z * eye.z;
         const float oz = fwd.x * eye.x + fwd.y * eye.y + fwd.z * eye.z;
 
-        // строка0 = (right, -dot(right,eye)) / tanH
         out[0] = right.x / tanH;  out[4] = right.y / tanH;
         out[8] = right.z / tanH;  out[12] = -ox / tanH;
-        // строка1 = (up, -dot(up,eye)) / tanV
         out[1] = up.x / tanV;     out[5] = up.y / tanV;
         out[9] = up.z / tanV;     out[13] = -oy / tanV;
-        // строка2 = строка3 = глубина (fwd, -dot(fwd,eye)) — z_view
         out[2] = fwd.x;           out[6] = fwd.y;
         out[10] = fwd.z;          out[14] = -oz;
         out[3] = fwd.x;           out[7] = fwd.y;
@@ -613,112 +613,140 @@ namespace
             aspect = 16.0f / 9.0f;
         const float tanV = std::tan(fov * 3.14159265f / 360.0f);
 
-        // --- путь1: нативная view-матрица @+0x2FC ---
-        float vm[16]{};
-        rust::vector3 campos{}, fwd{}, up{}, right{};
-        if (cam_native && valid_addr(cam_native)
-            && mem.read_raw(cam_native + off::camera::view_projection, vm, sizeof(vm))
-            && view_rows(vm, campos, fwd, up, right))
-        {
-            pack_vp(right, up, fwd, campos, tanV, aspect, out);
-            bool present = false;
-            const bool match = input_matches(fwd, &present);
-            std::snprintf(diag, diag_n, "vm%d%s%s",
-                          static_cast<int>(fov + 0.5f),
-                          (present && !match) ? "!" : "",
-                          fov_ok ? "" : "~");
-            return true;
-        }
-
-        // --- путь2: il2cpp (eye + кватернион) ---
+        // --- eye_ref: local+viewOffset (кандидаты), иначе натив+0x444 ---
+        rust::vector3 eye_ref{};
+        bool have_eye_ref = false;
+        std::uint64_t eyes = 0;
         const auto prev = cache::get();
         if (prev && prev->local_entity.has_position && valid_addr(prev->local))
         {
             const rust::vector3& lp = prev->local_entity.position;
-            const std::uint64_t eyes = mem.read<std::uint64_t>(prev->local + off::player::eyes);
+            eyes = mem.read<std::uint64_t>(prev->local + off::player::eyes);
             if (valid_addr(eyes))
             {
-                rust::vector3 eye{};
-                bool have_eye = false;
                 for (const std::uint64_t vo_off : { 0x38ull, 0x60ull, 0x28ull })
                 {
                     const rust::vector3 vo = mem.read<rust::vector3>(eyes + vo_off);
                     if (std::fabs(vo.x) < 2.0f && vo.y > 0.3f && vo.y < 2.5f
                         && std::fabs(vo.z) < 2.0f)
                     {
-                        eye = rust::vector3{ lp.x + vo.x, lp.y + vo.y, lp.z + vo.z };
-                        if (eye.sane())
+                        const rust::vector3 e{ lp.x + vo.x, lp.y + vo.y, lp.z + vo.z };
+                        if (e.sane())
                         {
-                            have_eye = true;
+                            eye_ref = e;
+                            have_eye_ref = true;
                             break;
                         }
                     }
                 }
-                if (!have_eye)
-                {
-                    rust::vector3 ne{};
-                    if (cache::read_eye(ne))
-                    {
-                        const float dx = ne.x - lp.x;
-                        const float dz = ne.z - lp.z;
-                        const float dy = ne.y - lp.y;
-                        if (dx * dx + dz * dz < 9.0f && dy > 0.3f && dy < 2.5f)
-                        {
-                            eye = ne;
-                            have_eye = true;
-                        }
-                    }
-                }
-
-                float q[4]{};
-                bool have_q = false;
-                for (const std::uint64_t q_off : { 0x44ull, 0x50ull, 0x18ull, 0x6Cull })
-                {
-                    if (!mem.read_raw(eyes + q_off, q, sizeof(q)))
-                        continue;
-                    const float n2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
-                    if (!(n2 > 0.9f && n2 < 1.1f))
-                        continue;
-                    const float z[3] = { 0.0f, 0.0f, 1.0f };
-                    const float y[3] = { 0.0f, 1.0f, 0.0f };
-                    float f0[3], u0[3];
-                    qrot(q, z, f0);
-                    qrot(q, y, u0);
-                    const float fl = std::sqrt(f0[0] * f0[0] + f0[1] * f0[1] + f0[2] * f0[2]);
-                    const float ul = std::sqrt(u0[0] * u0[0] + u0[1] * u0[1] + u0[2] * u0[2]);
-                    if (fl > 0.5f && ul > 0.5f)
-                    {
-                        fwd = rust::vector3{ f0[0] / fl, f0[1] / fl, f0[2] / fl };
-                        up = rust::vector3{ u0[0] / ul, u0[1] / ul, u0[2] / ul };
-                        have_q = true;
-                        break;
-                    }
-                }
-
-                if (have_q && have_eye)
-                {
-                    // right = up x fwd (нормаль не нужна: quat даёт ортогональность)
-                    right = rust::vector3{
-                        up.y * fwd.z - up.z * fwd.y,
-                        up.z * fwd.x - up.x * fwd.z,
-                        up.x * fwd.y - up.y * fwd.x };
-                    pack_vp(right, up, fwd, eye, tanV, aspect, out);
-                    bool present = false;
-                    const bool match = input_matches(fwd, &present);
-                    std::snprintf(diag, diag_n, "q%d%s%s",
-                                  static_cast<int>(fov + 0.5f),
-                                  (present && !match) ? "!" : "",
-                                  fov_ok ? "" : "~");
-                    return true;
-                }
-
-                std::snprintf(diag, diag_n, have_eye ? "noquat" : "noeye");
-                return false;
             }
+            if (!have_eye_ref)
+            {
+                rust::vector3 ne{};
+                if (cache::read_eye(ne))
+                {
+                    const float dx = ne.x - lp.x;
+                    const float dz = ne.z - lp.z;
+                    const float dy = ne.y - lp.y;
+                    if (dx * dx + dz * dz < 9.0f && dy > 0.3f && dy < 2.5f)
+                    {
+                        eye_ref = ne;
+                        have_eye_ref = true;
+                    }
+                }
+            }
+        }
+
+        // --- путь1: нативная view-матрица @+0x2FC, интерпретация по eye ---
+        float vm[16]{};
+        if (cam_native && valid_addr(cam_native)
+            && mem.read_raw(cam_native + off::camera::view_projection, vm, sizeof(vm)))
+        {
+            rust::vector3 rows[3], cols[3], posA{}, posB{};
+            if (view_parse(vm, rows, posA, cols, posB))
+            {
+                int pick = 0; // 0=A (world→view), 1=B (view→world)
+                float best = 1.0e30f;
+                if (have_eye_ref)
+                {
+                    const float dax = posA.x - eye_ref.x;
+                    const float day = posA.y - eye_ref.y;
+                    const float daz = posA.z - eye_ref.z;
+                    const float dbx = posB.x - eye_ref.x;
+                    const float dby = posB.y - eye_ref.y;
+                    const float dbz = posB.z - eye_ref.z;
+                    const float dA = std::sqrt(dax * dax + day * day + daz * daz);
+                    const float dB = std::sqrt(dbx * dbx + dby * dby + dbz * dbz);
+                    pick = (dB < dA) ? 1 : 0;
+                    best = dA < dB ? dA : dB;
+                }
+                const rust::vector3& right = pick ? cols[0] : rows[0];
+                const rust::vector3& up    = pick ? cols[1] : rows[1];
+                const rust::vector3& fwd   = pick ? cols[2] : rows[2];
+                const rust::vector3& pos   = pick ? posB : posA;
+                pack_vp(right, up, fwd, pos, tanV, aspect, out);
+                bool present = false;
+                const bool match = input_matches(fwd, &present);
+                std::snprintf(diag, diag_n, "vm%d%s%s%s%s",
+                              static_cast<int>(fov + 0.5f),
+                              pick ? "t" : "",
+                              (present && !match) ? "!" : "",
+                              fov_ok ? "" : "~",
+                              (have_eye_ref && best > 6.0f) ? "?" : "");
+                return true;
+            }
+        }
+
+        // --- путь2: il2cpp eye + кватернион (фолбэк, если матрица не читается) ---
+        if (have_eye_ref && valid_addr(eyes))
+        {
+            float q[4]{};
+            bool have_q = false;
+            rust::vector3 fwd{}, up{};
+            for (const std::uint64_t q_off : { 0x44ull, 0x50ull, 0x18ull, 0x6Cull })
+            {
+                if (!mem.read_raw(eyes + q_off, q, sizeof(q)))
+                    continue;
+                const float n2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+                if (!(n2 > 0.9f && n2 < 1.1f))
+                    continue;
+                const float z[3] = { 0.0f, 0.0f, 1.0f };
+                const float y[3] = { 0.0f, 1.0f, 0.0f };
+                float f0[3], u0[3];
+                qrot(q, z, f0);
+                qrot(q, y, u0);
+                const float fl = std::sqrt(f0[0] * f0[0] + f0[1] * f0[1] + f0[2] * f0[2]);
+                const float ul = std::sqrt(u0[0] * u0[0] + u0[1] * u0[1] + u0[2] * u0[2]);
+                if (fl > 0.5f && ul > 0.5f)
+                {
+                    fwd = rust::vector3{ f0[0] / fl, f0[1] / fl, f0[2] / fl };
+                    up = rust::vector3{ u0[0] / ul, u0[1] / ul, u0[2] / ul };
+                    have_q = true;
+                    break;
+                }
+            }
+            if (have_q)
+            {
+                const rust::vector3 right{
+                    up.y * fwd.z - up.z * fwd.y,
+                    up.z * fwd.x - up.x * fwd.z,
+                    up.x * fwd.y - up.y * fwd.x };
+                pack_vp(right, up, fwd, eye_ref, tanV, aspect, out);
+                bool present = false;
+                const bool match = input_matches(fwd, &present);
+                std::snprintf(diag, diag_n, "q%d%s%s",
+                              static_cast<int>(fov + 0.5f),
+                              (present && !match) ? "!" : "",
+                              fov_ok ? "" : "~");
+                return true;
+            }
+            std::snprintf(diag, diag_n, "noquat");
+            return false;
         }
         std::snprintf(diag, diag_n, "noeye");
         return false;
     }
+
 
 
     void tick()
