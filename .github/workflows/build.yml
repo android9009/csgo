@@ -17,12 +17,14 @@
 name: Build skeet.dll (Windows x86)
 
 on:
+  # Скит собирается ТОЛЬКО при правках в skeet/** — раньше paths-ignore
+  # запускал этот ран на каждый пуш (включая правки в rust/).
   push:
-    paths-ignore:
-      - skeet/binaries/**
+    paths:
+      - skeet/**
   pull_request:
-    paths-ignore:
-      - skeet/binaries/**
+    paths:
+      - skeet/**
   workflow_dispatch:
     inputs:
       publish_binaries:
