@@ -548,28 +548,19 @@ namespace
                         {
                             snap->rv_diag = "read";
                         }
+                        else if (!normalize_view(snap->view))
+                        {
+                            // обе конвенции отвергнуты — покажем оба норма-кандидата
+                            const float* v = snap->view;
+                            const float pA = std::sqrt(v[3] * v[3] + v[7] * v[7] + v[11] * v[11]);
+                            const float pB = std::sqrt(v[12] * v[12] + v[13] * v[13] + v[14] * v[14]);
+                            char b[64];
+                            std::snprintf(b, sizeof(b), "A=%.1f B=%.2f", pA, pB);
+                            snap->rv_diag = b;
+                        }
                         else
                         {
-                            // санити как в read_view: перспективная строка и трансляция
-                            const float* v = snap->view;
-                            const float persp = std::sqrt(v[3] * v[3] + v[7] * v[7] + v[11] * v[11]);
-                            const float trans = std::fabs(v[12]) + std::fabs(v[13]) + std::fabs(v[14]);
-                            if (!(persp > 0.5f && persp < 2.0f))
-                            {
-                                char b[48];
-                                std::snprintf(b, sizeof(b), "persp=%.2f", persp);
-                                snap->rv_diag = b;
-                            }
-                            else if (!(trans > 1.0f))
-                            {
-                                char b[48];
-                                std::snprintf(b, sizeof(b), "trans=%.0f", trans);
-                                snap->rv_diag = b;
-                            }
-                            else
-                            {
-                                snap->rv_diag = "ok";
-                            }
+                            snap->rv_diag = "ok";
                         }
                     }
                 }
@@ -839,6 +830,34 @@ namespace cache
         return eye.sane();
     }
 
+    // Определение конвенции матрицы view-projection:
+    //  A (column-major): перспективная строка f3,f7,f11 (норма ~1),
+    //                    трансляция f12,f13,f14 (большая)
+    //  B (row-major):    наоборот — перспектива f12,f13,f14, трансляция f3,f7,f11
+    // При B транспонируем на месте, чтобы весь W2S работал с конвенцией A.
+    bool normalize_view(float* v)
+    {
+        const float pA = std::sqrt(v[3] * v[3] + v[7] * v[7] + v[11] * v[11]);
+        const float tA = std::fabs(v[12]) + std::fabs(v[13]) + std::fabs(v[14]);
+        if (pA > 0.5f && pA < 2.0f && tA > 1.0f)
+            return true;
+
+        const float pB = std::sqrt(v[12] * v[12] + v[13] * v[13] + v[14] * v[14]);
+        const float tB = std::fabs(v[3]) + std::fabs(v[7]) + std::fabs(v[11]);
+        if (pB > 0.5f && pB < 2.0f && tB > 1.0f)
+        {
+            for (int i = 0; i < 4; ++i)
+                for (int j = i + 1; j < 4; ++j)
+                {
+                    const float t = v[i * 4 + j];
+                    v[i * 4 + j] = v[j * 4 + i];
+                    v[j * 4 + i] = t;
+                }
+            return true;
+        }
+        return false;
+    }
+
     bool read_view(float (&view)[16], float aspect)
     {
         (void)aspect;
@@ -861,12 +880,7 @@ namespace cache
         if (!mem.read_raw(native + off::camera::view_projection, view, sizeof(view)))
             return false;
 
-        const float persp = std::sqrt(view[3] * view[3] + view[7] * view[7] + view[11] * view[11]);
-        if (!(persp > 0.5f && persp < 2.0f))
-            return false;
-
-        const float trans = std::fabs(view[12]) + std::fabs(view[13]) + std::fabs(view[14]);
-        return trans > 1.0f;
+        return normalize_view(view);
     }
 
     bool game_focused()
