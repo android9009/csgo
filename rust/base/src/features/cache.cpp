@@ -142,8 +142,9 @@ namespace
             if (!valid_addr(data))
             {
                 std::snprintf(g_res_diag, sizeof(g_res_diag),
-                              "FAIL data@arr+20 (arr=%llx)=%llx",
-                              static_cast<unsigned long long>(arr),
+                              "FAIL data@arr+20 (bl=%llx arr=%llx, n=%d)=%llx",
+                              static_cast<unsigned long long>(bl),
+                              static_cast<unsigned long long>(arr), n,
                               static_cast<unsigned long long>(data));
                 continue;
             }
@@ -151,10 +152,25 @@ namespace
             const std::uint64_t first = mem.read<std::uint64_t>(data);
             if (!valid_addr(first))
             {
+                // детали: arr вообще объект-массив? каков max_length? что в первых слотах?
+                const std::uint64_t arr_klass = mem.read<std::uint64_t>(arr);
+                const std::string arr_name = rust::class_name_of(arr_klass);
+                const std::uint64_t maxlen = mem.read<std::uint64_t>(arr + 0x18);
+                const std::uint64_t e0 = first;
+                const std::uint64_t e1 = mem.read<std::uint64_t>(data + 8);
+                const std::uint64_t e2 = mem.read<std::uint64_t>(data + 16);
+                char name16[24];
+                std::snprintf(name16, sizeof(name16), "%s",
+                              arr_name.empty() ? "?" : arr_name.c_str());
                 std::snprintf(g_res_diag, sizeof(g_res_diag),
-                              "FAIL first@data+0 (data=%llx)=%llx n=%d",
+                              "FAIL first bl=%llx arr=%llx[%s] maxlen=%llx data=%llx e=%llx,%llx,%llx n=%d",
+                              static_cast<unsigned long long>(bl),
+                              static_cast<unsigned long long>(arr), name16,
+                              static_cast<unsigned long long>(maxlen),
                               static_cast<unsigned long long>(data),
-                              static_cast<unsigned long long>(first), n);
+                              static_cast<unsigned long long>(e0),
+                              static_cast<unsigned long long>(e1),
+                              static_cast<unsigned long long>(e2), n);
                 continue;
             }
 
