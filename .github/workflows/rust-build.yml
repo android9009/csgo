@@ -1,0 +1,51 @@
+# Собрать mmallocate.exe (rust/base) на ubuntu-раннере через zig cc —
+# тот же путь, что rust/base/build-linux.sh в песочнице. MSVC-сборка
+# (mmallocate.sln) остаётся основной на Windows; этот workflow даёт
+# проверяемый PE-артефакт на каждый коммит, трогающий rust/**.
+name: Build mmallocate.exe (rust/base, x64)
+
+on:
+  push:
+    paths:
+      - 'rust/**'
+      - '.github/workflows/rust-build.yml'
+  pull_request:
+    paths:
+      - 'rust/**'
+      - '.github/workflows/rust-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: zig cross-compile x86_64-windows-gnu
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install zig toolchain
+        run: pip install ziglang==0.14.1
+
+      - name: Build
+        run: bash rust/base/build-linux.sh
+
+      - name: Record checksum
+        run: |
+          sha256sum rust/base/build/mmallocate.exe > rust/base/build/mmallocate.exe.sha256
+          cat rust/base/build/mmallocate.exe.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mmallocate-x64
+          path: |
+            rust/base/build/mmallocate.exe
+            rust/base/build/mmallocate.exe.sha256
+          if-no-files-found: error

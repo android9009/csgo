@@ -38,14 +38,18 @@ External-чит на **C++**: прозрачный DX11-оверлей с imgui,
 - удалена вложенная `.git` — проект живёт в этом репозитории;
 - больше ничего не менялось (исходники как есть).
 
-### Сборка (Windows)
+### Сборка
 
-1. Visual Studio 2022+ (Desktop development with C++).
-2. Открыть `rust/base/mmallocate.sln` → **Release x64** → Build.
-3. Артефакт: `build/mmallocate.exe`.
+**Windows (основная):** Visual Studio 2022+ (Desktop development with C++)
+→ открыть `rust/base/mmallocate.sln` → **Release x64** → Build →
+`build/mmallocate.exe`.
 
-В песочнице Arena нет ни MSVC, ни cargo — здесь проект не собирается;
-собирается на твоей машине.
+**Linux (песочница/CI, без MSVC):** `bash rust/base/build-linux.sh` —
+zig cc (`pip install --user ziglang==0.14.1`), тот же список TU, что в
+vcxproj, + `src/core/rax.S` (GAS-порт `rax.asm`). Линк под
+`x86_64-windows-gnu` (d3d11/dxgi/d3dcompiler_47/dwmapi/winmm/…), на выходе
+проверка PE32+ x64 Console. Проверено: полный кодоген + линк проходят,
+`build/mmallocate.exe` — валидный PE (2.1 МБ).
 
 ### Важно
 
