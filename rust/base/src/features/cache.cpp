@@ -460,6 +460,34 @@ namespace
         return e;
     }
 
+    // Определение конвенции матрицы view-projection:
+    //  A (column-major): перспективная строка f3,f7,f11 (норма ~1),
+    //                    трансляция f12,f13,f14 (большая)
+    //  B (row-major):    наоборот — перспектива f12,f13,f14, трансляция f3,f7,f11
+    // При B транспонируем на месте, чтобы весь W2S работал с конвенцией A.
+    bool normalize_view(float* v)
+    {
+        const float pA = std::sqrt(v[3] * v[3] + v[7] * v[7] + v[11] * v[11]);
+        const float tA = std::fabs(v[12]) + std::fabs(v[13]) + std::fabs(v[14]);
+        if (pA > 0.5f && pA < 2.0f && tA > 1.0f)
+            return true;
+
+        const float pB = std::sqrt(v[12] * v[12] + v[13] * v[13] + v[14] * v[14]);
+        const float tB = std::fabs(v[3]) + std::fabs(v[7]) + std::fabs(v[11]);
+        if (pB > 0.5f && pB < 2.0f && tB > 1.0f)
+        {
+            for (int i = 0; i < 4; ++i)
+                for (int j = i + 1; j < 4; ++j)
+                {
+                    const float t = v[i * 4 + j];
+                    v[i * 4 + j] = v[j * 4 + i];
+                    v[j * 4 + i] = t;
+                }
+            return true;
+        }
+        return false;
+    }
+
     void tick()
     {
         auto snap = std::make_shared<cache::snapshot>();
@@ -828,34 +856,6 @@ namespace cache
 
         eye = mem.read<rust::vector3>(native + off::camera::position);
         return eye.sane();
-    }
-
-    // Определение конвенции матрицы view-projection:
-    //  A (column-major): перспективная строка f3,f7,f11 (норма ~1),
-    //                    трансляция f12,f13,f14 (большая)
-    //  B (row-major):    наоборот — перспектива f12,f13,f14, трансляция f3,f7,f11
-    // При B транспонируем на месте, чтобы весь W2S работал с конвенцией A.
-    bool normalize_view(float* v)
-    {
-        const float pA = std::sqrt(v[3] * v[3] + v[7] * v[7] + v[11] * v[11]);
-        const float tA = std::fabs(v[12]) + std::fabs(v[13]) + std::fabs(v[14]);
-        if (pA > 0.5f && pA < 2.0f && tA > 1.0f)
-            return true;
-
-        const float pB = std::sqrt(v[12] * v[12] + v[13] * v[13] + v[14] * v[14]);
-        const float tB = std::fabs(v[3]) + std::fabs(v[7]) + std::fabs(v[11]);
-        if (pB > 0.5f && pB < 2.0f && tB > 1.0f)
-        {
-            for (int i = 0; i < 4; ++i)
-                for (int j = i + 1; j < 4; ++j)
-                {
-                    const float t = v[i * 4 + j];
-                    v[i * 4 + j] = v[j * 4 + i];
-                    v[j * 4 + i] = t;
-                }
-            return true;
-        }
-        return false;
     }
 
     bool read_view(float (&view)[16], float aspect)
