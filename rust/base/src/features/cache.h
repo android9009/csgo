@@ -48,6 +48,9 @@ namespace cache
         std::uint64_t camera{ 0 };
         bool has_view{ false };
         float view[16]{};
+        std::string rv_diag{ "-" }; // статус view-цепочки для консоли
+        int w2s_hits{ 0 };          // тест W2S: сколько игроков попадает в экран
+        int w2s_total{ 0 };
 
         std::size_t scanned{ 0 };
         std::size_t matched{ 0 };

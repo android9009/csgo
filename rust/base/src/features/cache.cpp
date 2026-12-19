@@ -521,15 +521,57 @@ namespace
 
         {
             const std::uint64_t cam_statics = rust::statics(snap->game_assembly, off::klass::MainCamera);
-            if (cam_statics)
+            if (!cam_statics)
+            {
+                snap->rv_diag = "statics";
+            }
+            else
             {
                 const std::uint64_t managed = mem.read<std::uint64_t>(cam_statics + off::camera::camera_object);
-                const std::uint64_t native = mem.read<std::uint64_t>(managed + off::camera::native_peer);
-                if (valid_addr(native))
+                if (!valid_addr(managed))
                 {
-                    snap->camera = native;
-                    snap->has_view = mem.read_raw(native + off::camera::view_projection,
-                                                  snap->view, sizeof(snap->view));
+                    snap->rv_diag = "managed";
+                }
+                else
+                {
+                    const std::uint64_t native = mem.read<std::uint64_t>(managed + off::camera::native_peer);
+                    if (!valid_addr(native))
+                    {
+                        snap->rv_diag = "native";
+                    }
+                    else
+                    {
+                        snap->camera = native;
+                        snap->has_view = mem.read_raw(native + off::camera::view_projection,
+                                                      snap->view, sizeof(snap->view));
+                        if (!snap->has_view)
+                        {
+                            snap->rv_diag = "read";
+                        }
+                        else
+                        {
+                            // санити как в read_view: перспективная строка и трансляция
+                            const float* v = snap->view;
+                            const float persp = std::sqrt(v[3] * v[3] + v[7] * v[7] + v[11] * v[11]);
+                            const float trans = std::fabs(v[12]) + std::fabs(v[13]) + std::fabs(v[14]);
+                            if (!(persp > 0.5f && persp < 2.0f))
+                            {
+                                char b[48];
+                                std::snprintf(b, sizeof(b), "persp=%.2f", persp);
+                                snap->rv_diag = b;
+                            }
+                            else if (!(trans > 1.0f))
+                            {
+                                char b[48];
+                                std::snprintf(b, sizeof(b), "trans=%.0f", trans);
+                                snap->rv_diag = b;
+                            }
+                            else
+                            {
+                                snap->rv_diag = "ok";
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -685,6 +727,30 @@ namespace
                 hist[slot].addr = e.address;
                 hist[slot].pos = e.position;
                 hist[slot].ms = now;
+            }
+        }
+
+        // тест W2S (экран 1920x1080): сколько позиций игроков проецируются
+        // внутрь кадра — считаем после заполнения players
+        if (snap->rv_diag == "ok")
+        {
+            const float* v = snap->view;
+            for (const cache::entity& e : snap->players)
+            {
+                if (e.is_local || !e.has_position)
+                    continue;
+                ++snap->w2s_total;
+                const float cx = v[0] * e.position.x + v[4] * e.position.y + v[8] * e.position.z + v[12];
+                const float cy = v[1] * e.position.x + v[5] * e.position.y + v[9] * e.position.z + v[13];
+                const float cw = v[3] * e.position.x + v[7] * e.position.y + v[11] * e.position.z + v[15];
+                if (!(cw > 1.0e-4f))
+                    continue;
+                const float sx = 960.0f * (1.0f + cx / cw);
+                const float sy = 540.0f * (1.0f - cy / cw);
+                if (std::isfinite(sx) && std::isfinite(sy)
+                    && sx >= 0.0f && sx <= 1920.0f
+                    && sy >= 0.0f && sy <= 1080.0f)
+                    ++snap->w2s_hits;
             }
         }
 

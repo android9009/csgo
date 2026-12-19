@@ -49,10 +49,11 @@ namespace
         std::snprintf(line, sizeof(line),
                       "\x1b[97mmmallocate\x1b[0m  \x1b[90mplayers\x1b[0m %zu"
                       "   \x1b[90mores\x1b[0m %zu (\x1b[90mcached\x1b[0m %d \x1b[90mvisible\x1b[0m %d)"
-                      "   \x1b[90mview\x1b[0m %s"
+                      "   \x1b[90mview\x1b[0m %s[%s] w2s %d/%d"
                       "   \x1b[90mlocal\x1b[0m %s   \x1b[90mbuild\x1b[0m %s\x1b[K\n",
                       snap.players.size(), snap.ores.size(), orePos, cache::ore_visible.load(),
-                      snap.has_view ? "yes" : "NO",
+                      snap.has_view ? "yes" : "NO", snap.rv_diag.c_str(),
+                      snap.w2s_hits, snap.w2s_total,
                       snap.local_entity.name.c_str(),
                       snap.build.empty() ? "-" : snap.build.c_str());
         out += line;
