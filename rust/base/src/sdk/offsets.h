@@ -41,6 +41,8 @@ namespace off
     {
         inline constexpr std::uint64_t model        = 0x4A8; // BasePlayer.playerModel
         inline constexpr std::uint64_t eyes         = 0x600; // BasePlayer.eyes
+        inline constexpr std::uint64_t viewOffset   = 0x38;  // PlayerEyes.viewOffset (Vector3)
+        inline constexpr std::uint64_t bodyRotation = 0x44;  // PlayerEyes.bodyRotation (Quaternion)
         inline constexpr std::uint64_t input        = 0x4C8; // BasePlayer.input
         inline constexpr std::uint64_t flags        = 0x5F8; // BasePlayer.playerFlags
         inline constexpr std::uint64_t display_name = 0x658; // BasePlayer._displayName (String*)
