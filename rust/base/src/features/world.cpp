@@ -22,8 +22,7 @@ namespace world
         // в myrust240 у TOD_Sky (instance_size=648) нет manual-флага — Hour пишется каждый кадр
         constexpr std::uint64_t kStaticFields = 0xB8;
 
-        std::atomic<std::uint64_t> g_hour{ 0 };   
-        std::atomic<std::uint64_t> g_sky{ 0 };    
+        std::atomic<std::uint64_t> g_sky{ 0 };
 
         HANDLE g_wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         std::atomic<bool> g_spin{ false };
@@ -62,9 +61,12 @@ namespace world
 
         int apply_thick()
         {
+            if (!thick_on)
+                return 0; // выключено — ни одной записи (старые адреса не трогаем)
+
             // myrust240: статического списка снарядов нет (ListComponentProjectile в BCL
             // отсутствует) — обходим entity-буфер clientEntities через cache
-            const float value = thick_on ? thick_value : 0.0f;
+            const float value = thick_value;
             const auto snap = cache::get();
             if (!snap)
                 return 0;
@@ -108,14 +110,10 @@ namespace world
                 if (time_on && g_sky.load(std::memory_order_relaxed) == 0 && mem.base())
                 {
                     if (const std::uint64_t sky = find_sky())
-                    {
                         g_sky.store(sky, std::memory_order_relaxed);
-                        g_hour.store(mem.read<std::uint64_t>(sky + kCycle) + kHour,
-                                     std::memory_order_relaxed);
-                    }
                 }
 
-                if (!fov_on && !time_on)
+                if (!fov_on && !time_on && !thick_on)
                 {
                     fov_addr = 0;
                     WaitForSingleObject(g_wake, 20);
@@ -125,14 +123,28 @@ namespace world
                 if (!mem.attached())
                 {
                     fov_addr = 0;
+                    g_sky.store(0, std::memory_order_relaxed);
                     WaitForSingleObject(g_wake, 5);
                     continue;
                 }
 
                 if (fov_on)
                 {
-                    if (!fov_addr || !mem.write<float>(fov_addr, fov))
-                        fov_addr = camera_native() + off::camera::field_of_view;
+                    // адрес набираем только если похожее поле уже сейчас (1..200) —
+                    // нативный offset не проверяем вслепую, мусор не трогаем
+                    if (!fov_addr)
+                    {
+                        const std::uint64_t nat = camera_native();
+                        const std::uint64_t a = nat ? nat + off::camera::field_of_view : 0;
+                        if (a)
+                        {
+                            const float cur = mem.read<float>(a);
+                            if (cur >= 1.0f && cur <= 200.0f)
+                                fov_addr = a;
+                        }
+                    }
+                    if (fov_addr && !mem.write<float>(fov_addr, fov))
+                        fov_addr = 0;
                 }
                 else
                 {
@@ -141,18 +153,37 @@ namespace world
 
                 if (time_on)
                 {
-                    const std::uint64_t hour_addr = g_hour.load(std::memory_order_relaxed);
+                    // перечитываем sky/cycle каждый цикл: после выхода со сервера
+                    // старый адрес писать нельзя (краш/порча памяти игры)
+                    std::uint64_t hour_addr = 0;
+                    const std::uint64_t sky = g_sky.load(std::memory_order_relaxed);
+                    if (sky && valid_addr(sky))
+                    {
+                        const std::uint64_t klass = mem.read<std::uint64_t>(sky);
+                        if (rust::class_name_of(klass) == "TOD_Sky")
+                        {
+                            const std::uint64_t cycle = mem.read<std::uint64_t>(sky + kCycle);
+                            if (valid_addr(cycle))
+                                hour_addr = cycle + kHour;
+                        }
+                    }
+
                     if (hour_addr)
                     {
-                        // myrust240: manual-флага у TOD_Sky нет — пишем Hour каждый кадр
-                        mem.write<float>(hour_addr, hour);
+                        const float cur = mem.read<float>(hour_addr);
+                        if (cur >= 0.0f && cur <= 24.0f) // слот похож на Hour — иначе не пишем
+                            mem.write<float>(hour_addr, hour);
+                    }
+                    else
+                    {
+                        g_sky.store(0, std::memory_order_relaxed); // перечитаем find_sky
                     }
                 }
 
-
                 apply_thick();
 
-                _mm_pause();
+                // не крутим пустой TIME_CRITICAL-спин: 16 мс ≈ кадр, пишем достаточно часто
+                WaitForSingleObject(g_wake, 16);
             }
         });
     }
