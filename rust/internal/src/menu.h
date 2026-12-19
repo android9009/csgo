@@ -1,0 +1,569 @@
+#pragma once
+// Интернал-база: автономное меню, визуально повторяет внешнее (rust/base/src/menu/menu.h),
+// но БЕЗ игровой логики — только виджеты и состояние. Ключ меню: INSERT.
+
+#include "imgui/imgui.h"
+#include <Windows.h>
+#include <shlobj.h>
+#include <cstdio>
+#include <cctype>
+#include <cstring>
+#include <string>
+#include <vector>
+#include <fstream>
+#include <filesystem>
+#include <algorithm>
+
+namespace Menu
+{
+    inline constexpr int MENU_WIDTH = 580;
+    inline constexpr int MENU_HEIGHT = 540;
+    inline constexpr float MENU_RADIUS = 6.0f;
+
+    // ---- состояние (как во внешнем меню, дефолты те же) ----
+    inline bool g_boxEsp = false;
+    inline int  g_boxStyle = 0;
+    inline int  g_healthStyle = 0;
+
+    inline ImGuiKey g_aimKey = ImGuiKey_MouseX2;
+    inline int  g_aimKeyVk = VK_XBUTTON2;
+    inline int  g_aimMethod = 0;
+    inline int  g_aimHitbox = 0;
+    inline int  g_aimKeyMode = 2;
+    inline float g_aimSmooth = 4.0f;
+    inline float g_aimFov = 180.0f;
+    inline bool g_aimShowFov = false;
+    inline float g_silentFov = 720.0f;
+    inline bool g_showSilentFov = false;
+    inline bool g_showTracer = true;
+    inline bool g_aimEnabled = false;
+
+    inline bool g_espName = false;
+    inline bool g_espHealth = false;
+    inline bool g_espHealthText = false;
+    inline bool g_espDistance = false;
+
+    inline ImU32 g_espBoxColor = IM_COL32(255, 255, 255, 255);
+    inline ImU32 g_espNameColor = IM_COL32(255, 255, 255, 255);
+    inline ImU32 g_espDistanceColor = IM_COL32(235, 235, 242, 255);
+    inline ImU32 g_espHealthColor = IM_COL32(96, 200, 120, 255);
+    inline ImU32 g_espOreColor = IM_COL32(255, 200, 60, 255);
+
+    inline constexpr int RES_KIND_COUNT = 19;
+    inline bool  g_resOn[RES_KIND_COUNT] = {};
+    inline bool  g_oreLabels = true;
+    inline ImU32 g_resColor[RES_KIND_COUNT] = {
+        IM_COL32(255, 255, 255, 255),
+        IM_COL32(255, 210, 60, 255),
+        IM_COL32(190, 195, 205, 255),
+        IM_COL32(210, 210, 210, 255),
+        IM_COL32(120, 170, 255, 255),
+        IM_COL32(120, 220, 130, 255),
+        IM_COL32(190, 140, 90, 255),
+        IM_COL32(225, 225, 225, 255),
+        IM_COL32(160, 160, 175, 255),
+        IM_COL32(235, 205, 90, 255),
+        IM_COL32(200, 110, 160, 255),
+        IM_COL32(200, 200, 240, 255),
+        IM_COL32(240, 190, 100, 255),
+        IM_COL32(230, 60, 90, 255),
+        IM_COL32(180, 120, 220, 255),
+        IM_COL32(250, 210, 90, 255),
+        IM_COL32(90, 80, 60, 255),
+        IM_COL32(210, 160, 70, 255),
+        IM_COL32(255, 140, 190, 255) };
+
+    inline const char* res_name(int k)
+    {
+        switch (k)
+        {
+        case 1:  return "Sulfur";
+        case 2:  return "Metal";
+        case 3:  return "Stone";
+        case 4:  return "HQM";
+        case 5:  return "Hemp";
+        case 6:  return "Wood";
+        case 7:  return "Stone (col)";
+        case 8:  return "Metal (col)";
+        case 9:  return "Sulfur (col)";
+        case 10: return "Berries";
+        case 11: return "Mushroom";
+        case 12: return "Crop";
+        case 13: return "Rose";
+        case 14: return "Orchid";
+        case 15: return "Sunflower";
+        case 16: return "Crude Oil";
+        case 17: return "Diesel";
+        default: return "Node";
+        }
+    }
+
+    inline int imgui_key_to_vk(ImGuiKey k)
+    {
+        if (k >= ImGuiKey_A && k <= ImGuiKey_Z)
+            return 'A' + static_cast<int>(k - ImGuiKey_A);
+        if (k >= ImGuiKey_0 && k <= ImGuiKey_9)
+            return '0' + static_cast<int>(k - ImGuiKey_0);
+        if (k >= ImGuiKey_F1 && k <= ImGuiKey_F12)
+            return VK_F1 + static_cast<int>(k - ImGuiKey_F1);
+
+        switch (k)
+        {
+        case ImGuiKey_Tab:         return VK_TAB;
+        case ImGuiKey_Space:       return VK_SPACE;
+        case ImGuiKey_Insert:      return VK_INSERT;
+        case ImGuiKey_Delete:      return VK_DELETE;
+        case ImGuiKey_Home:        return VK_HOME;
+        case ImGuiKey_End:         return VK_END;
+        case ImGuiKey_PageUp:      return VK_PRIOR;
+        case ImGuiKey_PageDown:    return VK_NEXT;
+        case ImGuiKey_LeftShift:   return VK_LSHIFT;
+        case ImGuiKey_RightShift:  return VK_RSHIFT;
+        case ImGuiKey_LeftCtrl:    return VK_LCONTROL;
+        case ImGuiKey_RightCtrl:   return VK_RCONTROL;
+        case ImGuiKey_LeftAlt:     return VK_LMENU;
+        case ImGuiKey_RightAlt:    return VK_RMENU;
+        case ImGuiKey_CapsLock:    return VK_CAPITAL;
+        case ImGuiKey_MouseLeft:   return VK_LBUTTON;
+        case ImGuiKey_MouseRight:  return VK_RBUTTON;
+        case ImGuiKey_MouseMiddle: return VK_MBUTTON;
+        default:                   return 0;
+        }
+    }
+
+    inline ImGuiKey vk_to_imgui_key(int vk)
+    {
+        if (vk >= 'A' && vk <= 'Z')
+            return static_cast<ImGuiKey>(ImGuiKey_A + (vk - 'A'));
+        if (vk >= '0' && vk <= '9')
+            return static_cast<ImGuiKey>(ImGuiKey_0 + (vk - '0'));
+        if (vk >= VK_F1 && vk <= VK_F12)
+            return static_cast<ImGuiKey>(ImGuiKey_F1 + (vk - VK_F1));
+
+        switch (vk)
+        {
+        case VK_TAB:      return ImGuiKey_Tab;
+        case VK_SPACE:    return ImGuiKey_Space;
+        case VK_INSERT:   return ImGuiKey_Insert;
+        case VK_DELETE:   return ImGuiKey_Delete;
+        case VK_HOME:     return ImGuiKey_Home;
+        case VK_END:      return ImGuiKey_End;
+        case VK_PRIOR:    return ImGuiKey_PageUp;
+        case VK_NEXT:     return ImGuiKey_PageDown;
+        case VK_LSHIFT:   return ImGuiKey_LeftShift;
+        case VK_RSHIFT:   return ImGuiKey_RightShift;
+        case VK_LCONTROL: return ImGuiKey_LeftCtrl;
+        case VK_RCONTROL: return ImGuiKey_RightCtrl;
+        case VK_LMENU:    return ImGuiKey_LeftAlt;
+        case VK_RMENU:    return ImGuiKey_RightAlt;
+        case VK_CAPITAL:  return ImGuiKey_CapsLock;
+        case VK_LBUTTON:  return ImGuiKey_MouseLeft;
+        case VK_RBUTTON:  return ImGuiKey_MouseRight;
+        case VK_MBUTTON:  return ImGuiKey_MouseMiddle;
+        default:          return ImGuiKey_None;
+        }
+    }
+
+    inline ImVec4 u32_to_v4(ImU32 c)
+    {
+        return ImVec4(
+            ((c >> IM_COL32_R_SHIFT) & 0xFF) / 255.0f,
+            ((c >> IM_COL32_G_SHIFT) & 0xFF) / 255.0f,
+            ((c >> IM_COL32_B_SHIFT) & 0xFF) / 255.0f,
+            ((c >> IM_COL32_A_SHIFT) & 0xFF) / 255.0f);
+    }
+
+    inline ImU32 v4_to_u32(const ImVec4& c)
+    {
+        return IM_COL32(
+            (int)(c.x * 255.0f + 0.5f),
+            (int)(c.y * 255.0f + 0.5f),
+            (int)(c.z * 255.0f + 0.5f),
+            (int)(c.w * 255.0f + 0.5f));
+    }
+
+    inline void ColorButton(const char* label, ImU32* col, int id)
+    {
+        ImVec4 c = u32_to_v4(*col);
+        ImGui::PushID(id);
+        if (ImGui::ColorEdit4(label, &c.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_AlphaBar))
+            *col = v4_to_u32(c);
+        ImGui::PopID();
+    }
+
+    // ---- тема — дословно из внешнего меню (розовый акцент) ----
+    inline void ApplyTheme()
+    {
+        ImGuiStyle& s = ImGui::GetStyle();
+        s.WindowRounding = MENU_RADIUS;
+        s.FrameRounding = 4.0f;
+        s.GrabRounding = 3.0f;
+        s.TabRounding = 4.0f;
+        s.ScrollbarRounding = 4.0f;
+        s.WindowBorderSize = 1.0f;
+        s.FrameBorderSize = 0.0f;
+        s.WindowPadding = ImVec2(10, 10);
+        s.FramePadding = ImVec2(6, 4);
+        s.ItemSpacing = ImVec2(8, 6);
+        s.ScrollbarSize = 10.0f;
+        s.GrabMinSize = 8.0f;
+        s.TabBorderSize = 0.0f;
+
+        ImVec4* c = s.Colors;
+        c[ImGuiCol_WindowBg]           = ImVec4(0.11f, 0.11f, 0.12f, 1.00f);
+        c[ImGuiCol_ChildBg]            = ImVec4(0.14f, 0.14f, 0.15f, 1.00f);
+        c[ImGuiCol_PopupBg]            = ImVec4(0.14f, 0.14f, 0.15f, 1.00f);
+        c[ImGuiCol_Border]             = ImVec4(1.00f, 1.00f, 1.00f, 0.08f);
+        c[ImGuiCol_FrameBg]            = ImVec4(1.00f, 1.00f, 1.00f, 0.06f);
+        c[ImGuiCol_FrameBgHovered]     = ImVec4(1.00f, 1.00f, 1.00f, 0.10f);
+        c[ImGuiCol_FrameBgActive]      = ImVec4(1.00f, 1.00f, 1.00f, 0.14f);
+        c[ImGuiCol_TitleBg]            = ImVec4(0.11f, 0.11f, 0.12f, 1.00f);
+        c[ImGuiCol_TitleBgActive]      = ImVec4(0.11f, 0.11f, 0.12f, 1.00f);
+        c[ImGuiCol_MenuBarBg]          = ImVec4(0.14f, 0.14f, 0.15f, 1.00f);
+        c[ImGuiCol_ScrollbarBg]        = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
+        c[ImGuiCol_ScrollbarGrab]      = ImVec4(1.00f, 1.00f, 1.00f, 0.15f);
+        c[ImGuiCol_ScrollbarGrabHovered] = ImVec4(1.00f, 1.00f, 1.00f, 0.25f);
+        c[ImGuiCol_ScrollbarGrabActive]  = ImVec4(1.00f, 1.00f, 1.00f, 0.35f);
+        c[ImGuiCol_CheckMark]          = ImVec4(1.00f, 0.55f, 0.70f, 1.00f);
+        c[ImGuiCol_SliderGrab]         = ImVec4(1.00f, 0.55f, 0.70f, 1.00f);
+        c[ImGuiCol_SliderGrabActive]   = ImVec4(1.00f, 0.65f, 0.78f, 1.00f);
+        c[ImGuiCol_Button]             = ImVec4(1.00f, 1.00f, 1.00f, 0.06f);
+        c[ImGuiCol_ButtonHovered]      = ImVec4(1.00f, 1.00f, 1.00f, 0.12f);
+        c[ImGuiCol_ButtonActive]       = ImVec4(1.00f, 0.55f, 0.70f, 0.40f);
+        c[ImGuiCol_Header]             = ImVec4(1.00f, 0.55f, 0.70f, 0.20f);
+        c[ImGuiCol_HeaderHovered]      = ImVec4(1.00f, 0.55f, 0.70f, 0.30f);
+        c[ImGuiCol_HeaderActive]       = ImVec4(1.00f, 0.55f, 0.70f, 0.40f);
+        c[ImGuiCol_Separator]          = ImVec4(1.00f, 1.00f, 1.00f, 0.08f);
+        c[ImGuiCol_Tab]                = ImVec4(0.14f, 0.14f, 0.15f, 1.00f);
+        c[ImGuiCol_TabHovered]         = ImVec4(1.00f, 0.55f, 0.70f, 0.30f);
+        c[ImGuiCol_TabActive]          = ImVec4(1.00f, 0.55f, 0.70f, 0.20f);
+        c[ImGuiCol_Text]               = ImVec4(0.90f, 0.90f, 0.92f, 1.00f);
+        c[ImGuiCol_TextDisabled]       = ImVec4(0.50f, 0.50f, 0.52f, 1.00f);
+    }
+
+    // ---- рендер меню (4 вкладки — как во внешнем) ----
+    inline void RenderMenu(bool open)
+    {
+        if (!open)
+            return;
+
+        static bool s_themed = false;
+        if (!s_themed) { ApplyTheme(); s_themed = true; }
+
+        static ImVec2 s_pos(60.0f, 50.0f);
+
+        static bool g_vs = false, g_notif = true, g_auto = true, g_sp = false, g_cap = false;
+        static float g_fps = 144.0f;
+
+        // заглушки логики World/Aim — в базе их ещё нет
+        static bool w_time = false; static float w_hour = 12.0f;
+        static bool w_fov = false;  static float w_fovVal = 70.0f;
+        static bool w_thick = false; static float w_thickVal = 1.0f;
+
+        static char cfgName[48] = "";
+        static char cfgSearch[32] = "";
+        static std::vector<std::string> cfgList;
+        static bool cfgRefresh = true;
+        static std::string cfgSel;
+
+        static const std::string cfgDir = []()
+        {
+            char p[MAX_PATH] = { 0 };
+            SHGetFolderPathA(nullptr, CSIDL_DESKTOPDIRECTORY, nullptr, 0, p);
+            return std::string(p) + "\\configs";
+        }();
+
+        auto cfgClean = [](const char* buf)
+        {
+            std::string out;
+            for (const char* c = buf; c && *c && out.size() < 40; ++c)
+            {
+                if (std::strchr("\\/:*?\"<>|", *c)) continue;
+                out.push_back(*c);
+            }
+            size_t a = out.find_first_not_of(" \t");
+            size_t b = out.find_last_not_of(" \t");
+            out = (a == std::string::npos) ? std::string() : out.substr(a, b - a + 1);
+            if (out.size() > 4 && out.substr(out.size() - 4) == ".ini") out = out.substr(0, out.size() - 4);
+            return out;
+        };
+
+        auto saveCfg = [&](const std::string& n)
+        {
+            std::error_code ec;
+            std::filesystem::create_directories(cfgDir, ec);
+            std::ofstream f(cfgDir + "\\" + n + ".ini", std::ios::trunc);
+            if (!f) return;
+            f << "vsync " << (g_vs ? 1 : 0) << "\n";
+            f << "notifications " << (g_notif ? 1 : 0) << "\n";
+            f << "autosave " << (g_auto ? 1 : 0) << "\n";
+            f << "streamproof " << (g_sp ? 1 : 0) << "\n";
+            f << "fps " << g_fps << "\n";
+            f << "esp_box " << (g_boxEsp ? 1 : 0) << "\n";
+            f << "esp_name " << (g_espName ? 1 : 0) << "\n";
+            f << "esp_health " << (g_espHealth ? 1 : 0) << "\n";
+            f << "esp_health_text " << (g_espHealthText ? 1 : 0) << "\n";
+            f << "esp_distance " << (g_espDistance ? 1 : 0) << "\n";
+            f << "box_style " << g_boxStyle << "\n";
+            f << "health_style " << g_healthStyle << "\n";
+            f << "aim_key " << g_aimKeyVk << "\n";
+            f << "aim_method " << g_aimMethod << "\n";
+            f << "aim_hitbox " << g_aimHitbox << "\n";
+            f << "aim_smooth " << (int)(g_aimSmooth + 0.5f) << "\n";
+            f << "aim_fov " << (int)(g_aimFov + 0.5f) << "\n";
+            f << "aim_showfov " << (g_aimShowFov ? 1 : 0) << "\n";
+            f << "aim_mode " << g_aimKeyMode << "\n";
+            f << "esp_box_col " << (int)(g_espBoxColor & 0x00FFFFFFu) << "\n";
+            f << "esp_name_col " << (int)(g_espNameColor & 0x00FFFFFFu) << "\n";
+            f << "esp_dist_col " << (int)(g_espDistanceColor & 0x00FFFFFFu) << "\n";
+            f << "esp_hp_col " << (int)(g_espHealthColor & 0x00FFFFFFu) << "\n";
+        };
+
+        auto loadCfg = [&](const std::string& n)
+        {
+            std::ifstream f(cfgDir + "\\" + n + ".ini");
+            if (!f) return;
+            std::string k;
+            while (f >> k)
+            {
+                if (k == "vsync") { int v; f >> v; g_vs = v != 0; }
+                else if (k == "notifications") { int v; f >> v; g_notif = v != 0; }
+                else if (k == "autosave") { int v; f >> v; g_auto = v != 0; }
+                else if (k == "streamproof") { int v; f >> v; g_sp = v != 0; }
+                else if (k == "fps") { float v; f >> v; g_fps = std::clamp(v, 30.0f, 240.0f); }
+                else if (k == "esp_box") { int v; f >> v; g_boxEsp = v != 0; }
+                else if (k == "esp_name") { int v; f >> v; g_espName = v != 0; }
+                else if (k == "esp_health") { int v; f >> v; g_espHealth = v != 0; }
+                else if (k == "esp_health_text") { int v; f >> v; g_espHealthText = v != 0; }
+                else if (k == "esp_distance") { int v; f >> v; g_espDistance = v != 0; }
+                else if (k == "box_style") { int v; f >> v; g_boxStyle = (v == 1) ? 1 : 0; }
+                else if (k == "health_style") { int v; f >> v; g_healthStyle = (v == 1) ? 1 : 0; }
+                else if (k == "aim_key") { int v; f >> v; g_aimKeyVk = v; g_aimKey = vk_to_imgui_key(v); }
+                else if (k == "aim_method") { int v; f >> v; g_aimMethod = (v == 1) ? 1 : 0; }
+                else if (k == "aim_hitbox") { int v; f >> v; g_aimHitbox = std::clamp(v, 0, 3); }
+                else if (k == "aim_smooth") { int v; f >> v; g_aimSmooth = (float)std::clamp(v, 1, 20); }
+                else if (k == "aim_fov") { int v; f >> v; g_aimFov = (float)std::clamp(v, 20, 500); }
+                else if (k == "aim_showfov") { int v; f >> v; g_aimShowFov = v != 0; }
+                else if (k == "aim_mode") { int v; f >> v; g_aimKeyMode = std::clamp(v, 0, 3); }
+                else if (k == "esp_box_col") { int v; f >> v; g_espBoxColor = IM_COL32((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, 255); }
+                else if (k == "esp_name_col") { int v; f >> v; g_espNameColor = IM_COL32((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, 255); }
+                else if (k == "esp_dist_col") { int v; f >> v; g_espDistanceColor = IM_COL32((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, 255); }
+                else if (k == "esp_hp_col") { int v; f >> v; g_espHealthColor = IM_COL32((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, 255); }
+                else { std::string skip; std::getline(f, skip); }
+            }
+        };
+
+        ImGui::SetNextWindowPos(s_pos, ImGuiCond_Once);
+        ImGui::SetNextWindowSize(ImVec2((float)MENU_WIDTH, (float)MENU_HEIGHT), ImGuiCond_Once);
+
+        ImGui::Begin("mmallocate##menu", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoResize);
+        s_pos = ImGui::GetWindowPos();
+
+        static int s_sel = 0;
+
+        if (ImGui::BeginTabBar("##tabs"))
+        {
+            if (ImGui::BeginTabItem("Aim"))     { s_sel = 0; ImGui::EndTabItem(); }
+            if (ImGui::BeginTabItem("Visuals")) { s_sel = 1; ImGui::EndTabItem(); }
+            if (ImGui::BeginTabItem("World"))   { s_sel = 2; ImGui::EndTabItem(); }
+            if (ImGui::BeginTabItem("Settings")){ s_sel = 3; ImGui::EndTabItem(); }
+            ImGui::EndTabBar();
+        }
+
+        ImGui::BeginChild("##content", ImVec2(0, 0), true);
+
+        if (s_sel == 0)
+        {
+            static bool aimCap = false;
+            static const char* modeNames[4] = { "Toggle", "Hold", "Always on", "Hold off" };
+            static const char* methodNames[2] = { "Memory", "Silent Aim" };
+            static const char* hitboxNames[4] = { "Head", "Torso", "Left Leg", "Right Leg" };
+
+            ImGui::Checkbox("Aim Enabled", &g_aimEnabled);
+
+            ImGui::Text("Aim Key: %s", aimCap ? "Press a key..." : (g_aimKey == ImGuiKey_None ? "None" : ImGui::GetKeyName(g_aimKey)));
+            ImGui::SameLine();
+            if (ImGui::SmallButton(aimCap ? "Cancel" : "Bind"))
+                aimCap = !aimCap;
+
+            if (aimCap)
+            {
+                for (int k = ImGuiKey_Tab; k < ImGuiKey_NamedKey_END; ++k)
+                {
+                    if (!ImGui::IsKeyPressed(static_cast<ImGuiKey>(k), false))
+                        continue;
+                    g_aimKey = static_cast<ImGuiKey>(k);
+                    g_aimKeyVk = imgui_key_to_vk(g_aimKey);
+                    aimCap = false;
+                    break;
+                }
+            }
+
+            ImGui::Combo("Key Mode", &g_aimKeyMode, modeNames, 4);
+            ImGui::Combo("Method", &g_aimMethod, methodNames, 2);
+            ImGui::Combo("Hitbox", &g_aimHitbox, hitboxNames, 4);
+
+            ImGui::Separator();
+
+            ImGui::Checkbox("Thick Bullets", &w_thick);
+            ImGui::SliderFloat("Thickness", &w_thickVal, 0.1f, 8.0f, "%.1f");
+
+            ImGui::Separator();
+
+            ImGui::SliderFloat("Smoothness", &g_aimSmooth, 1.0f, 20.0f, "%.0f");
+            ImGui::SliderFloat("FOV", &g_aimFov, 20.0f, 500.0f, "%.0f");
+            ImGui::SliderFloat("Silent FOV", &g_silentFov, 20.0f, 1080.0f, "%.0f");
+
+            ImGui::Separator();
+
+            ImGui::Checkbox("Show FOV Circle", &g_aimShowFov);
+            ImGui::Checkbox("Show Silent FOV", &g_showSilentFov);
+            ImGui::Checkbox("Tracer", &g_showTracer);
+        }
+        else if (s_sel == 1)
+        {
+            ImGui::Text("Player ESP");
+            ImGui::Separator();
+
+            ImGui::Checkbox("Box ESP", &g_boxEsp);
+            if (g_boxEsp)
+            {
+                ImGui::SameLine();
+                ColorButton("##boxcol", &g_espBoxColor, 100);
+                static const char* styleNames[2] = { "Full", "Corner" };
+                ImGui::Combo("Box Style", &g_boxStyle, styleNames, 2);
+            }
+
+            ImGui::Checkbox("Name", &g_espName);
+            if (g_espName) { ImGui::SameLine(); ColorButton("##namecol", &g_espNameColor, 101); }
+
+            ImGui::Checkbox("Health", &g_espHealth);
+            if (g_espHealth)
+            {
+                ImGui::SameLine();
+                ColorButton("##hpcol", &g_espHealthColor, 102);
+                static const char* healthNames[2] = { "Gradient", "Solid" };
+                ImGui::Combo("Health Style", &g_healthStyle, healthNames, 2);
+                ImGui::Checkbox("Health Text", &g_espHealthText);
+            }
+
+            ImGui::Checkbox("Distance", &g_espDistance);
+            if (g_espDistance) { ImGui::SameLine(); ColorButton("##distcol", &g_espDistanceColor, 103); }
+
+            ImGui::Spacing();
+            ImGui::Text("Resources / Ores");
+            ImGui::Separator();
+
+            ImGui::Checkbox("Show Labels", &g_oreLabels);
+
+            for (int k = 1; k <= 17; ++k)
+            {
+                ImGui::PushID(200 + k);
+                ImGui::Checkbox(res_name(k), &g_resOn[k]);
+                ImGui::SameLine();
+                ImVec4 rc = u32_to_v4(g_resColor[k]);
+                if (ImGui::ColorEdit4("##rcol", &rc.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel))
+                    g_resColor[k] = v4_to_u32(rc);
+                ImGui::PopID();
+            }
+        }
+        else if (s_sel == 2)
+        {
+            ImGui::Text("World (заглушки — логика появится позже)");
+            ImGui::Separator();
+
+            ImGui::Checkbox("Time Changer", &w_time);
+            if (w_time)
+                ImGui::SliderFloat("Hour", &w_hour, 0.0f, 24.0f, "%.1f h");
+
+            ImGui::Spacing();
+
+            ImGui::Checkbox("FOV Override", &w_fov);
+            if (w_fov)
+                ImGui::SliderFloat("FOV##world", &w_fovVal, 40.0f, 140.0f, "%.0f");
+        }
+        else if (s_sel == 3)
+        {
+            ImGui::Text("General");
+            ImGui::Separator();
+
+            ImGui::Checkbox("Vsync", &g_vs);
+            ImGui::Checkbox("Notifications", &g_notif);
+            ImGui::Checkbox("Auto-save", &g_auto);
+            ImGui::Checkbox("Stream-proof", &g_sp);
+            ImGui::Checkbox("Capture Mode", &g_cap);
+
+            ImGui::SliderFloat("FPS Cap", &g_fps, 30.0f, 240.0f, "%.0f");
+
+            ImGui::Spacing();
+            ImGui::Text("Configs");
+            ImGui::Separator();
+
+            if (cfgRefresh)
+            {
+                cfgRefresh = false;
+                cfgList.clear();
+                std::error_code ec;
+                std::filesystem::create_directories(cfgDir, ec);
+                for (auto& e : std::filesystem::directory_iterator(cfgDir, ec))
+                {
+                    if (!e.is_regular_file(ec)) continue;
+                    auto p = e.path();
+                    if (p.extension() != ".ini") continue;
+                    cfgList.push_back(p.stem().string());
+                }
+                std::sort(cfgList.begin(), cfgList.end());
+            }
+
+            ImGui::InputTextWithHint("##cfgSearch", "Search...", cfgSearch, sizeof(cfgSearch));
+
+            auto lower = [](std::string s) { for (auto& c : s) c = (char)std::tolower((unsigned char)c); return s; };
+            const std::string sl = lower(std::string(cfgSearch));
+
+            if (ImGui::BeginListBox("##cfgList", ImVec2(-FLT_MIN, 100)))
+            {
+                for (auto& n : cfgList)
+                {
+                    if (!sl.empty() && lower(n).find(sl) == std::string::npos) continue;
+                    const bool sel = (n == cfgSel);
+                    if (ImGui::Selectable(n.c_str(), sel))
+                        cfgSel = n;
+                }
+                ImGui::EndListBox();
+            }
+
+            ImGui::InputTextWithHint("##cfgName", "Config name", cfgName, sizeof(cfgName));
+
+            if (ImGui::Button("Create", ImVec2(80, 0)))
+            {
+                std::string clean = cfgClean(cfgName);
+                if (!clean.empty()) { saveCfg(clean); cfgSel = clean; cfgName[0] = '\0'; cfgRefresh = true; }
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Load", ImVec2(80, 0)))
+            {
+                if (!cfgSel.empty()) loadCfg(cfgSel);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Save", ImVec2(80, 0)))
+            {
+                if (!cfgSel.empty()) saveCfg(cfgSel);
+                else { std::string clean = cfgClean(cfgName); if (!clean.empty()) { saveCfg(clean); cfgSel = clean; cfgName[0] = '\0'; cfgRefresh = true; } }
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Delete", ImVec2(80, 0)))
+            {
+                if (!cfgSel.empty())
+                {
+                    std::error_code ec;
+                    std::filesystem::remove(cfgDir + "\\" + cfgSel + ".ini", ec);
+                    cfgSel.clear();
+                    cfgRefresh = true;
+                }
+            }
+        }
+
+        ImGui::EndChild();
+        ImGui::End();
+    }
+}
