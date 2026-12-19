@@ -1,0 +1,16 @@
+LIBRARY ntoskrnl.exe
+EXPORTS
+    IoCreateDevice
+    IoDeleteDevice
+    IoCreateSymbolicLink
+    IoDeleteSymbolicLink
+    IofCompleteRequest
+    PsLookupProcessByProcessId
+    ObDereferenceObject
+    MmCopyVirtualMemory
+    PsGetProcessImageFileName
+    PsGetProcessPeb
+    RtlInitUnicodeString
+    DbgPrint
+    memcpy
+    memset

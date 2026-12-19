@@ -20,7 +20,7 @@ class process_memory final
 public:
     bool attach(const wchar_t* process_name);
     void detach();
-    bool attached() const { return handle_ != nullptr; }
+    bool attached() const { return handle_ != nullptr || via_driver_; }
 
     std::uint32_t pid() const { return pid_; }
     std::uint64_t base() const { return base_; }
@@ -44,6 +44,7 @@ public:
 
 private:
     HANDLE handle_{ nullptr };
+    bool via_driver_{ false }; // MyRustDrv: read/write без хэндла процесса
     std::uint32_t pid_{ 0 };
     std::uint64_t base_{ 0 };
 };

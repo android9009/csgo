@@ -44,7 +44,17 @@ offsets.h, entity-цепочка, TOD, collectible/ore, input::pitch/yaw.
 - [ ] LocalPlayer: `statics+0` = Entity (не wrapper) — локальный игрок
       определяется (`is_local`), eye читается.
 
-## 5. EAC-пайплайн (после верификации)
+## 5. Драйвер MyRustDrv (сквозной тест)
+- [ ] `bash rust/driver/build.sh` → `loader install && loader start`
+      (от админа) → `loader probe`: pid → ImageOk → база
+      GameAssembly.dll → чтение `MZ`.
+- [ ] `mmallocate.exe` в драйверном режиме: в статусах/логах нет
+      `OpenProcess`-фолбэка, ESP/aim работают (read/write через IOCTL).
+- [ ] `loader delete` — служба и файл-драйвер выгружены (самоочистка).
+
+## 6. EAC-пайплайн (после верификации)
 инжект `mmallocate.exe` → выгрузка/статусы → самоочистка.
-Сборка артефакта: `bash rust/base/build-linux.sh` (Linux) или
-MSVC Release x64 (Windows).
+Сборка: `bash rust/base/build-linux.sh` (exe) и
+`bash rust/driver/build.sh` (.sys + loader) — Linux/CI; либо MSVC
+Release x64 + WDK `driver.vcxproj` — Windows.
+Подпись драйвера и поведенческие детекты EAC — см. `../../driver/README.md`.

@@ -3,6 +3,17 @@
 Скит (C++, `skeet/`) не тронут — лежит как есть. Эта папка — точка старта
 для чита под **игру Rust** (не под язык Rust).
 
+## Драйвер: `rust/driver`
+
+`MyRustDrv` — минимальный WDM-драйвер (read/write памяти только
+`RustClient.exe` + поиск базы GameAssembly.dll) и `loader.exe`
+(установка/запуск/выгрузка/очистка службы + сквозной `probe`). Чит
+подхватывает его прозрачно: при наличии `\\.\MyRustDrv` работает через
+IOCTL (без хэндла `PROCESS_VM_READ` на игру), без драйвера — как раньше.
+Сборка: `bash rust/driver/build.sh` (Linux/CI, zig+mingw-ddk) или
+`driver.vcxproj` (Windows+WDK). Детали и честный разбор обхода EAC —
+в `rust/driver/README.md`.
+
 ## База: `rust/base`
 
 Взято из [MmAllocateIndependentPages/rust-external](https://github.com/MmAllocateIndependentPages/rust-external)
