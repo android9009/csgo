@@ -460,29 +460,111 @@ namespace
         return e;
     }
 
-    // Определение конвенции матрицы view-projection:
+    // ---- view-projection: конвенции + авто-поиск offset'а ----
     //  A (column-major): перспективная строка f3,f7,f11 (норма ~1),
     //                    трансляция f12,f13,f14 (большая)
     //  B (row-major):    наоборот — перспектива f12,f13,f14, трансляция f3,f7,f11
-    // При B транспонируем на месте, чтобы весь W2S работал с конвенцией A.
-    bool normalize_view(float* v)
+    // Нативный offset в этой сборке не 0x2FC (данные там не матрица:
+    // A=92.8 B=0.00) — ищем сканом по объекту камеры.
+    std::atomic<std::uint64_t> g_view_native{ 0 };
+    std::atomic<std::uint64_t> g_view_off{ ~std::uint64_t(0) };
+
+    int view_convention(const float* v)
     {
         const float pA = std::sqrt(v[3] * v[3] + v[7] * v[7] + v[11] * v[11]);
         const float tA = std::fabs(v[12]) + std::fabs(v[13]) + std::fabs(v[14]);
-        if (pA > 0.5f && pA < 2.0f && tA > 1.0f)
-            return true;
+        if (pA > 0.7f && pA < 1.4f && tA > 1.0f && std::fabs(v[15]) < 0.05f)
+            return 1;
 
         const float pB = std::sqrt(v[12] * v[12] + v[13] * v[13] + v[14] * v[14]);
         const float tB = std::fabs(v[3]) + std::fabs(v[7]) + std::fabs(v[11]);
-        if (pB > 0.5f && pB < 2.0f && tB > 1.0f)
+        if (pB > 0.7f && pB < 1.4f && tB > 1.0f && std::fabs(v[15]) < 0.05f)
+            return 2;
+        return 0;
+    }
+
+    void transpose16(float* v)
+    {
+        for (int i = 0; i < 4; ++i)
+            for (int j = i + 1; j < 4; ++j)
+            {
+                const float t = v[i * 4 + j];
+                v[i * 4 + j] = v[j * 4 + i];
+                v[j * 4 + i] = t;
+            }
+    }
+
+    bool normalize_view(float* v)
+    {
+        const int c = view_convention(v);
+        if (!c)
+            return false;
+        if (c == 2)
+            transpose16(v);
+        return true;
+    }
+
+    // проекция точки должна лежать возле центра экрана (1920x1080)
+    bool projects_center(const float* v, const rust::vector3& p)
+    {
+        const float cx = v[0] * p.x + v[4] * p.y + v[8] * p.z + v[12];
+        const float cy = v[1] * p.x + v[5] * p.y + v[9] * p.z + v[13];
+        const float cw = v[3] * p.x + v[7] * p.y + v[11] * p.z + v[15];
+        if (!(cw > 1.0e-4f))
+            return false;
+        const float sx = 960.0f * (1.0f + cx / cw);
+        const float sy = 540.0f * (1.0f - cy / cw);
+        return std::isfinite(sx) && std::isfinite(sy)
+            && std::fabs(sx - 960.0f) < 150.0f
+            && std::fabs(sy - 540.0f) < 150.0f;
+    }
+
+    bool fetch_view(std::uint64_t native, float* out)
+    {
+        if (!native)
+            return false;
+
+        // валидатор: глаз (натив+позиция) должен совпадать с локальным игроком
+        rust::vector3 eye{};
+        const bool have_eye = cache::read_eye(eye);
+        const auto prev = cache::get();
+        bool eye_ok = false;
+        if (have_eye && prev && prev->local_entity.has_position)
         {
-            for (int i = 0; i < 4; ++i)
-                for (int j = i + 1; j < 4; ++j)
-                {
-                    const float t = v[i * 4 + j];
-                    v[i * 4 + j] = v[j * 4 + i];
-                    v[j * 4 + i] = t;
-                }
+            const rust::vector3& lp = prev->local_entity.position;
+            const float dx = eye.x - lp.x;
+            const float dz = eye.z - lp.z;
+            const float dy = eye.y - lp.y;
+            eye_ok = (dx * dx + dz * dz) < 36.0f && std::fabs(dy) < 3.5f;
+        }
+
+        // кэш offset'а для этого нативного объекта
+        const std::uint64_t off = g_view_off.load(std::memory_order_relaxed);
+        if (off != ~std::uint64_t(0)
+            && g_view_native.load(std::memory_order_relaxed) == native)
+        {
+            if (mem.read_raw(native + off, out, 64) && normalize_view(out)
+                && (!eye_ok || projects_center(out, eye)))
+                return true;
+            g_view_off.store(~std::uint64_t(0), std::memory_order_relaxed); // устарел → рескан
+        }
+
+        // скан объекта камеры: структура матрицы (+ глаз в центре, если доступен)
+        float v[16];
+        for (std::uint64_t o = 0; o + 64 <= 0x1000; o += 4)
+        {
+            if (!mem.read_raw(native + o, v, sizeof(v)))
+                continue;
+            const int c = view_convention(v);
+            if (!c)
+                continue;
+            if (c == 2)
+                transpose16(v);
+            if (eye_ok && !projects_center(v, eye))
+                continue;
+            g_view_off.store(o, std::memory_order_relaxed);
+            g_view_native.store(native, std::memory_order_relaxed);
+            std::memcpy(out, v, sizeof(v));
             return true;
         }
         return false;
@@ -570,25 +652,18 @@ namespace
                     else
                     {
                         snap->camera = native;
-                        snap->has_view = mem.read_raw(native + off::camera::view_projection,
-                                                      snap->view, sizeof(snap->view));
-                        if (!snap->has_view)
+                        if (fetch_view(native, snap->view))
                         {
-                            snap->rv_diag = "read";
-                        }
-                        else if (!normalize_view(snap->view))
-                        {
-                            // обе конвенции отвергнуты — покажем оба норма-кандидата
-                            const float* v = snap->view;
-                            const float pA = std::sqrt(v[3] * v[3] + v[7] * v[7] + v[11] * v[11]);
-                            const float pB = std::sqrt(v[12] * v[12] + v[13] * v[13] + v[14] * v[14]);
-                            char b[64];
-                            std::snprintf(b, sizeof(b), "A=%.1f B=%.2f", pA, pB);
+                            snap->has_view = true;
+                            char b[32];
+                            std::snprintf(b, sizeof(b), "ok@0x%llX",
+                                          static_cast<unsigned long long>(
+                                              g_view_off.load(std::memory_order_relaxed)));
                             snap->rv_diag = b;
                         }
                         else
                         {
-                            snap->rv_diag = "ok";
+                            snap->rv_diag = "scan0";
                         }
                     }
                 }
@@ -877,10 +952,7 @@ namespace cache
         if (!valid_addr(native))
             return false;
 
-        if (!mem.read_raw(native + off::camera::view_projection, view, sizeof(view)))
-            return false;
-
-        return normalize_view(view);
+        return fetch_view(native, view);
     }
 
     bool game_focused()
