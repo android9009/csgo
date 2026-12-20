@@ -605,12 +605,22 @@ namespace Menu
         if (!dl || !(g_boxEsp || any_res_on()))
             return;
 
-        float view[16]{};
-        if (!cache::read_view(view, W / H))
-            return;
-
         const auto snap = cache::get();
         if (!snap || !snap->ready)
+            return;
+
+        // диагностическая строка: какую интерпретацию матрицы выбрал
+        // eye-якорь (vm — как есть, vm*t — транспонированная, q — кватернион)
+        // и сколько игроков проецируется в кадр
+        {
+            char vbuf[80];
+            snprintf(vbuf, sizeof(vbuf), "view %s | w2s %d/%d",
+                     snap->rv_diag.c_str(), snap->w2s_hits, snap->w2s_total);
+            visuals::text::outlined(dl, 8.0f, 8.0f, vbuf, IM_COL32(255, 255, 255, 190));
+        }
+
+        float view[16]{};
+        if (!cache::read_view(view, W / H))
             return;
 
         if (g_boxEsp)
