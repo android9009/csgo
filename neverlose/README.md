@@ -4,15 +4,21 @@
 
 - Visual Studio Build Tools 2026 with the v145 MSVC toolset
 - Windows 10 SDK
-- Rust 1.88.0 or newer
+- Rust 1.88.0 or newer with the `i686-pc-windows-msvc` target
 
-The C++ project must be built as **Release | x86**.
+Install the Rust target once before building:
+
+```powershell
+rustup target add i686-pc-windows-msvc
+```
+
+The C++ project must be built as **Release | x86**. The Rust backend is built as a 32-bit MSVC static library and linked into the DLL. MSBuild invokes Cargo automatically; no separate server executable is needed. Run the build from Visual Studio or a Visual Studio Developer PowerShell/Command Prompt so Cargo can find the matching MSVC tools.
 
 If you are using Visual Studio, make sure the selected configuration is **Release | x86**.
 
 ## Building
 
-Build the C++ project:
+Build the C++ solution:
 
 ```powershell
 msbuild neverlose.sln `
@@ -22,11 +28,11 @@ msbuild neverlose.sln `
   /m
 ```
 
-Build the Rust server:
+To build just the Rust static library manually:
 
 ```powershell
 cd server\rust-server
-cargo build --release --locked
+cargo build --lib --release --locked --target i686-pc-windows-msvc
 cd ..\..
 ```
 
@@ -35,10 +41,10 @@ Expected outputs:
 ```text
 Release\neverlose.dll
 Release\injector.exe
-server\rust-server\target\release\neverlose-server.exe
+server\rust-server\target\i686-pc-windows-msvc\release\neverlose_server.lib (link-time input; do not deploy separately)
 ```
 
-Place all three files in the same folder before running.
+Place `neverlose.dll` and `injector.exe` in the same folder before running. The DLL starts the backend itself and creates `nl_cloud` beside the DLL as needed.
 Run the injector and target normally under the same Windows account, without elevation.
 
 ## Official releases
@@ -62,9 +68,9 @@ right-click resets are saved as defaults.
 
 ## Server notes
 
-All Neverlose configs, scripts, styles, and language files are stored next to `neverlose-server.exe` in the `nl_cloud` folder.
+The Rust backend is statically linked into `neverlose.dll` and starts from the DLL's worker thread before the client hooks are installed. It keeps the existing loopback endpoints: WSS on `127.0.0.1:30030` and HTTP on `127.0.0.1:30031`. Both ports must be available; a bind failure is reported during startup. The DLL is pinned until the target process exits so its Rust worker code cannot be unloaded while active.
 
-You do not need a PostgreSQL database.
+Configs, scripts, styles, language files, settings, and avatar data are stored in `nl_cloud` beside `neverlose.dll`. Generated TLS certificate files are stored in `certs` beside the DLL. No separate `neverlose-server.exe` or PostgreSQL database is required.
 
 ## Notes
 

@@ -15,6 +15,8 @@ namespace ragebot_controls
     bool DirectShot();
     bool DirectShotIgnoreMinDamage();
     bool ForceShot(unsigned weapon_context);
+    bool BacktrackFix();
+    bool BacktrackCustomFallback();
 }
 
 #endif

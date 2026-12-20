@@ -1,9 +1,21 @@
 #include "neverlose.h"
 #include "internal_fixes.h"
+#include "embedded_server.h"
 
 NTSTATUS NTAPI MainThread(LPVOID lpThreadParameter)
 {
-	g_neverlose.map((HMODULE)lpThreadParameter);
+	const auto module = static_cast<HMODULE>(lpThreadParameter);
+	std::string server_error;
+	if (!embedded_server::Start(module, server_error))
+	{
+		OutputDebugStringA("[Server] Embedded backend startup failed: ");
+		OutputDebugStringA(server_error.c_str());
+		OutputDebugStringA("\n");
+		MessageBoxA(nullptr, server_error.c_str(), "Neverlose embedded server", MB_OK | MB_ICONERROR);
+		return STATUS_UNSUCCESSFUL;
+	}
+
+	g_neverlose.map(module);
 	apply_voice_codec_patch();
 
 	while (!GetModuleHandleW(L"serverbrowser.dll"))

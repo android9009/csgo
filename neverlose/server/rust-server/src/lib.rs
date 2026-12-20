@@ -63,76 +63,98 @@ impl AppState {
     }
 }
 
-/// Shared server body — used by both the standalone binary and the
-/// embedded (in-DLL) runtime. Returns when the server shuts down.
+/// Standalone TCP server entry point.
 pub async fn run() {
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .expect("failed to install rustls crypto provider");
+    // A provider may already have been installed by another Rust component in
+    // the process. In that case the existing provider is still usable.
+    let _ = rustls::crypto::ring::default_provider().install_default();
 
-    let base_module = parse_embedded_base_module().expect("failed to parse embedded base module");
-    let cloud_path = nl_cloud_path().expect("failed to resolve nl_cloud directory path");
+    let (shutdown_tx, _startup_shutdown_rx) = watch::channel(false);
+    let _ = SHUTDOWN_TX.set(shutdown_tx.clone());
+    let state = match initialize_app_state(shutdown_tx).await {
+        Ok(state) => state,
+        Err(error) => {
+            tracing::error!("server initialization failed: {error:#}");
+            return;
+        }
+    };
+
+    if SERVER_STOP_REQUESTED.load(AtomicOrdering::Acquire) {
+        let _ = state.shutdown_tx.send(true);
+    }
+    let shutdown_watch = state.shutdown_tx.subscribe();
+    tokio::spawn(watch_content_dirs(state.clone(), shutdown_watch));
+
+    if let Err(error) = boot_servers(state, None, false).await {
+        tracing::error!("server startup failed: {error:#}");
+    }
+}
+
+async fn initialize_app_state(shutdown_tx: watch::Sender<bool>) -> anyhow::Result<AppState> {
+    let base_module = parse_embedded_base_module().context("failed to parse embedded base module")?;
+    let cloud_path = nl_cloud_path().context("failed to resolve nl_cloud directory path")?;
     let storage = Storage::load_or_init(cloud_path, data::DEFAULT_AVATAR_PNG)
         .await
-        .expect("failed to initialize storage");
+        .context("failed to initialize storage")?;
 
     let added = storage
         .scan_new_content()
         .await
-        .expect("failed to scan for new content");
+        .context("failed to scan for new content")?;
     if !added.is_empty() {
         tracing::info!("found {} new file(s)", added.len());
     }
 
-    handle_boot_config_arg(&storage).await;
+    handle_boot_config_arg(&storage)
+        .await
+        .context("failed to apply boot config override")?;
+    let raw_module = load_raw_module_arg().context("failed to load raw module override")?;
 
-    let raw_module = load_raw_module_arg().expect("failed to load raw module override");
-    let (shutdown_tx, _shutdown_rx) = watch::channel(false);
-
-    // Populate translations: English from seed module, plus user languages from disk.
+    // Populate translations: English from the seed module, plus user languages
+    // stored on disk. Invalid user files are logged and skipped.
     let mut language_translations: IndexMap<String, serde_json::Value> = IndexMap::new();
     let seed_languages: Vec<nl_parser::module::Language> =
         serde_json::from_value(base_module.languages_json.clone()).unwrap_or_default();
 
-    if let Some(en) = seed_languages.iter().find(|l| l.code == "en") {
+    if let Some(en) = seed_languages.iter().find(|language| language.code == "en") {
         if let Some(ref translations) = en.translations {
             language_translations.insert("en".to_string(), translations.clone());
         }
     }
 
     for entry in storage.log_entries().await {
-        if entry.entry_type == "Language" && entry.deleted_at.is_none() {
-            if let Ok(Some(content)) = storage.read_entry_content(entry.entry_id).await {
-                match serde_json::from_str::<serde_json::Value>(&content) {
-                    Ok(value) => {
-                        if let Ok(canonical) = nl_parser::module::translations_json_string(&value) {
-                            if canonical != content {
-                                if let Err(e) = storage
-                                    .write_entry_content(entry.entry_id, &canonical)
-                                    .await
-                                {
-                                    tracing::warn!(
-                                        "failed to normalize language '{}': {e}",
-                                        entry.name
-                                    );
-                                } else {
-                                    tracing::info!("normalized language file '{}'", entry.name);
-                                }
-                            }
+        if entry.entry_type != "Language" || entry.deleted_at.is_some() {
+            continue;
+        }
+        let content = match storage.read_entry_content(entry.entry_id).await {
+            Ok(Some(content)) => content,
+            Ok(None) => continue,
+            Err(error) => {
+                tracing::warn!("failed to read language '{}': {error}", entry.name);
+                continue;
+            }
+        };
+        match serde_json::from_str::<serde_json::Value>(&content) {
+            Ok(value) => {
+                if let Ok(canonical) = nl_parser::module::translations_json_string(&value) {
+                    if canonical != content {
+                        if let Err(error) = storage
+                            .write_entry_content(entry.entry_id, &canonical)
+                            .await
+                        {
+                            tracing::warn!("failed to normalize language '{}': {error}", entry.name);
+                        } else {
+                            tracing::info!("normalized language file '{}'", entry.name);
                         }
-                        if !language_translations.contains_key(&entry.name) {
-                            language_translations.insert(entry.name, value);
-                        }
-                    }
-                    Err(e) => {
-                        tracing::warn!("invalid language JSON '{}': {e}", entry.name);
                     }
                 }
+                language_translations.entry(entry.name).or_insert(value);
             }
+            Err(error) => tracing::warn!("invalid language JSON '{}': {error}", entry.name),
         }
     }
 
-    let state = AppState {
+    Ok(AppState {
         storage,
         base_module,
         raw_module,
@@ -141,33 +163,42 @@ pub async fn run() {
         language_translations: Arc::new(RwLock::new(language_translations)),
         has_connections: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         last_internal_write_ms: Arc::new(std::sync::atomic::AtomicU64::new(0)),
-    };
-
-    // expose the shutdown channel to the FFI stop function
-    let _ = SHUTDOWN_TX.set(state.shutdown_tx.clone());
-
-    let shutdown_watch = state.shutdown_tx.subscribe();
-    tokio::spawn(watch_content_dirs(state.clone(), shutdown_watch));
-
-    boot_servers(state).await;
+    })
 }
 
-async fn boot_servers(state: AppState) {
+async fn boot_servers(
+    state: AppState,
+    startup: Option<std::sync::mpsc::SyncSender<Result<(), String>>>,
+    embedded: bool,
+) -> anyhow::Result<()> {
+    let mut startup = startup;
+    let result = boot_servers_inner(state, &mut startup, embedded).await;
+    if let Err(error) = &result {
+        if let Some(sender) = startup.take() {
+            let message = format!("{error:#}");
+            set_server_error(message.clone());
+            let _ = sender.send(Err(message));
+        }
+    }
+    result
+}
+
+async fn boot_servers_inner(
+    state: AppState,
+    startup: &mut Option<std::sync::mpsc::SyncSender<Result<(), String>>>,
+    embedded: bool,
+) -> anyhow::Result<()> {
     let http_addr = SocketAddr::from(([127, 0, 0, 1], config::HTTP_PORT));
     let ws_addr = SocketAddr::from(([127, 0, 0, 1], config::WS_PORT));
 
     let ws_tls = std::env::var("WS_TLS").unwrap_or_else(|_| "true".to_string());
     let ws_tls_enabled = ws_tls != "false";
-
-    let cert_path = std::env::var("TLS_CERT").unwrap_or_else(|_| config::TLS_CERT_PATH.to_string());
-    let key_path = std::env::var("TLS_KEY").unwrap_or_else(|_| config::TLS_KEY_PATH.to_string());
+    let (cert_path, key_path) = tls_paths();
 
     let http_listener = TcpListener::bind(http_addr)
         .await
-        .expect("failed to bind HTTP port");
-
+        .context("failed to bind HTTP port 30031")?;
     tracing::info!("http on {http_addr}");
-
     let http_server = axum::serve(
         http_listener,
         http::router(state.clone()).into_make_service_with_connect_info::<SocketAddr>(),
@@ -175,12 +206,14 @@ async fn boot_servers(state: AppState) {
 
     let mut shutdown_rx = state.shutdown_tx.subscribe();
 
-    // Idle timeout: kill the server if no client connects within this window.
-    // NL_IDLE_TIMEOUT_SECS=0 disables it entirely (embedded default: 10 min).
+    // Standalone mode retains the short idle exit. The DLL-hosted backend must
+    // stay alive while the game finishes loading, before its first HTTP/WS call.
+    // NL_IDLE_TIMEOUT_SECS=0 disables the timer explicitly in either mode.
+    let default_idle_secs = if embedded { 0 } else { 40 };
     let idle_secs: u64 = std::env::var("NL_IDLE_TIMEOUT_SECS")
         .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(40);
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default_idle_secs);
     let has_conn = state.has_connections.clone();
     let idle_timeout = async move {
         if idle_secs == 0 {
@@ -197,76 +230,129 @@ async fn boot_servers(state: AppState) {
 
     if ws_tls_enabled {
         tls::ensure_self_signed_certs(&cert_path, &key_path)
-            .expect("failed to ensure TLS certificates");
-
+            .context("failed to ensure TLS certificates")?;
         let rustls_config = tls::load_rustls_config(&cert_path, &key_path)
             .await
-            .expect("failed to load TLS config");
+            .context("failed to load TLS config")?;
 
-        tracing::info!("ws on {ws_addr}");
-
-        let ws_server = axum_server::bind_rustls(ws_addr, rustls_config)
+        // Bind both sockets before reporting readiness. This catches occupied
+        // ports deterministically instead of mistaking another local process for
+        // our server. axum-server owns the already-bound TLS listener from here.
+        let ws_listener = std::net::TcpListener::bind(ws_addr)
+            .context("failed to bind WebSocket port 30030")?;
+        ws_listener
+            .set_nonblocking(true)
+            .context("failed to configure WebSocket listener")?;
+        let ws_server = axum_server::from_tcp_rustls(ws_listener, rustls_config)
             .serve(ws::router(state.clone()).into_make_service_with_connect_info::<SocketAddr>());
+        tracing::info!("wss on {ws_addr}");
+        notify_startup_ready(startup);
 
         tokio::select! {
-            r = http_server => {
-                if let Err(e) = r { tracing::error!("HTTP server error: {e}"); }
+            result = http_server => {
+                if let Err(error) = result { tracing::error!("HTTP server error: {error}"); }
             }
-            r = ws_server => {
-                if let Err(e) = r { tracing::error!("WSS server error: {e}"); }
+            result = ws_server => {
+                if let Err(error) = result { tracing::error!("WSS server error: {error}"); }
             }
             _ = wait_for_embedded_shutdown(&mut shutdown_rx) => {}
             _ = idle_timeout => {}
-            _ = tokio::signal::ctrl_c() => {
-                tracing::info!("shutting down");
+            _ = wait_for_ctrl_c(!embedded) => {
+                if !embedded { tracing::info!("shutting down"); }
             }
         }
     } else {
         let ws_listener = TcpListener::bind(ws_addr)
             .await
-            .expect("failed to bind WS port");
-
+            .context("failed to bind WebSocket port 30030")?;
         tracing::info!("ws on {ws_addr}");
-
         let ws_server = axum::serve(
             ws_listener,
             ws::router(state.clone()).into_make_service_with_connect_info::<SocketAddr>(),
         );
+        notify_startup_ready(startup);
 
         tokio::select! {
-            r = http_server => {
-                if let Err(e) = r { tracing::error!("HTTP server error: {e}"); }
+            result = http_server => {
+                if let Err(error) = result { tracing::error!("HTTP server error: {error}"); }
             }
-            r = ws_server => {
-                if let Err(e) = r { tracing::error!("WS server error: {e}"); }
+            result = ws_server => {
+                if let Err(error) = result { tracing::error!("WS server error: {error}"); }
             }
             _ = wait_for_embedded_shutdown(&mut shutdown_rx) => {}
             _ = idle_timeout => {}
-            _ = tokio::signal::ctrl_c() => {
-                tracing::info!("shutting down");
+            _ = wait_for_ctrl_c(!embedded) => {
+                if !embedded { tracing::info!("shutting down"); }
             }
         }
+    }
+
+    Ok(())
+}
+
+fn notify_startup_ready(
+    startup: &mut Option<std::sync::mpsc::SyncSender<Result<(), String>>>,
+) {
+    if let Some(sender) = startup.take() {
+        let _ = sender.send(Ok(()));
+    }
+}
+
+async fn wait_for_ctrl_c(enabled: bool) {
+    if enabled {
+        if let Err(error) = tokio::signal::ctrl_c().await {
+            tracing::warn!("failed to listen for Ctrl-C: {error}");
+        }
+    } else {
+        std::future::pending::<()>().await;
     }
 }
 
 fn nl_cloud_path() -> anyhow::Result<PathBuf> {
-    if let Ok(path) = std::env::var("NL_CLOUD_PATH") {
-        let path = PathBuf::from(path);
-        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            std::fs::create_dir_all(parent)
-                .with_context(|| format!("failed to create {}", parent.display()))?;
-        }
-        return Ok(path);
-    }
+    let path = if let Some(path) = CLOUD_PATH_OVERRIDE.get() {
+        path.clone()
+    } else if let Ok(path) = std::env::var("NL_CLOUD_PATH") {
+        PathBuf::from(path)
+    } else {
+        let exe = std::env::current_exe().context("failed to get current exe path")?;
+        let dir = exe.parent().unwrap_or_else(|| Path::new("."));
+        dir.join("nl_cloud")
+    };
 
-    let exe = std::env::current_exe().context("failed to get current exe path")?;
-    let dir = exe.parent().unwrap_or_else(|| Path::new("."));
-    Ok(dir.join("nl_cloud"))
+    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create {}", parent.display()))?;
+    }
+    Ok(path)
+}
+
+fn tls_paths() -> (String, String) {
+    let install_dir = CLOUD_PATH_OVERRIDE
+        .get()
+        .and_then(|cloud_dir| cloud_dir.parent().map(Path::to_path_buf));
+
+    let resolve = |environment_key: &str, default_path: &str| {
+        if let Ok(path) = std::env::var(environment_key) {
+            return path;
+        }
+        install_dir
+            .as_ref()
+            .map(|dir| dir.join(default_path).to_string_lossy().into_owned())
+            .unwrap_or_else(|| default_path.to_string())
+    };
+
+    (
+        resolve("TLS_CERT", config::TLS_CERT_PATH),
+        resolve("TLS_KEY", config::TLS_KEY_PATH),
+    )
 }
 
 async fn wait_for_embedded_shutdown(rx: &mut watch::Receiver<bool>) {
-    while rx.changed().await.is_ok() {
+    loop {
         if *rx.borrow() {
+            break;
+        }
+        if rx.changed().await.is_err() {
             break;
         }
     }
@@ -317,22 +403,22 @@ fn load_raw_module_arg() -> anyhow::Result<Option<Vec<u8>>> {
     Ok(None)
 }
 
-async fn handle_boot_config_arg(storage: &Storage) {
+async fn handle_boot_config_arg(storage: &Storage) -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
-    let Ok(Some(entry_id_str)) = arg_value(&args, "--boot-config") else {
-        return;
+    let Some(entry_id_str) = arg_value(&args, "--boot-config")? else {
+        return Ok(());
     };
     match entry_id_str.parse::<i32>() {
         Ok(entry_id) => {
             let log = storage.log_entries().await;
             if log
                 .iter()
-                .any(|e| e.entry_id == entry_id && e.entry_type == "Config")
+                .any(|entry| entry.entry_id == entry_id && entry.entry_type == "Config")
             {
                 storage
                     .set_last_loaded_config(Some(entry_id))
                     .await
-                    .expect("failed to set boot config");
+                    .context("failed to set boot config")?;
                 tracing::info!("boot config: #{entry_id}");
             } else {
                 tracing::warn!(
@@ -341,14 +427,15 @@ async fn handle_boot_config_arg(storage: &Storage) {
                 );
             }
         }
-        Err(e) => {
+        Err(error) => {
             tracing::warn!(
                 "--boot-config requires a numeric entry_id, got '{}'",
                 entry_id_str
             );
-            let _ = e;
+            let _ = error;
         }
     }
+    Ok(())
 }
 
 async fn watch_content_dirs(state: AppState, mut shutdown_rx: watch::Receiver<bool>) {
@@ -567,18 +654,17 @@ fn parse_embedded_base_module() -> anyhow::Result<BaseModuleData> {
 }
 
 // ---------------------------------------------------------------------------
-// Embedded (in-DLL) runtime — in-memory pipe transport. NO sockets, NO TCP,
-// NO loopback: the game never performs any network operation for the cloud.
-// The loader hooks nl.bin's wsock32 boundary and shuttles bytes through the
-// pipe FFI below; on the Rust side, axum serves the exact same routers over
-// in-memory streams (TLS included, since the pipe is the "wire").
+// Optional in-memory transport for integrations using the pipe FFI. The C++
+// DLL currently uses the separate loopback entry point so existing HTTP and
+// WebSocket clients keep talking to 127.0.0.1:30030/30031. This legacy path
+// still serves the same routers over in-memory streams when explicitly started.
 // ---------------------------------------------------------------------------
 
 use std::collections::VecDeque;
 use std::ffi::CStr;
 use std::os::raw::c_char;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering as AtomicOrdering};
 use std::sync::{Mutex as StdMutex, Mutex};
 
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -586,6 +672,20 @@ use tokio::sync::mpsc as tokio_mpsc;
 
 static SHUTDOWN_TX: OnceLock<watch::Sender<bool>> = OnceLock::new();
 static WS_LISTENER_TX: OnceLock<tokio_mpsc::UnboundedSender<PipeEnd>> = OnceLock::new();
+static CLOUD_PATH_OVERRIDE: OnceLock<PathBuf> = OnceLock::new();
+static LAST_SERVER_ERROR: OnceLock<Mutex<String>> = OnceLock::new();
+static SERVER_START_ATTEMPTED: AtomicBool = AtomicBool::new(false);
+static SERVER_STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
+static SERVER_EXITED: AtomicBool = AtomicBool::new(true);
+static SERVER_THREAD: OnceLock<Mutex<Option<std::thread::JoinHandle<()>>>> = OnceLock::new();
+
+fn set_server_error(message: String) {
+    let mut slot = LAST_SERVER_ERROR
+        .get_or_init(|| Mutex::new(String::new()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *slot = message;
+}
 
 // --------------------------------------------------------------------------
 // Pipe plumbing
@@ -964,133 +1064,309 @@ fn init_embedded_tracing(log_dir: &str) {
     }
 }
 
-/// Start the embedded backend on background threads. Zero sockets, zero
-/// network: everything is served over in-memory pipes + direct dispatch.
-/// `cloud_dir` (UTF-8, may be NULL) sets the storage root.
-/// Returns 0 on spawn, negative on failure.
-#[unsafe(no_mangle)]
-pub extern "C" fn nl_server_start(cloud_dir: *const c_char) -> i32 {
-    std::panic::catch_unwind(|| {
+#[derive(Clone, Copy)]
+enum EmbeddedTransport {
+    Memory,
+    Loopback,
+}
+
+fn start_embedded_backend(cloud_dir: *const c_char, transport: EmbeddedTransport) -> i32 {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if SERVER_START_ATTEMPTED
+            .compare_exchange(false, true, AtomicOrdering::AcqRel, AtomicOrdering::Acquire)
+            .is_err()
+        {
+            set_server_error("The embedded server has already been started in this process.".to_string());
+            return -4;
+        }
+        SERVER_STOP_REQUESTED.store(false, AtomicOrdering::Release);
+        SERVER_EXITED.store(false, AtomicOrdering::Release);
+        set_server_error(String::new());
+
         let dir = if cloud_dir.is_null() {
             None
         } else {
             unsafe { Some(CStr::from_ptr(cloud_dir).to_string_lossy().to_string()) }
         };
-
-        if let Some(ref d) = dir {
-            unsafe { std::env::set_var("NL_CLOUD_PATH", d) };
-            init_embedded_tracing(d);
+        if let Some(ref dir) = dir {
+            if dir.is_empty() {
+                SERVER_EXITED.store(true, AtomicOrdering::Release);
+                set_server_error("The nl_cloud directory path is empty.".to_string());
+                return -7;
+            }
+            if CLOUD_PATH_OVERRIDE.set(PathBuf::from(dir)).is_err() {
+                SERVER_EXITED.store(true, AtomicOrdering::Release);
+                set_server_error("The server storage path was already initialized.".to_string());
+                return -7;
+            }
+            init_embedded_tracing(dir);
         }
 
-        let rt = match tokio::runtime::Builder::new_multi_thread()
+        let runtime = match tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .thread_name("nl-server")
             .build()
         {
-            Ok(r) => r,
-            Err(_) => return -1,
+            Ok(runtime) => runtime,
+            Err(error) => {
+                SERVER_EXITED.store(true, AtomicOrdering::Release);
+                set_server_error(format!("failed to create Tokio runtime: {error}"));
+                return -1;
+            }
         };
+        let _ = RT_HANDLE.set(runtime.handle().clone());
 
-        let _ = RT_HANDLE.set(rt.handle().clone());
-
-        std::thread::Builder::new()
+        let (startup_sender, startup_receiver) = match transport {
+            EmbeddedTransport::Memory => (None, None),
+            EmbeddedTransport::Loopback => {
+                let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+                (Some(sender), Some(receiver))
+            }
+        };
+        let panic_sender = startup_sender.clone();
+        let thread = match std::thread::Builder::new()
             .name("nl-server-main".into())
             .spawn(move || {
-                rt.block_on(run_embedded());
-            })
-            .map(|_| 0)
-            .unwrap_or(-2)
-    })
-    .unwrap_or(-3)
-}
-
-/// Same initialization as run() but no TCP listeners at all:
-/// ws traffic arrives via pipes, HTTP via direct dispatch.
-pub async fn run_embedded() {
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .expect("failed to install rustls crypto provider");
-
-    let base_module = parse_embedded_base_module().expect("failed to parse embedded base module");
-    let cloud_path = nl_cloud_path().expect("failed to resolve nl_cloud directory path");
-    let storage = Storage::load_or_init(cloud_path, data::DEFAULT_AVATAR_PNG)
-        .await
-        .expect("failed to initialize storage");
-
-    let added = storage
-        .scan_new_content()
-        .await
-        .expect("failed to scan for new content");
-    if !added.is_empty() {
-        tracing::info!("found {} new file(s)", added.len());
-    }
-
-    handle_boot_config_arg(&storage).await;
-
-    let raw_module = load_raw_module_arg().expect("failed to load raw module override");
-    let (shutdown_tx, _shutdown_rx) = watch::channel(false);
-
-    let mut language_translations: IndexMap<String, serde_json::Value> = IndexMap::new();
-    let seed_languages: Vec<nl_parser::module::Language> =
-        serde_json::from_value(base_module.languages_json.clone()).unwrap_or_default();
-
-    if let Some(en) = seed_languages.iter().find(|l| l.code == "en") {
-        if let Some(ref translations) = en.translations {
-            language_translations.insert("en".to_string(), translations.clone());
-        }
-    }
-
-    for entry in storage.log_entries().await {
-        if entry.entry_type == "Language" && entry.deleted_at.is_none() {
-            if let Ok(Some(content)) = storage.read_entry_content(entry.entry_id).await {
-                if let Ok(value) = serde_json::from_str::<serde_json::Value>(&content) {
-                    if let Ok(canonical) = nl_parser::module::translations_json_string(&value) {
-                        if canonical != content {
-                            let _ = storage.write_entry_content(entry.entry_id, &canonical).await;
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    match transport {
+                        EmbeddedTransport::Memory => runtime.block_on(run_embedded()),
+                        EmbeddedTransport::Loopback => {
+                            runtime.block_on(run_embedded_loopback(
+                                startup_sender.expect("loopback startup channel missing"),
+                            ));
                         }
                     }
-                    if !language_translations.contains_key(&entry.name) {
-                        language_translations.insert(entry.name, value);
+                }));
+
+                if result.is_err() {
+                    let message = "the embedded Rust server panicked".to_string();
+                    set_server_error(message.clone());
+                    if let Some(sender) = panic_sender {
+                        let _ = sender.send(Err(message));
                     }
                 }
+                SERVER_EXITED.store(true, AtomicOrdering::Release);
+            })
+        {
+            Ok(thread) => thread,
+            Err(error) => {
+                SERVER_EXITED.store(true, AtomicOrdering::Release);
+                set_server_error(format!("failed to spawn Rust server thread: {error}"));
+                return -2;
+            }
+        };
+
+        let thread_slot = SERVER_THREAD.get_or_init(|| Mutex::new(None));
+        *thread_slot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(thread);
+
+        let Some(receiver) = startup_receiver else {
+            return 0;
+        };
+        match receiver.recv_timeout(std::time::Duration::from_secs(60)) {
+            Ok(Ok(())) => 0,
+            Ok(Err(error)) => {
+                set_server_error(error);
+                -5
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                set_server_error("timed out waiting for the embedded server to bind both local ports".to_string());
+                nl_server_stop();
+                -6
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                if SERVER_EXITED.load(AtomicOrdering::Acquire) {
+                    set_server_error("the embedded server exited before it became ready".to_string());
+                } else {
+                    set_server_error("the embedded server startup channel was disconnected".to_string());
+                }
+                nl_server_stop();
+                -5
             }
         }
+    }))
+    .unwrap_or_else(|_| {
+        SERVER_EXITED.store(true, AtomicOrdering::Release);
+        set_server_error("panic while starting the embedded Rust server".to_string());
+        -3
+    })
+}
+
+/// Start the in-memory variant of the embedded backend. This preserves the
+/// original pipe/direct-dispatch FFI for integrations that use it.
+#[unsafe(no_mangle)]
+pub extern "C" fn nl_server_start(cloud_dir: *const c_char) -> i32 {
+    start_embedded_backend(cloud_dir, EmbeddedTransport::Memory)
+}
+
+/// Start the loopback variant used by the C++ DLL. Returns only after both
+/// 127.0.0.1:30030 and 127.0.0.1:30031 are bound, or returns a negative error.
+/// `cloud_dir` is UTF-8 and may be NULL; the DLL passes `nl_cloud` beside itself.
+#[unsafe(no_mangle)]
+pub extern "C" fn nl_server_start_loopback(cloud_dir: *const c_char) -> i32 {
+    start_embedded_backend(cloud_dir, EmbeddedTransport::Loopback)
+}
+
+/// Copy the last startup/runtime error into a caller-owned UTF-8 buffer. The
+/// return value is the number of bytes copied, excluding the trailing NUL.
+#[unsafe(no_mangle)]
+pub extern "C" fn nl_server_last_error(buffer: *mut c_char, capacity: u32) -> u32 {
+    if buffer.is_null() || capacity == 0 {
+        return 0;
+    }
+    let error = LAST_SERVER_ERROR
+        .get_or_init(|| Mutex::new(String::new()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let copied = error.len().min(capacity.saturating_sub(1) as usize);
+    unsafe {
+        std::ptr::copy_nonoverlapping(error.as_ptr(), buffer.cast::<u8>(), copied);
+        *buffer.add(copied) = 0;
+    }
+    copied as u32
+}
+
+/// Same initialization as run(), but the websocket router is served over
+/// in-memory pipes and HTTP can be called through nl_http_get.
+pub async fn run_embedded() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let (shutdown_tx, _startup_shutdown_rx) = watch::channel(false);
+    let _ = SHUTDOWN_TX.set(shutdown_tx.clone());
+    if SERVER_STOP_REQUESTED.load(AtomicOrdering::Acquire) {
+        let _ = shutdown_tx.send(true);
     }
 
-    let state = AppState {
-        storage,
-        base_module,
-        raw_module,
-        live_replies: Arc::new(RwLock::new(HashMap::new())),
-        shutdown_tx,
-        language_translations: Arc::new(RwLock::new(language_translations)),
-        has_connections: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        last_internal_write_ms: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+    let state = match initialize_app_state(shutdown_tx).await {
+        Ok(state) => state,
+        Err(error) => {
+            set_server_error(format!("server initialization failed: {error:#}"));
+            tracing::error!("server initialization failed: {error:#}");
+            return;
+        }
     };
 
-    let _ = SHUTDOWN_TX.set(state.shutdown_tx.clone());
+    if SERVER_STOP_REQUESTED.load(AtomicOrdering::Acquire) {
+        let _ = state.shutdown_tx.send(true);
+    }
 
-    // store the HTTP router for direct dispatch (no transport)
     let http_router = http::router(state.clone());
     {
         let slot = HTTP_ROUTER.get_or_init(|| Mutex::new(None));
-        *slot.lock().unwrap() = Some(http_router);
+        *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(http_router);
     }
 
     let shutdown_watch = state.shutdown_tx.subscribe();
     tokio::spawn(watch_content_dirs(state.clone(), shutdown_watch));
-
-    // serve websocket protocol over in-memory pipes — never touches network
     serve_pipes(state).await;
 }
 
-/// Signal the embedded server to shut down (call from DLL_PROCESS_DETACH).
-#[unsafe(no_mangle)]
-pub extern "C" fn nl_server_stop() {
-    let _ = std::panic::catch_unwind(|| {
-        if let Some(tx) = SHUTDOWN_TX.get() {
-            let _ = tx.send(true);
+async fn run_embedded_loopback(
+    startup: std::sync::mpsc::SyncSender<Result<(), String>>,
+) {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let (shutdown_tx, mut startup_shutdown_rx) = watch::channel(false);
+    let _ = SHUTDOWN_TX.set(shutdown_tx.clone());
+    if SERVER_STOP_REQUESTED.load(AtomicOrdering::Acquire) {
+        let _ = shutdown_tx.send(true);
+    }
+
+    let state = match initialize_app_state(shutdown_tx).await {
+        Ok(state) => state,
+        Err(error) => {
+            let message = format!("server initialization failed: {error:#}");
+            set_server_error(message.clone());
+            let _ = startup.send(Err(message));
+            tracing::error!("server initialization failed: {error:#}");
+            return;
         }
-    });
+    };
+
+    let http_router = http::router(state.clone());
+    {
+        let slot = HTTP_ROUTER.get_or_init(|| Mutex::new(None));
+        *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(http_router);
+    }
+
+    if SERVER_STOP_REQUESTED.load(AtomicOrdering::Acquire) {
+        let _ = state.shutdown_tx.send(true);
+    }
+    if *startup_shutdown_rx.borrow() {
+        let message = "server startup was cancelled".to_string();
+        set_server_error(message.clone());
+        let _ = startup.send(Err(message));
+        return;
+    }
+
+    let watcher_shutdown = state.shutdown_tx.subscribe();
+    tokio::spawn(watch_content_dirs(state.clone(), watcher_shutdown));
+    if let Err(error) = boot_servers(state, Some(startup), true).await {
+        tracing::error!("embedded TCP server failed: {error:#}");
+    }
+    // Keep a receiver alive through initialization and listener binding so a
+    // stop signal sent before the runtime subscribes cannot be lost.
+    drop(startup_shutdown_rx);
 }
 
+/// Request graceful shutdown. This only signals the runtime and is safe to call
+/// from atexit; callers that need to wait should use nl_server_wait_stopped
+/// from a normal worker thread, never from DllMain.
+#[unsafe(no_mangle)]
+pub extern "C" fn nl_server_stop() {
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        SERVER_STOP_REQUESTED.store(true, AtomicOrdering::Release);
+        if let Some(sender) = SHUTDOWN_TX.get() {
+            let _ = sender.send(true);
+        }
+    }));
+}
+
+/// Wait for the background runtime to exit. Returns 0 when stopped, 1 on
+/// timeout, or -1 if no server thread was started. Do not call from DllMain.
+#[unsafe(no_mangle)]
+pub extern "C" fn nl_server_wait_stopped(timeout_ms: u32) -> i32 {
+    if !SERVER_START_ATTEMPTED.load(AtomicOrdering::Acquire) {
+        return -1;
+    }
+
+    let deadline = std::time::Instant::now()
+        + std::time::Duration::from_millis(timeout_ms as u64);
+    loop {
+        let finished = SERVER_THREAD
+            .get()
+            .map(|slot| {
+                slot.lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .as_ref()
+                    .map(|thread| thread.is_finished())
+                    .unwrap_or_else(|| SERVER_EXITED.load(AtomicOrdering::Acquire))
+            })
+            .unwrap_or_else(|| SERVER_EXITED.load(AtomicOrdering::Acquire));
+        if finished {
+            break;
+        }
+
+        let now = std::time::Instant::now();
+        if now >= deadline {
+            return 1;
+        }
+        std::thread::sleep(
+            deadline
+                .saturating_duration_since(now)
+                .min(std::time::Duration::from_millis(10)),
+        );
+    }
+
+    if let Some(slot) = SERVER_THREAD.get() {
+        if let Some(thread) = slot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+        {
+            if thread.thread().id() != std::thread::current().id() {
+                let _ = thread.join();
+            }
+        }
+    }
+    0
+}

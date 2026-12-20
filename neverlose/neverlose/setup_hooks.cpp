@@ -12,7 +12,9 @@
 #include "ragebot_controls.h"
 #include "ragebot_shots.h"
 #include "ragebot_misses.h"
+#include "ragebot_backtrack.h"
 #include "ragebot_diagnostics.h"
+#include "embedded_server.h"
 #include <cstdlib>
 
 namespace
@@ -117,6 +119,10 @@ static void __cdecl on_process_exit()
     if (g_exiting)
         return;
     g_exiting = true;
+    // Ask the embedded backend to leave its loopback listeners before the
+    // process tears down. This is a signal only; never join Rust workers here.
+    embedded_server::Stop();
+    ragebot_backtrack::Shutdown();
     // Detach Detours hooks installed into engine.dll / client.dll before DLLs unload
     // so CS:GO's shutdown doesn't jump into torn-down nl.bin code or deadlock.
     erase_all_hooks();
@@ -179,6 +185,8 @@ void neverlose::setup_hooks()
         ragebot_diagnostics::Log("native miss classification hook installation failed; controls disabled");
     else if (!ragebot_controls::Install(install_ragebot_hook))
         ragebot_diagnostics::Log("native control installation failed");
+    else if (!ragebot_backtrack::Install())
+        ragebot_diagnostics::Log("Backtrack Fix unavailable; native record selection remains unchanged");
 
     HMODULE ws2 = WaitForSingleModule("ws2_32.dll");
     FARPROC getaddrinfo = GetProcAddress(ws2, "getaddrinfo");
