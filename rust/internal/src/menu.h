@@ -91,6 +91,14 @@ namespace Menu
     inline bool  g_fovOv = false;
     inline float g_fovOvVal = 90.f;
 
+    // ---------- functions (vlone-функции) ----------
+    inline bool  g_fly = false;
+    inline float g_flySpeed = 12.f;
+    inline bool  g_fakeAdmin = false;
+    inline bool  g_spin = false;
+    inline float g_spinSpeed = 120.f;
+    inline bool  g_noSway = false;
+
     // ---------- misc ----------
     inline bool  g_crosshair = false;
     inline float g_crosshairSize = 6.f;
@@ -556,14 +564,15 @@ namespace Menu
 
         const float width = ImGui::GetWindowWidth();
         const float avail = width - ImGui::GetStyle().WindowPadding.x * 2.0f - ImGui::GetStyle().ItemSpacing.x * 4.0f;
-        const float tw = avail / 5.0f;
+        const float tw = avail / 6.0f;
 
         static int tab = 0;
         TabButton("Aimbot", 0, tab, tw);
         TabButton("Visuals", 1, tab, tw);
         TabButton("World", 2, tab, tw);
-        TabButton("Misc", 3, tab, tw);
-        TabButton("Settings", 4, tab, tw);
+        TabButton("Functions", 3, tab, tw);
+        TabButton("Misc", 4, tab, tw);
+        TabButton("Settings", 5, tab, tw);
         ImGui::Separator();
 
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 6.0f));
@@ -702,6 +711,21 @@ namespace Menu
         }
         else if (tab == 3)
         {
+            // ===== FUNCTIONS (vlone) =====
+            ImGui::Checkbox("Fly", &g_fly);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(140);
+            ImGui::SliderFloat("##flysp", &g_flySpeed, 2.f, 60.f, "%.0f m/s");
+            ImGui::TextDisabled("W/S - вперёд/назад, SPACE - вверх, CTRL - вниз");
+            ImGui::Checkbox("Fake Admin", &g_fakeAdmin);
+            ImGui::Checkbox("SpinBot", &g_spin);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(140);
+            ImGui::SliderFloat("##spinsp", &g_spinSpeed, 30.f, 720.f, "%.0f deg/s");
+            ImGui::Checkbox("No Sway", &g_noSway);
+        }
+        else if (tab == 4)
+        {
             // ===== MISC =====
             ImGui::Checkbox("Crosshair", &g_crosshair);
             ImGui::SameLine();
@@ -709,7 +733,7 @@ namespace Menu
             ImGui::SliderFloat("##chsize", &g_crosshairSize, 2.f, 20.f, "%.0f px");
             ImGui::Checkbox("Show FPS", &g_showFps);
         }
-        else
+        else if (tab == 5)
         {
             // ===== SETTINGS =====
             ImGui::SliderFloat("Menu Size", &g_fontScale, 0.80f, 1.30f, "%.2f");

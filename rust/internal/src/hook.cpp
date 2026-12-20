@@ -9,6 +9,7 @@
 #include "imgui/imgui_impl_dx11.h"
 #include "imgui/imgui_impl_win32.h"
 #include "menu.h"
+#include "functions.h"
 #include "resources/font.h"
 #include "features/cache.h"
 #include "memory.h"
@@ -150,6 +151,7 @@ namespace dx11
                 ImGui::NewFrame();
 
                 const ImVec2 disp = ImGui::GetIO().DisplaySize;
+                func::frame(); // fly/admin/spin/fov (главный поток)
                 Menu::RenderEsp(ImGui::GetBackgroundDrawList(), disp.x, disp.y);
                 if (Menu::g_open)
                     Menu::RenderMenu(disp.x, disp.y);

@@ -14,4 +14,9 @@ namespace unity_w2s
     // Cursor.visible / Cursor.lockState через il2cpp (0 = None, 1 = Locked).
     // false — класс/метод не резолвнулся (тогда только Win32-фолбэк).
     bool cursor(bool visible, int lock_mode);
+
+    // текущая managed-камера / её Il2CppClass* (для functions.cpp);
+    // nullptr — пока не резолвнулась (вызвать после ready())
+    void* camera();
+    void* camera_klass();
 }

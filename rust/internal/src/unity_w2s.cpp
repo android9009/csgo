@@ -171,6 +171,22 @@ namespace unity_w2s
         return true;
     }
 
+    void* camera()
+    {
+        resolve_exports();
+        resolve_camera();
+        return g_camera;
+    }
+
+    void* camera_klass()
+    {
+        resolve_exports();
+        resolve_camera();
+        if (!g_camera)
+            return nullptr;
+        return *reinterpret_cast<void**>(g_camera);
+    }
+
     bool cursor(bool visible, int lock_mode)
     {
         resolve_exports();

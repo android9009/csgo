@@ -33,6 +33,7 @@ SOURCES=(
     src/hook.cpp
     src/mem_internal.cpp
     src/unity_w2s.cpp
+    src/functions.cpp
     ../base/src/features/cache.cpp
     ../base/src/features/aim.cpp
     ../base/src/sdk/rust.cpp
