@@ -11,6 +11,8 @@ build/
 # артефакты маппера (генерируются из dumps.rar через tools/map_bin.py)
 dist/*.dll
 *.dll
+# zip >25 МБ в git не тащим (в репо лежит .xz-версия)
+*.zip
 
 # служебное
 __pycache__/
