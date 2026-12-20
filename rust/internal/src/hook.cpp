@@ -23,7 +23,6 @@ namespace dx11
         ID3D11DeviceContext* g_ctx = nullptr;
         ID3D11RenderTargetView* g_rtv = nullptr;
         HWND g_hwnd = nullptr;
-        bool g_menu = false;
         WNDPROC g_origWnd = nullptr;
 
         using Present_t = HRESULT(WINAPI*)(IDXGISwapChain*, UINT, UINT);
@@ -68,12 +67,12 @@ namespace dx11
         {
             if (m == WM_KEYUP && w == VK_INSERT)
             {
-                g_menu = !g_menu;
-                apply_cursor(g_menu);
+                Menu::g_open = !Menu::g_open;
+                apply_cursor(Menu::g_open);
                 return 0;
             }
 
-            if (g_menu)
+            if (Menu::g_open)
             {
                 if (ImGui_ImplWin32_WndProcHandler(h, m, w, l))
                     return 0;
@@ -152,8 +151,8 @@ namespace dx11
 
                 const ImVec2 disp = ImGui::GetIO().DisplaySize;
                 Menu::RenderEsp(ImGui::GetBackgroundDrawList(), disp.x, disp.y);
-                if (g_menu)
-                    Menu::RenderMenu(true);
+                if (Menu::g_open)
+                    Menu::RenderMenu(disp.x, disp.y);
 
                 ImGui::Render();
                 g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr);

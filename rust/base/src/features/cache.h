@@ -29,6 +29,8 @@ namespace cache
         bool is_local{ false };
         bool has_position{ false };
         bool dead{ false };
+        bool npc{ false };          // класс содержит "NPC" (ScientistNPC и т.п.)
+        std::uint64_t team{ 0 };    // BasePlayer.currentTeam (битмаска,0 = нет команды)
 
         int kind{ 0 };
         std::string prefab;

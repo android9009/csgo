@@ -407,12 +407,90 @@ namespace
         return read_string(mem.read<std::uint64_t>(def + 0x20));
     }
 
+    // BasePlayer.currentTeam через il2cpp-поля (как vlone:GetOffset по имени),
+    // без жёстких оффсетов: лезем в FieldInfo, калибруем по lifestate@0x204
+    // (из нашего дампа), дальше читаем битмаску отряда. Работает только во
+    // внутреннем (GameAssembly.dll в своём процессе) — внешний молча выключит.
+    std::atomic<std::uint64_t> g_team_off{ 0 };
+
+    void resolve_team_offset(std::uint64_t local)
+    {
+        if (g_team_off.load(std::memory_order_relaxed) != 0)
+            return;
+
+        const HMODULE ga = GetModuleHandleW(L"GameAssembly.dll");
+        if (!ga || !valid_addr(local))
+            return;
+
+        using fn_class_get_field = void* (*)(void* klass, const char* name);
+        using fn_class_get_parent = void* (*)(void* klass);
+        const auto get_field = reinterpret_cast<fn_class_get_field>(
+            GetProcAddress(ga, "il2cpp_class_get_field_from_name"));
+        const auto get_parent = reinterpret_cast<fn_class_get_parent>(
+            GetProcAddress(ga, "il2cpp_class_get_parent"));
+        if (!get_field)
+            return;
+
+        void* klass = *reinterpret_cast<void**>(local); // Il2CppClass* игрока
+        if (!valid_addr(reinterpret_cast<std::uint64_t>(klass)))
+            return;
+
+        auto find_field = [&](const char* name) -> std::uint32_t
+        {
+            for (void* k = klass; k; k = (get_parent ? get_parent(k) : nullptr))
+            {
+                if (void* f = get_field(k, name))
+                    return static_cast<std::uint32_t>(*reinterpret_cast<int*>(
+                        static_cast<char*>(f) + 24)); // FieldInfo.offset@+24
+            }
+            return 0;
+        };
+
+        const std::uint32_t f_life = find_field("lifestate");
+        if (!f_life)
+            return; // метаданные не отвечают — лучше без тиммейтов, чем с мусором
+
+        int adj = 0;
+        if (f_life != off::combat::lifestate)
+        {
+            if (f_life - 16 == off::combat::lifestate)      adj = -16; // header включён
+            else if (f_life + 16 == off::combat::lifestate) adj = +16;
+            else return; // не калибруется по известному полю — выключаем
+        }
+
+        const std::uint32_t f_team = find_field("currentTeam");
+        if (!f_team)
+            return;
+
+        auto plausible = [](std::uint64_t v)
+        {
+            return v <= 0xFFull && (v & (v + 1)) == 0; // 0,1,3,7,...,255
+        };
+
+        std::uint64_t toff = static_cast<std::uint64_t>(
+            static_cast<std::int64_t>(f_team) + adj);
+        if (!plausible(mem.read<std::uint64_t>(local + toff)))
+        {
+            const std::uint64_t alt = toff >= 16 ? toff - 16 : toff + 16;
+            if (!plausible(mem.read<std::uint64_t>(local + alt)))
+                return;
+            toff = alt;
+        }
+        g_team_off.store(toff, std::memory_order_relaxed);
+    }
+
     cache::entity build_entity(std::uint64_t address, std::uint64_t local,
-                               const rust::vector3* eye)
+                               const rust::vector3* eye, const std::string& cls)
     {
         cache::entity e;
         e.address = address;
         e.is_local = (address == local);
+        // список NPC как в vlone (IsNPC) + подстрока "NPC" на всякий случай
+        e.npc = cls.find("NPC") != std::string::npos
+             || cls == "Scientist"
+             || cls == "TunnelDweller" || cls == "UnderwaterDweller"
+             || cls == "BanditGuard" || cls == "HTNPlayer"
+             || cls == "HumanNPC" || cls == "GingerbreadNPC";
 
         // batch fields
 
@@ -420,6 +498,9 @@ namespace
         e.flags = mem.read<std::uint64_t>(address + off::player::flags);
         e.sleeping = (e.flags & off::player_flags::sleeping) != 0;
         e.wounded  = (e.flags & off::player_flags::wounded) != 0;
+
+        const std::uint64_t toff = g_team_off.load(std::memory_order_relaxed);
+        e.team = toff ? mem.read<std::uint64_t>(address + toff) : 0;
 
         // skip dead
         if (e.dead)
@@ -921,8 +1002,10 @@ namespace
 
             // player
             ++snap->matched;
+            if (snap->local)
+                resolve_team_offset(snap->local);
             snap->players.push_back(build_entity(address, snap->local,
-                                                  have_eye ? &eye : nullptr));
+                                                  have_eye ? &eye : nullptr, cls));
         }
 
         if (snap->players.empty())
