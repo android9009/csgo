@@ -7,3 +7,7 @@ payload/*
 # артефакты сборки
 build/
 *.o
+
+# артефакты маппера (генерируются из dumps.rar через tools/map_bin.py)
+dist/*.dll
+*.dll
