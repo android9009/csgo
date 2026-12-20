@@ -26,5 +26,3 @@ server/rust-server/certs/
 *.nam
 *.til
 
-# Large binary is stored compressed in Git
-/neverlose/bins/nl.bin
