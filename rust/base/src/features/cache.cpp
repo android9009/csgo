@@ -437,11 +437,21 @@ namespace
 
         auto find_field = [&](const char* name) -> std::uint32_t
         {
-            for (void* k = klass; k; k = (get_parent ? get_parent(k) : nullptr))
+            void* k = klass;
+            for (int depth = 0; k && depth < 32; ++depth)
             {
+                // защита от битого родителя/зацикливания: неправильный
+                // указчик не должен ронять поток кэша
+                if (!valid_addr(reinterpret_cast<std::uint64_t>(k)))
+                    return 0;
                 if (void* f = get_field(k, name))
+                {
+                    if (!valid_addr(reinterpret_cast<std::uint64_t>(f)))
+                        return 0;
                     return static_cast<std::uint32_t>(*reinterpret_cast<int*>(
                         static_cast<char*>(f) + 24)); // FieldInfo.offset@+24
+                }
+                k = get_parent ? get_parent(k) : nullptr;
             }
             return 0;
         };

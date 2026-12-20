@@ -53,7 +53,7 @@ namespace Menu
         bool any() const { return box || name || hp || hptext || dist; }
     };
 
-    inline EspCat g_enemy;   // враги
+    inline EspCat g_enemy{ true, true, false, false, false };   // враги (включено по умолчанию — ESP видно сразу)
     inline EspCat g_bots;    // NPC (ScientistNPC, TunnelDweller, ...)
     inline EspCat g_team;    // тиммейты (currentTeam совпал с локальным)
     inline EspCat g_sleep;   // спящие/раненые
@@ -323,12 +323,29 @@ namespace Menu
         using cache::get;
         auto snap = get();
         if (!snap || !snap->ready)
+        {
+            // статус ВСЕГДА виден: без этого невозможно понять, где всё встало
+            char sbuf[160];
+            if (!snap)
+                snprintf(sbuf, sizeof(sbuf), "esp: snapshot NONE (cache dead)");
+            else
+                snprintf(sbuf, sizeof(sbuf), "esp: not ready | %s",
+                         snap->status.empty() ? "..." : snap->status.c_str());
+            visuals::text::outlined(dl, 8.0f, 8.0f, sbuf, IM_COL32(255, 90, 90, 230));
             return;
+        }
 
         float view[16]{};
         const bool have_view = cache::read_view(view, W / H);
         if (!have_view && !unity_w2s::ready())
+        {
+            char sbuf[160];
+            snprintf(sbuf, sizeof(sbuf), "esp: NO VIEW | %s | uni=%d",
+                     snap->rv_diag.empty() ? "?" : snap->rv_diag.c_str(),
+                     unity_w2s::ready() ? 1 : 0);
+            visuals::text::outlined(dl, 8.0f, 8.0f, sbuf, IM_COL32(255, 90, 90, 230));
             return; // нет ни матрицы, ни Unity-проекции — рисовать нечем
+        }
 
         // трейсер к текущей цели аима (silent)
         if (g_aimTracer && g_aimMethod == 1 && aim::g_have_target.load() && have_view)
