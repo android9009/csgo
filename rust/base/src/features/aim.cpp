@@ -1,4 +1,4 @@
-﻿#include "aim.h"
+#include "aim.h"
 
 #include <windows.h>
 
@@ -10,7 +10,6 @@
 #include <thread>
 
 #include "cache.h"
-#include "menu/menu.h"
 #include "memory.h"
 #include "offsets.h"
 
@@ -18,6 +17,7 @@ namespace aim
 {
     std::atomic<bool> g_have_target{ false };
     std::atomic<rust::vector3> g_target{};
+    config cfg{};
 }
 
 namespace
@@ -81,9 +81,11 @@ namespace
     {
         switch (hitbox)
         {
-        case 0:  return 1.62f;
-        case 1:  return 1.15f;
-        default: return 0.55f;
+        case 0:  return 1.62f; // head
+        case 1:  return 1.15f; // neck
+        case 2:  return 1.00f; // chest
+        case 3:  return 0.75f; // stomach
+        default: return 0.55f; // pelvis
         }
     }
 
@@ -103,6 +105,19 @@ namespace
         return std::isfinite(pitch) && std::isfinite(yaw);
     }
 
+    bool project(const float* v, const rust::vector3& p, float W, float H,
+                 float& ox, float& oy)
+    {
+        const float x = v[0] * p.x + v[4] * p.y + v[8] * p.z + v[12];
+        const float y = v[1] * p.x + v[5] * p.y + v[9] * p.z + v[13];
+        const float w = v[3] * p.x + v[7] * p.y + v[11] * p.z + v[15];
+        if (w <= 0.001f)
+            return false;
+        ox = (x / w * 0.5f + 0.5f) * W;
+        oy = (0.5f - y / w * 0.5f) * H;
+        return true;
+    }
+
     float tick_dt()
     {
         static auto prev = std::chrono::steady_clock::now();
@@ -114,7 +129,7 @@ namespace
 
     float smooth_factor(float dt)
     {
-        const float smooth = std::max(1.0f, Menu::g_aimSmooth);
+        const float smooth = std::max(1.0f, aim::cfg.smooth);
         return 1.0f - std::exp(-dt * (60.0f / smooth));
     }
 
@@ -331,18 +346,27 @@ namespace
         const float cx = w * 0.5f;
         const float cy = h * 0.5f;
 
-        const bool silent_mode = (Menu::g_aimMethod == 1);
-        const float fov = std::max(0.0f, silent_mode ? Menu::g_silentFov : Menu::g_aimFov);
-        const float offset = hitbox_offset(Menu::g_aimHitbox);
+        const bool silent_mode = (aim::cfg.method == 1);
+        const float fov = std::max(0.0f, silent_mode ? aim::cfg.silentFov : aim::cfg.fov);
+        const float offset = hitbox_offset(aim::cfg.hitbox);
 
         const cache::entity* best = nullptr;
         rust::vector3 best_point{};
-        ImVec2 best_screen{};
         float best_dist = fov;
 
         for (const cache::entity& e : snap.players)
         {
-            if (e.is_local || !e.has_position || e.sleeping || e.wounded || e.dead)
+            if (e.is_local || !e.has_position || e.dead)
+                continue;
+
+            if (e.sleeping && aim::cfg.ignoreSleep)
+                continue;
+            if (e.wounded && aim::cfg.ignoreWounded)
+                continue;
+            if (e.npc && aim::cfg.ignoreNpc)
+                continue;
+            if (aim::cfg.ignoreTeam && snap.local_entity.team && e.team
+                && e.team == snap.local_entity.team)
                 continue;
 
             if (e.max_health > 0.0f && e.health <= 0.0f)
@@ -350,19 +374,18 @@ namespace
 
             const rust::vector3 point{ e.position.x, e.position.y + offset, e.position.z };
 
-            ImVec2 screen{};
-            if (!Menu::world_to_screen(view, point, w, h, screen))
+            float sx = 0.0f, sy = 0.0f;
+            if (!project(view, point, w, h, sx, sy))
                 continue;
 
-            const float dx = screen.x - cx;
-            const float dy = screen.y - cy;
+            const float dx = sx - cx;
+            const float dy = sy - cy;
             const float dist = std::sqrt(dx * dx + dy * dy);
             if (!(dist <= best_dist))
                 continue;
 
             best = &e;
             best_point = point;
-            best_screen = screen;
             best_dist = dist;
         }
 
@@ -375,7 +398,7 @@ namespace
             return;
         }
 
-        if (Menu::g_aimMethod == 1)
+        if (aim::cfg.method == 1)
             apply_silent(local, best_point, eye);
         else
             apply_memory(local, best_point, eye, dt);
@@ -388,9 +411,9 @@ namespace
         while (g_running.load(std::memory_order_relaxed))
         {
             const bool focused = cache::game_focused();
-            const bool active = Menu::g_aimEnabled
+            const bool active = aim::cfg.enabled
                 && focused
-                && mode_active(Menu::g_aimKeyMode, Menu::g_aimKeyVk, focused);
+                && mode_active(aim::cfg.keyMode, aim::cfg.key, focused);
 
             if (active)
             {

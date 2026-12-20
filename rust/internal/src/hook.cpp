@@ -181,6 +181,7 @@ namespace dx11
 
         mem.attach(L"RustClient.exe");
         cache::start(); // поток кэша: сущности, позиции, view (как во внешнем)
+        aim::start();   // рабочий поток аима (memory/silent, cfg из меню)
 
         WNDCLASSEXW wc{ sizeof(wc) };
         wc.style = CS_CLASSDC;

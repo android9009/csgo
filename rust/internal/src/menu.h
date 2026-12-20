@@ -11,6 +11,7 @@
 #include "../../base/src/features/visuals/health.h"
 #include "../../base/src/features/visuals/name.h"
 #include "../../base/src/sdk/resources.h"
+#include "../../base/src/features/aim.h"
 #include "unity_w2s.h"
 
 namespace Menu
@@ -69,7 +70,7 @@ namespace Menu
     inline bool  g_aimTracer = false;
     inline float g_aimSmooth = 6.f;
     inline int   g_aimKey = 0;
-    inline int   g_aimKeyMode = 1;
+    inline int   g_aimKeyMode = 2;
     // игнор-флаги целей (vlone Combat.Settings)
     inline bool  g_aimIgnoreSleep = true;
     inline bool  g_aimIgnoreTeam = true;
@@ -284,9 +285,41 @@ namespace Menu
         }
     }
 
+    // синк настроек аима в общий конфиг рабочего потока aim (читает aim::cfg)
+    inline void SyncAimCfg()
+    {
+        aim::cfg.enabled = g_aimEnabled;
+        aim::cfg.method = g_aimMethod;
+        aim::cfg.hitbox = g_aimHitbox;
+        aim::cfg.fov = g_aimFov;
+        aim::cfg.silentFov = g_aimSilentFov;
+        aim::cfg.smooth = g_aimSmooth;
+        aim::cfg.key = g_aimKey;
+        aim::cfg.keyMode = g_aimKeyMode;
+        aim::cfg.ignoreSleep = g_aimIgnoreSleep;
+        aim::cfg.ignoreWounded = g_aimIgnoreWounded;
+        aim::cfg.ignoreTeam = g_aimIgnoreTeam;
+        aim::cfg.ignoreNpc = g_aimIgnoreNpc;
+    }
+
     // ---------- ESP: главный кадр ----------
     inline void RenderEsp(ImDrawList* dl, float W, float H)
     {
+        SyncAimCfg();
+
+        // FOV-круги аима — рисуем всегда, даже без view-матрицы
+        const ImVec2 centre(W * 0.5f, H * 0.5f);
+        if (g_aimShowFov && g_aimFov > 0.0f)
+        {
+            dl->AddCircle(centre, g_aimFov, IM_COL32(255, 255, 255, 90), 64, 1.0f);
+            dl->AddCircle(centre, g_aimFov + 1.0f, IM_COL32(0, 0, 0, 120), 64, 1.0f);
+        }
+        if (g_aimShowSilent && g_aimSilentFov > 0.0f)
+        {
+            dl->AddCircle(centre, g_aimSilentFov, IM_COL32(255, 90, 90, 70), 96, 1.0f);
+            dl->AddCircle(centre, g_aimSilentFov + 1.0f, IM_COL32(0, 0, 0, 120), 96, 1.0f);
+        }
+
         using cache::get;
         auto snap = get();
         if (!snap || !snap->ready)
@@ -296,6 +329,17 @@ namespace Menu
         const bool have_view = cache::read_view(view, W / H);
         if (!have_view && !unity_w2s::ready())
             return; // нет ни матрицы, ни Unity-проекции — рисовать нечем
+
+        // трейсер к текущей цели аима (silent)
+        if (g_aimTracer && g_aimMethod == 1 && aim::g_have_target.load() && have_view)
+        {
+            ImVec2 s{};
+            if (world_to_screen(view, aim::g_target.load(), W, H, s))
+            {
+                dl->AddLine(ImVec2(W * 0.5f, H * 0.5f), s, IM_COL32(255, 90, 90, 140), 1.0f);
+                dl->AddCircle(s, 5.0f, IM_COL32(255, 90, 90, 200), 12, 1.0f);
+            }
+        }
 
         // диагностическая строка: источник проекции (uni/mtx), view-цепочка,
         // доля игроков в кадре и сколько руд в кадре/всего
@@ -534,9 +578,9 @@ namespace Menu
                 {
                     ImGui::SliderFloat("Smoothness", &g_aimSmooth, 1.f, 20.f, "%.1f");
                     DrawHotkey("Aim Key", 0, &g_aimKey);
-                    const char* modes[] = { "Hold", "Toggle" };
+                    const char* modes[] = { "Toggle", "Hold", "Always", "Off" };
                     ImGui::SetNextItemWidth(120);
-                    ImGui::Combo("Key Mode", &g_aimKeyMode, modes, 2);
+                    ImGui::Combo("Key Mode", &g_aimKeyMode, modes, 4);
                     ImGui::EndTabItem();
                 }
                 if (ImGui::BeginTabItem("Other"))

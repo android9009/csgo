@@ -281,6 +281,16 @@ namespace Menu {
         if (!dl || !cache::game_focused())
             return;
 
+        // синк настроек аима в общий конфиг рабочего потока aim
+        aim::cfg.enabled = g_aimEnabled;
+        aim::cfg.method = g_aimMethod;
+        aim::cfg.hitbox = g_aimHitbox;
+        aim::cfg.fov = g_aimFov;
+        aim::cfg.silentFov = g_silentFov;
+        aim::cfg.smooth = g_aimSmooth;
+        aim::cfg.key = g_aimKeyVk;
+        aim::cfg.keyMode = g_aimKeyMode;
+
         if (g_aimShowFov && g_aimFov > 0.0f)
         {
             const ImVec2 centre((float)sw * 0.5f, (float)sh * 0.5f);

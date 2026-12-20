@@ -34,6 +34,7 @@ SOURCES=(
     src/mem_internal.cpp
     src/unity_w2s.cpp
     ../base/src/features/cache.cpp
+    ../base/src/features/aim.cpp
     ../base/src/sdk/rust.cpp
     $IMGUI/imgui.cpp
     $IMGUI/imgui_draw.cpp
