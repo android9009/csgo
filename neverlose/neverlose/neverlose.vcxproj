@@ -43,18 +43,6 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
-  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
-    <RustServerProfile>debug</RustServerProfile>
-    <RustServerBuildArgs></RustServerBuildArgs>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)'=='Release'">
-    <RustServerProfile>release</RustServerProfile>
-    <RustServerBuildArgs>--release</RustServerBuildArgs>
-  </PropertyGroup>
-  <PropertyGroup>
-    <RustServerTarget>i686-pc-windows-msvc</RustServerTarget>
-    <RustServerLibrary>$(SolutionDir)server\rust-server\target\$(RustServerTarget)\$(RustServerProfile)\neverlose_server.lib</RustServerLibrary>
-  </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
@@ -69,8 +57,8 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>$(RustServerLibrary);ntdll.lib;detours.lib;advapi32.lib;bcrypt.lib;cfgmgr32.lib;crypt32.lib;iphlpapi.lib;kernel32.lib;mswsock.lib;ole32.lib;secur32.lib;userenv.lib;ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(SolutionDir)server\rust-server\target\$(RustServerTarget)\$(RustServerProfile);$(SolutionDir)detours\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>ntdll.lib;detours.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)detours\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -92,8 +80,8 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>false</GenerateDebugInformation>
-      <AdditionalDependencies>$(RustServerLibrary);ntdll.lib;detours.lib;advapi32.lib;bcrypt.lib;cfgmgr32.lib;crypt32.lib;iphlpapi.lib;kernel32.lib;mswsock.lib;ole32.lib;secur32.lib;userenv.lib;ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(SolutionDir)server\rust-server\target\$(RustServerTarget)\$(RustServerProfile);$(SolutionDir)detours\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>ntdll.lib;detours.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)detours\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -104,7 +92,6 @@
     <ClCompile Include="profile_avatar.cpp">
       <ExceptionHandling>Sync</ExceptionHandling>
     </ClCompile>
-    <ClCompile Include="embedded_server.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="client_patches.cpp" />
     <ClCompile Include="voice_codec_patch.cpp" />
@@ -140,11 +127,9 @@
     <ClInclude Include="ragebot_controls.h" />
     <ClInclude Include="ragebot_shots.h" />
     <ClInclude Include="ragebot_misses.h" />
-    <ClInclude Include="ragebot_backtrack.h" />
     <ClInclude Include="ragebot_diagnostics.h" />
     <ClInclude Include="nl_ui.h" />
     <ClInclude Include="profile_avatar.h" />
-    <ClInclude Include="embedded_server.h" />
     <ClInclude Include="watermark_editor.h" />
     <ClInclude Include="branding_ui.inl" />
     <ClInclude Include="internal_fixes.h" />
@@ -164,11 +149,6 @@
   <ItemGroup>
     <None Include="bins\nl.bin" />
   </ItemGroup>
-  <Target Name="BuildRustServerLibrary" BeforeTargets="Link" Condition="'$(Platform)'=='Win32'">
-    <Error Condition="!Exists('$(SolutionDir)server\rust-server\Cargo.toml')" Text="The Rust server crate was not found at $(SolutionDir)server\rust-server." />
-    <Exec Command="cargo build --lib --locked --target $(RustServerTarget) $(RustServerBuildArgs)" WorkingDirectory="$(SolutionDir)server\rust-server" />
-    <Error Condition="!Exists('$(RustServerLibrary)')" Text="Cargo completed without producing $(RustServerLibrary). Ensure the i686-pc-windows-msvc Rust target is installed." />
-  </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

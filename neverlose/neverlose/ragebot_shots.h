@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <cstring>
 #include "ragebot_controls.h"
-#include "ragebot_backtrack.h"
 #include "ragebot_diagnostics.h"
 
 // Changes the native target's transient settings, never its saved menu nodes.

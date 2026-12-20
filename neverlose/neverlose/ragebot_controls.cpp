@@ -21,17 +21,6 @@ namespace ragebot_controls
         constexpr uint32_t IgnoreMinDamageTooltipHash = nl_menu::Hash("femboylose_ragebot_direct_shot_ignore_min_damage_desc");
         constexpr uint32_t ForceHash = nl_menu::Hash("femboylose_ragebot_force_shot");
         constexpr uint32_t ForceTooltipHash = nl_menu::Hash("femboylose_ragebot_force_shot_desc");
-        constexpr uint32_t AimbotHash = nl_menu::Hash("aimbot");
-        constexpr uint32_t LegitbotHash = nl_menu::Hash("legitbot");
-        constexpr uint32_t PatchesHash = nl_menu::Hash("femboylose_patches");
-        constexpr uint32_t PatchesGroupHash = nl_menu::Hash("femboylose_patches_options");
-        constexpr uint32_t BacktrackFixHash = nl_menu::Hash("femboylose_patches_backtrack_fix");
-        constexpr uint32_t BacktrackFixTooltipHash = nl_menu::Hash("femboylose_patches_backtrack_fix_desc");
-        constexpr uint32_t BacktrackCustomFallbackHash = nl_menu::Hash("femboylose_patches_backtrack_custom_fallback");
-        constexpr uint32_t BacktrackCustomFallbackTooltipHash = nl_menu::Hash("femboylose_patches_backtrack_custom_fallback_desc");
-        // Exact subobjects recovered from this image's Sidebar constructor.
-        constexpr size_t AimbotOffset = 200;
-        constexpr size_t LegitbotOffset = 97648;
         constexpr uint8_t ConstructorGuard[] = {0x55,0x89,0xE5,0x53,0x57};
         constexpr uint8_t DestructorGuard[] = {0x55,0x53,0x57,0x56,0x89,0xCE};
         constexpr uint8_t LocalizationGuard[] = {0x57,0x56,0x89,0xCE,0x51};
@@ -50,14 +39,6 @@ namespace ragebot_controls
         struct RootControls
         {
             nl_menu::Node* root = nullptr;
-            nl_menu::Node* aimbot = nullptr;
-            nl_menu::Node* legitbot = nullptr;
-            nl_menu::Node* legitbot_next = nullptr;
-            nl_menu::Node* patches_tab = nullptr;
-            nl_menu::Node* patches_group = nullptr;
-            bool legitbot_hidden = false;
-            nl_controls::OwnedBool backtrack_fix;
-            nl_controls::OwnedBool backtrack_custom_fallback;
             nl_controls::OwnedBool direct;
             nl_controls::OwnedBool ignore_min_damage;
             // Accuracy has 16 native weapon panes. These stateless rows draw
@@ -147,129 +128,6 @@ namespace ragebot_controls
             // serialize a view to preserve native keybind metadata, but loads
             // and resets of another weapon pane must not change shared state.
         }
-        bool InsertChildBefore(nl_menu::Node* parent, nl_menu::Node* child, nl_menu::Node* before)
-        {
-            if (!parent || !child) return false;
-            if (nl_menu::Contains(parent, child))
-            {
-                child->parent = parent;
-                return true;
-            }
-            const size_t count = nl_menu::ChildCount(parent);
-            if (!parent->children_begin || !parent->children_end || !parent->children_capacity
-                || parent->children_end >= parent->children_capacity)
-                return false;
-
-            size_t insertion = count;
-            if (before)
-                for (size_t i = 0; i < count; ++i)
-                    if (parent->children_begin[i] == before)
-                    {
-                        insertion = i;
-                        break;
-                    }
-            for (size_t i = count; i > insertion; --i)
-                parent->children_begin[i] = parent->children_begin[i - 1];
-            parent->children_begin[insertion] = child;
-            ++parent->children_end;
-            child->parent = parent;
-            return true;
-        }
-        void RestorePatchesTab(RootControls* owned)
-        {
-            if (!owned) return;
-            if (owned->patches_tab)
-            {
-                nl_menu::Destroy(owned->patches_tab);
-                owned->patches_tab = nullptr;
-            }
-            owned->patches_group = nullptr;
-            if (owned->legitbot_hidden)
-            {
-                if (!InsertChildBefore(owned->aimbot, owned->legitbot, owned->legitbot_next))
-                {
-                    ragebot_diagnostics::Log("Patches teardown root=%p could not restore native Legitbot node=%p",
-                        static_cast<void*>(owned->root), static_cast<void*>(owned->legitbot));
-                    return;
-                }
-                owned->legitbot_hidden = false;
-                ragebot_diagnostics::Log("Patches teardown root=%p restored native Legitbot at its original position",
-                    static_cast<void*>(owned->root));
-            }
-            owned->aimbot = nullptr;
-            owned->legitbot = nullptr;
-            owned->legitbot_next = nullptr;
-        }
-        bool InstallPatchesTab(RootControls* owned)
-        {
-            if (!owned || !owned->root) return false;
-            auto* bytes = reinterpret_cast<uint8_t*>(owned->root);
-            auto* aimbot = nl_menu::FindChild(owned->root, AimbotHash);
-            auto* expected_aimbot = reinterpret_cast<nl_menu::Node*>(bytes + AimbotOffset);
-            auto* expected_legitbot = reinterpret_cast<nl_menu::Node*>(bytes + LegitbotOffset);
-            auto* legitbot = aimbot ? nl_menu::FindChild(aimbot, LegitbotHash) : nullptr;
-            if (!aimbot || aimbot != expected_aimbot || aimbot->hash != AimbotHash
-                || aimbot->parent != owned->root || !legitbot || legitbot != expected_legitbot
-                || legitbot->hash != LegitbotHash || legitbot->parent != aimbot
-                || !nl_menu::Contains(aimbot, legitbot)
-                || nl_menu::FindChild(aimbot, PatchesHash))
-            {
-                ragebot_diagnostics::Log("Patches registration root=%p rejected: native Aimbot/Legitbot layout mismatch",
-                    static_cast<void*>(owned->root));
-                return false;
-            }
-
-            nl_menu::Node* next = nullptr;
-            const size_t count = nl_menu::ChildCount(aimbot);
-            for (size_t i = 0; i < count; ++i)
-                if (aimbot->children_begin[i] == legitbot)
-                {
-                    if (i + 1 < count) next = aimbot->children_begin[i + 1];
-                    break;
-                }
-            owned->aimbot = aimbot;
-            owned->legitbot = legitbot;
-            owned->legitbot_next = next;
-
-            auto* patches = nl_menu::CreateTab(aimbot, PatchesHash);
-            if (!patches)
-            {
-                ragebot_diagnostics::Log("Patches registration root=%p failed: native tab creation",
-                    static_cast<void*>(owned->root));
-                return false;
-            }
-            owned->patches_tab = patches;
-            owned->patches_group = nl_menu::CreateGroup(patches, PatchesGroupHash, 0);
-            if (!owned->patches_group)
-            {
-                ragebot_diagnostics::Log("Patches registration root=%p failed: content group creation",
-                    static_cast<void*>(owned->root));
-                RestorePatchesTab(owned);
-                return false;
-            }
-
-            // Legitbot is an inline native sidebar subobject. Detach it only
-            // from the visible Aimbot child list; retain it intact and restore
-            // it before the original Sidebar destructor runs.
-            owned->legitbot_hidden = true;
-            if (!nl_menu::RemoveChild(aimbot, legitbot))
-            {
-                ragebot_diagnostics::Log("Patches registration root=%p failed: could not detach Legitbot navigation",
-                    static_cast<void*>(owned->root));
-                RestorePatchesTab(owned);
-                return false;
-            }
-            if (next && !nl_menu::MoveBefore(aimbot, patches, next))
-            {
-                ragebot_diagnostics::Log("Patches registration root=%p failed: could not preserve tab position",
-                    static_cast<void*>(owned->root));
-                RestorePatchesTab(owned);
-                return false;
-            }
-            ragebot_diagnostics::Log("Patches registered root=%p: Legitbot hidden, Patches occupies its navigation position",
-                static_cast<void*>(owned->root));
-            return true;
-        }
         void ReleaseUnlocked(nl_menu::Node* root)
         {
             for (auto** slot = &roots; *slot; slot = &(*slot)->next)
@@ -279,11 +137,8 @@ namespace ragebot_controls
                 *slot = owned->next;
                 for (auto* view : owned->direct_views) nl_menu::Destroy(view);
                 for (auto& setting : owned->force) nl_controls::DestroyBool(setting);
-                nl_controls::DestroyBool(owned->backtrack_custom_fallback);
-                nl_controls::DestroyBool(owned->backtrack_fix);
                 nl_controls::DestroyBool(owned->ignore_min_damage);
                 nl_controls::DestroyBool(owned->direct);
-                RestorePatchesTab(owned);
                 delete owned;
                 return;
             }
@@ -345,32 +200,6 @@ namespace ragebot_controls
             owned->root = root;
             owned->next = roots;
             roots = owned;
-            if (!InstallPatchesTab(owned))
-            {
-                ragebot_diagnostics::Log("Controls registration root=%p failed: Patches page replacement",
-                    static_cast<void*>(root));
-                ReleaseUnlocked(root);
-                return false;
-            }
-            owned->backtrack_fix = nl_controls::CreateBool(owned->patches_group,
-                BacktrackFixHash, BacktrackFixTooltipHash);
-            if (!owned->backtrack_fix)
-            {
-                ragebot_diagnostics::Log("Controls registration root=%p failed: Backtrack Fix creation",
-                    static_cast<void*>(root));
-                ReleaseUnlocked(root);
-                return false;
-            }
-            owned->backtrack_custom_fallback = nl_controls::CreateBool(
-                owned->backtrack_fix.AsNode(), BacktrackCustomFallbackHash,
-                BacktrackCustomFallbackTooltipHash);
-            if (!owned->backtrack_custom_fallback)
-            {
-                ragebot_diagnostics::Log("Controls registration root=%p failed: Custom Fallback creation",
-                    static_cast<void*>(root));
-                ReleaseUnlocked(root);
-                return false;
-            }
             owned->direct = nl_controls::CreateBool(accuracy[0], DirectHash, DirectTooltipHash);
             if (owned->direct)
                 owned->ignore_min_damage = nl_controls::CreateBool(owned->direct.AsNode(),
@@ -409,7 +238,7 @@ namespace ragebot_controls
                 }
             }
             owned->complete = true;
-            ragebot_diagnostics::Log("Controls registered root=%p: 20 native settings, 15 Direct Shot views, published=%d",
+            ragebot_diagnostics::Log("Controls registered root=%p: 18 native settings, 15 Direct Shot views, published=%d",
                 static_cast<void*>(root), PublishedUnlocked() == owned);
             return true;
         }
@@ -452,14 +281,6 @@ namespace ragebot_controls
             case DirectHash: return "Direct Shot";
             case IgnoreMinDamageHash: return "Ignore Min. Damage";
             case ForceHash: return "Force Shot";
-            case PatchesHash: return "Patches";
-            case PatchesGroupHash: return "Patch options";
-            case BacktrackFixHash: return "Backtrack Fix";
-            case BacktrackFixTooltipHash:
-                return "Prefer a stable eligible historical record. Enable Custom Fallback below to let the custom selector replace the native choice more broadly. Experimental; target signatures and record layout are not verified. Does not change shot settings.";
-            case BacktrackCustomFallbackHash: return "Custom Fallback";
-            case BacktrackCustomFallbackTooltipHash:
-                return "Use the custom history walk as the primary selection: attempt to replace the native choice with its oldest eligible record, even outside the origin/yaw stability window or when the current record fails its expected check. Candidates still must pass native valid/expiry, flag, chronology and ring-window guards; expired records are not forced. Experimental; target layout is not verified.";
             case DirectTooltipHash:
                 return "Uses every hitbox and maximum multipoint with native backtrack. Bypasses Hit Chance, Delay Shot, forced safety and body aim. Keeps minimum damage unless Ignore Min. Damage is enabled.";
             case IgnoreMinDamageTooltipHash:
@@ -523,22 +344,6 @@ namespace ragebot_controls
         AcquireSRWLockShared(&detail::lifetime_lock);
         const auto* owned = detail::PublishedUnlocked();
         const bool value = owned && nl_controls::Value(owned->force[weapon_context].value);
-        ReleaseSRWLockShared(&detail::lifetime_lock);
-        return value;
-    }
-    bool BacktrackFix()
-    {
-        AcquireSRWLockShared(&detail::lifetime_lock);
-        const auto* owned = detail::PublishedUnlocked();
-        const bool value = owned && nl_controls::Value(owned->backtrack_fix.value);
-        ReleaseSRWLockShared(&detail::lifetime_lock);
-        return value;
-    }
-    bool BacktrackCustomFallback()
-    {
-        AcquireSRWLockShared(&detail::lifetime_lock);
-        const auto* owned = detail::PublishedUnlocked();
-        const bool value = owned && nl_controls::Value(owned->backtrack_custom_fallback.value);
         ReleaseSRWLockShared(&detail::lifetime_lock);
         return value;
     }
