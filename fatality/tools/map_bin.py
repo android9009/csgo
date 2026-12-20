@@ -205,16 +205,16 @@ def main():
         chunk = d[r['off']:r['off'] + min(r['span'], 0x200000)]
         if b'fatality.win' in chunk:
             hint = ' <== fatality'
-            if pe and not pe.get('pe32'):
-                print(' [%d] va=%#x off=%#x span=%#x flags=%d  '
-                      'PE32+ entry=%#x base=%#x img=%d nsec=%d%s'
-                      % (i, r['va'], r['off'], r['span'], r['flags'],
-                         pe['entry'], pe['image_base'], pe['size_of_image'],
-                         pe['nsec'], hint))
-            else:
-                print(' [%d] va=%#x off=%#x span=%#x flags=%d  %s%s'
-                      % (i, r['va'], r['off'], r['span'], r['flags'],
-                         'PE32' if pe else 'нет PE', hint))
+        if pe and not pe.get('pe32'):
+            print(' [%d] va=%#x off=%#x span=%#x flags=%d  '
+                  'PE32+ entry=%#x base=%#x img=%d nsec=%d%s'
+                  % (i, r['va'], r['off'], r['span'], r['flags'],
+                     pe['entry'], pe['image_base'], pe['size_of_image'],
+                     pe['nsec'], hint))
+        else:
+            print(' [%d] va=%#x off=%#x span=%#x flags=%d  %s%s'
+                  % (i, r['va'], r['off'], r['span'], r['flags'],
+                     'PE32' if pe else 'нет PE', hint))
     if args.list:
         return
 
