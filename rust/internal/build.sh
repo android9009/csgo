@@ -25,11 +25,15 @@ printf '#pragma once\n#include <tlhelp32.h>\n'   > build/wincase/TlHelp32.h
 printf '#pragma once\n#include <shlobj.h>\n'     > build/wincase/ShlObj.h
 
 FLAGS=(-std=c++20 -O2 -fexceptions -DUNICODE -D_UNICODE
-       -Ibuild/wincase -Isrc -I../base/src/menu)
+       -Ibuild/wincase -Isrc -I../base/src -I../base/src/core
+       -I../base/src/sdk -I../base/src/features -I../base/src/menu)
 
 SOURCES=(
     src/dllmain.cpp
     src/hook.cpp
+    src/mem_internal.cpp
+    ../base/src/features/cache.cpp
+    ../base/src/sdk/rust.cpp
     $IMGUI/imgui.cpp
     $IMGUI/imgui_draw.cpp
     $IMGUI/imgui_tables.cpp

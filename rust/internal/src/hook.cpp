@@ -9,6 +9,9 @@
 #include "imgui/imgui_impl_dx11.h"
 #include "imgui/imgui_impl_win32.h"
 #include "menu.h"
+#include "resources/font.h"
+#include "features/cache.h"
+#include "memory.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -108,19 +111,23 @@ namespace dx11
                 ImGui::CreateContext();
                 ImGui_ImplWin32_Init(g_hwnd);
                 ImGui_ImplDX11_Init(g_dev, g_ctx);
+                LoadVisualFonts();   // шрифты как во внешнем меню (Verdana + кириллица)
                 Menu::ApplyTheme();
 
                 if (g_hwnd)
                     g_origWnd = (WNDPROC)SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, (LONG_PTR)wnd_proc);
             }
 
-            if (g_menu && g_rtv)
+            if (g_rtv)
             {
                 ImGui_ImplDX11_NewFrame();
                 ImGui_ImplWin32_NewFrame();
                 ImGui::NewFrame();
 
-                Menu::RenderMenu(true);
+                const ImVec2 disp = ImGui::GetIO().DisplaySize;
+                Menu::RenderEsp(ImGui::GetBackgroundDrawList(), disp.x, disp.y);
+                if (g_menu)
+                    Menu::RenderMenu(true);
 
                 ImGui::Render();
                 g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr);
@@ -143,6 +150,13 @@ namespace dx11
 
     void install()
     {
+        // ждём GameAssembly (инжект может прийти до полной загрузки)
+        for (int i = 0; i < 150 && !GetModuleHandleW(L"GameAssembly.dll"); ++i)
+            Sleep(100);
+
+        mem.attach(L"RustClient.exe");
+        cache::start(); // поток кэша: сущности, позиции, view (как во внешнем)
+
         WNDCLASSEXW wc{ sizeof(wc) };
         wc.style = CS_CLASSDC;
         wc.lpfnWndProc = DefWindowProcW;

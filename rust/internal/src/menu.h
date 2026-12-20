@@ -7,12 +7,20 @@
 #include <shlobj.h>
 #include <cstdio>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
 #include <fstream>
 #include <filesystem>
 #include <algorithm>
+
+// ESP: кэш сущностей + визуал из внешнего чита (общие исходники rust/base)
+#include "features/cache.h"
+#include "features/visuals/box.h"
+#include "features/visuals/health.h"
+#include "features/visuals/name.h"
+#include "sdk/resources.h"
 
 namespace Menu
 {
@@ -565,5 +573,190 @@ namespace Menu
 
         ImGui::EndChild();
         ImGui::End();
+    }
+
+    // ---- ESP (порт RenderOverlays из внешнего меню) ----
+    inline bool world_to_screen(const float* m, const rust::vector3& p,
+                                float w, float h, ImVec2& out)
+    {
+        const float cx = m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12];
+        const float cy = m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13];
+        const float cw = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15];
+
+        if (!(cw > 1.0e-4f))
+            return false;
+
+        const float inv = 1.0f / cw;
+        out.x = w * 0.5f * (1.0f + cx * inv);
+        out.y = h * 0.5f * (1.0f - cy * inv);
+
+        return std::isfinite(out.x) && std::isfinite(out.y);
+    }
+
+    inline bool any_res_on()
+    {
+        for (int k = 1; k < resources::kind_count; ++k)
+            if (g_resOn[k]) return true;
+        return false;
+    }
+
+    inline void RenderEsp(ImDrawList* dl, float W, float H)
+    {
+        if (!dl || !(g_boxEsp || any_res_on()))
+            return;
+
+        float view[16]{};
+        if (!cache::read_view(view, W / H))
+            return;
+
+        const auto snap = cache::get();
+        if (!snap || !snap->ready)
+            return;
+
+        if (g_boxEsp)
+        {
+            for (const cache::entity& e : snap->players)
+            {
+                if (e.is_local || !e.has_position || e.dead)
+                    continue;
+                const rust::vector3 head = e.head.sane()
+                    ? e.head
+                    : rust::vector3{ e.position.x, e.position.y + 1.8f, e.position.z };
+
+                const rust::vector3 feet = e.pelvis.sane()
+                    ? rust::vector3{ e.pelvis.x, e.pelvis.y - 0.95f, e.pelvis.z }
+                    : e.position;
+
+                const float height = head.y - feet.y;
+                if (!(height > 0.2f && height < 3.0f))
+                    continue;
+
+                const float half = height * 0.24f;
+                const float top_y = head.y - 0.06f;
+                const float bot_y = feet.y + 0.06f;
+
+                ImVec2 mn(1.0e9f, 1.0e9f), mx(-1.0e9f, -1.0e9f);
+                bool ok = true;
+
+                for (int i = 0; i < 8 && ok; ++i)
+                {
+                    const rust::vector3 corner{
+                        head.x + ((i & 1) ? half : -half),
+                        (i & 2) ? top_y : bot_y,
+                        head.z + ((i & 4) ? half : -half) };
+
+                    ImVec2 s{};
+                    if (!world_to_screen(view, corner, W, H, s))
+                    {
+                        ok = false;
+                        break;
+                    }
+
+                    mn.x = s.x < mn.x ? s.x : mn.x;
+                    mn.y = s.y < mn.y ? s.y : mn.y;
+                    mx.x = s.x > mx.x ? s.x : mx.x;
+                    mx.y = s.y > mx.y ? s.y : mx.y;
+                }
+
+                if (!ok)
+                    continue;
+
+                const float bw = mx.x - mn.x;
+                const float bh = mx.y - mn.y;
+
+                if (bw < 2.0f || bh < 2.0f)
+                    continue;
+                if (bw > W * 1.5f || bh > H * 1.5f)
+                    continue;
+                if (mx.x < 0.0f || mx.y < 0.0f || mn.x > W || mn.y > H)
+                    continue;
+
+                if (g_boxStyle == 1)
+                    visuals::box::draw_corner(dl, mn.x, mn.y, mx.x, mx.y, g_espBoxColor, true);
+                else
+                    visuals::box::draw(dl, mn.x, mn.y, mx.x, mx.y, g_espBoxColor, true);
+
+                if (g_espHealth)
+                {
+                    visuals::health::draw(dl, mn.x, mn.y, mx.x, mx.y,
+                                          e.health, e.max_health > 0.01f ? e.max_health : 100.0f, true,
+                                          IM_COL32(0, 0, 0, 255), g_healthStyle == 0, true, 1.0f,
+                                          g_healthStyle == 1 ? g_espHealthColor : 0);
+
+                    if (g_espHealthText)
+                    {
+                        char hp_buf[16];
+                        snprintf(hp_buf, sizeof(hp_buf), "%.0f", e.health);
+                        ImFont* hf = visuals::text::font();
+                        float fs = visuals::text::size();
+                        if (hf)
+                        {
+                            const ImVec2 ts = hf->CalcTextSizeA(fs, FLT_MAX, 0.0f, hp_buf);
+                            const float tx = (mn.x + mx.x) * 0.5f - ts.x * 0.5f;
+                            const float ty = (mn.y + mx.y) * 0.5f - ts.y * 0.5f;
+                            visuals::text::outlined(dl, tx, ty, hp_buf, g_espHealthColor);
+                        }
+                    }
+                }
+
+                if (g_espName && !e.name.empty())
+                    visuals::text::above(dl, mn.x, mn.y, mx.x, e.name, g_espNameColor);
+
+                if (g_espDistance)
+                {
+                    char dist_buf[32];
+                    snprintf(dist_buf, sizeof(dist_buf), "%.0fm", e.distance);
+                    visuals::text::below(dl, mn.x, mx.y, mx.x, dist_buf, g_espDistanceColor);
+                }
+            }
+        }
+
+        if (any_res_on())
+        {
+            int drawn = 0;
+            for (const cache::entity& o : snap->ores)
+            {
+                ImVec2 sp{};
+                if (o.has_position && world_to_screen(view, o.position, W, H, sp)) ++drawn;
+            }
+            cache::ore_visible.store(drawn);
+
+            const rust::vector3 from = snap->local_entity.has_position
+                ? snap->local_entity.position
+                : rust::vector3{};
+
+            for (const cache::entity& o : snap->ores)
+            {
+                if (!o.has_position)
+                    continue;
+                if (o.kind <= 0 || o.kind >= resources::kind_count || !g_resOn[o.kind])
+                    continue;
+
+                ImVec2 s{};
+                if (!world_to_screen(view, o.position, W, H, s))
+                    continue;
+                if (s.x < -32.0f || s.y < -32.0f || s.x > W + 32.0f || s.y > H + 32.0f)
+                    continue;
+
+                float dist = 0.0f;
+                if (from.sane())
+                {
+                    const float dx = o.position.x - from.x;
+                    const float dy = o.position.y - from.y;
+                    const float dz = o.position.z - from.z;
+                    dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+                }
+
+                const ImU32 col = g_resColor[o.kind];
+                dl->AddCircleFilled(ImVec2(s.x, s.y - 12.0f), 4.0f, col);
+
+                if (g_oreLabels)
+                {
+                    char buf[56];
+                    snprintf(buf, sizeof(buf), "%s %.0fm", resources::name((resources::kind)o.kind), dist);
+                    visuals::text::below(dl, s.x - 40.0f, s.y + 1.0f, s.x + 40.0f, buf, col);
+                }
+            }
+        }
     }
 }
