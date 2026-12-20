@@ -14,3 +14,4 @@ dist/*.dll
 
 # служебное
 __pycache__/
+*.pdb
