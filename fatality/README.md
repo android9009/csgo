@@ -8,11 +8,13 @@ Python-референс `tools/map_bin.py` (вывод байт-в-байт со
 
 | Путь | Что |
 |---|---|
-| `mapper/` | исходники маппера (C++17): `src/`, `CMakeLists.txt`, README со сборкой через `mapper.sln` |
-| `tools/map_bin.py` | референс-версия на Python — та же логика, тот же байтовый выход |
-| `dumps.rar` | юзерский дамп (tracked); распаковать → `cs2_658397.bin` |
-| `dist/` | `fatality.dll` (регион 5), `mapper.exe` (win64), `stub_r1.dll` |
-| `payload/`, `src/` | зарезервировано под старый план loader-DLL (пусто) |
+| `mapper/` | исходники маппера-тула (C++17): `src/`, `CMakeLists.txt`, README со сборкой через `mapper.sln` |
+| `src/` | **лоадер-DLL** (`loader.cpp`): вшитый payload маппится при загрузке, лог → `mapper.log` |
+| `build.sh` | пайплайн: `dumps.rar` → `map_bin.py` → `.incbin` → `dist/fatality_loader.dll` |
+| `tools/map_bin.py` | референс-версия маппера на Python — тот же байтовый выход |
+| `dumps.rar` | юзерский дамп (tracked); распаковывается в `payload/` |
+| `dist/` | `mapper.exe`, `fatality.dll` (регион 5), `fatality_loader.dll` (со вшитым payload, ~103 МБ — в git не идёт) |
+| `payload/` | промежуточные бинарники (в git не идут) |
 
 ## Использование
 
@@ -46,6 +48,23 @@ build\mapper.sln   &:: открыть в VS, собрать Release|x64
 
 Без `-o` результат — `region<N>.dll` в текущем каталоге; `--all` + `-d`
 извлекает все регионы.
+
+## Лоадер-DLL («маппер в длл»)
+
+```sh
+./build.sh     # dumps.rar → map_bin.py → .incbin → dist/fatality_loader.dll
+```
+
+`src/loader.cpp` — DLL со **вшитым** payload (самодаточен, как `discord.dll`
+для `rust/injector`). При загрузке, в отдельном потоке:
+
+1. `VirtualAlloc` → копия заголовков и секций;
+2. фиксап внутренних u64-указателей, если база не совпала с `0x1f3841ff000`;
+3. протекты по секциям (`.text` → RWX) + `FlushInstructionCache`;
+4. вызов `entry(image, DLL_PROCESS_ATTACH, NULL)`.
+
+Каждый шаг — строка в `mapper.log` рядом с DLL (тег `[MAP]`).
+Выход ~103 МБ: в git/на GitHub (лимит 25 МБ) не идёт — собирается локально.
 
 ## Честно
 

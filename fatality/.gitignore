@@ -14,4 +14,6 @@ dist/*.dll
 
 # служебное
 __pycache__/
+node_modules/
+*.lib
 *.pdb
