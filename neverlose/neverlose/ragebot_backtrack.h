@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
+#include "backtrack_math.h"
 #include "ragebot_controls.h"
 #include "ragebot_diagnostics.h"
 
@@ -158,9 +159,7 @@ namespace ragebot_backtrack
 
         inline float NormalizeYaw(float yaw)
         {
-            while (yaw > 180.0f) yaw -= 360.0f;
-            while (yaw < -180.0f) yaw += 360.0f;
-            return yaw;
+            return backtrack_math::NormalizeYaw(yaw);
         }
 
         inline bool NativeRecordUsable(uintptr_t record)
@@ -310,9 +309,6 @@ namespace ragebot_backtrack
             size_t offset = 0;
             void Byte(uint8_t value) { code[offset++] = value; }
             void Bytes(std::initializer_list<uint8_t> values)
-            {
-                for (const auto value : values) Byte(value);
-      tes(std::initializer_list<uint8_t> values)
             {
                 for (const auto value : values) Byte(value);
             }
@@ -528,14 +524,6 @@ namespace ragebot_backtrack
             }
         }
         detail::installed.store(false, std::memory_order_release);
-        // Do not free the cave during process teardown: another engine thread
-        // may already be executing it. The OS reclaims it with the process.
-        ragebot_diagnostics::Log("Backtrack Fix selector restored; teardown cave retained for in-flight calls");
-    }
-}
-
-#endif
-::memory_order_release);
         // Do not free the cave during process teardown: another engine thread
         // may already be executing it. The OS reclaims it with the process.
         ragebot_diagnostics::Log("Backtrack Fix selector restored; teardown cave retained for in-flight calls");
