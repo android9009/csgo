@@ -1,69 +1,80 @@
-AsmJit
-------
+# Build instructions
 
-AsmJit is a lightweight library for machine code generation written in C++ language.
+## Requirements
 
-  * [Official Home Page (asmjit.com)](https://asmjit.com)
-  * [Official Repository (asmjit/asmjit)](https://github.com/asmjit/asmjit)
-  * [Public Chat Channel](https://gitter.im/asmjit/asmjit)
-  * [Zlib License](./LICENSE.md)
+- Visual Studio Build Tools 2026 with the v145 MSVC toolset
+- Windows 10 SDK
+- Rust 1.88.0 or newer
 
-See [asmjit.com](https://asmjit.com) page for more details, examples, and documentation.
+The C++ project must be built as **Release | x86**.
 
-Documentation
--------------
+If you are using Visual Studio, make sure the selected configuration is **Release | x86**.
 
-  * [Documentation Index](https://asmjit.com/doc/index.html)
-  * [Build Instructions](https://asmjit.com/doc/group__asmjit__build.html)
+## Building
 
-Breaking Changes
-----------------
+Build the C++ project:
 
-Breaking the API is sometimes inevitable, what to do?
+```powershell
+msbuild neverlose.sln `
+  /p:Configuration=Release `
+  /p:Platform=x86 `
+  /p:PlatformToolset=v145 `
+  /m
+```
 
-  * See [Breaking Changes Guide](https://asmjit.com/doc/group__asmjit__breaking__changes.html), which is now part of AsmJit documentation.
-  * See asmjit tests, they always compile and provide implementation of many use-cases:
-    * [asmjit_test_emitters.cpp](./test/asmjit_test_emitters.cpp) - Tests that demonstrate the purpose of emitters.
-    * [asmjit_test_assembler_x86.cpp](./test/asmjit_test_assembler_x86.cpp) - Tests targeting AsmJit's Assembler (x86/x64).
-    * [asmjit_test_compiler_x86.cpp](./test/asmjit_test_compiler_x86.cpp) - Tests targeting AsmJit's Compiler (x86/x64).
-    * [asmjit_test_instinfo.cpp](./test/asmjit_test_instinfo.cpp) - Tests that query instruction information.
-    * [asmjit_test_x86_sections.cpp](./test/asmjit_test_x86_sections.cpp) - Multiple sections test.
-  * Visit our [Official Chat](https://gitter.im/asmjit/asmjit) if you need a quick help.
+Build the Rust server:
 
-Project Organization
---------------------
+```powershell
+cd server\rust-server
+cargo build --release --locked
+cd ..\..
+```
 
-  * **`/`**        - Project root.
-    * **src**      - Source code.
-      * **asmjit** - Source code and headers (always point include path in here).
-        * **core** - Core API, backend independent except relocations.
-        * **arm**  - ARM specific API, used only by ARM and AArch64 backends.
-        * **x86**  - X86 specific API, used only by X86 and X64 backends.
-    * **test**     - Unit and integration tests (don't embed in your project).
-    * **tools**    - Tools used for configuring, documenting, and generating files.
+Expected outputs:
 
-TODO
-----
+```text
+Release\neverlose.dll
+Release\injector.exe
+server\rust-server\target\release\neverlose-server.exe
+```
 
-  * [ ] Core:
-    * [ ] Add support for user external buffers in CodeBuffer / CodeHolder.
-  * [ ] Ports:
-    * [ ] 32-bit ARM/Thumb port.
-    * [ ] 64-bit ARM (AArch64) port.
-    * [ ] RISC-V port.
+Place all three files in the same folder before running.
+Run the injector and target normally under the same Windows account, without elevation.
 
-Support
--------
+## Official releases
 
-  * AsmJit project has both community and commercial support, see [AsmJit's Support Page](https://asmjit.com/support.html)
-  * You can help the development and maintenance through Petr Kobalicek's [GitHub sponsors Profile](https://github.com/sponsors/kobalicek)
+Official release binaries are built by GitHub Actions from the public source repository.
 
-Notable Donors List:
+Each GitHub release includes `SHA256SUMS.txt` with the exact source commit and the hashes of the CI-produced artifacts.
 
-  * [ZehMatt](https://github.com/ZehMatt)
+Local builds are useful for auditing, modifying, or running your own copy of the project. They are not currently guaranteed to be byte-for-byte identical to the official GitHub Actions release artifacts.
 
+## Menu resizing
 
-Authors & Maintainers
----------------------
+Drag the sidebar's right divider to adjust its width, or the bottom-right grip
+to resize the whole menu. The sidebar can narrow to 128 px at 100% UI scale.
+Right-click either grip to smoothly restore the default width or menu size,
+respectively.
+Both handles brighten in the current theme on hover and drag; the cursor stays
+a normal arrow. Close the menu to save its sizes with its position in the
+server profile's type 7 state. The layout is shared across named configs;
+right-click resets are saved as defaults.
 
-  * Petr Kobalicek <kobalicek.petr@gmail.com>
+## Server notes
+
+All Neverlose configs, scripts, styles, and language files are stored next to `neverlose-server.exe` in the `nl_cloud` folder.
+
+You do not need a PostgreSQL database.
+
+## Notes
+
+This project, especially the server, has been a massive pain to get working properly.
+
+Me and spiny nuggie have probably lost a few years of our lives fixing this thing, but it is finally in a usable state.
+
+https://gs.femboy.tw  
+https://gitlab.com/luvettee/femboylose
+
+Thanks for helping us hit a peak of **5k users** ❤️
+
+Refer to the `LICENSE` file for the license disclaimer.
