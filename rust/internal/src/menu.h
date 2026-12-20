@@ -21,6 +21,7 @@
 #include "features/visuals/health.h"
 #include "features/visuals/name.h"
 #include "sdk/resources.h"
+#include "unity_w2s.h"
 
 namespace Menu
 {
@@ -600,6 +601,16 @@ namespace Menu
         return false;
     }
 
+    // точка → экран: сперва спрашиваем Unity (Camera.WorldToScreenPoint —
+    // стандарт интернал-ESP), при недоступности — своя view-матрица
+    inline bool esp_project(const float* view, const rust::vector3& p,
+                            float W, float H, ImVec2& out)
+    {
+        if (unity_w2s::project(p.x, p.y, p.z, W, H, out.x, out.y))
+            return true;
+        return world_to_screen(view, p, W, H, out);
+    }
+
     inline void RenderEsp(ImDrawList* dl, float W, float H)
     {
         if (!dl || !(g_boxEsp || any_res_on()))
@@ -609,19 +620,21 @@ namespace Menu
         if (!snap || !snap->ready)
             return;
 
-        // диагностическая строка: какую интерпретацию матрицы выбрал
-        // eye-якорь (vm — как есть, vm*t — транспонированная, q — кватернион)
-        // и сколько игроков проецируется в кадр
+        // диагностическая строка: источник проекции (uni = Unity
+        // WorldToScreenPoint, mtx = своя матрица), статус view-цепочки
+        // eye-якоря (vm/vm*t/q) и доля игроков в кадре
         {
-            char vbuf[80];
-            snprintf(vbuf, sizeof(vbuf), "view %s | w2s %d/%d",
+            char vbuf[96];
+            snprintf(vbuf, sizeof(vbuf), "%s | view %s | w2s %d/%d",
+                     unity_w2s::ready() ? "uni" : "mtx",
                      snap->rv_diag.c_str(), snap->w2s_hits, snap->w2s_total);
             visuals::text::outlined(dl, 8.0f, 8.0f, vbuf, IM_COL32(255, 255, 255, 190));
         }
 
         float view[16]{};
-        if (!cache::read_view(view, W / H))
-            return;
+        const bool have_view = cache::read_view(view, W / H);
+        if (!have_view && !unity_w2s::ready())
+            return; // нет ни матрицы, ни Unity-проекции — рисовать нечем
 
         if (g_boxEsp)
         {
@@ -656,7 +669,7 @@ namespace Menu
                         head.z + ((i & 4) ? half : -half) };
 
                     ImVec2 s{};
-                    if (!world_to_screen(view, corner, W, H, s))
+                    if (!esp_project(view, corner, W, H, s))
                     {
                         ok = false;
                         break;
@@ -727,7 +740,7 @@ namespace Menu
             for (const cache::entity& o : snap->ores)
             {
                 ImVec2 sp{};
-                if (o.has_position && world_to_screen(view, o.position, W, H, sp)) ++drawn;
+                if (o.has_position && esp_project(view, o.position, W, H, sp)) ++drawn;
             }
             cache::ore_visible.store(drawn);
 
@@ -743,7 +756,7 @@ namespace Menu
                     continue;
 
                 ImVec2 s{};
-                if (!world_to_screen(view, o.position, W, H, s))
+                if (!esp_project(view, o.position, W, H, s))
                     continue;
                 if (s.x < -32.0f || s.y < -32.0f || s.x > W + 32.0f || s.y > H + 32.0f)
                     continue;

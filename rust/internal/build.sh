@@ -32,6 +32,7 @@ SOURCES=(
     src/dllmain.cpp
     src/hook.cpp
     src/mem_internal.cpp
+    src/unity_w2s.cpp
     ../base/src/features/cache.cpp
     ../base/src/sdk/rust.cpp
     $IMGUI/imgui.cpp
