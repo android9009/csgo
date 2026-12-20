@@ -7,6 +7,7 @@
 #include <cstddef>
 
 #include "unity_w2s.h"
+#include "log.h"
 #include "memory.h"
 #include "offsets.h"
 #include "rust.h"
@@ -64,6 +65,9 @@ namespace unity_w2s
             p_class_from_name = reinterpret_cast<fn_class_from_name>(
                 GetProcAddress(ga, "il2cpp_class_from_name"));
             g_exports_done = (p_get_method && p_invoke);
+            log::f("W2S", "il2cpp exports: method=%d invoke=%d unbox=%d domain=%d",
+                   p_get_method ? 1 : 0, p_invoke ? 1 : 0, p_unbox ? 1 : 0,
+                   p_domain_get ? 1 : 0);
         }
 
         bool resolve_cursor()
@@ -95,6 +99,9 @@ namespace unity_w2s
 
             g_set_visible = p_get_method(g_cursor_class, "set_visible", 1);
             g_set_lock = p_get_method(g_cursor_class, "set_lockState", 1);
+            log::f("CURSOR", "Cursor class=%d set_visible=%d set_lockState=%d",
+                   g_cursor_class ? 1 : 0, g_set_visible ? 1 : 0,
+                   g_set_lock ? 1 : 0);
             return g_set_visible && g_set_lock;
         }
 
@@ -102,28 +109,50 @@ namespace unity_w2s
         {
             if (g_camera && g_method)
                 return true;
-            if (!p_get_method || !mem.attached() || !mem.base())
+
+            // логируем только СМЕНУ причины отказа (без спама каждый кадр)
+            static int last_fail = -1;
+            auto fail = [](int why)
+            {
+                if (last_fail != why)
+                {
+                    last_fail = why;
+                    static const char* names[] = {
+                        "no exports", "no GameAssembly/mem", "MainCamera statics=0",
+                        "camera ptr invalid", "klass invalid",
+                        "WorldToScreenPoint NOT FOUND"
+                    };
+                    log::f("W2S", "camera resolve FAIL: %s",
+                           names[why < 6 ? why : 5]);
+                }
                 return false;
+            };
+
+            if (!p_get_method || !mem.attached() || !mem.base())
+                return fail(0);
+            if (!p_get_method)
+                return fail(0);
 
             const std::uint64_t statics =
                 rust::statics(mem.base(), off::klass::MainCamera);
             if (!statics)
-                return false;
+                return fail(2);
             const std::uint64_t cam =
                 mem.read<std::uint64_t>(statics + off::camera::camera_object);
             if (!valid_addr(cam))
-                return false;
+                return fail(3);
 
             void* klass = *reinterpret_cast<void**>(cam);
             if (!valid_addr(reinterpret_cast<std::uint64_t>(klass)))
-                return false;
+                return fail(4);
 
             const void* m = p_get_method(klass, "WorldToScreenPoint", 1);
             if (!m)
-                return false;
+                return fail(5);
 
             g_camera = reinterpret_cast<void*>(cam);
             g_method = m;
+            log::f("W2S", "camera=%p method=WorldToScreenPoint OK", g_camera);
             return true;
         }
     }

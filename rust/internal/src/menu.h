@@ -3,6 +3,7 @@
 #include <cmath>
 #include <string>
 #include <cstdio>
+#include <cstring>
 #include <algorithm>
 
 #include "../../base/src/menu/imgui/imgui.h"
@@ -13,6 +14,7 @@
 #include "../../base/src/sdk/resources.h"
 #include "../../base/src/features/aim.h"
 #include "unity_w2s.h"
+#include "log.h"
 
 namespace Menu
 {
@@ -293,6 +295,17 @@ namespace Menu
         }
     }
 
+    // лог смены состояния ESP-гейта (одно изменение = одна строка в логе)
+    inline void esp_gate(const char* msg)
+    {
+        static char last[160] = "";
+        if (strcmp(last, msg) != 0)
+        {
+            strncpy(last, msg, sizeof(last) - 1);
+            log::f("ESP", "%s", msg);
+        }
+    }
+
     // синк настроек аима в общий конфиг рабочего потока aim (читает aim::cfg)
     inline void SyncAimCfg()
     {
@@ -339,6 +352,7 @@ namespace Menu
             else
                 snprintf(sbuf, sizeof(sbuf), "esp: not ready | %s",
                          snap->status.empty() ? "..." : snap->status.c_str());
+            esp_gate(sbuf);
             visuals::text::outlined(dl, 8.0f, 8.0f, sbuf, IM_COL32(255, 90, 90, 230));
             return;
         }
@@ -351,9 +365,11 @@ namespace Menu
             snprintf(sbuf, sizeof(sbuf), "esp: NO VIEW | %s | uni=%d",
                      snap->rv_diag.empty() ? "?" : snap->rv_diag.c_str(),
                      unity_w2s::ready() ? 1 : 0);
+            esp_gate(sbuf);
             visuals::text::outlined(dl, 8.0f, 8.0f, sbuf, IM_COL32(255, 90, 90, 230));
-            return; // нет ни матрицы, ни Unity-проекции — рисовать нечем
+            return; // нет ни матрыцы, ни Unity-проекции — рисовать нечем
         }
+        esp_gate("running");
 
         // трейсер к текущей цели аима (silent)
         if (g_aimTracer && g_aimMethod == 1 && aim::g_have_target.load() && have_view)

@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "cache.h"
+#include "log.h"
 #include "memory.h"
 #include "offsets.h"
 
@@ -314,6 +315,7 @@ namespace
 
         silent::g_offset = 0;
         s_silent_broken = true;
+        log::f("AIM", "silent: write verify FAILED -> disabled for session");
     }
     void tick(const cache::snapshot& snap)
     {
@@ -435,6 +437,7 @@ namespace aim
             return;
 
         worker = std::thread(run);
+        log::f("AIM", "thread started");
     }
 
     void stop()

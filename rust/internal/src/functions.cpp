@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "functions.h"
+#include "log.h"
 #include "menu.h"
 #include "unity_w2s.h"
 #include "features/cache.h"
@@ -190,6 +191,7 @@ namespace func
         {
             if (!g_ms_off)
             {
+                static bool fail_logged = false;
                 g_ms_off = inst_field(player_klass, "modelState", player_klass);
                 if (g_ms_off)
                 {
@@ -199,25 +201,53 @@ namespace func
                         void* ms_klass = *reinterpret_cast<void**>(ms);
                         g_ms_flags_off = inst_field(ms_klass, "flags", player_klass);
                     }
+                    log::f("FUNC", "fly: modelState=0x%X ModelState.flags=0x%X adj=%d",
+                           g_ms_off, g_ms_flags_off, g_adj);
+                }
+                else if (!fail_logged)
+                {
+                    fail_logged = true;
+                    log::f("FUNC", "fly: field modelState NOT FOUND");
                 }
             }
 
             if (!m_set_fov)
             {
+                static int tries = 0;
                 if (void* cam_klass = unity_w2s::camera_klass())
                     m_set_fov = find_method(cam_klass, "set_fieldOfView", 1);
+                if (m_set_fov)
+                    log::f("FUNC", "fov: Camera.set_fieldOfView resolved");
+                else if (++tries == 600) // ~10 c попыток
+                    log::f("FUNC", "fov: set_fieldOfView NOT FOUND");
             }
 
             if (!m_get_transform)
+            {
+                static bool logged = false;
                 m_get_transform = find_method(player_klass, "get_transform", 0);
+                if (m_get_transform && !logged)
+                {
+                    logged = true;
+                    log::f("FUNC", "fly: get_transform resolved");
+                }
+            }
 
             if (!g_transform_klass)
             {
+                static bool logged = false;
                 g_transform_klass = find_class_in_all("UnityEngine", "Transform");
                 if (g_transform_klass)
                 {
                     m_get_position = find_method(g_transform_klass, "get_position", 0);
                     m_set_position = find_method(g_transform_klass, "set_position", 1);
+                    log::f("FUNC", "fly: Transform class ok, get_position=%d set_position=%d",
+                           m_get_position ? 1 : 0, m_set_position ? 1 : 0);
+                }
+                else if (!logged)
+                {
+                    logged = true;
+                    log::f("FUNC", "fly: class UnityEngine.Transform NOT FOUND");
                 }
             }
 
@@ -228,6 +258,8 @@ namespace func
                 void* tk = find_class_in_all("", "TimeChanger");
                 if (!tk) tk = find_class_in_all("ConVar", "TimeChanger");
                 if (!tk) tk = find_class_in_all("UnityEngine", "TimeChanger");
+                if (!tk)
+                    log::f("FUNC", "time: class TimeChanger NOT FOUND");
                 if (tk && g_api.get_static_fields)
                 {
                     void* stat = g_api.get_static_fields(tk);
@@ -242,9 +274,13 @@ namespace func
                             {
                                 g_time_statics = stat;
                                 g_time_off = f;
+                                log::f("FUNC", "time: TimeChanger statics field '%s' off=0x%X",
+                                       fname, f);
                                 break;
                             }
                         }
+                        if (!g_time_statics)
+                            log::f("FUNC", "time: TimeChanger field NOT FOUND");
                     }
                 }
             }

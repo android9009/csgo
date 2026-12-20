@@ -11,6 +11,7 @@
 #include <unordered_map>
 
 #include "memory.h"
+#include "log.h"
 #include "offsets.h"
 #include "resources.h"
 
@@ -68,6 +69,31 @@ namespace
 
     void publish(std::shared_ptr<cache::snapshot> snap)
     {
+        // логируем только СМЕНУ состояния (не каждый тик)
+        static char last_status[200] = "";
+        static bool was_ready = false;
+        if (snap)
+        {
+            if (!snap->ready)
+            {
+                const char* st = snap->status.empty() ? "..." : snap->status.c_str();
+                if (strcmp(last_status, st) != 0)
+                {
+                    strncpy(last_status, st, sizeof(last_status) - 1);
+                    log::f("CACHE", "not ready: %s", st);
+                }
+            }
+            else if (!was_ready)
+            {
+                log::f("CACHE", "READY: players=%d ores=%d rv=%s w2s=%d/%d",
+                       (int)snap->players.size(), (int)snap->ores.size(),
+                       snap->rv_diag.empty() ? "-" : snap->rv_diag.c_str(),
+                       snap->w2s_hits, snap->w2s_total);
+                last_status[0] = 0;
+            }
+            was_ready = snap->ready;
+        }
+
         std::lock_guard lock(publish_mtx);
         published = std::move(snap);
     }

@@ -10,6 +10,7 @@
 #include "imgui/imgui_impl_win32.h"
 #include "menu.h"
 #include "functions.h"
+#include "log.h"
 #include "resources/font.h"
 #include "features/cache.h"
 #include "memory.h"
@@ -70,6 +71,7 @@ namespace dx11
             {
                 Menu::g_open = !Menu::g_open;
                 apply_cursor(Menu::g_open);
+                log::f("MENU", "toggle -> %s", Menu::g_open ? "open" : "closed");
                 return 0;
             }
 
@@ -139,9 +141,12 @@ namespace dx11
                 ImGui_ImplDX11_Init(g_dev, g_ctx);
                 LoadVisualFonts();   // шрифты как во внешнем меню (Verdana + кириллица)
                 Menu::ApplyTheme();
+                log::f("DX11", "ImGui initialized, hwnd=%p", (void*)g_hwnd);
 
-                if (g_hwnd)
-                    g_origWnd = (WNDPROC)SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, (LONG_PTR)wnd_proc);
+                if (g_origWnd = (WNDPROC)SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, (LONG_PTR)wnd_proc))
+                    log::f("DX11", "wnd_proc hooked");
+                else
+                    log::f("DX11", "wnd_proc hook FAILED");
             }
 
             if (g_rtv)
@@ -181,9 +186,16 @@ namespace dx11
         for (int i = 0; i < 150 && !GetModuleHandleW(L"GameAssembly.dll"); ++i)
             Sleep(100);
 
-        mem.attach(L"RustClient.exe");
+        const HMODULE ga = GetModuleHandleW(L"GameAssembly.dll");
+        log::f("BOOT", "GameAssembly %s", ga ? "found" : "NOT FOUND (15s timeout)");
+
+        const bool att = mem.attach(L"RustClient.exe");
+        log::f("BOOT", "mem.attach=%d base=0x%llX", att ? 1 : 0,
+               (unsigned long long)mem.base());
+
         cache::start(); // поток кэша: сущности, позиции, view (как во внешнем)
         aim::start();   // рабочий поток аима (memory/silent, cfg из меню)
+        log::f("BOOT", "cache+aim threads started");
 
         WNDCLASSEXW wc{ sizeof(wc) };
         wc.style = CS_CLASSDC;
@@ -225,9 +237,16 @@ namespace dx11
             void** table = (void**)swap_vtable(sc);
             patch(table, 8, (void*)hk_present, (void**)&g_origPresent);   // Present
             patch(table, 13, (void*)hk_resize, (void**)&g_origResize);    // ResizeBuffers
+            log::f("DX11", "hooks installed: Present(idx8)=%s Resize(idx13)=%s",
+                   g_origPresent ? "ok" : "FAIL", g_origResize ? "ok" : "FAIL");
             sc->Release();
             dev->Release();
             ctx->Release();
+        }
+        else
+        {
+            log::f("DX11", "D3D11CreateDeviceAndSwapChain FAILED hr=0x%08lX",
+                   (unsigned long)hr);
         }
 
         DestroyWindow(hw);

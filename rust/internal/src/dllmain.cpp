@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include "../../base/src/features/aim.h"
+#include "log.h"
 
 namespace dx11 { void install(); }
 
@@ -19,12 +20,15 @@ BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID)
 {
     if (reason == DLL_PROCESS_ATTACH)
     {
+        log::init(mod);
+        log::f("DLL", "attach, pid=%lu", GetCurrentProcessId());
         DisableThreadLibraryCalls(mod);
         if (HANDLE th = CreateThread(nullptr, 0, main_thread, nullptr, 0, nullptr))
             CloseHandle(th);
     }
     else if (reason == DLL_PROCESS_DETACH)
     {
+        log::f("DLL", "detach");
         aim::stop(); // дождаться потока аима перед выгрузкой
     }
     return TRUE;
