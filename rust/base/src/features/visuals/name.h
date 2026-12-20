@@ -9,12 +9,13 @@ namespace visuals::text
 {
     inline ImFont* font()
     {
-        return g_pixelFonts[1] ? g_pixelFonts[1] : g_uiFont;
+        // вместо pixel7 — нормальный UI-шрифт (Verdana, есть кириллица)
+        return g_uiFont ? g_uiFont : (g_pixelFonts[1] ? g_pixelFonts[1] : nullptr);
     }
 
     inline float size()
     {
-        return g_pixelFonts[1] ? 10.0f : 13.0f;
+        return g_uiFont ? 13.0f : 10.0f;
     }
 
     inline void outlined(ImDrawList* dl, float x, float y, const char* str, ImU32 col)

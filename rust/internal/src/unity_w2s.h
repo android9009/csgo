@@ -10,4 +10,8 @@ namespace unity_w2s
 
     // проекция точки; false — за камерой / ошибка вызова (тогда фолбэк на матрицу)
     bool project(float x, float y, float z, float W, float H, float& out_x, float& out_y);
+
+    // Cursor.visible / Cursor.lockState через il2cpp (0 = None, 1 = Locked).
+    // false — класс/метод не резолвнулся (тогда только Win32-фолбэк).
+    bool cursor(bool visible, int lock_mode);
 }

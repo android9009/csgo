@@ -47,11 +47,29 @@ namespace dx11
             if (g_rtv) { g_rtv->Release(); g_rtv = nullptr; }
         }
 
+        // показать/спрятать курсор: жёстко ставим Win32-счётчик + гоним
+        // il2cpp Cursor.visible/lockState (иначе Unity каждый кадр прячет
+        // и зажимает курсор, и в меню не покопаться)
+        void apply_cursor(bool open)
+        {
+            if (open)
+            {
+                while (ShowCursor(TRUE) < 0) {}
+                ClipCursor(nullptr);
+            }
+            else
+            {
+                while (ShowCursor(FALSE) >= 0) {}
+            }
+            unity_w2s::cursor(open, open ? 0 /*None*/ : 1 /*Locked*/);
+        }
+
         LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         {
             if (m == WM_KEYUP && w == VK_INSERT)
             {
                 g_menu = !g_menu;
+                apply_cursor(g_menu);
                 return 0;
             }
 
@@ -59,6 +77,13 @@ namespace dx11
             {
                 if (ImGui_ImplWin32_WndProcHandler(h, m, w, l))
                     return 0;
+
+                if (m == WM_SETCURSOR)
+                {
+                    // Unity пытается спрятать курсор — держим видимым
+                    SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+                    return TRUE;
+                }
 
                 switch (m)
                 {
@@ -69,6 +94,7 @@ namespace dx11
                 case WM_MOUSEMOVE:   case WM_MOUSEWHEEL:
                 case WM_KEYDOWN:     case WM_KEYUP:
                 case WM_CHAR:        case WM_SYSKEYDOWN: case WM_SYSKEYUP:
+                case WM_INPUT:       // сырые дельты мыши — камера не должна крутиться
                     return 0; // меню открыто — ввод не доходит до игры
                 default:
                     break;

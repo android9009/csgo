@@ -4,6 +4,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <cstdint>
+#include <cstddef>
 
 #include "unity_w2s.h"
 #include "memory.h"
@@ -18,11 +19,25 @@ namespace unity_w2s
         using fn_runtime_invoke = void* (*)(const void* method, void* obj,
                                             void** params, void** exc);
         using fn_object_unbox = void* (*)(void* obj);
+        using fn_domain_get = void* (*)();
+        using fn_domain_get_assemblies = void* (*)(void* domain, std::size_t* count);
+        using fn_assembly_get_image = void* (*)(void* assembly);
+        using fn_class_from_name = void* (*)(void* image, const char* ns, const char* name);
 
         fn_class_get_method p_get_method = nullptr;
         fn_runtime_invoke p_invoke = nullptr;
         fn_object_unbox p_unbox = nullptr;
+        fn_domain_get p_domain_get = nullptr;
+        fn_domain_get_assemblies p_domain_get_assemblies = nullptr;
+        fn_assembly_get_image p_assembly_get_image = nullptr;
+        fn_class_from_name p_class_from_name = nullptr;
         bool g_exports_done = false;
+
+        // Cursor (static-свойства): класс + методы резолвятся один раз
+        void* g_cursor_class = nullptr;
+        const void* g_set_visible = nullptr;
+        const void* g_set_lock = nullptr;
+        bool g_cursor_tried = false;
 
         void* g_camera = nullptr;      // managed UnityEngine.Camera*
         const void* g_method = nullptr; // MethodInfo* WorldToScreenPoint(Vector3)
@@ -40,7 +55,47 @@ namespace unity_w2s
                 GetProcAddress(ga, "il2cpp_runtime_invoke"));
             p_unbox = reinterpret_cast<fn_object_unbox>(
                 GetProcAddress(ga, "il2cpp_object_unbox"));
+            p_domain_get = reinterpret_cast<fn_domain_get>(
+                GetProcAddress(ga, "il2cpp_domain_get"));
+            p_domain_get_assemblies = reinterpret_cast<fn_domain_get_assemblies>(
+                GetProcAddress(ga, "il2cpp_domain_get_assemblies"));
+            p_assembly_get_image = reinterpret_cast<fn_assembly_get_image>(
+                GetProcAddress(ga, "il2cpp_assembly_get_image"));
+            p_class_from_name = reinterpret_cast<fn_class_from_name>(
+                GetProcAddress(ga, "il2cpp_class_from_name"));
             g_exports_done = (p_get_method && p_invoke);
+        }
+
+        bool resolve_cursor()
+        {
+            if (g_cursor_tried)
+                return g_set_visible && g_set_lock;
+            g_cursor_tried = true;
+
+            if (!p_domain_get || !p_domain_get_assemblies
+                || !p_assembly_get_image || !p_class_from_name || !p_get_method)
+                return false;
+
+            void* domain = p_domain_get();
+            if (!domain)
+                return false;
+            std::size_t count = 0;
+            void** assemblies = static_cast<void**>(p_domain_get_assemblies(domain, &count));
+            if (!assemblies || !count)
+                return false;
+
+            for (std::size_t i = 0; i < count && !g_cursor_class; ++i)
+            {
+                void* image = p_assembly_get_image(assemblies[i]);
+                if (image)
+                    g_cursor_class = p_class_from_name(image, "UnityEngine", "Cursor");
+            }
+            if (!g_cursor_class)
+                return false;
+
+            g_set_visible = p_get_method(g_cursor_class, "set_visible", 1);
+            g_set_lock = p_get_method(g_cursor_class, "set_lockState", 1);
+            return g_set_visible && g_set_lock;
         }
 
         bool resolve_camera()
@@ -114,5 +169,26 @@ namespace unity_w2s
         out_x = sx;
         out_y = sy;
         return true;
+    }
+
+    bool cursor(bool visible, int lock_mode)
+    {
+        resolve_exports();
+        if (!resolve_cursor())
+            return false;
+
+        // static-методы → obj = nullptr
+        unsigned char vis = visible ? 1 : 0;
+        void* args_vis[] = { &vis };
+        void* exc = nullptr;
+        p_invoke(g_set_visible, nullptr, args_vis, &exc);
+        if (exc)
+            return false;
+
+        int mode = lock_mode;
+        void* args_lock[] = { &mode };
+        exc = nullptr;
+        p_invoke(g_set_lock, nullptr, args_lock, &exc);
+        return exc == nullptr;
     }
 }

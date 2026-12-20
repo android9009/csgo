@@ -23,7 +23,7 @@ namespace
     std::thread worker;
 
     constexpr std::size_t max_entities = 4096;
-    constexpr int tick_ms = 50;
+    constexpr int tick_ms = 16; // ~60 Гц: позиции игроков без видимого запаздывания
 
     // klass cache
     struct klass_cache_entry { std::string name; int category; };
