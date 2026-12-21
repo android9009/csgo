@@ -16,6 +16,7 @@ namespace ragebot_controls
         constexpr uintptr_t DestructorAddress = 0x413274C0;
         constexpr uintptr_t LocalizationAddress = 0x41B969A0;
         constexpr uint32_t ForceHash = nl_menu::Hash("femboylose_ragebot_force_shot");
+        constexpr uint32_t PatcherTabHash = nl_menu::Hash("femboylose_patcher_tab");
         constexpr uint32_t ForceTooltipHash = nl_menu::Hash("femboylose_ragebot_force_shot_desc");
         constexpr uint8_t ConstructorGuard[] = {0x55,0x89,0xE5,0x53,0x57};
         constexpr uint8_t DestructorGuard[] = {0x55,0x53,0x57,0x56,0x89,0xCE};
@@ -36,6 +37,8 @@ namespace ragebot_controls
         {
             nl_menu::Node* root = nullptr;
             nl_controls::OwnedBool force[16];
+            // Empty placeholder tab in the Legitbot slot of the Aimbot section.
+            nl_menu::Node* patcher_tab = nullptr;
             RootControls* next = nullptr;
             bool complete = false;
         };
@@ -71,6 +74,39 @@ namespace ragebot_controls
             auto* owned = FindUnlocked(root);
             return owned && owned->complete ? owned : nullptr;
         }
+        // The Legitbot tab is hidden, not removed, so the Patcher tab is
+        // inserted in front of it: it takes the Legitbot slot while Legitbot
+        // stays invisible. Layout checks match HideLegitbotUnlocked.
+        nl_menu::Node* CreatePatcherTabUnlocked(nl_menu::Node* root)
+        {
+            constexpr size_t AimbotOffset = 0xC8;
+            constexpr size_t LegitbotOffset = 0x17D70;
+            constexpr uint32_t LegitbotHash = 0x7E23C25F;
+            constexpr uintptr_t LegitbotVtable = 0x4205BC54;
+            if (!root || root->vtable != nl_menu::SidebarVtable) return nullptr;
+            auto* bytes = reinterpret_cast<uint8_t*>(root);
+            auto* aimbot = reinterpret_cast<nl_menu::Node*>(bytes + AimbotOffset);
+            auto* legit = reinterpret_cast<nl_menu::Node*>(bytes + LegitbotOffset);
+            if (legit->hash != LegitbotHash || legit->vtable != LegitbotVtable
+                || legit->parent != aimbot || !nl_menu::Contains(aimbot, legit))
+            {
+                ragebot_diagnostics::Log("Patcher tab skipped: native menu layout differs root=%p",
+                    static_cast<void*>(root));
+                return nullptr;
+            }
+            // Reuse the Legitbot icon so the placeholder sits in the same slot.
+            char icon[16]{};
+            if (legit->icon.capacity == 15 && legit->icon.length <= 15)
+                std::memcpy(icon, legit->icon.buffer, legit->icon.length);
+            auto* tab = nl_menu::CreateTab(aimbot, PatcherTabHash, icon);
+            if (!tab)
+            {
+                ragebot_diagnostics::Log("Patcher tab creation failed root=%p", static_cast<void*>(root));
+                return nullptr;
+            }
+            nl_menu::MoveBefore(aimbot, tab, legit);
+            return tab;
+        }
         void ReleaseUnlocked(nl_menu::Node* root)
         {
             for (auto** slot = &roots; *slot; slot = &(*slot)->next)
@@ -79,6 +115,7 @@ namespace ragebot_controls
                 if (owned->root != root) continue;
                 *slot = owned->next;
                 for (auto& setting : owned->force) nl_controls::DestroyBool(setting);
+                nl_menu::Destroy(owned->patcher_tab);
                 delete owned;
                 return;
             }
@@ -151,6 +188,7 @@ namespace ragebot_controls
                     return false;
                 }
             }
+            owned->patcher_tab = CreatePatcherTabUnlocked(root);
             owned->complete = true;
             ragebot_diagnostics::Log("Controls registered root=%p: 16 Force Shot settings, published=%d",
                 static_cast<void*>(root), PublishedUnlocked() == owned);
@@ -219,6 +257,7 @@ namespace ragebot_controls
             switch (hash)
             {
             case ForceHash: return "Force Shot";
+            case PatcherTabHash: return "Patcher";
             case ForceTooltipHash:
                 return "Allows a shot at maximum weapon accuracy even if Hit Chance is not met. Normal shots may fire sooner when Hit Chance passes.";
             default: return nullptr;
