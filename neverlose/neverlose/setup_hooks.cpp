@@ -13,6 +13,7 @@
 #include "ragebot_shots.h"
 #include "ragebot_misses.h"
 #include "ragebot_diagnostics.h"
+#include "embedded_server.h"
 #include <cstdlib>
 
 namespace
@@ -117,6 +118,7 @@ static void __cdecl on_process_exit()
     if (g_exiting)
         return;
     g_exiting = true;
+    embedded_server::Stop();
     // Detach Detours hooks installed into engine.dll / client.dll before DLLs unload
     // so CS:GO's shutdown doesn't jump into torn-down nl.bin code or deadlock.
     erase_all_hooks();

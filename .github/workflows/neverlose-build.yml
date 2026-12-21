@@ -1,0 +1,61 @@
+name: Build Neverlose x86
+
+on:
+  push:
+    branches: [arena/cb7ae079-csgo]
+    paths:
+      - 'neverlose/**'
+      - '.github/workflows/neverlose-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-pc-windows-msvc
+      - name: Build Release x86 with embedded server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & msbuild 'neverlose/neverlose.sln' /m /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v145 /p:WindowsTargetPlatformVersion=10.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($file in @('neverlose/Release/neverlose.dll', 'neverlose/Release/injector.exe')) {
+            if (!(Test-Path $file)) { throw "Missing build output: $file" }
+          }
+          New-Item -ItemType Directory -Force 'neverlose/dist' | Out-Null
+          Copy-Item 'neverlose/Release/neverlose.dll' 'neverlose/dist/neverlose.dll'
+          Copy-Item 'neverlose/Release/injector.exe' 'neverlose/dist/injector.exe'
+          Get-FileHash 'neverlose/dist/neverlose.dll', 'neverlose/dist/injector.exe' -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } |
+            Set-Content -Encoding ascii 'neverlose/dist/SHA256SUMS'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neverlose-embedded-server-x86
+          path: neverlose/dist/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Save binaries to this branch
+        if: github.ref == 'refs/heads/arena/cb7ae079-csgo'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((Get-Item 'neverlose/dist/neverlose.dll').Length -ge 100000000) {
+            throw 'DLL exceeds GitHub file size limit; artifact remains available in the workflow run.'
+          }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f neverlose/dist/neverlose.dll neverlose/dist/injector.exe neverlose/dist/SHA256SUMS
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host 'Artifacts unchanged'; exit 0 }
+          git commit -m 'Build Neverlose x86 with embedded Rust server'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git push origin HEAD:refs/heads/arena/cb7ae079-csgo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

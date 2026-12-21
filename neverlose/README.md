@@ -1,45 +1,18 @@
 # Build instructions
 
+The Rust backend is linked into `neverlose.dll` as an x86 static library. The DLL starts a loopback-only backend before loading the module; no separate server executable is required. Data is stored in `nl_cloud` beside the DLL. Ports 30030 and 30031 must be available.
+
 ## Requirements
 
-- Visual Studio Build Tools 2026 with the v145 MSVC toolset
-- Windows 10 SDK
-- Rust 1.88.0 or newer
-
-The C++ project must be built as **Release | x86**.
-
-If you are using Visual Studio, make sure the selected configuration is **Release | x86**.
-
-## Building
-
-Build the C++ project:
+- Visual Studio Build Tools 2026, MSVC v145, Windows 10 SDK
+- Rust 1.88+ and the `i686-pc-windows-msvc` target
 
 ```powershell
-msbuild neverlose.sln `
-  /p:Configuration=Release `
-  /p:Platform=x86 `
-  /p:PlatformToolset=v145 `
-  /m
+rustup target add i686-pc-windows-msvc
+msbuild neverlose.sln /m /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v145
 ```
 
-Build the Rust server:
-
-```powershell
-cd server\rust-server
-cargo build --release --locked
-cd ..\..
-```
-
-Expected outputs:
-
-```text
-Release\neverlose.dll
-Release\injector.exe
-server\rust-server\target\release\neverlose-server.exe
-```
-
-Place all three files in the same folder before running.
-Run the injector and target normally under the same Windows account, without elevation.
+Expected files: `Release\neverlose.dll` and `Release\injector.exe`. Keep them together. Run the injector and target under the same Windows account. Build failures include missing Rust target, unavailable ports at runtime, and missing dependencies; see build output or the server startup error.
 
 ## Official releases
 
