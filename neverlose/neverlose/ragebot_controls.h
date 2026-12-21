@@ -13,6 +13,8 @@ namespace ragebot_controls
     bool Install(HookInstaller install_hook);
     bool Ready();
     bool ForceShot(unsigned weapon_context);
+    // Patcher > Backtrack fix checkbox. False until the Patcher tab is registered.
+    bool BacktrackFix();
 }
 
 #endif

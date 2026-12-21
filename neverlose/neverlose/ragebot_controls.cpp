@@ -18,6 +18,8 @@ namespace ragebot_controls
         constexpr uint32_t ForceHash = nl_menu::Hash("femboylose_ragebot_force_shot");
         constexpr uint32_t PatcherTabHash = nl_menu::Hash("femboylose_patcher_tab");
         constexpr uint32_t ForceTooltipHash = nl_menu::Hash("femboylose_ragebot_force_shot_desc");
+        constexpr uint32_t BacktrackFixHash = nl_menu::Hash("femboylose_patcher_backtrack_fix");
+        constexpr uint32_t BacktrackFixTooltipHash = nl_menu::Hash("femboylose_patcher_backtrack_fix_desc");
         constexpr uint8_t ConstructorGuard[] = {0x55,0x89,0xE5,0x53,0x57};
         constexpr uint8_t DestructorGuard[] = {0x55,0x53,0x57,0x56,0x89,0xCE};
         constexpr uint8_t LocalizationGuard[] = {0x57,0x56,0x89,0xCE,0x51};
@@ -39,6 +41,7 @@ namespace ragebot_controls
             nl_controls::OwnedBool force[16];
             // Empty placeholder tab in the Legitbot slot of the Aimbot section.
             nl_menu::Node* patcher_tab = nullptr;
+            nl_controls::OwnedBool backtrack_fix;
             RootControls* next = nullptr;
             bool complete = false;
         };
@@ -115,6 +118,7 @@ namespace ragebot_controls
                 if (owned->root != root) continue;
                 *slot = owned->next;
                 for (auto& setting : owned->force) nl_controls::DestroyBool(setting);
+                nl_controls::DestroyBool(owned->backtrack_fix);
                 nl_menu::Destroy(owned->patcher_tab);
                 delete owned;
                 return;
@@ -189,6 +193,12 @@ namespace ragebot_controls
                 }
             }
             owned->patcher_tab = CreatePatcherTabUnlocked(root);
+            if (owned->patcher_tab)
+            {
+                owned->backtrack_fix = nl_controls::CreateBool(owned->patcher_tab, BacktrackFixHash, BacktrackFixTooltipHash);
+                if (!owned->backtrack_fix)
+                    ragebot_diagnostics::Log("Patcher checkbox not created root=%p", static_cast<void*>(root));
+            }
             owned->complete = true;
             ragebot_diagnostics::Log("Controls registered root=%p: 16 Force Shot settings, published=%d",
                 static_cast<void*>(root), PublishedUnlocked() == owned);
@@ -258,6 +268,9 @@ namespace ragebot_controls
             {
             case ForceHash: return "Force Shot";
             case PatcherTabHash: return "Patcher";
+            case BacktrackFixHash: return "Backtrack fix";
+            case BacktrackFixTooltipHash:
+                return "Custom lag record selection from viera utils: uses the head record when it is within 8 units and 8 degrees, otherwise the oldest valid record. Also removes the break-distance delay and keeps valid records.";
             case ForceTooltipHash:
                 return "Allows a shot at maximum weapon accuracy even if Hit Chance is not met. Normal shots may fire sooner when Hit Chance passes.";
             default: return nullptr;
@@ -301,6 +314,14 @@ namespace ragebot_controls
         AcquireSRWLockShared(&detail::lifetime_lock);
         const auto* owned = detail::PublishedUnlocked();
         const bool value = owned && nl_controls::Value(owned->force[weapon_context].value);
+        ReleaseSRWLockShared(&detail::lifetime_lock);
+        return value;
+    }
+    bool BacktrackFix()
+    {
+        AcquireSRWLockShared(&detail::lifetime_lock);
+        const auto* owned = detail::PublishedUnlocked();
+        const bool value = owned && nl_controls::Value(owned->backtrack_fix.value);
         ReleaseSRWLockShared(&detail::lifetime_lock);
         return value;
     }

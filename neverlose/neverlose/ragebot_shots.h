@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include "backtrack_fix.h"
 #include "ragebot_controls.h"
 #include "ragebot_diagnostics.h"
 
@@ -105,10 +106,19 @@ namespace ragebot_shots
             }
             __except (EXCEPTION_EXECUTE_HANDLER) { }
         }
+        inline void SyncBacktrack()
+        {
+            __try
+            {
+                backtrack_fix::Sync(ragebot_controls::BacktrackFix());
+            }
+            __except (EXCEPTION_EXECUTE_HANDLER) { }
+        }
         inline void __fastcall Builder(void* target, void*)
         {
             reinterpret_cast<BuildFn>(builder_trampoline)(target);
             ApplyCurrent(target);
+            SyncBacktrack();
         }
     }
 

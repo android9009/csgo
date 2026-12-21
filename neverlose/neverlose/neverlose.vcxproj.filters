@@ -27,6 +27,9 @@
     <ClCompile Include="ragebot_controls.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="backtrack_fix.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="profile_avatar.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -156,6 +159,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ragebot_controls.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="backtrack_fix.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ragebot_shots.h">
