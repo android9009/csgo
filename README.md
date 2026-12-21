@@ -1,49 +1,46 @@
-# skeet — восстановленный клиент Skeet для CS:GO (x86)
+# neverlose — клиент Neverlose x86 с встроенным Rust-сервером
 
-Репозиторий содержит исходники и сборку Windows-клиента **skeet.dll** (32-битная
-CS:GO). Всё остальное содержимое прежней ветки (Lua-скрипты CS2, `cs2 file/`,
-иконки, отчёты по сигнатурам) удалено.
+Репозиторий содержит исходники и сборку Windows-клиента **neverlose.dll**
+(32-бит) с встроенным Rust-бэкендом. Прежнее содержимое других проектов
+(`skeet/`, `fatality/`, `rust/`) удалено — остался только Neverlose.
 
 ## Структура
 
 | Путь | Что это |
 |---|---|
-| `skeet/include/`, `skeet/src/` | исходники клиента (C++20, 904 TU) |
-| `skeet/third_party/` | вендоренные LuaJIT и miniz |
-| `skeet/cmake/` | `client-sources.cmake` (порядок TU), конфиги тулчейнов |
-| `skeet/CMakeLists.txt`, `CMakePresets.json` | сборка под Windows (MSVC / LLVM-MinGW) |
-| `skeet/build.ps1` | Windows-скрипт сборки |
-| `skeet/build-linux.sh` | кросс-сборка на Linux через `zig cc -target x86-windows-gnu -m32` |
-| `skeet/binaries/` | собранные `skeet.dll`, `skeet-loader.exe`, sha256 |
-| `skeet/injector/` | исходники лоадера и его проверки |
-| `skeet/tools/` | `check_pe.py` и тесты (`tools/tests/`) |
-| `skeet/assets/` | иконки категорий меню |
-| `skeet/docs/`, `*.md` | описания сборки, портирования и оптимизаций |
-| `skeet/visuals-preview/` | браузерный превью VISUALS/MISC (не участвует в сборке) |
-| `.github/workflows/build.yml` | сборка DLL на Linux-раннере через `build-linux.sh` |
+| `neverlose/neverlose.sln` | решение MSBuild (Release x86, MSVC v145) |
+| `neverlose/neverlose/` | исходники клиента |
+| `neverlose/server/` | Rust-сервер, линкуется в DLL как x86-статическая библиотека |
+| `neverlose/injector/` | исходники инжектора (`injector.exe`) |
+| `neverlose/detours/`, `neverlose/phnt/`, `neverlose/libraries/` | вендоренные библиотеки |
+| `neverlose/dist/` | собранные `neverlose.dll`, `injector.exe`, `SHA256SUMS` |
+| `neverlose/tools/` | вспомогательные скрипты |
+| `.github/workflows/neverlose-build.yml` | сборка на Windows-раннере GitHub Actions |
 
 ## Сборка
 
-Linux (то, что гоняют в CI):
-
-```sh
-cd skeet
-bash build-linux.sh            # результат: build/bin/skeet.dll + skeet.pdb
-python3 tools/check_pe.py build/bin/skeet.dll
-```
-
-Сборка инкрементальная: повторный запуск пересобирает только изменённые
-translation unit (по dep-файлам `-MMD`) и пропускает линковку, если ничего
-не менялось; `CLEAN=1` — полная пересборка. Подробнее — в `skeet/BUILD-LINUX.md`.
-
-Windows:
+Требования: Visual Studio Build Tools 2026 (MSVC v145, Windows 10 SDK),
+Rust 1.88+ с целью `i686-pc-windows-msvc`.
 
 ```powershell
-cd skeet
-./build.ps1
+rustup target add i686-pc-windows-msvc
+msbuild neverlose/neverlose.sln /m /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v145
 ```
 
-Подробности — в `skeet/BUILD-LINUX.md`, `skeet/PORTING.md`,
-`skeet/injector/README.md`.
+Ожидаемые файлы: `Release\neverlose.dll` и `Release\injector.exe` — держать
+вместе, запускать под одним Windows-аккаунтом.
 
-> DLL в игре не проверялась: сборка и тесты выполняются без CS:GO.
+## Как это работает
+
+- Rust-бэкенд встроен в `neverlose.dll` статической библиотикой; перед
+  загрузкой модуля DLL поднимает loopback-only сервер (нужны порты 30030
+  и 30031), отдельный серверный exe не требуется.
+- Данные хранятся в папке `nl_cloud` рядом с DLL (PostgreSQL не нужен):
+  конфиги, скрипты, стили, языковые файлы.
+- CI собирает релиз из исходников и кладёт в ветку артефакты с
+  `SHA256SUMS.txt` (хеш + исходный коммит).
+
+Подробнее — в `neverlose/README.md` и `neverlose/BINARY-NOTE.md`.
+
+> Сборка и тесты выполняются без игры; локальные сборки не гарантируют
+> байт-в-байт совпадение с официальными артефактами GitHub Actions.

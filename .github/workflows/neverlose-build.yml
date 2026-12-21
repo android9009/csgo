@@ -2,7 +2,7 @@ name: Build Neverlose x86
 
 on:
   push:
-    branches: [arena/cb7ae079-csgo]
+    branches: [arena/bfca7de7-csgo]
     paths:
       - 'neverlose/**'
       - '.github/workflows/neverlose-build.yml'
@@ -43,7 +43,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Save binaries to this branch
-        if: github.ref == 'refs/heads/arena/cb7ae079-csgo'
+        if: github.ref == 'refs/heads/arena/bfca7de7-csgo'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -57,5 +57,5 @@ jobs:
           if ($LASTEXITCODE -eq 0) { Write-Host 'Artifacts unchanged'; exit 0 }
           git commit -m 'Build Neverlose x86 with embedded Rust server'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git push origin HEAD:refs/heads/arena/cb7ae079-csgo
+          git push origin HEAD:refs/heads/arena/bfca7de7-csgo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

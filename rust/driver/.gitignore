@@ -1,5 +1,0 @@
-build/
-.winddk/
-*.sys
-*.o
-*.a
