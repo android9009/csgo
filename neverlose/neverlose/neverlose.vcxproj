@@ -144,6 +144,7 @@
     <ClInclude Include="nl_ui.h" />
     <ClInclude Include="profile_avatar.h" />
     <ClInclude Include="embedded_server.h" />
+    <ClInclude Include="startup_log.h" />
     <ClInclude Include="watermark_editor.h" />
     <ClInclude Include="branding_ui.inl" />
     <ClInclude Include="internal_fixes.h" />
