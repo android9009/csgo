@@ -161,9 +161,6 @@
     <ClInclude Include="ragebot_shots.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="ragebot_misses.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="ragebot_diagnostics.h">
       <Filter>Header Files</Filter>
     </ClInclude>

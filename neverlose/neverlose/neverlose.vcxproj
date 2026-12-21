@@ -139,7 +139,6 @@
     <ClInclude Include="nl_controls.h" />
     <ClInclude Include="ragebot_controls.h" />
     <ClInclude Include="ragebot_shots.h" />
-    <ClInclude Include="ragebot_misses.h" />
     <ClInclude Include="ragebot_diagnostics.h" />
     <ClInclude Include="nl_ui.h" />
     <ClInclude Include="profile_avatar.h" />

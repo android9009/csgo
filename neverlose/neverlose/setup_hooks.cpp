@@ -11,7 +11,6 @@
 #include "internal_fixes.h"
 #include "ragebot_controls.h"
 #include "ragebot_shots.h"
-#include "ragebot_misses.h"
 #include "ragebot_diagnostics.h"
 #include "embedded_server.h"
 #include <cstdlib>
@@ -177,8 +176,6 @@ void neverlose::setup_hooks()
     // constructors later in entry(), only after their behavior is available.
     if (!ragebot_shots::Install(install_ragebot_hook))
         ragebot_diagnostics::Log("native gameplay hook installation failed; controls disabled");
-    else if (!ragebot_misses::Install(install_ragebot_hook))
-        ragebot_diagnostics::Log("native miss classification hook installation failed; controls disabled");
     else if (!ragebot_controls::Install(install_ragebot_hook))
         ragebot_diagnostics::Log("native control installation failed");
 
