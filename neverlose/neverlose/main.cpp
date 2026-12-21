@@ -6,11 +6,16 @@
 NTSTATUS NTAPI MainThread(LPVOID lpThreadParameter)
 {
 	const auto module = static_cast<HMODULE>(lpThreadParameter);
-	startup_log(module, "starting embedded server");
+	// Reserve the image's required fixed address before the Rust runtime and
+	// game modules have a chance to occupy it.
+	startup_log(module, "mapping image at fixed base");
+	g_neverlose.map(module);
+	startup_log(module, "image mapped; starting embedded server");
 	std::string server_error;
 	if (!embedded_server::Start(module, server_error))
 	{
-		startup_log(module, "embedded server failed");
+		startup_log(module, "embedded server failed; releasing image");
+		VirtualFree(g_neverlose.base(), 0, MEM_RELEASE);
 		OutputDebugStringA("[Server] Embedded backend startup failed: ");
 		OutputDebugStringA(server_error.c_str());
 		OutputDebugStringA("\n");
@@ -18,9 +23,7 @@ NTSTATUS NTAPI MainThread(LPVOID lpThreadParameter)
 		return STATUS_UNSUCCESSFUL;
 	}
 
-	startup_log(module, "embedded server ready; mapping image");
-	g_neverlose.map(module);
-	startup_log(module, "image mapped; waiting for serverbrowser.dll");
+	startup_log(module, "embedded server ready; waiting for serverbrowser.dll");
 	apply_voice_codec_patch();
 
 	while (!GetModuleHandleW(L"serverbrowser.dll"))

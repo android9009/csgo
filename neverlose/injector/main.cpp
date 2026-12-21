@@ -453,89 +453,6 @@ namespace
         return pid;
     }
 
-    struct GameWindowSearch
-    {
-        DWORD pid;
-        HWND window;
-    };
-
-    BOOL CALLBACK FindGameWindow(HWND window, LPARAM parameter)
-    {
-        auto* search = reinterpret_cast<GameWindowSearch*>(parameter);
-        DWORD pid = 0;
-        GetWindowThreadProcessId(window, &pid);
-        if (pid != search->pid || !IsWindowVisible(window) || GetWindow(window, GW_OWNER))
-            return TRUE;
-        wchar_t class_name[64]{};
-        if (GetClassNameW(window, class_name, static_cast<int>(sizeof(class_name) / sizeof(class_name[0])))
-            && _wcsicmp(class_name, L"Valve001") == 0)
-        {
-            search->window = window;
-            return FALSE;
-        }
-        return TRUE;
-    }
-
-    void ready_log(const char* message, DWORD pid)
-    {
-        SYSTEMTIME now{};
-        GetLocalTime(&now);
-        printf("[%02u:%02u:%02u.%03u] [READY] %s (pid=%lu)\n",
-            now.wHour, now.wMinute, now.wSecond, now.wMilliseconds, message, pid);
-        fflush(stdout);
-    }
-
-    // The game may be alive well before its engine and main window are ready.
-    // This is a readiness heuristic, not a guarantee about engine thread affinity.
-    bool wait_for_game_ready(DWORD pid)
-    {
-        HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, pid);
-        if (!process)
-        {
-            ready_log("Cannot monitor game process", pid);
-            return false;
-        }
-        ready_log("Waiting for the visible game window and engine modules", pid);
-        const ULONGLONG begin = GetTickCount64();
-        ULONGLONG stable_since = 0;
-        ULONGLONG last_status = begin;
-        bool ready = false;
-        while (GetTickCount64() - begin < 180000)
-        {
-            if (WaitForSingleObject(process, 0) != WAIT_TIMEOUT)
-            {
-                ready_log("Game exited before injection", pid);
-                break;
-            }
-            GameWindowSearch search{pid, nullptr};
-            EnumWindows(&FindGameWindow, reinterpret_cast<LPARAM>(&search));
-            const bool available = search.window && GetModBase(pid, L"engine.dll")
-                && GetModBase(pid, L"client.dll") && GetModBase(pid, L"serverbrowser.dll");
-            const ULONGLONG now = GetTickCount64();
-            if (available)
-            {
-                if (!stable_since) stable_since = now;
-                if (now - stable_since >= 3000)
-                {
-                    ready_log("Window and modules stable; injecting", pid);
-                    ready = true;
-                    break;
-                }
-            }
-            else stable_since = 0;
-            if (now - last_status >= 15000)
-            {
-                ready_log("Still waiting for game initialization", pid);
-                last_status = now;
-            }
-            Sleep(500);
-        }
-        if (!ready && WaitForSingleObject(process, 0) == WAIT_TIMEOUT)
-            ready_log("Timed out waiting for game; injection cancelled", pid);
-        CloseHandle(process);
-        return ready;
-    }
-
     void write_steam_appid(const char* game_dir, const char* appid) {
         char path[MAX_PATH * 2];
         snprintf(path, sizeof(path), "%s\\steam_appid.txt", game_dir);
@@ -679,12 +596,8 @@ int main()
                 Sleep(500);
             }
         }
-        printf("[+] Found csgo.exe running (PID: %lu).\n", pid);
-        if (!wait_for_game_ready(pid)) {
-            puts("[-] Game did not become ready; no DLL was injected.");
-            Sleep(5000);
-            return 1;
-        }
+        printf("[+] Found csgo.exe running (PID: %lu). Injecting early...\n", pid);
+        Sleep(800);
         if (do_inject(pid)) {
             puts("[+] Successfully injected neverlose.dll.");
             Sleep(2000);
@@ -763,8 +676,9 @@ int main()
         return 1;
     }
 
-    puts("[+] Spawned process. Waiting for game readiness...");
-    const bool injected = wait_for_game_ready(pi.dwProcessId) && do_inject(pi.dwProcessId);
+    puts("[+] Spawned process. Injecting during early startup...");
+    Sleep(500);
+    const bool injected = do_inject(pi.dwProcessId);
     if (!injected) puts("[-] Injection was not completed.");
     Sleep(injected ? 1500 : 5000);
     delete_steam_appid(game_dir);
