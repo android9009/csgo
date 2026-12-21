@@ -242,11 +242,37 @@ namespace ragebot_controls
                 static_cast<void*>(root), PublishedUnlocked() == owned);
             return true;
         }
+        // The built-in Legitbot tab is an inline native object. Do not remove
+        // it from its parent's vector or destroy it: native config and teardown
+        // still own the tree. Its visibility virtual at +0x28 reads byte +0x08
+        // (412F7E40); the shared visibility check at 41BB9E90 consults it.
+        void HideLegitbotUnlocked(nl_menu::Node* root)
+        {
+            constexpr size_t AimbotOffset = 0xC8;
+            constexpr size_t LegitbotOffset = 0x17D70;
+            constexpr uint32_t LegitbotHash = 0x7E23C25F;
+            constexpr uintptr_t LegitbotVtable = 0x4205BC54;
+            if (!root || root->vtable != nl_menu::SidebarVtable) return;
+            auto* bytes = reinterpret_cast<uint8_t*>(root);
+            auto* aimbot = reinterpret_cast<nl_menu::Node*>(bytes + AimbotOffset);
+            auto* tab = reinterpret_cast<nl_menu::Node*>(bytes + LegitbotOffset);
+            if (tab->hash != LegitbotHash || tab->vtable != LegitbotVtable
+                || tab->parent != aimbot || !nl_menu::Contains(aimbot, tab)
+                || *reinterpret_cast<const uintptr_t*>(LegitbotVtable + 0x28) != 0x412F7E40)
+            {
+                ragebot_diagnostics::Log("Legitbot tab not hidden: native menu layout differs root=%p",
+                    static_cast<void*>(root));
+                return;
+            }
+            reinterpret_cast<uint8_t*>(tab)[0x08] = 0;
+            ragebot_diagnostics::Log("Legitbot tab hidden root=%p tab=%p", static_cast<void*>(root), static_cast<void*>(tab));
+        }
         void Register(nl_menu::Node* root)
         {
             AcquireSRWLockExclusive(&lifetime_lock);
             __try
             {
+                HideLegitbotUnlocked(root);
                 RegisterUnlocked(root);
             }
             __except (EXCEPTION_EXECUTE_HANDLER)
