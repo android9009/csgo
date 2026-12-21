@@ -1,5 +1,5 @@
-#ifndef FEMBOYLOSE_RAGEBOT_SHOTS_H
-#define FEMBOYLOSE_RAGEBOT_SHOTS_H
+#ifndef METALOSE_RAGEBOT_SHOTS_H
+#define METALOSE_RAGEBOT_SHOTS_H
 
 #include <Windows.h>
 #include <cmath>

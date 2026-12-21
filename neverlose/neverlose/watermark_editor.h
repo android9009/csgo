@@ -1,5 +1,5 @@
-#ifndef FEMBOYLOSE_WATERMARK_EDITOR_H
-#define FEMBOYLOSE_WATERMARK_EDITOR_H
+#ifndef METALOSE_WATERMARK_EDITOR_H
+#define METALOSE_WATERMARK_EDITOR_H
 
 #include <Windows.h>
 #include <algorithm>
@@ -26,8 +26,8 @@ namespace watermark_editor
     inline constexpr uintptr_t LogoTextAddress = 0x41516CEA;
     inline constexpr uintptr_t NicknameDrawCopyAddress = 0x41526C1C;
     inline constexpr uintptr_t NicknameWidthCopyAddress = 0x415291E6;
-    inline constexpr uint32_t BrandHash = nl_menu::Hash("femboylose_watermark_branding");
-    inline constexpr uint32_t NameRowHash = nl_menu::Hash("femboylose_watermark_name");
+    inline constexpr uint32_t BrandHash = nl_menu::Hash("metalose_watermark_branding");
+    inline constexpr uint32_t NameRowHash = nl_menu::Hash("metalose_watermark_name");
 
     struct Callbacks
     {
@@ -125,7 +125,7 @@ namespace watermark_editor
         inline const char* Name()
         {
             const char* text = host.brand_name ? host.brand_name() : nullptr;
-            return text && *text ? text : "femboylose";
+            return text && *text ? text : "metalose";
         }
         inline void* Font(size_t offset)
         {

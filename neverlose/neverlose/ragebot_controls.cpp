@@ -15,11 +15,11 @@ namespace ragebot_controls
         // prologue instead so HookFn never relocates a nested relative call.
         constexpr uintptr_t DestructorAddress = 0x413274C0;
         constexpr uintptr_t LocalizationAddress = 0x41B969A0;
-        constexpr uint32_t ForceHash = nl_menu::Hash("femboylose_ragebot_force_shot");
-        constexpr uint32_t PatcherTabHash = nl_menu::Hash("femboylose_patcher_tab");
-        constexpr uint32_t ForceTooltipHash = nl_menu::Hash("femboylose_ragebot_force_shot_desc");
-        constexpr uint32_t BacktrackFixHash = nl_menu::Hash("femboylose_patcher_backtrack_fix");
-        constexpr uint32_t BacktrackFixTooltipHash = nl_menu::Hash("femboylose_patcher_backtrack_fix_desc");
+        constexpr uint32_t ForceHash = nl_menu::Hash("metalose_ragebot_force_shot");
+        constexpr uint32_t PatcherTabHash = nl_menu::Hash("metalose_patcher_tab");
+        constexpr uint32_t ForceTooltipHash = nl_menu::Hash("metalose_ragebot_force_shot_desc");
+        constexpr uint32_t BacktrackFixHash = nl_menu::Hash("metalose_patcher_backtrack_fix");
+        constexpr uint32_t BacktrackFixTooltipHash = nl_menu::Hash("metalose_patcher_backtrack_fix_desc");
         constexpr uint8_t ConstructorGuard[] = {0x55,0x89,0xE5,0x53,0x57};
         constexpr uint8_t DestructorGuard[] = {0x55,0x53,0x57,0x56,0x89,0xCE};
         constexpr uint8_t LocalizationGuard[] = {0x57,0x56,0x89,0xCE,0x51};

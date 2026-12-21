@@ -418,7 +418,7 @@ mod tests {
 
     fn temp_cloud_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "femboylose_test_{name}_{}",
+            "metalose_test_{name}_{}",
             uuid::Uuid::new_v4().simple()
         ));
         std::fs::create_dir_all(&dir).unwrap();
