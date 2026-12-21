@@ -17,8 +17,6 @@ namespace ragebot_controls
         constexpr uintptr_t LocalizationAddress = 0x41B969A0;
         constexpr uint32_t ForceHash = nl_menu::Hash("femboylose_ragebot_force_shot");
         constexpr uint32_t PatcherTabHash = nl_menu::Hash("femboylose_patcher_tab");
-        constexpr uint32_t AimWeightFixHash = nl_menu::Hash("femboylose_patcher_aim_weight_fix");
-        constexpr uint32_t AimWeightFixTooltipHash = nl_menu::Hash("femboylose_patcher_aim_weight_fix_desc");
         constexpr uint32_t ForceTooltipHash = nl_menu::Hash("femboylose_ragebot_force_shot_desc");
         constexpr uint8_t ConstructorGuard[] = {0x55,0x89,0xE5,0x53,0x57};
         constexpr uint8_t DestructorGuard[] = {0x55,0x53,0x57,0x56,0x89,0xCE};
@@ -41,7 +39,6 @@ namespace ragebot_controls
             nl_controls::OwnedBool force[16];
             // Empty placeholder tab in the Legitbot slot of the Aimbot section.
             nl_menu::Node* patcher_tab = nullptr;
-            nl_controls::OwnedBool aim_weight_fix;
             RootControls* next = nullptr;
             bool complete = false;
         };
@@ -118,7 +115,6 @@ namespace ragebot_controls
                 if (owned->root != root) continue;
                 *slot = owned->next;
                 for (auto& setting : owned->force) nl_controls::DestroyBool(setting);
-                nl_controls::DestroyBool(owned->aim_weight_fix);
                 nl_menu::Destroy(owned->patcher_tab);
                 delete owned;
                 return;
@@ -193,12 +189,6 @@ namespace ragebot_controls
                 }
             }
             owned->patcher_tab = CreatePatcherTabUnlocked(root);
-            if (owned->patcher_tab)
-            {
-                owned->aim_weight_fix = nl_controls::CreateBool(owned->patcher_tab, AimWeightFixHash, AimWeightFixTooltipHash);
-                if (!owned->aim_weight_fix)
-                    ragebot_diagnostics::Log("Patcher checkbox not created root=%p", static_cast<void*>(root));
-            }
             owned->complete = true;
             ragebot_diagnostics::Log("Controls registered root=%p: 16 Force Shot settings, published=%d",
                 static_cast<void*>(root), PublishedUnlocked() == owned);
@@ -268,9 +258,6 @@ namespace ragebot_controls
             {
             case ForceHash: return "Force Shot";
             case PatcherTabHash: return "Patcher";
-            case AimWeightFixHash: return "Aim weight fix";
-            case AimWeightFixTooltipHash:
-                return "Landing crouch fix for shot height. Saved only; the gameplay effect is not connected yet.";
             case ForceTooltipHash:
                 return "Allows a shot at maximum weapon accuracy even if Hit Chance is not met. Normal shots may fire sooner when Hit Chance passes.";
             default: return nullptr;
