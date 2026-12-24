@@ -7,6 +7,7 @@
 
 namespace
 {
+    // Keep the DLL name synchronized with opaihook.vcxproj.
 #ifdef _DEBUG
     constexpr const char* kDllName = "csgo_debug.dll";
 #else
