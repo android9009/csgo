@@ -4,11 +4,16 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-live:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - uses: microsoft/setup-msbuild@v2
 
@@ -30,11 +35,26 @@ jobs:
         shell: pwsh
         run: |
           $dll = "Bins/csgo_release.dll"
+          $exe = "Bins/injector.exe"
           if (!(Test-Path $dll)) { throw "Missing $dll" }
-          Get-Item $dll | ForEach-Object { Write-Output ("size=" + $_.Length) }
+          if (!(Test-Path $exe)) { throw "Missing $exe" }
+          Get-Item $dll, $exe | ForEach-Object { Write-Output ("size=" + $_.Name + " " + $_.Length) }
 
       - uses: actions/upload-artifact@v4
         with:
           name: csgo-airflow-live-win32
           path: Bins
           if-no-files-found: error
+
+      - name: Commit built binaries to repo
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f Bins/csgo_release.dll Bins/injector.exe
+          if (git diff --cached --quiet) {
+            Write-Output "No binary changes to commit"
+            exit 0
+          }
+          git commit -m "chore: built csgo_release.dll + injector.exe (Live Win32)"
+          git push origin HEAD:${{ github.ref_name }}
