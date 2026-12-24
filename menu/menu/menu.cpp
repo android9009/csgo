@@ -305,115 +305,129 @@ void c_menu::window_end()
 
 void c_menu::draw_ui_background()
 {
-	auto list = this->get_draw_list();
+    auto* list = get_draw_list();
+    if (!list)
+        return;
 
-	auto alpha = this->get_alpha();
-	auto window_alpha = 255.f * this->get_alpha();
+    const float alpha = get_alpha();
+    const auto origin = get_window_pos();
+    const auto bounds_max = origin + ImVec2(720.f, 520.f);
+    const auto header_max = origin + ImVec2(720.f, 64.f);
 
-	auto window_pos = this->get_window_pos();
+    auto color = [](int r, int g, int b, float a)
+    {
+        return ImColor(r, g, b, static_cast<int>(std::clamp(a, 0.f, 1.f) * 255.f));
+    };
 
-	auto header_size = ImVec2(720, 47);
-	// header
-	imgui_blur::create_blur(list, window_pos, ImVec2(window_pos.x + header_size.x, window_pos.y + header_size.y), c_color(255, 255, 255, window_alpha).as_imcolor(), 6.f, ImDrawCornerFlags_Top);
+    // Soft shadow and a dark glass body keep the preview readable over the game.
+    list->AddRectFilled(origin + ImVec2(0.f, 5.f), bounds_max + ImVec2(0.f, 5.f),
+        color(0, 0, 0, 0.35f * alpha), 12.f);
+    imgui_blur::create_blur(list, origin, bounds_max, color(12, 15, 23, 0.96f * alpha), 12.f);
+    list->AddRectFilled(origin, bounds_max, color(12, 15, 23, 0.90f * alpha), 12.f);
 
-	// image
-	auto image_size = ImVec2(14, 14);
-	auto image_pos_min = ImVec2((header_size.x / 2) - (image_size.x - 2), (header_size.y / 2) - (image_size.y - 2));
-	auto image_pos_max = ImVec2((header_size.x / 2) + (image_size.x - 2), (header_size.y / 2) + (image_size.y - 2));
+    // The old airflow title is replaced by the top-level group navigation.
+    imgui_blur::create_blur(list, origin, header_max, color(27, 32, 45, 0.95f * alpha), 12.f, ImDrawCornerFlags_Top);
+    list->AddRectFilled(origin, header_max, color(27, 32, 45, 0.88f * alpha), 12.f, ImDrawCornerFlags_Top);
+    list->AddRectFilledMultiColor(origin, origin + ImVec2(720.f, 3.f),
+        color(75, 215, 255, alpha), color(177, 112, 255, alpha),
+        color(177, 112, 255, alpha), color(75, 215, 255, alpha));
+    list->AddLine(origin + ImVec2(0.f, 64.f), origin + ImVec2(720.f, 64.f),
+        color(100, 115, 145, 0.35f * alpha), 1.f);
 
-	auto clr = g_cfg.misc.ui_color.base();
-	
-	auto letter = XOR("airflow");
+    // Very subtle columns give the empty preview pages some depth without
+    // adding any gameplay controls.
+    for (int column = 1; column < 4; ++column)
+    {
+        const float x = column * 180.f;
+        list->AddLine(origin + ImVec2(x, 64.f), origin + ImVec2(x, 520.f),
+            color(255, 255, 255, 0.018f * alpha), 1.f);
+    }
 
-	ImGui::PushFont(RENDER->fonts.dmg.get());
-	auto text_size = ImGui::CalcTextSize(letter.c_str());
-
-	if (logo_texture)
-		list->AddImage(
-			(void*)logo_texture, window_pos + image_pos_min - ImVec2(text_size.x - 18, 0.f), window_pos + image_pos_max - ImVec2(text_size.x - 18, 0.f), ImVec2(0, 0), ImVec2(1, 1), clr.new_alpha(window_alpha).as_imcolor());
-
-	auto base_x = window_pos.x + image_pos_min.x - text_size.x + 18.f;
-	list->AddText(ImVec2(base_x + 30.f, window_pos.y + 13), c_color(255, 255, 255, 150.f * alpha).as_imcolor(), letter.c_str());
-	ImGui::PopFont();
+    list->AddRect(origin, bounds_max, color(100, 115, 145, 0.55f * alpha), 12.f);
 
 #ifdef _DEBUG
-	// icon load diagnostics (debug builds only, hidden while everything works)
-	if (const char* fail = icon_fail_text())
-		list->AddText(window_pos + ImVec2(8, 6), ImColor(255, 215, 0, 255), fail);
+    if (const char* fail = icon_fail_text())
+        list->AddText(origin + ImVec2(8.f, 500.f), ImColor(255, 215, 0, 255), fail);
 #endif
-
-	// body
-	imgui_blur::create_blur(list, window_pos + ImVec2(0, 47), ImVec2(window_pos.x + 720, window_pos.y + 520), ImColor(80, 80, 80, (int)(window_alpha)), 6.f, ImDrawCornerFlags_Bot);
-
-	// header end (separator)
-	list->AddLine(window_pos + ImVec2(0, 46), window_pos + ImVec2(720, 46), c_color(255, 255, 255, 12.75f * alpha).as_imcolor());
-
-	// tab separator
-	list->AddLine(window_pos + ImVec2(160, 47), window_pos + ImVec2(160, 520), c_color(255, 255, 255, 12.75f * alpha).as_imcolor(), 1.f);
-
-	// border
-	list->AddRect(window_pos, ImVec2(window_pos.x + 720, window_pos.y + 520), c_color(100, 100, 100, 100.f * alpha).as_imcolor(), 6.f);
 }
 
 void c_menu::draw_tabs()
 {
-	auto list = this->get_draw_list();
+    auto* list = get_draw_list();
+    if (!list)
+        return;
 
-	auto prev_pos = ImGui::GetCursorPos();
+    const auto previous_cursor = ImGui::GetCursorPos();
+    const auto origin = get_window_pos();
+    const float alpha = get_alpha();
+    const int count = static_cast<int>(tabs.size());
+    const float margin = 12.f;
+    const float gap = 6.f;
+    const float button_width = (720.f - margin * 2.f - gap * (count - 1)) / count;
+    const ImU32 accent = g_cfg.misc.ui_color.base().as_imcolor();
 
-	auto window_alpha = 255.f * this->get_alpha();
-	auto child_pos = this->get_window_pos() + ImVec2(0, 49);
+    auto with_alpha = [](ImU32 color, float a)
+    {
+        const auto alpha8 = static_cast<ImU32>(std::clamp(a, 0.f, 1.f) * 255.f);
+        return (color & 0x00FFFFFFU) | (alpha8 << 24);
+    };
 
-	ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
-	ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0, 0, 0, 0));
-	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, this->get_alpha()));
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.f, 0.f, 0.f, 0.f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.f, 0.f, 0.f, 0.f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.f, 0.f, 0.f, 0.f));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.f, 0.f, 0.f, 0.f));
 
-	auto clr = g_cfg.misc.ui_color.base();
+    for (int i = 0; i < count; ++i)
+    {
+        auto& info = tab_info[i];
+        const auto button_min = origin + ImVec2(margin + i * (button_width + gap), 15.f);
+        const auto button_max = button_min + ImVec2(button_width, 36.f);
+        const auto id = "##airflow_top_tab_" + std::to_string(i);
 
-	for (int i = 0; i < tabs.size(); ++i)
-	{
-		auto& info = tab_info[i];
+        ImGui::SetCursorScreenPos(button_min);
+        bool hovered = false;
+        const bool pressed = ImGui::ButtonEx(id.c_str(), ImVec2(button_width, 36.f), 0, &hovered);
+        if (pressed)
+            tab_selector = i;
+        info.selected = pressed;
+        info.hovered = hovered;
 
-		ImGui::SetCursorPos(ImVec2(53, 78 + 40 * i));
+        create_animation(info.hovered_alpha, hovered, 1.f, lerp_animation);
+        create_animation(info.alpha, tab_selector == i, 0.8f, skip_disable | lerp_animation);
 
-		auto tab_str = CXOR("##tab_") + std::to_string(i);
-		info.selected = ImGui::ButtonEx(tab_str.c_str(), ImVec2(144, 32), 0, &info.hovered);
-		if (info.selected)
-			tab_selector = i;
+        const bool selected = tab_selector == i;
+        const ImU32 background = selected ? accent : IM_COL32(255, 255, 255, 255);
+        const float background_alpha = selected
+            ? (0.10f + 0.10f * info.alpha) * alpha
+            : (hovered ? 0.075f : 0.025f) * alpha;
+        list->AddRectFilled(button_min, button_max, with_alpha(background, background_alpha), 7.f);
+        list->AddRect(button_min, button_max,
+            with_alpha(selected ? accent : IM_COL32(83, 94, 115, 255), (selected ? 0.65f : 0.25f) * alpha), 7.f);
 
-		this->create_animation(info.hovered_alpha, info.hovered, 1.f, lerp_animation);
-		this->create_animation(info.alpha, tab_selector == i, 0.8f, skip_disable | lerp_animation);
+        const ImU32 text_color = with_alpha(selected
+            ? IM_COL32(244, 248, 255, 255)
+            : IM_COL32(151, 163, 184, 255), (selected ? 1.f : 0.75f + 0.25f * info.hovered_alpha) * alpha);
 
-		auto tab_min = ImVec2(8, 14 + 40 * i);
-		auto tab_max = ImVec2(152, 46 + 40 * i);
+        float text_x = button_min.x + 10.f;
+        if (icon_textures[i])
+        {
+            list->AddImage(reinterpret_cast<void*>(icon_textures[i]), button_min + ImVec2(8.f, 10.f),
+                button_min + ImVec2(23.f, 25.f), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), text_color);
+            text_x = button_min.x + 30.f;
+        }
+        list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(text_x, button_min.y + 10.f),
+            text_color, tabs[i].c_str());
 
-		auto tab_pos_min = child_pos + tab_min;
-		auto tab_pos_max = child_pos + tab_max;
+        if (selected)
+        {
+            list->AddRectFilled(ImVec2(button_min.x + 12.f, button_max.y - 3.f),
+                ImVec2(button_max.x - 12.f, button_max.y - 1.f), with_alpha(accent, alpha * info.alpha), 1.f);
+        }
+    }
 
-		float rgb_val = tab_selector == i ? 255 : 150 + 105 * info.hovered_alpha;
-		c_color text_clr = c_color(rgb_val, rgb_val, rgb_val, rgb_val * this->get_alpha());
-
-		// tab background
-		if (tab_selector == i)
-		{
-			list->AddRectFilled(tab_pos_min, tab_pos_max - ImVec2(2, 0), c_color(255, 255, 255, 10 * info.alpha * this->get_alpha()).as_imcolor(), 4.f, ImDrawCornerFlags_Left);
-
-			// i can't draw rounded rect for 2 pixels
-			// so i decided to limit render range and draw rect for 4 pixels
-			list->PushClipRect(tab_pos_max - ImVec2(2, 32), tab_pos_max);
-			list->AddRectFilled(tab_pos_max - ImVec2(4, 32), tab_pos_max, clr.new_alpha(255 * info.alpha * this->get_alpha()).as_imcolor(), 2.f, ImDrawCornerFlags_Right);
-			list->PopClipRect();
-		}
-
-		if (icon_textures[i])
-			list->AddImage((void*)icon_textures[i], tab_pos_min + ImVec2(10, 9), tab_pos_min + ImVec2(25, 24), ImVec2(0, 0), ImVec2(1, 1), text_clr.as_imcolor());
-
-		list->AddText(ImVec2(tab_pos_min.x + 32, tab_pos_min.y + 8), text_clr.as_imcolor(), tabs[i].c_str());
-	}
-
-	ImGui::PopStyleColor();
-	ImGui::SetCursorPos(prev_pos);
+    ImGui::PopStyleColor(5);
+    ImGui::SetCursorPos(previous_cursor);
 }
 
 void c_menu::draw_sub_tabs(int& selector, const std::vector< std::string >& tabs)
