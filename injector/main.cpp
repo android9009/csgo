@@ -1,283 +1,693 @@
-#include <windows.h>
-#include <tlhelp32.h>
-#include <string>
-#include <vector>
-#include <memory>
-#include <cstdint>
+#include <Windows.h>
+#include <TlHelp32.h>
 #include <cstdio>
-#include "status.hpp"
+#include <cstdlib>
+#include <cstring>
+#include <cstdint>
 
-namespace {
-constexpr UINT kMessage = WM_APP + 1;
+namespace
+{
 #ifdef _DEBUG
-constexpr wchar_t kDllName[] = L"csgo_debug.dll";
+    constexpr const char* kDllName = "csgo_debug.dll";
 #else
-constexpr wchar_t kDllName[] = L"csgo_release.dll";
+    constexpr const char* kDllName = "csgo_release.dll";
 #endif
-HWND window{}, status_text{}, log_view{};
-HANDLE stop_event{}, worker{};
-std::wstring dll_path, log_path;
+    constexpr DWORD kProcessAccess = PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
+        PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ;
 
-struct Handle {
-    HANDLE value{};
-    explicit Handle(HANDLE h = nullptr) : value(h) {}
-    ~Handle() { if (value && value != INVALID_HANDLE_VALUE) CloseHandle(value); }
-    Handle(const Handle&) = delete;
-    Handle& operator=(const Handle&) = delete;
-};
-
-std::wstring Error(DWORD code) {
-    wchar_t* text = nullptr;
-    const DWORD n = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-        nullptr, code, MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US), reinterpret_cast<wchar_t*>(&text), 0, nullptr);
-    std::wstring result = L"error " + std::to_wstring(code);
-    if (n && text) {
-        std::wstring detail(text, n);
-        while (!detail.empty() && (detail.back() == L'\r' || detail.back() == L'\n' || detail.back() == L' ')) detail.pop_back();
-        result += L": " + detail;
+    void print_banner()
+    {
+        SetConsoleTitleA("airflow");
+        puts("airflow injector");
+        puts("");
     }
-    if (text) LocalFree(text);
-    return result;
-}
-std::wstring FromUtf8(const char* text) {
-    if (!text || !*text) return {};
-    int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0);
-    if (!n) return L"Invalid error text";
-    std::vector<wchar_t> buffer(static_cast<size_t>(n));
-    MultiByteToWideChar(CP_UTF8, 0, text, -1, buffer.data(), n);
-    return buffer.data();
-}
-bool WriteLog(const std::wstring& message) {
-    SYSTEMTIME now{}; GetLocalTime(&now);
-    wchar_t prefix[48]{};
-    swprintf_s(prefix, L"[%04u-%02u-%02u %02u:%02u:%02u] ", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
-    const std::wstring line = std::wstring(prefix) + message + L"\r\n";
-    int n = WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), nullptr, 0, nullptr, nullptr);
-    if (!n) return false;
-    std::string bytes(static_cast<size_t>(n), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), bytes.data(), n, nullptr, nullptr);
-    Handle file(CreateFileW(log_path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
-    if (!file.value || file.value == INVALID_HANDLE_VALUE) return false;
-    DWORD written{};
-    return WriteFile(file.value, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) && written == bytes.size();
-}
-void Emit(const std::wstring& message) {
-    const bool ok = WriteLog(message);
-    auto text = std::make_unique<std::wstring>(message);
-    if (!ok) *text += L"\r\nFailed to write pastavar_debug.log.";
-    if (PostMessageW(window, kMessage, 0, reinterpret_cast<LPARAM>(text.get()))) text.release();
-}
-bool Wait(DWORD ms) { return WaitForSingleObject(stop_event, ms) == WAIT_OBJECT_0; }
-DWORD FindGame() {
-    Handle snap(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
-    if (snap.value == INVALID_HANDLE_VALUE) return 0;
-    PROCESSENTRY32W entry{}; entry.dwSize = sizeof(entry);
-    if (Process32FirstW(snap.value, &entry)) do {
-        if (_wcsicmp(entry.szExeFile, L"csgo.exe") == 0) return entry.th32ProcessID;
-    } while (Process32NextW(snap.value, &entry));
-    return 0;
-}
-struct Module { std::wstring name, path; uintptr_t base; };
-bool Modules(DWORD pid, std::vector<Module>& result, DWORD& error) {
-    Handle snap(CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid));
-    if (snap.value == INVALID_HANDLE_VALUE) { error = GetLastError(); return false; }
-    MODULEENTRY32W entry{}; entry.dwSize = sizeof(entry);
-    if (!Module32FirstW(snap.value, &entry)) { error = GetLastError(); return false; }
-    do { result.push_back({entry.szModule, entry.szExePath, reinterpret_cast<uintptr_t>(entry.modBaseAddr)}); }
-    while (Module32NextW(snap.value, &entry));
-    return true;
-}
-const Module* FindModule(const std::vector<Module>& modules, const wchar_t* name) {
-    for (const auto& m : modules) if (_wcsicmp(m.name.c_str(), name) == 0) return &m;
-    return nullptr;
-}
-bool Alive(HANDLE process) { return WaitForSingleObject(process, 0) == WAIT_TIMEOUT; }
-bool CheckArchitecture(HANDLE process, std::wstring& error) {
-    BOOL game{}, self{};
-    if (!IsWow64Process(process, &game) || !IsWow64Process(GetCurrentProcess(), &self)) { error = Error(GetLastError()); return false; }
-    if (game != self) { error = L"CS:GO must be a 32-bit process"; return false; }
-    return true;
-}
-void Monitor(DWORD pid, HANDLE process, PastavarStatus::Shared* shared, const std::wstring& module_name, bool already_injected = false) {
-    LONG previous = -1;
-    DWORD since = GetTickCount();
-    while (!Wait(200)) {
-        if (!Alive(process)) {
-            DWORD code{};
-            if (GetExitCodeProcess(process, &code) && code != 0) {
-                wchar_t message[128]{};
-                swprintf_s(message, L"Status: Crashed - CS:GO exited with code 0x%08lX (cause unknown)", code);
-                Emit(message);
-            } else Emit(L"CS:GO exited");
-            return;
-        }
-        const LONG state = InterlockedCompareExchange(&shared->state, 0, 0);
-        if (state != previous && shared->protocol == PastavarStatus::version) {
-            previous = state;
-            const wchar_t* name = state == PastavarStatus::Initializing ? L"Initializing" :
-                state == PastavarStatus::Ready ? L"Ready" : state == PastavarStatus::Failed ? L"Failed" :
-                state == PastavarStatus::Crashed ? L"Crashed" : state == PastavarStatus::Unloaded ? L"Unloaded" : nullptr;
-            if (name) {
-                std::wstring message = std::wstring(L"Status: ") + name;
-                if (already_injected) message += L" (already injected)";
-                if ((state == PastavarStatus::Ready || state == PastavarStatus::Failed || state == PastavarStatus::Crashed) && shared->detail[0])
-                    message += L" - " + FromUtf8(shared->detail);
-                Emit(message);
+
+    void print_status(const char* label, const char* message)
+    {
+        printf("%s %s\n", label, message);
+    }
+
+    LPVOID GetModBase(DWORD pid, const wchar_t* name)
+    {
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
+        if (snap == INVALID_HANDLE_VALUE) return nullptr;
+
+        MODULEENTRY32W me = { sizeof(me) };
+        LPVOID base = nullptr;
+        for (BOOL ok = Module32FirstW(snap, &me); ok; ok = Module32NextW(snap, &me))
+        {
+            if (!_wcsicmp(me.szModule, name))
+            {
+                base = me.modBaseAddr;
+                break;
             }
-            if (state == PastavarStatus::Failed || state == PastavarStatus::Crashed || state == PastavarStatus::Unloaded) return;
         }
-        // This airflow build does not implement the PastavarStatus channel,
-        // so a quiet DLL is not a failure: report once and keep monitoring
-        // for process exit / crash.
-        static bool no_status_notified = false;
-        if ((state == PastavarStatus::Unknown || state == PastavarStatus::Initializing) &&
-            GetTickCount() - since > 60000 && !no_status_notified) {
-            no_status_notified = true;
-            Emit(L"Status: Injected - DLL has no status channel in this build, monitoring for crash only");
+        CloseHandle(snap);
+        return base;
+    }
+
+    void RestoreNtOpenFile(HANDLE hProcess)
+    {
+        HMODULE hNtdll = GetModuleHandleW(L"ntdll");
+        LPVOID pLocal = GetProcAddress(hNtdll, "NtOpenFile");
+        if (!pLocal) return;
+
+        DWORD pid = GetProcessId(hProcess);
+        LPVOID pRemote = GetModBase(pid, L"ntdll.dll");
+        if (!pRemote) return;
+
+        LPVOID target = (void*)((uintptr_t)pRemote + ((uintptr_t)pLocal - (uintptr_t)hNtdll));
+
+        char orig[5] = { 0 };
+
+        wchar_t path[MAX_PATH];
+        GetSystemDirectoryW(path, MAX_PATH);
+        wcscat_s(path, L"\\ntdll.dll");
+
+        HMODULE hFresh = LoadLibraryExW(path, nullptr, DONT_RESOLVE_DLL_REFERENCES);
+        if (hFresh)
+        {
+            LPVOID pFn = GetProcAddress(hFresh, "NtOpenFile");
+            if (pFn) memcpy(orig, pFn, 5);
+            FreeLibrary(hFresh);
         }
-        if (state == PastavarStatus::Ready) {
-            std::vector<Module> modules; DWORD error{};
-            if (Modules(pid, modules, error) && !FindModule(modules, module_name.c_str())) { Emit(L"Status: Unloaded"); return; }
+
+        if (!*(DWORD*)orig)
+            return;
+
+        DWORD oldProt;
+        if (VirtualProtectEx(hProcess, target, 5, PAGE_EXECUTE_READWRITE, &oldProt))
+        {
+            WriteProcessMemory(hProcess, target, orig, 5, nullptr);
+            VirtualProtectEx(hProcess, target, 5, oldProt, &oldProt);
         }
+    }
+
+    bool do_inject(DWORD process_id)
+    {
+        char full_dll_path[MAX_PATH]{};
+        GetModuleFileNameA(nullptr, full_dll_path, MAX_PATH);
+        char* s = strrchr(full_dll_path, '\\');
+        if (!s) s = strrchr(full_dll_path, '/');
+        if (s) {
+            *s = 0;
+            char temp[MAX_PATH];
+            snprintf(temp, sizeof(temp), "%s\\%s", full_dll_path, kDllName);
+            lstrcpynA(full_dll_path, temp, MAX_PATH);
+        } else {
+            lstrcpynA(full_dll_path, kDllName, MAX_PATH);
+        }
+
+        printf("[+] DLL path: %s\n", full_dll_path);
+
+        HANDLE process = OpenProcess(kProcessAccess, FALSE, process_id);
+        if (!process || process == INVALID_HANDLE_VALUE)
+        {
+            print_status("[-]", GetLastError() == ERROR_ACCESS_DENIED
+                ? "Access denied. Run the injector and target as the same user, without elevation."
+                : "Failed to open the target process.");
+            return false;
+        }
+
+        RestoreNtOpenFile(process);
+
+        const SIZE_T path_length = strlen(full_dll_path) + 1;
+        LPVOID remote_path = VirtualAllocEx(process, nullptr, path_length, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (!remote_path)
+        {
+            print_status("[-]", "VirtualAllocEx failed.");
+            CloseHandle(process);
+            return false;
+        }
+
+        printf("[+] Allocated remote memory at 0x%p\n", remote_path);
+
+        if (!WriteProcessMemory(process, remote_path, full_dll_path, path_length, nullptr))
+        {
+            print_status("[-]", "WriteProcessMemory failed.");
+            VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
+            CloseHandle(process);
+            return false;
+        }
+
+        FARPROC load_library = GetProcAddress(GetModuleHandleA("kernel32.dll"), "LoadLibraryA");
+        if (!load_library)
+        {
+            print_status("[-]", "Failed to locate LoadLibraryA.");
+            VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
+            CloseHandle(process);
+            return false;
+        }
+
+        printf("[+] LoadLibraryA at 0x%p\n", (void*)(load_library));
+
+        HANDLE remote_thread = CreateRemoteThread(
+            process,
+            nullptr,
+            0,
+            (LPTHREAD_START_ROUTINE)(load_library),
+            remote_path,
+            0,
+            nullptr
+        );
+
+        if (!remote_thread || remote_thread == INVALID_HANDLE_VALUE)
+        {
+            print_status("[-]", "CreateRemoteThread failed.");
+            VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
+            CloseHandle(process);
+            return false;
+        }
+
+        print_status("[*]", "Waiting for remote thread...");
+        WaitForSingleObject(remote_thread, INFINITE);
+
+        DWORD exit_code = 0;
+        GetExitCodeThread(remote_thread, &exit_code);
+        printf("[+] LoadLibrary returned 0x%lX\n", exit_code);
+
+        if (exit_code == 0)
+            print_status("[-]", "DLL failed to load. Check the path and architecture.");
+        else
+            print_status("[+]", "DLL injected successfully.");
+
+        VirtualFreeEx(process, remote_path, 0, MEM_RELEASE);
+        CloseHandle(remote_thread);
+        CloseHandle(process);
+
+        return exit_code != 0;
+    }
+
+    const char* CLIENT_VERSION = "2000258";
+
+    LPSTR skip_token(LPSTR p) {
+        if (*p == '"') { ++p; while (*p && *p != '"') ++p; if (*p == '"') ++p; }
+        else           { while (*p && *p != ' ') ++p; }
+        while (*p == ' ') ++p;
+        return p;
+    }
+
+    void first_path(LPSTR p, char* out, size_t cap) {
+        const char *b, *e;
+        if (*p == '"') { b = p + 1; e = b; while (*e && *e != '"') ++e; }
+        else           { b = p;     e = b; while (*e && *e != ' ') ++e; }
+        size_t len = (size_t)(e - b); if (len >= cap) len = cap - 1;
+        memcpy(out, b, len); out[len] = 0;
+    }
+
+    void pin_client_version(const char* gamedir) {
+        char path[MAX_PATH * 2];
+        snprintf(path, sizeof(path), "%s\\csgo\\steam.inf", gamedir);
+
+        SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL);
+        HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr,
+                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return;
+        char in[16384]; DWORD n = 0;
+        ReadFile(f, in, sizeof(in) - 1, &n, nullptr); in[n] = 0; CloseHandle(f);
+
+        char out[16384]; size_t o = 0; bool done = false;
+        auto append_fmt = [&](const char* fmt, const char* arg) {
+            if (o >= sizeof(out)) return;
+            int written = snprintf(out + o, sizeof(out) - o, fmt, arg);
+            if (written > 0) {
+                size_t avail = sizeof(out) - o - 1;
+                o += static_cast<size_t>(written) < avail ? static_cast<size_t>(written) : avail;
+            }
+        };
+        for (const char* p = in; *p; ) {
+            const char* eol = p; while (*eol && *eol != '\n') ++eol;
+            size_t len = static_cast<size_t>(eol - p);
+            while (len > 0 && p[len - 1] == '\r') --len;
+            if (_strnicmp(p, "ClientVersion=", 14) == 0) {
+                append_fmt("ClientVersion=%s\r\n", CLIENT_VERSION);
+                done = true;
+            } else if (o + len + 2 < sizeof(out)) {
+                memcpy(out + o, p, len); o += len; out[o++] = '\r'; out[o++] = '\n';
+            }
+            p = *eol ? eol + 1 : eol;
+        }
+        if (!done) append_fmt("ClientVersion=%s\r\n", CLIENT_VERSION);
+
+        f = CreateFileA(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(f, out, static_cast<DWORD>(o), &w, nullptr); CloseHandle(f); }
+    }
+
+    bool get_steam_install_path(char* out_path, DWORD size) {
+        if (!out_path || size == 0) return false;
+        HKEY hKey;
+        if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\Valve\\Steam", 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+            DWORD type = REG_SZ;
+            DWORD buf_size = size - 1;
+            if (RegQueryValueExA(hKey, "SteamPath", nullptr, &type, (LPBYTE)out_path, &buf_size) == ERROR_SUCCESS &&
+                (type == REG_SZ || type == REG_EXPAND_SZ)) {
+                out_path[buf_size] = '\0';
+                RegCloseKey(hKey);
+                return true;
+            }
+            RegCloseKey(hKey);
+        }
+        return false;
+    }
+
+    bool get_steam_active_user(char* out_user, DWORD size) {
+        HKEY hKey;
+        if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\Valve\\Steam\\ActiveProcess", 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+            DWORD type = REG_DWORD;
+            DWORD user_id = 0;
+            DWORD val_size = sizeof(user_id);
+            if (RegQueryValueExA(hKey, "ActiveUser", nullptr, &type, (LPBYTE)&user_id, &val_size) == ERROR_SUCCESS) {
+                RegCloseKey(hKey);
+                if (user_id != 0) {
+                    snprintf(out_user, size, "%u", user_id);
+                    return true;
+                }
+            }
+            RegCloseKey(hKey);
+        }
+        return false;
+    }
+
+    bool get_steam_launch_options(const char* appid, char* out_options, DWORD size) {
+        char steam_path[MAX_PATH] = {0};
+        if (!get_steam_install_path(steam_path, sizeof(steam_path))) return false;
+
+        for (int i = 0; steam_path[i]; i++) {
+            if (steam_path[i] == '/') steam_path[i] = '\\';
+        }
+
+        char user_id[64] = {0};
+        if (!get_steam_active_user(user_id, sizeof(user_id))) {
+            char search_path[MAX_PATH];
+            snprintf(search_path, sizeof(search_path), "%s\\userdata\\*", steam_path);
+            WIN32_FIND_DATAA fd;
+            HANDLE hFind = FindFirstFileA(search_path, &fd);
+            if (hFind != INVALID_HANDLE_VALUE) {
+                do {
+                    if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.cFileName[0] >= '0' && fd.cFileName[0] <= '9') {
+                        lstrcpynA(user_id, fd.cFileName, sizeof(user_id));
+                        break;
+                    }
+                } while (FindNextFileA(hFind, &fd));
+                FindClose(hFind);
+            }
+        }
+
+        if (!user_id[0]) return false;
+
+        char vdf_path[MAX_PATH * 2];
+        snprintf(vdf_path, sizeof(vdf_path), "%s\\userdata\\%s\\config\\localconfig.vdf", steam_path, user_id);
+
+        HANDLE f = CreateFileA(vdf_path, GENERIC_READ, FILE_SHARE_READ, nullptr,
+                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return false;
+
+        DWORD file_size = GetFileSize(f, nullptr);
+        if (file_size == INVALID_FILE_SIZE || file_size == 0) {
+            CloseHandle(f);
+            return false;
+        }
+
+        char* buf = (char*)HeapAlloc(GetProcessHeap(), 0, file_size + 1);
+        if (!buf) {
+            CloseHandle(f);
+            return false;
+        }
+
+        DWORD n = 0;
+        ReadFile(f, buf, file_size, &n, nullptr);
+        buf[n] = 0;
+        CloseHandle(f);
+
+        char app_key[32];
+        snprintf(app_key, sizeof(app_key), "\"%s\"", appid);
+
+        const char* p = strstr(buf, app_key);
+        bool found = false;
+        if (p) {
+            const char* opt = strstr(p, "\"LaunchOptions\"");
+            const char* brace = strchr(p, '{');
+            if (brace && opt && opt > brace) {
+                int depth = 1;
+                const char* check = brace + 1;
+                while (*check && check < opt && depth > 0) {
+                    if (*check == '{') depth++;
+                    else if (*check == '}') depth--;
+                    check++;
+                }
+                if (depth > 0) {
+                    opt = strchr(opt + 15, '"');
+                    if (opt) {
+                        opt++;
+                        const char* end = strchr(opt, '"');
+                        if (end) {
+                            size_t len = (size_t)(end - opt);
+                            if (len < size) {
+                                memcpy(out_options, opt, len);
+                                out_options[len] = 0;
+                                found = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        HeapFree(GetProcessHeap(), 0, buf);
+        return found;
+    }
+
+    bool get_game_install_path(const char* game_name, char* out_path, DWORD size) {
+        char cur[MAX_PATH];
+        if (GetCurrentDirectoryA(MAX_PATH, cur)) {
+            char exe_check[MAX_PATH];
+            snprintf(exe_check, sizeof(exe_check), "%s\\csgo.exe", cur);
+            if (GetFileAttributesA(exe_check) != INVALID_FILE_ATTRIBUTES) {
+                lstrcpynA(out_path, cur, size);
+                return true;
+            }
+        }
+
+        char steam_path[MAX_PATH] = {0};
+        if (!get_steam_install_path(steam_path, sizeof(steam_path))) return false;
+
+        for (int i = 0; steam_path[i]; i++) {
+            if (steam_path[i] == '/') steam_path[i] = '\\';
+        }
+
+        auto CheckPath = [&](const char* lib) -> bool {
+            char full_path[MAX_PATH * 2];
+            snprintf(full_path, sizeof(full_path), "%s\\steamapps\\common\\%s", lib, game_name);
+            char exe_check[MAX_PATH * 2];
+            snprintf(exe_check, sizeof(exe_check), "%s\\csgo.exe", full_path);
+            return GetFileAttributesA(exe_check) != INVALID_FILE_ATTRIBUTES;
+        };
+
+        if (CheckPath(steam_path)) {
+            snprintf(out_path, size, "%s\\steamapps\\common\\%s", steam_path, game_name);
+            return true;
+        }
+
+        char vdf_path[MAX_PATH * 2];
+        snprintf(vdf_path, sizeof(vdf_path), "%s\\steamapps\\libraryfolders.vdf", steam_path);
+
+        HANDLE f = CreateFileA(vdf_path, GENERIC_READ, FILE_SHARE_READ, nullptr,
+                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return false;
+
+        char buf[16384];
+        DWORD n = 0;
+        bool found = false;
+        if (ReadFile(f, buf, sizeof(buf) - 1, &n, nullptr)) {
+            buf[n] = 0;
+            const char* p = buf;
+            while (true) {
+                p = strstr(p, "\"path\"");
+                if (!p) break;
+                p += 6;
+                p = strchr(p, '"');
+                if (!p) break;
+                p++;
+                const char* end = strchr(p, '"');
+                if (!end) break;
+
+                char lib_path[MAX_PATH] = {0};
+                size_t len = (size_t)(end - p);
+                if (len < sizeof(lib_path)) {
+                    memcpy(lib_path, p, len);
+                    char clean_path[MAX_PATH] = {0};
+                    int c_idx = 0;
+                    for (size_t j = 0; j < len; j++) {
+                        if (lib_path[j] == '\\' && lib_path[j+1] == '\\') {
+                            clean_path[c_idx++] = '\\';
+                            j++;
+                        } else {
+                            clean_path[c_idx++] = lib_path[j];
+                        }
+                    }
+                    if (CheckPath(clean_path)) {
+                        snprintf(out_path, size, "%s\\steamapps\\common\\%s", clean_path, game_name);
+                        found = true;
+                        break;
+                    }
+                }
+                p = end + 1;
+            }
+        }
+        CloseHandle(f);
+        return found;
+    }
+
+    DWORD FindProcessId(const wchar_t* process_name) {
+        PROCESSENTRY32W pe32;
+        pe32.dwSize = sizeof(PROCESSENTRY32W);
+        HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (hSnapshot == INVALID_HANDLE_VALUE) return 0;
+
+        DWORD pid = 0;
+        if (Process32FirstW(hSnapshot, &pe32)) {
+            do {
+                if (_wcsicmp(pe32.szExeFile, process_name) == 0) {
+                    pid = pe32.th32ProcessID;
+                    break;
+                }
+            } while (Process32NextW(hSnapshot, &pe32));
+        }
+        CloseHandle(hSnapshot);
+        return pid;
+    }
+
+    void write_steam_appid(const char* game_dir, const char* appid) {
+        char path[MAX_PATH * 2];
+        snprintf(path, sizeof(path), "%s\\steam_appid.txt", game_dir);
+        HANDLE f = CreateFileA(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f != INVALID_HANDLE_VALUE) {
+            DWORD w;
+            WriteFile(f, appid, (DWORD)strlen(appid), &w, nullptr);
+            CloseHandle(f);
+        }
+    }
+
+    void delete_steam_appid(const char* game_dir) {
+        char path[MAX_PATH * 2];
+        snprintf(path, sizeof(path), "%s\\steam_appid.txt", game_dir);
+        DeleteFileA(path);
+    }
+
+    bool is_wrapper_mode(const char* cmd) {
+        if (!cmd || *cmd == 0) return false;
+        char token[MAX_PATH] = {0};
+        first_path((LPSTR)cmd, token, sizeof(token));
+        size_t len = strlen(token);
+        if (len >= 4 && _stricmp(token + len - 4, ".exe") == 0) {
+            return true;
+        }
+        if (strstr(token, "csgo") != nullptr) {
+            return true;
+        }
+        return false;
     }
 }
-DWORD WINAPI Run(LPVOID) {
-    Emit(L"Waiting for CS:GO...");
-    DWORD pid{};
-    while (!(pid = FindGame())) if (Wait(500)) return 0;
-    Emit(L"CS:GO found (PID: " + std::to_wstring(pid) + L")");
-    Handle process(OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ | SYNCHRONIZE, FALSE, pid));
-    if (!process.value) { Emit(L"Status: Failed - OpenProcess: " + Error(GetLastError())); return 0; }
-    std::wstring architecture_error;
-    if (!CheckArchitecture(process.value, architecture_error)) { Emit(L"Status: Failed - " + architecture_error); return 0; }
 
-    wchar_t mutex_name[64]{};
-    swprintf_s(mutex_name, L"Local\\PastavarInjector_%lu", static_cast<unsigned long>(pid));
-    Handle injection_guard(CreateMutexW(nullptr, FALSE, mutex_name));
-    if (!injection_guard.value) { Emit(L"Status: Failed - injector lock: " + Error(GetLastError())); return 0; }
-    if (GetLastError() == ERROR_ALREADY_EXISTS) { Emit(L"Status: Failed - another injector is already monitoring CS:GO"); return 0; }
+int main()
+{
+    // Try to get headless launch choice from environment variable
+    char headless_env[32] = {0};
+    GetEnvironmentVariableA("INJECTOR_HEADLESS", headless_env, sizeof(headless_env));
+    int headless_choice = headless_env[0] ? atoi(headless_env) : 0;
 
-    wchar_t mapping_name[64]{}; PastavarStatus::MappingName(pid, mapping_name);
-    Handle mapping(CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(PastavarStatus::Shared), mapping_name));
-    if (!mapping.value) { Emit(L"Status: Failed - status mapping: " + Error(GetLastError())); return 0; }
-    const bool new_mapping = GetLastError() != ERROR_ALREADY_EXISTS;
-    auto shared = static_cast<PastavarStatus::Shared*>(MapViewOfFile(mapping.value, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(PastavarStatus::Shared)));
-    if (!shared) { Emit(L"Status: Failed - status view: " + Error(GetLastError())); return 0; }
-    struct Unmap { void* p; ~Unmap() { UnmapViewOfFile(p); } } unmap{shared};
-    if (new_mapping) { ZeroMemory(shared, sizeof(*shared)); shared->protocol = PastavarStatus::version; }
+    LPSTR cmd = skip_token(GetCommandLineA());
+    bool wrapper_mode = is_wrapper_mode(cmd);
 
-    std::vector<Module> modules;
-    while (Alive(process.value) && !Wait(300)) {
-        modules.clear(); DWORD error{};
-        if (!Modules(pid, modules, error)) {
-            if (error == ERROR_BAD_LENGTH || error == ERROR_PARTIAL_COPY) continue;
-            Emit(L"Status: Failed - module enumeration: " + Error(error)); return 0;
+    if (wrapper_mode) {
+        // Steam launch option wrapper mode
+        SetEnvironmentVariableA("SteamAppId",  "730");
+        SetEnvironmentVariableA("SteamGameId", "730");
+
+        char exe[MAX_PATH * 2] = {0}, dir[MAX_PATH * 2] = {0};
+        first_path(cmd, exe, sizeof(exe));
+        lstrcpynA(dir, exe, sizeof(dir));
+        if (char* s = strrchr(dir, '\\')) *s = 0; else dir[0] = 0;
+
+        if (dir[0]) {
+            pin_client_version(dir);
+            write_steam_appid(dir, "730");
         }
-        const Module* loaded = FindModule(modules, L"csgo_release.dll");
-        if (!loaded) loaded = FindModule(modules, L"csgo_debug.dll");
-        // Avoid injecting a second copy into a session started with an older build.
-        if (!loaded) loaded = FindModule(modules, L"pastavar.dll");
-        if (loaded) {
-            Emit(loaded->name + L" is already injected");
-            if (new_mapping || shared->state == PastavarStatus::Unknown)
-                Emit(L"Status: Unknown - loaded DLL did not provide status");
-            else Monitor(pid, process.value, shared, loaded->name, true);
-            return 0;
+
+        STARTUPINFOA si = { sizeof(si) };
+        PROCESS_INFORMATION pi = {};
+        if (!CreateProcessA(nullptr, cmd, nullptr, nullptr, FALSE, 0,
+                            nullptr, dir[0] ? dir : nullptr, &si, &pi)) {
+            if (dir[0]) delete_steam_appid(dir);
+            MessageBoxA(nullptr, "failed to launch the game!\ncheck the path in your launch options.",
+                        "airflow loader", MB_ICONERROR);
+            return 1;
         }
-        if (FindModule(modules, L"client.dll") && FindModule(modules, L"engine.dll") &&
-            FindModule(modules, L"serverbrowser.dll") && FindModule(modules, L"gameoverlayrenderer.dll")) break;
-    }
-    if (Wait(0)) return 0;
-    if (!Alive(process.value)) { Emit(L"Status: Failed - CS:GO exited before injection"); return 0; }
 
-    if (GetFileAttributesW(dll_path.c_str()) == INVALID_FILE_ATTRIBUTES) { Emit(std::wstring(L"Status: Failed - ") + kDllName + L" not found next to the injector"); return 0; }
+        // Wait a small moment for csgo to load steam_appid.txt, then inject the DLL
+        Sleep(500);
+        do_inject(pi.dwProcessId);
 
-    auto load = GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "LoadLibraryW");
-    HMODULE owner{};
-    wchar_t owner_path[MAX_PATH]{};
-    if (!load || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-        reinterpret_cast<LPCWSTR>(load), &owner) || !GetModuleFileNameW(owner, owner_path, MAX_PATH)) {
-        Emit(L"Status: Failed - cannot resolve LoadLibraryW: " + Error(GetLastError())); return 0;
-    }
-    const wchar_t* owner_name = wcsrchr(owner_path, L'\\'); owner_name = owner_name ? owner_name + 1 : owner_path;
-    const Module* remote_owner = FindModule(modules, owner_name);
-    if (!remote_owner) { Emit(L"Status: Failed - LoadLibraryW module not found in CS:GO"); return 0; }
-    auto remote_load = reinterpret_cast<LPTHREAD_START_ROUTINE>(remote_owner->base +
-        (reinterpret_cast<uintptr_t>(load) - reinterpret_cast<uintptr_t>(owner)));
-    const SIZE_T bytes = (dll_path.size() + 1) * sizeof(wchar_t);
-    void* remote_path = VirtualAllocEx(process.value, nullptr, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (!remote_path) { Emit(L"Status: Failed - VirtualAllocEx: " + Error(GetLastError())); return 0; }
-    SIZE_T written{};
-    if (!WriteProcessMemory(process.value, remote_path, dll_path.c_str(), bytes, &written) || written != bytes) {
-        const DWORD error = GetLastError(); VirtualFreeEx(process.value, remote_path, 0, MEM_RELEASE);
-        Emit(L"Status: Failed - WriteProcessMemory: " + Error(error)); return 0;
-    }
-    Emit(std::wstring(L"Injecting ") + kDllName + L"...");
-    Handle thread(CreateRemoteThread(process.value, nullptr, 0, remote_load, remote_path, 0, nullptr));
-    if (!thread.value) { const DWORD error = GetLastError(); VirtualFreeEx(process.value, remote_path, 0, MEM_RELEASE); Emit(L"Status: Failed - CreateRemoteThread: " + Error(error)); return 0; }
-    DWORD start = GetTickCount();
-    while (WaitForSingleObject(thread.value, 200) == WAIT_TIMEOUT) {
-        if (Wait(0)) return 0; // remote thread may still need the path
-        if (!Alive(process.value)) { Emit(L"Status: Crashed - CS:GO exited during LoadLibraryW"); return 0; }
-        if (GetTickCount() - start > 30000) { Emit(L"Status: Failed - LoadLibraryW timed out; remote thread may still be running"); return 0; }
-    }
-    DWORD result{};
-    if (!GetExitCodeThread(thread.value, &result)) { Emit(L"Status: Failed - GetExitCodeThread: " + Error(GetLastError())); return 0; }
-    VirtualFreeEx(process.value, remote_path, 0, MEM_RELEASE);
-    if (!result) { Emit(L"Status: Failed - LoadLibraryW returned null; Windows did not provide a remote error code"); return 0; }
-    Emit(L"Injected successfully");
-    Monitor(pid, process.value, shared, kDllName);
-    return 0;
-}
-LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
-    switch (message) {
-    case kMessage: {
-        std::unique_ptr<std::wstring> text(reinterpret_cast<std::wstring*>(lp));
-        SetWindowTextW(status_text, *text == L"Waiting for CS:GO..." ? L"Please open CS:GO" : text->c_str());
-#ifdef _DEBUG
-        const int length = GetWindowTextLengthW(log_view);
-        SendMessageW(log_view, EM_SETSEL, length, length);
-        const std::wstring line = *text + L"\r\n";
-        SendMessageW(log_view, EM_REPLACESEL, FALSE, reinterpret_cast<LPARAM>(line.c_str()));
-#else
-        SetWindowTextW(log_view, text->c_str());
-#endif
+        WaitForSingleObject(pi.hProcess, 40000);
+        if (dir[0]) delete_steam_appid(dir);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
         return 0;
     }
-    case WM_COMMAND: if (LOWORD(wp) == 1) { SendMessageW(hwnd, WM_CLOSE, 0, 0); return 0; } break;
-    case WM_CLOSE:
-        SetEvent(stop_event);
-        if (worker) WaitForSingleObject(worker, INFINITE);
-        DestroyWindow(hwnd); return 0;
-    case WM_DESTROY: PostQuitMessage(0); return 0;
+
+    // Otherwise, we are either Headless or Interactive
+    char legacy_dir[MAX_PATH * 2] = {0};
+    bool found_legacy = get_game_install_path("csgo legacy", legacy_dir, sizeof(legacy_dir));
+
+    char normal_dir[MAX_PATH * 2] = {0};
+    bool found_normal = get_game_install_path("Counter-Strike Global Offensive 730", normal_dir, sizeof(normal_dir));
+    if (!found_normal) {
+        found_normal = get_game_install_path("Counter-Strike Global Offensive", normal_dir, sizeof(normal_dir));
     }
-    return DefWindowProcW(hwnd, message, wp, lp);
-}
-}
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
-    wchar_t path[MAX_PATH]{};
-    DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
-    if (!length || length >= MAX_PATH) { MessageBoxW(nullptr, L"Cannot determine injector directory", L"Pastavar", MB_OK | MB_ICONERROR); return 1; }
-    std::wstring directory(path, length);
-    const auto slash = directory.find_last_of(L"\\/");
-    directory = slash == std::wstring::npos ? L".\\" : directory.substr(0, slash + 1);
-    dll_path = directory + kDllName; log_path = directory + L"pastavar_debug.log";
-    stop_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (!stop_event) { MessageBoxW(nullptr, L"Cannot create stop event", L"Pastavar", MB_OK | MB_ICONERROR); return 1; }
-    WNDCLASSW wc{}; wc.lpfnWndProc = WindowProc; wc.hInstance = instance; wc.lpszClassName = L"PastavarInjector"; wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
-    if (!RegisterClassW(&wc)) { CloseHandle(stop_event); return 1; }
-    window = CreateWindowW(wc.lpszClassName, L"Injector", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 480, 280, nullptr, nullptr, instance, nullptr);
-    if (!window) { CloseHandle(stop_event); return 1; }
-    status_text = CreateWindowW(L"STATIC", L"Please open CS:GO", WS_CHILD | WS_VISIBLE, 20, 18, 430, 42, window, nullptr, instance, nullptr);
-    log_view = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_READONLY | WS_VSCROLL | ES_AUTOVSCROLL,
-        20, 64, 424, 115, window, nullptr, instance, nullptr);
-    CreateWindowW(L"BUTTON", L"Close", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 354, 192, 90, 30, window, reinterpret_cast<HMENU>(1), instance, nullptr);
-    ShowWindow(window, show); UpdateWindow(window);
-    worker = CreateThread(nullptr, 0, Run, nullptr, 0, nullptr);
-    if (!worker) { SetWindowTextW(status_text, L"Status: Failed - cannot create worker thread"); WriteLog(L"Status: Failed - cannot create worker thread"); }
-    MSG msg{}; while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
-    if (worker) CloseHandle(worker);
-    CloseHandle(stop_event);
-    return 0;
+
+    int choice = 0;
+    if (headless_choice > 0) {
+        choice = headless_choice;
+    } else {
+        print_banner();
+        puts("Select launch and inject configuration:");
+
+        int item_num = 1;
+        int opt1_map = 0;
+        int opt2_map = 0;
+
+        if (found_legacy) {
+            printf("%d. Launch & Inject CS:GO Legacy Standalone (tricks inventory & patches warnings)\n", item_num);
+            opt1_map = item_num;
+            item_num++;
+        }
+        if (found_normal) {
+            printf("%d. Launch & Inject CS:GO Legacy Beta Branch (CS2 version)\n", item_num);
+            opt2_map = item_num;
+            item_num++;
+        }
+
+        printf("%d. Scan for running csgo.exe and inject (manual launch)\n", item_num);
+        int opt3_map = item_num;
+        item_num++;
+
+        printf("Choice (1-%d): ", item_num - 1);
+        char input[16] = {0};
+        int user_select = 0;
+        if (fgets(input, sizeof(input), stdin)) {
+            user_select = atoi(input);
+        }
+
+        if (opt1_map > 0 && user_select == opt1_map) {
+            choice = 1;
+        } else if (opt2_map > 0 && user_select == opt2_map) {
+            choice = 2;
+        } else if (user_select == opt3_map) {
+            choice = 3;
+        } else {
+            puts("[-] Invalid choice.");
+            Sleep(2000);
+            return 1;
+        }
+    }
+
+    if (choice == 3) {
+        puts("[*] Manual mode selected. Waiting for csgo.exe to be launched...");
+        DWORD pid = 0;
+        while (pid == 0) {
+            pid = FindProcessId(L"csgo.exe");
+            if (pid == 0) {
+                Sleep(500);
+            }
+        }
+        printf("[+] Found csgo.exe running (PID: %lu). Injecting early...\n", pid);
+        Sleep(800);
+        if (do_inject(pid)) {
+            printf("[+] Successfully injected %s.\n", kDllName);
+            Sleep(2000);
+            return 0;
+        } else {
+            puts("[-] Injection failed.");
+            Sleep(2000);
+            return 1;
+        }
+    }
+
+    const char* game_dir = (choice == 1) ? legacy_dir : normal_dir;
+    const char* appid = (choice == 1) ? "4465480" : "730";
+
+    if (choice == 1) {
+        if (!found_legacy) {
+            puts("[-] Error: CS:GO Legacy Standalone directory not found. Cannot launch.");
+            Sleep(2000);
+            return 1;
+        }
+        puts("[*] Pinning client version in steam.inf...");
+        pin_client_version(legacy_dir);
+
+        puts("[*] Setting Steam AppID spoof environment variables...");
+        SetEnvironmentVariableA("SteamAppId",  "730");
+        SetEnvironmentVariableA("SteamGameId", "730");
+    } else {
+        if (!found_normal) {
+            puts("[-] Error: CS:GO Legacy Beta Branch directory not found. Cannot launch.");
+            Sleep(2000);
+            return 1;
+        }
+    }
+
+    char steam_opts[512] = {0};
+    bool check_opts = get_steam_launch_options(appid, steam_opts, sizeof(steam_opts));
+    if (choice == 1 && !check_opts) {
+        check_opts = get_steam_launch_options("730", steam_opts, sizeof(steam_opts));
+    }
+
+    char final_args[1024] = {0};
+    if (check_opts) {
+        if (strstr(steam_opts, "-steam") == nullptr) {
+            strcpy_s(final_args, "-steam ");
+            strcat_s(final_args, steam_opts);
+        } else {
+            strcpy_s(final_args, steam_opts);
+        }
+
+        if (strstr(final_args, "-insecure") == nullptr) {
+            strcat_s(final_args, " -insecure");
+        }
+    } else {
+        strcpy_s(final_args, "-steam -insecure");
+    }
+
+    if (cmd && *cmd) {
+        char temp[1024];
+        snprintf(temp, sizeof(temp), "%s %s", final_args, cmd);
+        lstrcpynA(final_args, temp, sizeof(final_args));
+    }
+
+    char exe_path[MAX_PATH * 3];
+    snprintf(exe_path, sizeof(exe_path), "\"%s\\csgo.exe\" %s", game_dir, final_args);
+
+    write_steam_appid(game_dir, "730");
+
+    STARTUPINFOA si = { sizeof(si) };
+    PROCESS_INFORMATION pi = {};
+    printf("[*] Launching game: %s\n", exe_path);
+    if (!CreateProcessA(nullptr, exe_path, nullptr, nullptr, FALSE, 0,
+                        nullptr, game_dir, &si, &pi)) {
+        puts("[-] Error: Failed to launch csgo.exe.");
+        delete_steam_appid(game_dir);
+        Sleep(2000);
+        return 1;
+    }
+
+    puts("[+] Spawned process. Injecting during early startup...");
+    Sleep(500);
+    const bool injected = do_inject(pi.dwProcessId);
+    if (!injected) puts("[-] Injection was not completed.");
+    Sleep(injected ? 1500 : 5000);
+    delete_steam_appid(game_dir);
+
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return injected ? 0 : 1;
 }
