@@ -29,8 +29,8 @@ msbuild opaihook.sln /m /p:Configuration=Live /p:Platform=x86
 `csgo.exe`, injects the matching DLL and shows the log. The DLL itself also works with any
 standard injector — it waits for the `Valve001` window and `serverbrowser.dll` before hooking.
 
-CI (`.github/workflows/msbuild.yml`) rebuilds `Live|Win32` on every push and uploads `Bins/`
-as an artifact.
+CI (`.github/workflows/msbuild.yml`) builds only the projects affected by each push,
+caches MSBuild intermediate files for incremental rebuilds, and uploads `Bins/` as an artifact.
 
 ## Layout
 
