@@ -14,7 +14,7 @@
       "ref": "arena/0a43ddaf-csgo",
       "path": "build/versions/current/neverlose.dll",
       "build_date": "2026-12-25",
-      "notes": "· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl\n· four-stream download with a sha256 check\n· GOVNOLOSE menu that starts as `user`",
+      "notes": "· menu locked to 780x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a Reset button in the gear settings\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl\n· four-stream download with a sha256 check",
       "sha256": "d440569c27546c13f5e92b4a6059c03f9655e9642940ef786fc1118aca6646fc"
     },
     {
