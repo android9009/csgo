@@ -20,7 +20,7 @@ import sys
 # dots are drawn by the UI; the text stays plain so any client can render it.
 DEFAULT_NOTES = (
     "legitbot tab hidden and Direct Shot removed",
-    "menu locked to 780x583 px, the resize grips are hidden",
+    "menu locked to 830x583 px, the resize grips are hidden",
     "\"Unlock menu layout\" checkbox and a blue Reset button in the gear settings",
     "embedded Rust backend inside neverlose.dll",
     "state, settings and logs live in %TEMP%\\nl",

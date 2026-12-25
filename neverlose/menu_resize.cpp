@@ -31,10 +31,10 @@ namespace
     constexpr int FlattenChildren = 1 << 11;
     constexpr int NoNavFocus = 1 << 18;
     constexpr float CompactSidebarWidth = 128.0f;
-    // Locked layout: the menu opens at this logical size, measured from the
-    // user's screenshot (780 x 583 px at 100% menu scale), and only resizes
-    // while "Unlock menu layout" is on.
-    constexpr float DefaultMenuWidth = 780.0f;
+    // Locked layout: the menu opens at this logical size (the measured
+    // 780 x 583 px from the screenshot, plus the requested 50 px of width) and
+    // only resizes while "Unlock menu layout" is on.
+    constexpr float DefaultMenuWidth = 830.0f;
     constexpr float DefaultMenuHeight = 583.0f;
     // Interface / About & Settings / "Settings". This constructor builds the
     // native card (Auto Save, Language, Menu Scale, ESP Scale, Animation Speed,
