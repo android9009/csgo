@@ -10,8 +10,8 @@
       "ref": "arena/0a43ddaf-csgo",
       "path": "neverlose/dist/neverlose.dll",
       "build_date": "2026-12-25",
-      "notes": "Built by GitHub Actions from arena/0a43ddaf-csgo (4e43f3a). Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl.",
-      "sha256": "a70b95a670f1f90d528b7f307347a9c831eb4d431ad49e26cc899f5d92fac6fb"
+      "notes": "Built by GitHub Actions from arena/0a43ddaf-csgo (05bbe56). Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl.",
+      "sha256": "36bd4b00ba44f9e50bc1cd5187b7d8900ee1b899ebf6529cfddae55bb2377f8c"
     },
     {
       "id": "embedded-server",
