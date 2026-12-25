@@ -35,11 +35,18 @@ namespace
     // while "Unlock menu layout" is on.
     constexpr float DefaultMenuWidth = 780.0f;
     constexpr float DefaultMenuHeight = 583.0f;
-    // Native row of Interface / About & Settings / "Settings". The card that
-    // owns it (Animation Speed, Auto Save, ESP Scale, Language, Menu Scale,
-    // Style) is the only anchor that both exists before the gear is opened and
-    // is guaranteed to render child rows.
-    constexpr uint32_t SettingsRowHash = nl_menu::Hash("settings_main_menu_scale");
+    // Interface / About & Settings / "Settings". Its card (Animation Speed,
+    // Auto Save, ESP Scale, Language, Menu Scale, Style) is the only anchor
+    // that exists before the gear is opened and renders child rows. A native
+    // row is preferred: its parent is that card by construction.
+    constexpr uint32_t SettingsAnchors[] = {
+        nl_menu::Hash("settings_main_menu_scale"),
+        nl_menu::Hash("settings_main_language"),
+        nl_menu::Hash("settings_main_style"),
+        nl_menu::Hash("settings_main_auto_save"),
+        nl_menu::Hash("settings_main"),
+        nl_menu::Hash("settings"),
+    };
     constexpr uint32_t UnlockRowHash = nl_menu::Hash("govnolose_menu_unlock");
     constexpr uint32_t ResetRowHash = nl_menu::Hash("govnolose_menu_reset");
     constexpr float ResetDuration = 0.22f;
@@ -656,11 +663,22 @@ namespace
         auto* root = nl_menu::SidebarRoot();
         if (!root)
             return nullptr;
-        auto* row = FindNodeByHash(root, SettingsRowHash, 0);
-        if (!row || !row->parent || !nl_menu::ChildCount(row->parent))
-            return nullptr;
-        g_layout_card = row->parent;
-        return g_layout_card;
+        const auto generic = nl_menu::NativeRuntime().generic_vtable;
+        for (const uint32_t hash : SettingsAnchors)
+        {
+            auto* node = FindNodeByHash(root, hash, 0);
+            if (!node)
+                continue;
+            // A group anchor is used as is, a native row anchor through its
+            // card (the node that already owns sibling rows).
+            auto* card = node->vtable == generic ? node : node->parent;
+            if (card && nl_menu::ChildCount(card))
+            {
+                g_layout_card = card;
+                return g_layout_card;
+            }
+        }
+        return nullptr;
     }
 
     // Re-checked periodically: the settings page may only be built once the
