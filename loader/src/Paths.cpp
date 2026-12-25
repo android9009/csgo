@@ -49,10 +49,41 @@ std::filesystem::path LoaderRoot() {
 #endif
 }
 
+std::filesystem::path TempRoot() {
+#ifdef _WIN32
+    wchar_t buffer[MAX_PATH * 2]{};
+    const DWORD length = GetTempPathW(static_cast<DWORD>(std::size(buffer)), buffer);
+    std::filesystem::path base;
+    if (length > 0 && length < std::size(buffer)) base = std::filesystem::path(buffer, buffer + length);
+    if (base.empty()) base = std::filesystem::temp_directory_path();
+    base /= L"nl";
+#else
+    std::filesystem::path base;
+    if (const char* tmp = std::getenv("TMPDIR"); tmp && *tmp)
+        base = std::filesystem::path(tmp);
+    else if (const char* tmp = std::getenv("TMP"); tmp && *tmp)
+        base = std::filesystem::path(tmp);
+    else
+        base = "/tmp";
+    base /= "nl";
+#endif
+    return base;
+}
+
 std::filesystem::path VersionsDir() {
-    const std::filesystem::path root = LoaderRoot();
-    if (root.empty()) return {};
-    return root / "versions";
+    return TempRoot() / "versions";
+}
+
+std::filesystem::path StageDir() {
+    return TempRoot() / "stage";
+}
+
+std::filesystem::path CloudDirPath() {
+    return TempRoot() / "cloud";
+}
+
+std::filesystem::path LogPath() {
+    return TempRoot() / "loader.log";
 }
 
 std::filesystem::path ManifestPath() {

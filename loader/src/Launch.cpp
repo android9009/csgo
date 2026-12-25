@@ -109,6 +109,30 @@ bool WriteProvenance(const std::filesystem::path& cloudDir, const std::string& t
     return out.good();
 }
 
+// The game maps the dll from %TEMP%\nl\stage, never from the cache and never
+// from the loader folder; the copy is deleted once csgo.exe exits, so nothing
+// stays on disk holding a usable cheat image.
+std::filesystem::path StageDll(const std::filesystem::path& dll, const std::string& id,
+                               unsigned long pid) {
+    if (!std::filesystem::is_regular_file(dll)) return {};
+    const std::filesystem::path dir = nl::StageDir();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    if (ec) {
+        Log("Could not create the staging folder {}: {}", dir.string(), ec.message());
+        return {};
+    }
+    std::filesystem::path target = dir / (id + "-" + std::to_string(pid) + ".dll");
+    std::filesystem::remove(target, ec);
+    ec.clear();
+    std::filesystem::copy_file(dll, target, std::filesystem::copy_options::overwrite_existing, ec);
+    if (ec) {
+        Log("Could not stage the dll in temp: {}", ec.message());
+        return {};
+    }
+    return target;
+}
+
 std::string Timestamp() {
     const std::time_t now = std::time(nullptr);
     std::tm tm{};
@@ -125,6 +149,12 @@ std::string Timestamp() {
 void Run(Job job) {
     const catalog::VersionEntry& entry = job.entry;
 
+    // A previous session may have died before its watcher removed the copy.
+    {
+        std::error_code stageEc;
+        std::filesystem::remove_all(nl::StageDir(), stageEc);
+    }
+
     SetStatus(Stage::Prepare, 0.04f, "Preparing " + entry.Label());
 
     std::filesystem::path localDll = entry.localDll;
@@ -134,26 +164,33 @@ void Run(Job job) {
     bool haveLocal = std::filesystem::is_regular_file(localDll, ec) && !ec;
     bool downloadedNow = false;
 
-    // The published layout puts neverlose.dll right next to injector.exe. A
-    // copy that hashes to the build the catalog describes is that build, so use
-    // it instead of fetching the same 60+ MB again.
+    // Builds shipped with the loader (the published layout puts the dll in
+    // versions\<id>\ or next to injector.exe) are reused instead of fetching
+    // the same 60+ MB again, but only when the hash proves it is that build.
     if (!haveLocal) {
-        const std::filesystem::path sibling = LoaderRoot() / "neverlose.dll";
-        std::error_code siblingEc;
-        if (std::filesystem::is_regular_file(sibling, siblingEc) && !siblingEc) {
+        const std::filesystem::path root = LoaderRoot();
+        const std::array<std::filesystem::path, 3> shipped{
+            root / "neverlose.dll",
+            root / "versions" / entry.id / "neverlose.dll",
+            root / "versions" / "current" / "neverlose.dll",
+        };
+        for (const std::filesystem::path& candidate : shipped) {
+            std::error_code candidateEc;
+            if (!std::filesystem::is_regular_file(candidate, candidateEc) || candidateEc) continue;
             if (entry.sha256.empty()) {
-                localDll = sibling;
+                localDll = candidate;
                 haveLocal = true;
-                Log("Using the unverified dll next to the loader: {}", localDll.string());
-            } else {
-                std::array<std::uint8_t, 32> siblingDigest{};
-                std::string siblingError;
-                if (HashFile(sibling, siblingDigest, siblingError) &&
-                    crypto::MatchesHex(siblingDigest, entry.sha256)) {
-                    localDll = sibling;
-                    haveLocal = true;
-                    Log("Using the dll next to the loader: {}", localDll.string());
-                }
+                Log("Using the unverified dll shipped with the loader: {}", localDll.string());
+                break;
+            }
+            std::array<std::uint8_t, 32> digest{};
+            std::string hashError;
+            if (HashFile(candidate, digest, hashError) &&
+                crypto::MatchesHex(digest, entry.sha256)) {
+                localDll = candidate;
+                haveLocal = true;
+                Log("Using the dll shipped with the loader: {}", localDll.string());
+                break;
             }
         }
     }
@@ -232,6 +269,7 @@ void Run(Job job) {
 
     unsigned long pid = game::FindProcessId(L"csgo.exe");
     if (pid == 0) {
+        game::RemoveGameCloudDir(install);
         SetStatus(Stage::StartGame, 0.70f, "Starting csgo.exe");
         const game::LaunchResult launched = game::LaunchCsgo(install);
         if (!launched.ok) {
@@ -257,17 +295,21 @@ void Run(Job job) {
 
     SetStatus(Stage::Inject, 0.85f, "Injecting " + entry.Label());
 
-    const inject::Result injected = inject::IntoProcess(pid, localDll);
+    const std::filesystem::path staged = StageDll(localDll, entry.id, pid);
+    const std::filesystem::path injectFrom = staged.empty() ? localDll : staged;
+    const inject::Result injected = inject::IntoProcess(pid, injectFrom);
     game::CleanupLaunchFiles(install);
     if (!injected.ok) {
+        std::error_code cleanupEc;
+        if (!staged.empty()) std::filesystem::remove(staged, cleanupEc);
         Fail("injection failed", injected.error);
         return;
     }
 
-    Succeed("Loaded " + entry.Label(),
-            "pid " + std::to_string(pid) + ", dll " + localDll.string() + ", cloud " +
-                cloudDir.string(),
-            localDll);
+    // Delete the mapped copy as soon as the game closes.
+    game::RemoveWhenProcessExits(pid, staged);
+
+    Succeed("Loaded " + entry.Label(), {}, injectFrom);
 }
 
 } // namespace

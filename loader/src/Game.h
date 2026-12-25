@@ -19,8 +19,17 @@ struct Install {
 // then a scan of <library>\steamapps\common, then the usual default install path.
 [[nodiscard]] Install FindCsgo();
 
-// <install>\nl — the DLL roots its storage here (see neverlose/embedded_server.cpp).
+// %TEMP%\nl\cloud — handed to the game as NL_CLOUD_PATH, so the DLL keeps
+// state.json/settings.json/server.log in temp instead of the game folder.
 [[nodiscard]] std::filesystem::path CloudDir(const Install& install);
+
+// Deletes a leftover <install>\nl from older builds. Only call it while the
+// game is not running; failures are ignored.
+void RemoveGameCloudDir(const Install& install);
+
+// Waits for pid to exit on a background thread, then deletes the staged copy of
+// the dll. Falls back to a delete-at-reboot when the file is still mapped.
+void RemoveWhenProcessExits(unsigned long pid, std::filesystem::path staged);
 
 // 0 when the process is not running.
 [[nodiscard]] unsigned long FindProcessId(std::wstring_view exeName);

@@ -44,14 +44,20 @@ std::string SystemMessage(HRESULT hr) {
 }
 #endif
 
-#if defined(_DEBUG) && defined(_WIN32)
+#ifdef _WIN32
 using FilePtr = std::unique_ptr<FILE, decltype(&std::fclose)>;
 
-void AppendDebugFile(std::string_view line) {
+// One log per run: %TEMP%\nl\loader.log is truncated on the first line, so
+// repeated launches overwrite the file instead of piling up new ones. The
+// previous run is gone by design; the interesting parts are also printed with
+// OutputDebugStringA for a live debugger.
+void AppendLogFile(std::string_view line) {
     static const FilePtr file = [] {
-        const std::filesystem::path path = UserDataDir() / L"nl_debug.log";
+        const std::filesystem::path path = LogPath();
+        std::error_code ec;
+        std::filesystem::create_directories(path.parent_path(), ec);
         FILE* handle = nullptr;
-        if (_wfopen_s(&handle, path.c_str(), L"a") != 0) handle = nullptr;
+        if (_wfopen_s(&handle, path.c_str(), L"w") != 0) handle = nullptr;
         return FilePtr(handle, &std::fclose);
     }();
     if (!file) return;
@@ -74,8 +80,8 @@ void LogWrite(std::string_view line) {
 #else
     std::fputs(message.c_str(), stderr);
 #endif
-#if defined(_DEBUG) && defined(_WIN32)
-    AppendDebugFile(line);
+#ifdef _WIN32
+    AppendLogFile(line);
 #endif
 }
 

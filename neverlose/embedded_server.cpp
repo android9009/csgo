@@ -210,9 +210,10 @@ namespace embedded_server
             return false;
         }
 
-        // Storage root: <CS:GO install>\nl. NL_CLOUD_PATH wins, then the game
-        // folder from NL_GAME_DIR / the Steam libraries, then the DLL folder so a
-        // portable install still starts instead of failing outright.
+        // Storage root: %TEMP%\nl, so state.json/settings.json/server.log never
+        // land in the game folder. NL_CLOUD_PATH (the loader passes it) wins,
+        // then the temp folder, then the DLL folder so a portable install still
+        // starts instead of failing outright.
         bool make_cloud_path(HMODULE module, std::string& cloud_path, std::string& error)
         {
             wchar_t environment[MAX_PATH * 2]{};
@@ -223,16 +224,28 @@ namespace embedded_server
                     "Could not encode NL_CLOUD_PATH as UTF-8");
             }
 
-            std::wstring game_dir;
-            std::string source;
-            if (find_csgo_dir(game_dir, source))
             {
-                const std::wstring nl_dir = game_dir + L"\\nl";
-                OutputDebugStringA("[Server] cloud storage: ");
-                OutputDebugStringA((source + "\\nl").c_str());
-                OutputDebugStringA("\n");
-                return utf8_from_wide(nl_dir, cloud_path, error,
-                    "Could not encode the game folder as UTF-8");
+                std::wstring temp_path(MAX_PATH * 2, L'\0');
+                const DWORD length = GetTempPathW(static_cast<DWORD>(temp_path.size()),
+                    temp_path.data());
+                if (length > 0 && length < temp_path.size())
+                {
+                    temp_path.resize(length);
+                    if (!temp_path.empty() && temp_path.back() != L'\\') temp_path += L'\\';
+                    temp_path += L"nl";
+
+                    std::wstring game_dir;
+                    std::string source;
+                    if (find_csgo_dir(game_dir, source))
+                    {
+                        OutputDebugStringA("[Server] game folder found via ");
+                        OutputDebugStringA(source.c_str());
+                        OutputDebugStringA("; storage stays in temp\n");
+                    }
+                    OutputDebugStringA("[Server] cloud storage: %TEMP%\\nl\n");
+                    return utf8_from_wide(temp_path, cloud_path, error,
+                        "Could not encode the temp folder as UTF-8");
+                }
             }
 
             if (!module)
@@ -261,7 +274,7 @@ namespace embedded_server
 
             module_path.resize(separator + 1);
             module_path += L"nl";
-            OutputDebugStringA("[Server] CS:GO not found; falling back to <dll>\\nl\n");
+            OutputDebugStringA("[Server] no temp folder; falling back to <dll>\\nl\n");
             return utf8_from_wide(module_path, cloud_path, error,
                 "Could not encode the cloud path as UTF-8");
         }

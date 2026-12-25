@@ -1,6 +1,7 @@
 #include "Game.h"
 #include "Log.h"
 #include "Net.h"
+#include "Paths.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -15,9 +16,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
+#include <thread>
 
 namespace nl::game {
 namespace {
@@ -163,8 +166,54 @@ Install FindCsgo() {
 }
 
 std::filesystem::path CloudDir(const Install& install) {
-    if (!install.Valid()) return {};
-    return install.dir / L"nl";
+    (void)install;
+    return nl::CloudDirPath();
+}
+
+void RemoveGameCloudDir(const Install& install) {
+    if (!install.Valid()) return;
+    const std::filesystem::path legacy = install.dir / L"nl";
+    std::error_code ec;
+    if (!std::filesystem::exists(legacy, ec)) return;
+    const std::uintmax_t removed = std::filesystem::remove_all(legacy, ec);
+    if (ec)
+        Log("Could not fully remove the old game cloud folder {}: {}", legacy.string(),
+            ec.message());
+    else
+        Log("Removed the old game cloud folder {} ({} entries); storage now lives in temp",
+            legacy.string(), removed);
+}
+
+void RemoveWhenProcessExits(unsigned long pid, std::filesystem::path staged) {
+    if (staged.empty()) return;
+#ifdef _WIN32
+    std::thread([pid, staged] {
+        if (pid != 0) {
+            const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, pid);
+            if (process) {
+                WaitForSingleObject(process, INFINITE);
+                CloseHandle(process);
+            }
+        }
+        std::error_code ec;
+        for (int attempt = 0; attempt < 20; ++attempt) {
+            std::filesystem::remove(staged, ec);
+            if (!std::filesystem::exists(staged, ec)) {
+                Log("Removed the staged dll after the game exited: {}", staged.string());
+                return;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
+        // Still mapped by a process we do not own: let the next boot clean it.
+        if (!MoveFileExW(staged.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT))
+            Log("Could not schedule {} for deletion (error {})", staged.string(),
+                GetLastError());
+    }).detach();
+#else
+    (void)pid;
+    std::error_code ec;
+    std::filesystem::remove(staged, ec);
+#endif
 }
 
 unsigned long FindProcessId(std::wstring_view exeName) {
@@ -201,6 +250,14 @@ LaunchResult LaunchCsgo(const Install& install) {
         std::ofstream appId(install.dir / L"steam_appid.txt", std::ios::trunc);
         if (appId.is_open()) appId << kAppId << '\n';
     }
+
+    // Inherited by csgo.exe: the DLL reads NL_CLOUD_PATH before looking for the
+    // game folder, so its storage never lands inside the install directory.
+    const std::filesystem::path cloud = CloudDir(install);
+    std::error_code cloudEc;
+    std::filesystem::create_directories(cloud, cloudEc);
+    if (!cloud.empty())
+        SetEnvironmentVariableW(L"NL_CLOUD_PATH", cloud.c_str());
 
     std::wstring command = L"\"" + install.exe.wstring() + L"\" -steam -insecure";
     STARTUPINFOW startup{};
