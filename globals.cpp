@@ -2,6 +2,8 @@
 #include "menu/legacy_str.h"
 #include "features.hpp"
 
+#include <filesystem>
+
 #ifdef _DEBUG
 FILE* stream = NULL;
 
@@ -97,6 +99,18 @@ void c_hacks::init(LPVOID reserved)
 	DEBUG_LOG(" [+] Threads \n");
 	THREAD_POOL->init();
 
+	DEBUG_LOG(" [+] EXE Path \n");
+	const std::filesystem::path executable_path = main_utils::get_executable_file_path();
+	if (!executable_path.empty())
+	{
+		// The schema and models live below the game's csgo directory. Build
+		// this before init_parser(): the catalog loader needs a usable root,
+		// and an empty path must not prevent a later catalog retry.
+		exe_path = (executable_path.parent_path() / CXOR("csgo")).string();
+		if (!exe_path.empty() && exe_path.back() != '\\' && exe_path.back() != '/')
+			exe_path.push_back('\\');
+	}
+
 	DEBUG_LOG(" [+] Skin parser \n");
 	skin_changer::init_parser();
 
@@ -118,11 +132,6 @@ void c_hacks::init(LPVOID reserved)
 
 	DEBUG_LOG(" [+] Sky name \n");
 	WORLD_MODULATION->update_real_sky_name();
-
-	DEBUG_LOG(" [+] EXE Path \n");
-	exe_path = main_utils::get_executable_file_path();
-	exe_path.erase(exe_path.end() - 8, exe_path.end());
-	exe_path.append(CXOR("\\csgo\\"));
 
 	DEBUG_LOG(" [+] Hooks \n");
 	hooks::init();

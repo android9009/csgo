@@ -427,6 +427,7 @@
     <ClCompile Include="features\rage\resolver.cpp" />
     <ClCompile Include="features\visuals\server_bones.cpp" />
     <ClCompile Include="features\skins\skins.cpp" />
+    <ClCompile Include="features\skins\catalog.cpp" />
     <ClCompile Include="features\misc\spoofers.cpp" />
     <ClCompile Include="sdk\structs.cpp" />
     <ClCompile Include="features\visuals\thirdperson.cpp" />
@@ -513,6 +514,7 @@
     <ClInclude Include="imgui\shader_default_vs.h" />
     <ClInclude Include="features\visuals\server_bones.hpp" />
     <ClInclude Include="features\skins\skins.hpp" />
+    <ClInclude Include="features\skins\catalog.hpp" />
     <ClInclude Include="features\misc\spoofers.hpp" />
     <ClInclude Include="sdk\structs.hpp" />
     <ClInclude Include="features\visuals\thirdpesron.hpp" />

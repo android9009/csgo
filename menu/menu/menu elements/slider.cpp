@@ -33,7 +33,7 @@ bool c_menu::slider_scalar(const char* label, ImGuiDataType data_type, void* p_d
 	const ImGuiID id = window->GetID(label);
 	// fit the available width: the menu row is 256 wide, a popup is narrower
 	auto avail = ImGui::GetContentRegionAvail().x;
-	const float w = avail > 40.f ? (std::min)(256.f, avail) : 256.f;
+	const float w = avail > 40.f ? (std::min)(control_width, avail) : control_width;
 
 	const ImVec2 label_size = CalcTextSize(label, NULL, true);
 	const ImRect frame_bb(window->DC.CursorPos, window->DC.CursorPos + ImVec2(w, 56.f));

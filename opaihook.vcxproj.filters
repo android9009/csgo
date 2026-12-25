@@ -207,6 +207,9 @@
     <ClCompile Include="features\skins\skins.cpp">
       <Filter>features/skins</Filter>
     </ClCompile>
+    <ClCompile Include="features\skins\catalog.cpp">
+      <Filter>features/skins</Filter>
+    </ClCompile>
     <ClCompile Include="features\misc\spoofers.cpp">
       <Filter>features/misc</Filter>
     </ClCompile>
@@ -451,6 +454,9 @@
       <Filter>features/visuals</Filter>
     </ClInclude>
     <ClInclude Include="features\skins\skins.hpp">
+      <Filter>features/skins</Filter>
+    </ClInclude>
+    <ClInclude Include="features\skins\catalog.hpp">
       <Filter>features/skins</Filter>
     </ClInclude>
     <ClInclude Include="features\misc\spoofers.hpp">

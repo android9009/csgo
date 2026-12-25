@@ -61,7 +61,7 @@ bool c_menu::button_wrapper(const char* label, const ImVec2& size_arg, ImGuiButt
 
 void c_menu::button(const char* label, void (*callback)(), int flags)
 {
-	auto button_ = this->button_wrapper(label, ImVec2(256, 32), 0, nullptr, flags);
+	auto button_ = this->button_wrapper(label, ImVec2(control_width, 32), 0, nullptr, flags);
 	if (button_ && !(flags & button_wait))
 		std::thread(callback).detach();
 }

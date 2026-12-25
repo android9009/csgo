@@ -310,28 +310,24 @@ void c_menu::draw_ui_background()
         return;
 
     const float alpha = get_alpha();
+    const float window_alpha = 255.f * alpha;
     const auto origin = get_window_pos();
-    const float header_height = 100.f;
     const auto bounds_max = origin + ImVec2(720.f, 520.f);
-    const auto header_max = origin + ImVec2(720.f, header_height);
+    const auto header_max = origin + ImVec2(720.f, 47.f);
 
-    auto color = [](int r, int g, int b, float a)
-    {
-        return ImColor(r, g, b, static_cast<int>(std::clamp(a, 0.f, 1.f) * 255.f));
-    };
+    // Blur only the header back buffer. No filled rectangle is drawn over it,
+    // so the blur reaches both side edges.
+    imgui_blur::create_blur(list, origin, header_max,
+        c_color(255, 255, 255, window_alpha).as_imcolor(), 6.f, ImDrawCornerFlags_Top);
+    // Only the area above the separator is blurred. The body remains a
+    // separate filled surface below that line.
+    list->AddRectFilled(origin + ImVec2(0.f, 47.f), bounds_max,
+        c_color(12, 15, 23, 230.f * alpha).as_imcolor(), 6.f, ImDrawCornerFlags_Bot);
 
-    // Only the window frame remains at this stage. Tab bodies are intentionally
-    // empty until their functionality is implemented.
-    list->AddRectFilled(origin + ImVec2(0.f, 5.f), bounds_max + ImVec2(0.f, 5.f),
-        color(0, 0, 0, 0.35f * alpha), 12.f);
-    imgui_blur::create_blur(list, origin, bounds_max, color(12, 15, 23, 0.96f * alpha), 12.f);
-    list->AddRectFilled(origin, bounds_max, color(12, 15, 23, 0.90f * alpha), 12.f);
-
-    imgui_blur::create_blur(list, origin, header_max, color(27, 32, 45, 0.95f * alpha), 12.f, ImDrawCornerFlags_Top);
-    list->AddRectFilled(origin, header_max, color(27, 32, 45, 0.88f * alpha), 12.f, ImDrawCornerFlags_Top);
-    list->AddLine(origin + ImVec2(0.f, header_height), origin + ImVec2(720.f, header_height),
-        color(100, 115, 145, 0.35f * alpha), 1.f);
-    list->AddRect(origin, bounds_max, color(100, 115, 145, 0.55f * alpha), 12.f);
+    list->AddLine(origin + ImVec2(0.f, 46.f), origin + ImVec2(720.f, 46.f),
+        c_color(255, 255, 255, 12.75f * alpha).as_imcolor());
+    list->AddRect(origin, bounds_max,
+        c_color(100, 100, 100, 100.f * alpha).as_imcolor(), 6.f);
 }
 
 void c_menu::draw_tabs()
@@ -344,11 +340,9 @@ void c_menu::draw_tabs()
     const auto origin = get_window_pos();
     const float alpha = get_alpha();
     const int count = static_cast<int>(tabs.size());
-    const float button_width = 76.f;
-    const float button_height = 30.f;
-    const float gap = 6.f;
-    const float nav_width = count * button_width + (count - 1) * gap;
-    const float nav_start = (720.f - nav_width) * 0.5f;
+    const float button_height = 20.f;
+    const float gap = 5.f;
+    const float nav_start = 16.f;
     const ImU32 accent = g_cfg.misc.ui_color.base().as_imcolor();
 
     auto with_alpha = [](ImU32 color, float a)
@@ -357,13 +351,34 @@ void c_menu::draw_tabs()
         return (color & 0x00FFFFFFU) | (alpha8 << 24);
     };
 
-    // The title has its own row above the compact tab buttons.
-    auto& title_font = RENDER->fonts.dmg;
-    if (title_font.get())
+    // The brand is centered above the compact, left-aligned tab strip.
+    auto* font = ImGui::GetFont();
+    const float title_font_size = 18.f;
+    if (font)
     {
-        list->AddText(title_font.get(), title_font.get_size(), origin + ImVec2(20.f, 12.f),
+        const auto title_size = font->CalcTextSizeA(title_font_size, FLT_MAX, 0.f, "airflow");
+        const float title_width = 16.f + 8.f + title_size.x;
+        const float title_x = (720.f - title_width) * 0.5f;
+        if (logo_texture)
+            list->AddImage(reinterpret_cast<void*>(logo_texture), origin + ImVec2(title_x, 7.f),
+                origin + ImVec2(title_x + 16.f, 23.f), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
+                with_alpha(IM_COL32(240, 244, 252, 255), alpha));
+        list->AddText(font, title_font_size, origin + ImVec2(title_x + 24.f, 6.f),
             with_alpha(IM_COL32(240, 244, 252, 255), alpha), "airflow");
     }
+
+    std::vector< float > widths(count, 0.f);
+    float raw_width = 0.f;
+    for (int i = 0; i < count; ++i)
+    {
+        // Icon, icon/text gap, horizontal padding and the 1 px border.
+        widths[i] = ImGui::CalcTextSize(tabs[i].c_str()).x + 34.f;
+        raw_width += widths[i];
+    }
+    const float available_width = 688.f - gap * (count - 1);
+    if (raw_width > available_width && raw_width > 0.f)
+        for (auto& width : widths)
+            width *= available_width / raw_width;
 
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.f, 0.f, 0.f, 0.f));
@@ -371,44 +386,46 @@ void c_menu::draw_tabs()
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.f, 0.f, 0.f, 0.f));
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.f, 0.f, 0.f, 0.f));
 
+    float x = nav_start;
     for (int i = 0; i < count; ++i)
     {
         auto& info = tab_info[i];
-        const auto button_min = origin + ImVec2(nav_start + i * (button_width + gap), 52.f);
-        const auto button_max = button_min + ImVec2(button_width, button_height);
+        const auto button_min = origin + ImVec2(x, 52.f);
+        const auto button_max = button_min + ImVec2(widths[i], button_height);
         const auto id = "##airflow_top_tab_" + std::to_string(i);
 
         ImGui::SetCursorScreenPos(button_min);
         bool hovered = false;
-        const bool pressed = ImGui::ButtonEx(id.c_str(), ImVec2(button_width, button_height), 0, &hovered);
+        const bool pressed = ImGui::ButtonEx(id.c_str(), ImVec2(widths[i], button_height), 0, &hovered);
         if (pressed)
             tab_selector = i;
-        info.selected = pressed;
         info.hovered = hovered;
 
         create_animation(info.hovered_alpha, hovered, 1.f, lerp_animation);
         create_animation(info.alpha, tab_selector == i, 0.8f, skip_disable | lerp_animation);
 
         const bool selected = tab_selector == i;
+        info.selected = selected;
         const ImU32 background = selected ? accent : IM_COL32(255, 255, 255, 255);
         const float background_alpha = selected
             ? (0.10f + 0.08f * info.alpha) * alpha
             : (hovered ? 0.075f : 0.025f) * alpha;
-        list->AddRectFilled(button_min, button_max, with_alpha(background, background_alpha), 6.f);
+        list->AddRectFilled(button_min, button_max, with_alpha(background, background_alpha), 4.f);
         list->AddRect(button_min, button_max,
-            with_alpha(selected ? accent : IM_COL32(83, 94, 115, 255), (selected ? 0.65f : 0.25f) * alpha), 6.f);
+            with_alpha(selected ? accent : IM_COL32(83, 94, 115, 255), (selected ? 0.65f : 0.25f) * alpha), 4.f);
 
         const ImU32 text_color = with_alpha(selected
             ? IM_COL32(244, 248, 255, 255)
             : IM_COL32(151, 163, 184, 255), (selected ? 1.f : 0.70f + 0.30f * info.hovered_alpha) * alpha);
 
         if (icon_textures[i])
-        {
-            list->AddImage(reinterpret_cast<void*>(icon_textures[i]), button_min + ImVec2(6.f, 9.f),
-                button_min + ImVec2(18.f, 21.f), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), text_color);
-        }
-        list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), button_min + ImVec2(24.f, 8.f),
+            list->AddImage(reinterpret_cast<void*>(icon_textures[i]), button_min + ImVec2(6.f, 5.f),
+                button_min + ImVec2(16.f, 15.f), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
+                with_alpha(IM_COL32(255, 255, 255, 255), 0.85f * alpha));
+        const float text_y = (button_height - ImGui::GetFontSize()) * 0.5f;
+        list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), button_min + ImVec2(20.f, text_y),
             text_color, tabs[i].c_str());
+        x += widths[i] + gap;
     }
 
     ImGui::PopStyleColor(5);
@@ -417,75 +434,61 @@ void c_menu::draw_tabs()
 
 void c_menu::draw_sub_tabs(int& selector, const std::vector< std::string >& tabs)
 {
-	auto& style = ImGui::GetStyle();
-	auto alpha = this->get_alpha();
-	auto window_alpha = 255.f * alpha;
-	auto child_pos = this->get_window_pos() + ImVec2(178, 62);
-	auto prev_pos = ImGui::GetCursorPos();
+	control_width = 255.f;
+	control_height = 48.f;
+	auto* list = get_draw_list();
+	if (!list || tabs.empty())
+		return;
 
-	ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
-	ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0, 0, 0, 0));
-	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, this->get_alpha()));
+	const auto origin = get_window_pos();
+	const float alpha = get_alpha();
 
-	draw_list->AddRectFilled(child_pos, child_pos + ImVec2(528, 58), c_color(217, 217, 217, 20 * alpha).as_imcolor(), 4.f);
-
-	auto clr = g_cfg.misc.ui_color.base();
-
-	for (int i = 0; i < tabs.size(); ++i)
-	{
-		auto& info = subtab_info[tabs[0]][i];
-
-		const auto cursor_pos = ImVec2(27 + 80 * i, 14);
-		ImGui::SetCursorPos(cursor_pos);
-
-		const auto tab_size = ImVec2(70.f, 32.f);
-
-		auto tab_str = CXOR("##sub_tab_") + tabs[i];
-		info.selected = ImGui::ButtonEx(tab_str.c_str(), tab_size, 0, &info.hovered);
-
-		if (info.selected)
-			selector = i;
-
-		this->create_animation(info.hovered_alpha, info.hovered, 1.f, lerp_animation);
-		this->create_animation(info.alpha, selector == i, 0.8f, skip_disable | lerp_animation);
-
-		// idk why but base pos offsets by 8 pixels
-		// so move to 8 pixels left for correct pos
-		const auto tab_min = child_pos + cursor_pos - ImVec2(8, 0);
-		const auto tab_max = tab_min + tab_size;
-		const auto tab_bb = ImRect(tab_min, tab_max);
-
-		if (selector == i)
-		{
-			draw_list->AddRectFilled(tab_bb.Min, tab_bb.Max, c_color(217, 217, 217, 20 * alpha * info.alpha).as_imcolor(), 4.f);
-
-			// i can't draw rounded rect for 2 pixels
-			// so i decided to limit render range and draw rect for 4 pixels
-			draw_list->PushClipRect(ImVec2(tab_bb.Min.x + 15.f, tab_bb.Max.y - 2.f), ImVec2(tab_bb.Max.x - 15.f, tab_bb.Max.y));
-			draw_list->AddRectFilled(ImVec2(tab_bb.Min.x + 15.f, tab_bb.Max.y - 2.f), ImVec2(tab_bb.Max.x - 15.f, tab_bb.Max.y + 4.f), clr.new_alpha(info.alpha * window_alpha).as_imcolor(), 2.f, ImDrawCornerFlags_Top);
-			draw_list->PopClipRect();
-		}
-
-		float rgb_val = selector == i ? 255 : 150 + 105 * info.hovered_alpha;
-		c_color text_clr = c_color(rgb_val, rgb_val, rgb_val, rgb_val * this->get_alpha());
-
-		const ImVec2 label_size = ImGui::CalcTextSize(tabs[i].c_str(), NULL, true);
-
-		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(text_clr.r() / 255.f, text_clr.g() / 255.f, text_clr.b() / 255.f, text_clr.a() / 255.f));
-		ImGui::RenderTextClipped(tab_bb.Min, tab_bb.Max, tabs[i].c_str(), NULL, &label_size, style.ButtonTextAlign, &tab_bb);
-		ImGui::PopStyleColor();
-	}
-
+	// Category sidebar used by the reference layout. The main tab navigation
+	// stays at the top; only these secondary categories occupy the left rail.
+	list->AddRectFilled(origin + ImVec2(16.f, 120.f), origin + ImVec2(158.f, 128.f + 34.f * static_cast<float>(tabs.size())),
+		c_color(217, 217, 217, 20.f * alpha).as_imcolor(), 4.f);
+	ImGui::SetCursorScreenPos(origin + ImVec2(20.f, 92.f));
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.62f * alpha));
+	ImGui::TextUnformatted("Category");
 	ImGui::PopStyleColor();
 
-	ImGui::SetCursorPos(prev_pos);
+	ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.f, 0.f, 0.f, 0.f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.f, 0.f, 0.f, 0.f));
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, alpha));
+	auto& accent = g_cfg.misc.ui_color.base();
+	for (int i = 0; i < static_cast<int>(tabs.size()); ++i)
+	{
+		auto& info = subtab_info[tabs[0]][i];
+		const auto tab_min = origin + ImVec2(22.f, 126.f + 34.f * i);
+		const auto tab_size = ImVec2(130.f, 30.f);
+		const auto tab_max = tab_min + tab_size;
+		ImGui::SetCursorScreenPos(tab_min);
+		const auto id = CXOR("##sub_tab_") + tabs[i];
+		info.selected = ImGui::ButtonEx(id.c_str(), tab_size, 0, &info.hovered);
+		if (info.selected)
+			selector = i;
+		create_animation(info.hovered_alpha, info.hovered, 1.f, lerp_animation);
+		create_animation(info.alpha, selector == i, 0.8f, skip_disable | lerp_animation);
 
-	// spacing for tab elements
-	ImGui::ItemSize(ImVec2(0, 62));
+		const bool selected = selector == i;
+		if (selected)
+		{
+			list->AddRectFilled(tab_min, tab_max, accent.new_alpha(46.f * alpha * info.alpha).as_imcolor(), 4.f);
+			list->AddRectFilled(tab_min, tab_min + ImVec2(2.f, tab_size.y), accent.new_alpha(255.f * alpha * info.alpha).as_imcolor(), 1.f);
+		}
+		else if (info.hovered)
+			list->AddRectFilled(tab_min, tab_max, c_color(217, 217, 217, 20.f * alpha).as_imcolor(), 4.f);
 
-	ImGui::PushClipRect(child_pos + ImVec2(0.f, 62.f), child_pos + ImVec2(540, 457), false);
-	draw_list->PushClipRect(child_pos + ImVec2(0.f, 62.f), child_pos + ImVec2(540, 457));
+		const float text_alpha = (selected ? 1.f : 0.58f + 0.42f * info.hovered_alpha) * alpha;
+		list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), tab_min + ImVec2(9.f, 7.f),
+			ImColor(255, 255, 255, static_cast<int>(255.f * text_alpha)), tabs[i].c_str());
+	}
+	ImGui::PopStyleColor(4);
+
+	// The caller creates a 528 px child here; its two 255 px columns plus
+	// the 18 px gap match the preview layout without overlapping the sidebar.
+	ImGui::SetCursorScreenPos(origin + ImVec2(176.f, 92.f));
 }
 
 std::vector< Snowflake::Snowflake > snow;

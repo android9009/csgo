@@ -467,6 +467,8 @@ namespace config
 		{
 			save_int(skins, CXOR("model_glove"), default_config.skins.model_glove);
 			save_int(skins, CXOR("glove_skin"), default_config.skins.glove_skin);
+			save_int(skins, CXOR("model_glove_id"), default_config.skins.model_glove_id);
+			save_int(skins, CXOR("glove_skin_id"), default_config.skins.glove_skin_id);
 			save_string(skins, CXOR("custom_model_t"), default_config.skins.custom_model_t);
 			save_string(skins, CXOR("custom_model_ct"), default_config.skins.custom_model_ct);
 			save_int(skins, CXOR("masks"), default_config.skins.masks);
@@ -484,6 +486,7 @@ namespace config
 					save_bool(skins_cfg_json, CXOR("enable"), skins_cfg.enable);
 					save_int(skins_cfg_json, CXOR("knife_model"), skins_cfg.knife_model);
 					save_int(skins_cfg_json, CXOR("skin"), skins_cfg.skin);
+					save_int(skins_cfg_json, CXOR("skin_id"), skins_cfg.skin_id);
 				}
 			}
 		}
@@ -805,6 +808,8 @@ namespace config
 		{
 			save_int(skins, CXOR("model_glove"), g_cfg.skins.model_glove);
 			save_int(skins, CXOR("glove_skin"), g_cfg.skins.glove_skin);
+			save_int(skins, CXOR("model_glove_id"), g_cfg.skins.model_glove_id);
+			save_int(skins, CXOR("glove_skin_id"), g_cfg.skins.glove_skin_id);
 			save_int(skins, CXOR("masks"), g_cfg.skins.masks);
 
 			save_string(skins, CXOR("custom_model_t"), g_cfg.skins.custom_model_t);
@@ -823,6 +828,7 @@ namespace config
 					save_bool(skins_cfg_json, CXOR("enable"), skins_cfg.enable);
 					save_int(skins_cfg_json, CXOR("knife_model"), skins_cfg.knife_model);
 					save_int(skins_cfg_json, CXOR("skin"), skins_cfg.skin);
+					save_int(skins_cfg_json, CXOR("skin_id"), skins_cfg.skin_id);
 				}
 			}
 		}
@@ -1149,10 +1155,15 @@ namespace config
 			load_clr(misc, CXOR("texture_reflect_clr"), g_cfg.misc.texture_reflect_clr);
 		}
 
+		g_cfg.skins.model_glove_id = -1;
+		g_cfg.skins.glove_skin_id = -1;
+
 		auto& skins = json_obj[CXOR("skins")];
 		{
 			load_int(skins, CXOR("model_glove"), g_cfg.skins.model_glove);
 			load_int(skins, CXOR("glove_skin"), g_cfg.skins.glove_skin);
+			load_int(skins, CXOR("model_glove_id"), g_cfg.skins.model_glove_id);
+			load_int(skins, CXOR("glove_skin_id"), g_cfg.skins.glove_skin_id);
 			load_int(skins, CXOR("masks"), g_cfg.skins.masks);
 
 			load_string(skins, CXOR("custom_model_t"), g_cfg.skins.custom_model_t);
@@ -1168,9 +1179,15 @@ namespace config
 				auto& skins_cfg = g_cfg.skins.skin_weapon[i];
 				auto& skins_cfg_json = skins[sub];
 				{
+					// Runtime caches belong to the previously loaded config.
+					skins_cfg.old_model = -1;
+					skins_cfg.old_skin = -1;
+					skins_cfg.old_skin_id = -1;
 					load_bool(skins_cfg_json, CXOR("enable"), skins_cfg.enable);
 					load_int(skins_cfg_json, CXOR("knife_model"), skins_cfg.knife_model);
+					skins_cfg.skin_id = -1;
 					load_int(skins_cfg_json, CXOR("skin"), skins_cfg.skin);
+					load_int(skins_cfg_json, CXOR("skin_id"), skins_cfg.skin_id);
 				}
 			}
 		}

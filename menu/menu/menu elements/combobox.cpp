@@ -147,10 +147,10 @@ bool c_menu::begin_combo(const char* label, const char* preview_value, ImGuiComb
 	const ImGuiStyle& style = g.Style;
 	const ImGuiID id = window->GetID(label);
 
-	const float w = 256.f;
+	const float w = control_width;
 
 	const ImVec2 label_size = CalcTextSize(label, NULL, true);
-	const ImRect frame_bb(window->DC.CursorPos, window->DC.CursorPos + ImVec2(w, 48.f));
+	const ImRect frame_bb(window->DC.CursorPos, window->DC.CursorPos + ImVec2(w, control_height));
 	const ImRect total_bb(frame_bb.Min, frame_bb.Max + ImVec2(0.f, 4.f));
 
 	// const ImVec2 pos = window->DC.CursorPos;
@@ -187,7 +187,7 @@ bool c_menu::begin_combo(const char* label, const char* preview_value, ImGuiComb
 
 	this->create_animation(mod.alpha, popup_open, 0.5f, lerp_animation);
 
-	auto bg_size = ImVec2(123, 31);
+	auto bg_size = ImVec2((std::max)(123.f, w - 133.f), 31.f);
 
 	if (preview_value != NULL)
 	{
@@ -214,8 +214,8 @@ bool c_menu::begin_combo(const char* label, const char* preview_value, ImGuiComb
 		draw_list->AddLine(combo_bg_max - ImVec2(bg_size.x, 1), combo_bg_max - ImVec2(0, 1), c_color(255, 255, 255, 12.75f * alpha * mod.alpha).u32(), 1.f);
 
 	// arrow
-	const auto left_line_min = frame_bb.Min + ImVec2(232, 22);
-	const auto left_line_max = frame_bb.Min + ImVec2(236, 26);
+	const auto left_line_min = frame_bb.Min + ImVec2(w - 24.f, 22.f);
+	const auto left_line_max = frame_bb.Min + ImVec2(w - 20.f, 26.f);
 
 	draw_list->AddLine(left_line_min, left_line_max, c_color(255, 255, 255, 255 * alpha).u32(), 1.5f);
 	draw_list->AddLine(left_line_min + ImVec2(9, -1), left_line_max, c_color(255, 255, 255, 255 * alpha).u32(), 1.5f);
@@ -226,11 +226,11 @@ bool c_menu::begin_combo(const char* label, const char* preview_value, ImGuiComb
 	char name[16];
 	ImFormatString(name, IM_ARRAYSIZE(name), CXOR("##Combo_%02d"), g.BeginPopupStack.Size); // Recycle windows based on depth
 
-	SetNextWindowPos(frame_bb.Min + ImVec2(126, 40));
+	SetNextWindowPos(frame_bb.Min + ImVec2(126, control_height - 8.f));
 
 	float max_size = std::clamp(calc_max_popup_height(item_cnt), 0.f, 200.f);
 
-	auto items_size = ImVec2(123.f, max_size * mod.alpha);
+	auto items_size = ImVec2(bg_size.x, max_size * mod.alpha);
 	SetNextWindowSize(items_size);
 
 	SetNextWindowBgAlpha(alpha * mod.alpha);

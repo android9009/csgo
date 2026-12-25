@@ -21,9 +21,9 @@ bool c_menu::listbox_selectable(const char* label, bool selected, float alpha_pa
 
 	ImGuiID id = window->GetID(label);
 	ImVec2 label_size = CalcTextSize(label, NULL, true);
-	ImVec2 size(220.f, 36.f);
+	const float row_width = size_arg.x > 0.f ? size_arg.x : control_width - 12.f;
+	ImVec2 size(row_width, 36.f);
 	ImVec2 pos = window->DC.CursorPos;
-	pos.x += 6.f;
 	ImRect bb_inner(pos, pos + size);
 	bb_inner.Min.x += 11.f;
 	bb_inner.Max.x += 11.f;
@@ -33,13 +33,8 @@ bool c_menu::listbox_selectable(const char* label, bool selected, float alpha_pa
 
 	ItemSize(size, 0.0f);
 
-	// Fill horizontal space.
-	ImVec2 window_padding = window->WindowPadding;
 	float max_x = (flags & ImGuiSelectableFlags_SpanAllColumns) ? GetWindowContentRegionMax().x : GetContentRegionMax().x;
-	float w_draw = ImMax(label_size.x, window->Pos.x + max_x - window_padding.x - pos.x);
 	ImRect bb(pos, pos + size);
-	if (size_arg.x == 0.0f || (flags & ImGuiSelectableFlags_DrawFillAvailWidth))
-		bb.Max.x += window_padding.x;
 
 	bool item_add;
 	if (flags & ImGuiSelectableFlags_Disabled)
@@ -122,10 +117,16 @@ bool c_menu::listbox_selectable(const char* label, bool selected, float alpha_pa
 	if (alpha_pass > 0.f)
 	{
 		auto text_clr = selected ? 1.f : 0.58f + 0.42f * mod.hovered_alpha;
-		auto back_alpha = (20 + (30 * mod.hovered_alpha) + (50 * (hovered && held))) * alpha;
-		c_color back_clr = c_color(217, 217, 217).increase(38 * mod.hovered_alpha).new_alpha(back_alpha);
-
-		window->DrawList->AddRectFilled(bb.Min, bb.Max - ImVec2(0.f, 4.f), back_clr.as_imcolor(), 4.f);
+		ImU32 back_color = 0;
+		if (selected)
+			back_color = g_cfg.misc.ui_color.base().new_alpha(46.f * alpha).u32();
+		else if (hovered || held)
+		{
+			const auto back_alpha = (20 + (30 * mod.hovered_alpha) + (50 * (hovered && held))) * alpha;
+			back_color = c_color(217, 217, 217).increase(38 * mod.hovered_alpha).new_alpha(back_alpha).u32();
+		}
+		if (back_color)
+			window->DrawList->AddRectFilled(bb.Min, bb.Max - ImVec2(0.f, 4.f), back_color, 4.f);
 
 		PushStyleColor(ImGuiCol_Text, ImVec4(text_clr, text_clr, text_clr, text_clr * alpha * alpha_pass));
 		RenderTextClipped(bb_inner.Min, bb_inner.Max, label, NULL, &label_size, style.SelectableTextAlign, &bb);
@@ -151,7 +152,7 @@ bool c_menu::list_box_header(const char* label, const ImVec2& size_arg)
 	const ImVec2 label_size = CalcTextSize(label, NULL, true);
 
 	// Size default to hold ~7 items. Fractional number of items helps seeing that we can scroll down/up without looking at scrollbar.
-	ImVec2 size = CalcItemSize(size_arg, 256.f, GetTextLineHeightWithSpacing() * 7.4f + style.ItemSpacing.y);
+	ImVec2 size = CalcItemSize(size_arg, control_width, GetTextLineHeightWithSpacing() * 7.4f + style.ItemSpacing.y);
 	ImVec2 frame_size = ImVec2(size.x, ImMax(size.y, label_size.y));
 	ImRect frame_bb(window->DC.CursorPos, window->DC.CursorPos + frame_size);
 	ImRect bb(frame_bb.Min, frame_bb.Max + ImVec2(label_size.x > 0.0f ? style.ItemInnerSpacing.x + label_size.x : 0.0f, 0.0f));
@@ -172,11 +173,12 @@ bool c_menu::list_box_header(const char* label, const ImVec2& size_arg)
 
 	PushStyleVar(ImGuiStyleVar_ChildRounding, 4.f);
 	PushStyleColor(ImGuiCol_ChildBg, back_clr.as_imvec4());
+	PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6, 4));
 
-	BeginChild(id, size, true, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysUseWindowPadding | ImGuiWindowFlags_NoScrollbar);
+	BeginChild(id, size, true, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysUseWindowPadding);
 
 	PopStyleColor(2);
-	PopStyleVar();
+	PopStyleVar(2);
 
 	return true;
 }
@@ -188,7 +190,8 @@ bool c_menu::list_box_header_start(const char* label, int items_count, int heigh
 	// We add +25% worth of item height to allow the user to see at a glance if there are more items up/down, without looking at the scrollbar.
 	// We don't add this extra bit if items_count <= height_in_items. It is slightly dodgy, because it means a dynamic list of items will make the widget resize occasionally when it crosses that size.
 	// interfaces am expecting that someone will come and complain about this behavior in a remote future, then we can advise on a better solution.
-	if (height_in_items < 0)
+	const bool automatic_height = height_in_items < 0;
+	if (automatic_height)
 		height_in_items = ImMin(items_count, 7);
 	const ImGuiStyle& style = GetStyle();
 	float height_in_items_f = (height_in_items < items_count) ? (height_in_items + 0.25f) : (height_in_items + 0.00f);
@@ -196,7 +199,7 @@ bool c_menu::list_box_header_start(const char* label, int items_count, int heigh
 	// We include ItemSpacing.y so that a list sized for the exact number of items doesn't make a scrollbar appears. We could also enforce that by passing a flag to BeginChild().
 	ImVec2 size;
 	size.x = 0.0f;
-	size.y = ImFloor(GetTextLineHeightWithSpacing() * height_in_items_f + style.FramePadding.y * 2.0f);
+	size.y = automatic_height ? ImFloor(GetTextLineHeightWithSpacing() * height_in_items_f + style.FramePadding.y * 2.0f) : ImMin(340.f, height_in_items * 18.f);
 	return this->list_box_header(label, size);
 }
 
@@ -235,35 +238,37 @@ bool c_menu::list_box_wrapper(const char* label, int* current_item, bool (*items
 	auto lower_string = compare_text;
 	std::transform(lower_string.begin(), lower_string.end(), lower_string.begin(), ::tolower);
 
+	const bool filtering = !lower_string.empty();
 	std::vector< std::pair< std::string, int > > filtered_elements{};
-	if (lower_string.size() > 0)
+	if (filtering)
 	{
 		for (int i = 0; i < items_count; ++i)
 		{
-			const char* item_text;
-			if (!items_getter(data, i, &item_text))
-				item_text = ("*Unknown item*");
-
-			// push filtered elements for listbox
+			const char* item_text = nullptr;
+			if (!items_getter(data, i, &item_text) || !item_text)
+				continue;
 			if (equals(item_text, lower_string))
 				filtered_elements.emplace_back(std::make_pair(item_text, i));
 		}
 	}
 
-	// then use filtered elements with clipper for optimization
-	ImGuiListClipper clipper(filtered_elements.size() > 0 ? filtered_elements.size() : items_count, GetTextLineHeightWithSpacing());
+	const int visible_count = filtering ? static_cast<int>(filtered_elements.size()) : items_count;
+	ImGuiListClipper clipper(visible_count, 36.f);
 	while (clipper.Step())
 	{
 		for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
 		{
 			PushID(i);
 
-			const char* item_text;
-			if (!items_getter(data, i, &item_text))
-				item_text = ("*Unknown item*");
-
-			int index = filtered_elements.size() > 0 ? filtered_elements[i].second : i;
-			const char* name = filtered_elements.size() > 0 ? filtered_elements[i].first.c_str() : item_text;
+			int index = i;
+			const char* name = nullptr;
+			if (filtering)
+			{
+				index = filtered_elements[i].second;
+				name = filtered_elements[i].first.c_str();
+			}
+			else if (!items_getter(data, i, &name) || !name)
+				name = "*Unknown item*";
 
 			const bool item_selected = (index == *current_item);
 			if (this->listbox_selectable(name, item_selected, 1.f, 0, {}, index))
@@ -275,6 +280,9 @@ bool c_menu::list_box_wrapper(const char* label, int* current_item, bool (*items
 			PopID();
 		}
 	}
+
+	if (filtering && filtered_elements.empty())
+		TextDisabled("No results");
 
 	this->list_box_footer();
 	if (value_changed)

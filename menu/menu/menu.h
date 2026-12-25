@@ -75,6 +75,11 @@ private:
 
 	std::vector< std::string > skin_names{};
 
+	// Regular tabs use two fluid columns. Visuals/Misc temporarily use the
+	// original 256 px rows inside their 528 px subpanel.
+	float control_width{ 255.f };
+	float control_height{ 48.f };
+
 	static bool vector_getter(void* vec, int idx, const char** out_text)
 	{
 		auto& vector = *static_cast<std::vector< std::string >*>(vec);

@@ -389,12 +389,26 @@ bool c_menu::color_picker_wrapper(const char* label, float col[4], ImGuiColorEdi
 			if (paste_button)
 			{
 				auto clip_clr = c_color(std::atoll(from_clipboard().c_str()));
-				auto temp_clr = c_color::hsb(clip_clr.hue(), clip_clr.saturation(), clip_clr.brightness()).new_alpha(clip_clr.a());
 
-				col[0] = temp_clr.r() / 255.f;
-				col[1] = temp_clr.g() / 255.f;
-				col[2] = temp_clr.b() / 255.f;
-				col[3] = temp_clr.a() / 255.f;
+				// The clipboard contains the original RGBA bytes. Converting them
+				// through HSB and back needlessly rounds channels and can change
+				// the pasted color. Keep the picker's input format instead.
+				// Match the picker's conversion priority if both input flags are
+				// present: RGB wins, otherwise use HSV when explicitly requested.
+				if ((flags & ImGuiColorEditFlags_InputHSV) && !(flags & ImGuiColorEditFlags_InputRGB))
+				{
+					col[0] = static_cast<float>(clip_clr.hue());
+					col[1] = static_cast<float>(clip_clr.saturation());
+					col[2] = static_cast<float>(clip_clr.brightness());
+				}
+				else
+				{
+					col[0] = clip_clr.r() / 255.f;
+					col[1] = clip_clr.g() / 255.f;
+					col[2] = clip_clr.b() / 255.f;
+				}
+				col[3] = clip_clr.a() / 255.f;
+				value_changed = true;
 
 				ImGui::CloseCurrentPopup();
 			}
@@ -431,8 +445,8 @@ bool c_menu::color_button_wrapper(const char* desc_id, const ImVec4& col, ImGuiC
 	const auto picker_size = ImVec2(32, 16);
 
 	const auto pos = window->DC.CursorPos;
-	auto back_size = ImVec2(256, 48);
-	const ImRect bb(pos + ImVec2(209.f, 15.f), pos + ImVec2(209.f, 15.f) + picker_size);
+	auto back_size = ImVec2(control_width, control_height);
+	const ImRect bb(pos + ImVec2(control_width - 47.f, 15.f), pos + ImVec2(control_width - 47.f, 15.f) + picker_size);
 	const ImRect render_bb(pos, pos + back_size + ImVec2(0.f, 4.f));
 	ItemSize(render_bb);
 	if (!ItemAdd(render_bb, id))
@@ -515,23 +529,24 @@ bool c_menu::color_picker(const char* name, c_float_color& v, ImGuiColorEditFlag
 
 	// If we're not showing any slider there's no point in doing any HSV conversions
 	if (flags & ImGuiColorEditFlags_NoInputs)
-		flags = (flags & (~ImGuiColorEditFlags__InputMask)) | ImGuiColorEditFlags_RGB | ImGuiColorEditFlags_NoOptions;
+		flags = (flags & (~ImGuiColorEditFlags__DisplayMask)) | ImGuiColorEditFlags_RGB | ImGuiColorEditFlags_NoOptions;
 
 	// Read stored options
-	if (!(flags & ImGuiColorEditFlags__InputMask))
-		flags |= (g.ColorEditOptions & ImGuiColorEditFlags__InputMask);
+	if (!(flags & ImGuiColorEditFlags__DisplayMask))
+		flags |= (g.ColorEditOptions & ImGuiColorEditFlags__DisplayMask);
 	if (!(flags & ImGuiColorEditFlags__DataTypeMask))
 		flags |= (g.ColorEditOptions & ImGuiColorEditFlags__DataTypeMask);
 	if (!(flags & ImGuiColorEditFlags__PickerMask))
 		flags |= (g.ColorEditOptions & ImGuiColorEditFlags__PickerMask);
-	flags |= (g.ColorEditOptions & ~(ImGuiColorEditFlags__InputMask | ImGuiColorEditFlags__DataTypeMask | ImGuiColorEditFlags__PickerMask));
+	flags |= (g.ColorEditOptions & ~(ImGuiColorEditFlags__DisplayMask | ImGuiColorEditFlags__DataTypeMask | ImGuiColorEditFlags__PickerMask));
+	flags = (flags & ~ImGuiColorEditFlags__InputMask) | ImGuiColorEditFlags_InputRGB;
 
 	// Convert to the formats we need
 	float f[4] = {
 	  v[0],
 	  v[1],
 	  v[2],
-	  alpha ? v[3] / 255.0f : 1.0f,
+	  alpha ? v[3] : 1.0f,
 	};
 
 	if (flags & ImGuiColorEditFlags_HSV)
@@ -584,8 +599,16 @@ bool c_menu::color_picker(const char* name, c_float_color& v, ImGuiColorEditFlag
 		{
 
 			picker_active = true;
-			ImGuiColorEditFlags picker_flags_to_forward = ImGuiColorEditFlags__DataTypeMask | ImGuiColorEditFlags__PickerMask | ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_AlphaBar;
-			ImGuiColorEditFlags picker_flags = (flags_untouched & picker_flags_to_forward) | ImGuiColorEditFlags__InputMask | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_AlphaPreviewHalf;
+			ImGuiColorEditFlags picker_flags_to_forward = ImGuiColorEditFlags__DataTypeMask | ImGuiColorEditFlags__PickerMask
+				| ImGuiColorEditFlags__DisplayMask | ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_NoAlpha
+				| ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoOptions
+				| ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_AlphaPreview
+				| ImGuiColorEditFlags_AlphaPreviewHalf;
+			// c_float_color stores normalized RGBA, never HSV. Keep the input
+			// format RGB, but preserve the caller's display and NoInputs choices.
+			ImGuiColorEditFlags picker_flags = (flags_untouched & picker_flags_to_forward)
+				| ImGuiColorEditFlags_InputRGB | ImGuiColorEditFlags_NoLabel
+				| ImGuiColorEditFlags_AlphaPreviewHalf;
 			PushItemWidth(176.f); // Use 256 + bar sizes?
 			value_changed |= this->color_picker_wrapper(picker_name.c_str(), v.float_base(), picker_flags, &g.ColorPickerRef.x);
 			PopItemWidth();

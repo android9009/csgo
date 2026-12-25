@@ -39,10 +39,12 @@ bool c_menu::input_text_wrapper(const char* label, const char* hint, char* buf, 
 
 	const ImVec2 render_frame_size = size_arg;
 
-	ImVec2 frame_size = (size_arg / ImVec2(2.f, 1.f)) - ImVec2(14.f, 0.f);
+	const bool wide_row = size_arg.x > 280.f;
+	ImVec2 frame_size = wide_row ? ImVec2(size_arg.x - 135.f, size_arg.y)
+		: (size_arg / ImVec2(2.f, 1.f)) - ImVec2(14.f, 0.f);
 
 	const auto pos = window->DC.CursorPos;
-	auto cursor_pos = pos + ImVec2(size_arg - frame_size);
+	auto cursor_pos = pos + ImVec2(wide_row ? 126.f : size_arg.x - frame_size.x, 0.f);
 
 	const ImRect frame_bb(cursor_pos + ImVec2(0.f, 9.f), cursor_pos + frame_size - ImVec2(9.f, 9.f));
 	const ImRect total_bb(frame_bb.Min, frame_bb.Max + ImVec2(0.f, 22.f));
@@ -842,5 +844,5 @@ bool c_menu::input_text_wrapper(const char* label, const char* hint, char* buf, 
 bool c_menu::input_text(const char* label, char* buf, size_t buf_size, ImGuiInputTextFlags flags, ImGuiInputTextCallback callback, void* user_data)
 {
 	IM_ASSERT(!(flags & ImGuiInputTextFlags_Multiline)); // call InputTextMultiline()
-	return this->input_text_wrapper(label, NULL, buf, (int)buf_size, ImVec2(256, 48), flags, callback, user_data);
+	return this->input_text_wrapper(label, NULL, buf, (int)buf_size, ImVec2(control_width, control_height), flags, callback, user_data);
 }

@@ -199,10 +199,15 @@ struct legit_weapon_t
 struct skin_weapon_t
 {
 	bool enable{};
+	// Legacy configs store an index into skin_changer::paint_kits.  New UI
+	// selections also store the stable game paint-kit ID so filtered weapon
+	// lists cannot reinterpret an old index as a different skin.
 	int skin{};
+	int skin_id = -1;
 	int knife_model{};
 	int old_model = -1;
 	int old_skin = -1;
+	int old_skin_id = -1;
 
 	char skins_search[256]{};
 };
@@ -520,8 +525,12 @@ struct configs_t
 		int model_ct{};
 		int group_type{};
 
+		// Legacy indices remain for old config files. The ID fields are the
+		// authoritative values used by the recovered browser; -1 means legacy.
 		int model_glove{};
 		int glove_skin{};
+		int model_glove_id = -1;
+		int glove_skin_id = -1;
 
 		int masks{};
 

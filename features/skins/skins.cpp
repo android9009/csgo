@@ -1,5 +1,6 @@
 #include "globals.hpp"
 #include "skins.hpp"
+#include "catalog.hpp"
 
 namespace string_convert
 {
@@ -565,20 +566,60 @@ namespace skin_changer
 
 	__forceinline void init_parser()
 	{
-		for (int i = 0; i <= HACKS->item_schema->paint_kits.last_element; ++i)
+		paint_kits.clear();
+		const std::string items_game = HACKS->exe_path.empty()
+			? std::string(CXOR("csgo/scripts/items/items_game.txt"))
+			: HACKS->exe_path + "scripts/items/items_game.txt";
+		skin_catalog::load(items_game);
+
+		if (HACKS->item_schema && HACKS->item_schema->paint_kits.memory)
+			for (int i = 0; i <= HACKS->item_schema->paint_kits.last_element; ++i)
 		{
 			const auto& paint_kit = HACKS->item_schema->paint_kits.memory[i]._value;
-			if (paint_kit->id == 9001 || paint_kit->id >= 10000)
+			if (!paint_kit || paint_kit->id <= 0 || paint_kit->id == 9001 || paint_kit->id >= 10000)
 				continue;
 
-			auto name = string_convert::to_string(HACKS->localize->find_safe(paint_kit->item_name.buffer + 1));
-			if (name == "-")
+			std::string name;
+			const auto* token = paint_kit->item_name.buffer;
+			if (token && token[0] == '#' && HACKS->localize)
+			{
+				const auto* localized = HACKS->localize->find_safe(token + 1);
+				if (localized)
+					name = string_convert::to_string(localized);
+			}
+			if (name.empty() || name == "-")
+				name = skin_catalog::paint_kit_name(paint_kit->id);
+			if (name.empty() || name == "-")
 				continue;
 
-			paint_kits.emplace_back(std::make_pair(name, paint_kit->id));
+			const auto duplicate = std::find_if(paint_kits.begin(), paint_kits.end(), [&](const auto& entry)
+			{
+				return entry.second == paint_kit->id;
+			});
+			if (duplicate != paint_kits.end())
+				continue;
+			paint_kits.emplace_back(std::move(name), paint_kit->id);
 		}
 
-		std::sort(paint_kits.begin(), paint_kits.end(), [&](const std::pair< std::string, int >& a, const std::pair< std::string, int >& b) { return a.first < b.first; });
+		// Some installations do not expose item_schema to this process yet.
+		// The VDF catalog still provides the stable IDs needed by the browser.
+		// Only use it as a fallback so existing schema indices remain compatible
+		// with configs written by older versions. Glove paints (IDs >= 10000)
+		// stay catalog-only; mixing them into this weapon list changes its meaning.
+		if (paint_kits.empty())
+		{
+			for (const auto& paint : skin_catalog::all_paint_kits())
+			{
+				if (paint.id <= 0 || paint.id == 9001 || paint.id >= 10000 || paint.name.empty())
+					continue;
+				paint_kits.emplace_back(paint.name, paint.id);
+			}
+		}
+
+		std::sort(paint_kits.begin(), paint_kits.end(), [](const auto& a, const auto& b)
+		{
+			return a.first != b.first ? a.first < b.first : a.second < b.second;
+		});
 	}
 
 	static auto random_sequence(const int low, const int high) -> int
@@ -705,187 +746,76 @@ namespace skin_changer
 		}
 	}
 
-	short item_def_glove()
+	namespace
 	{
-		switch (g_cfg.skins.model_glove)
+		// Indices used by configs written before stable glove IDs were added.
+		constexpr std::array< int, 8 > legacy_glove_models{
+			0, GLOVE_STUDDED_BLOODHOUND, GLOVE_SPORTY, GLOVE_SLICK,
+			GLOVE_LEATHER_HANDWRAPS, GLOVE_MOTORCYCLE, GLOVE_SPECIALIST, GLOVE_STUDDED_HYDRA
+		};
+		constexpr std::array< int, 48 > legacy_glove_paints{
+			10006, 10007, 10008, 10009, 10010, 10013, 10015, 10016,
+			10018, 10019, 10021, 10024, 10026, 10027, 10028, 10030,
+			10033, 10034, 10035, 10036, 10037, 10038, 10039, 10040,
+			10041, 10042, 10043, 10044, 10045, 10046, 10047, 10048,
+			10049, 10050, 10051, 10052, 10053, 10054, 10055, 10056,
+			10057, 10058, 10059, 10060, 10061, 10062, 10063, 10064
+		};
+
+		int legacy_glove_model_index(int id)
 		{
-		case 1:
-			return GLOVE_STUDDED_BLOODHOUND;
-			break;
-		case 2:
-			return GLOVE_SPORTY;
-			break;
-		case 3:
-			return GLOVE_SLICK;
-			break;
-		case 4:
-			return GLOVE_LEATHER_HANDWRAPS;
-			break;
-		case 5:
-			return GLOVE_MOTORCYCLE;
-			break;
-		case 6:
-			return GLOVE_SPECIALIST;
-			break;
-		case 7:
-			return GLOVE_STUDDED_HYDRA;
-			break;
-		default:
-			break;
+			for (std::size_t i = 1; i < legacy_glove_models.size(); ++i)
+				if (legacy_glove_models[i] == id)
+					return static_cast< int >(i);
+			return -1;
+		}
+
+		int legacy_glove_paint_index(int id)
+		{
+			for (std::size_t i = 0; i < legacy_glove_paints.size(); ++i)
+				if (legacy_glove_paints[i] == id)
+					return static_cast< int >(i);
+			return -1;
 		}
 	}
 
-	int glove_skins_id()
+	int knife_definition(int model_index)
 	{
-		switch (g_cfg.skins.glove_skin)
-		{
-		case 0:
-			return 10006;
-			break;
-		case 1:
-			return 10007;
-			break;
-		case 2:
-			return 10008;
-			break;
-		case 3:
-			return 10009;
-			break;
-		case 4:
-			return 10010;
-			break;
-		case 5:
-			return 10013;
-			break;
-		case 6:
-			return 10015;
-			break;
-		case 7:
-			return 10016;
-			break;
-		case 8:
-			return 10018;
-			break;
-		case 9:
-			return 10019;
-			break;
-		case 10:
-			return 10021;
-			break;
-		case 11:
-			return 10024;
-			break;
-		case 12:
-			return 10026;
-			break;
-		case 13:
-			return 10027;
-			break;
-		case 14:
-			return 10028;
-			break;
-		case 15:
-			return 10030;
-			break;
-		case 16:
-			return 10033;
-			break;
-		case 17:
-			return 10034;
-			break;
-		case 18:
-			return 10035;
-			break;
-		case 19:
-			return 10036;
-			break;
-		case 20:
-			return 10037;
-			break;
-		case 21:
-			return 10038;
-			break;
-		case 22:
-			return 10039;
-			break;
-		case 23:
-			return 10040;
-			break;
-		case 24:
-			return 10041;
-			break;
-		case 25:
-			return 10042;
-			break;
-		case 26:
-			return 10043;
-			break;
-		case 27:
-			return 10044;
-			break;
-		case 28:
-			return 10045;
-			break;
-		case 29:
-			return 10046;
-			break;
-		case 30:
-			return 10047;
-			break;
-		case 31:
-			return 10048;
-			break;
-		case 32:
-			return 10049;
-			break;
-		case 33:
-			return 10050;
-			break;
-		case 34:
-			return 10051;
-			break;
-		case 35:
-			return 10052;
-			break;
-		case 36:
-			return 10053;
-			break;
-		case 37:
-			return 10054;
-			break;
-		case 38:
-			return 10055;
-			break;
-		case 39:
-			return 10056;
-			break;
-		case 40:
-			return 10057;
-			break;
-		case 41:
-			return 10058;
-			break;
-		case 42:
-			return 10059;
-			break;
-		case 43:
-			return 10060;
-			break;
-		case 44:
-			return 10061;
-			break;
-		case 45:
-			return 10062;
-			break;
-		case 46:
-			return 10063;
-			break;
-		case 47:
-			return 10064;
-			break;
-		default:
-			break;
-		}
+		if (model_index == 0)
+			return WEAPON_KNIFE;
+		if (model_index < 0 || model_index >= max_knifes)
+			return 0;
+		return knifes[model_index].index;
+	}
+
+	int glove_definition()
+	{
+		if (g_cfg.skins.model_glove_id >= 0)
+			return g_cfg.skins.model_glove_id;
+		const int legacy = g_cfg.skins.model_glove;
+		return legacy > 0 && legacy < static_cast< int >(legacy_glove_models.size())
+			? legacy_glove_models[legacy] : 0;
+	}
+
+	int glove_paint_kit()
+	{
+		if (g_cfg.skins.glove_skin_id >= 0)
+			return g_cfg.skins.glove_skin_id;
+		const int legacy = g_cfg.skins.glove_skin;
+		return legacy >= 0 && legacy < static_cast< int >(legacy_glove_paints.size())
+			? legacy_glove_paints[legacy] : 0;
+	}
+
+	void select_glove_model(int item_definition)
+	{
+		g_cfg.skins.model_glove_id = item_definition;
+		g_cfg.skins.model_glove = item_definition == 0 ? 0 : legacy_glove_model_index(item_definition);
+	}
+
+	void select_glove_paint(int paint_kit)
+	{
+		g_cfg.skins.glove_skin_id = paint_kit;
+		g_cfg.skins.glove_skin = legacy_glove_paint_index(paint_kit);
 	}
 
 	static __forceinline auto get_wearable_create_fn() -> create_client_class_fn
@@ -912,24 +842,68 @@ namespace skin_changer
 
 	__forceinline bool set_paint_kit(c_base_combat_weapon* weapon, skin_weapon_t& cfg)
 	{
-		cfg.knife_model = std::clamp(cfg.knife_model, 0, max_knifes);
+		cfg.knife_model = std::clamp(cfg.knife_model, 0, max_knifes - 1);
 
-		int skin = std::clamp(cfg.skin, 0, (int)paint_kits.size() - 1);
-
-		auto& skin_data = paint_kits[cfg.skin];
+		// A missing or partially initialized catalog must not prevent a knife
+		// model change. Resolve a paint only when a usable list entry exists;
+		// otherwise use the no-paint sentinel and reset the runtime cache so
+		// the saved selection is applied once the catalog arrives.
+		int skin_index = -1;
+		int skin_id = -1;
+		bool has_paint = false;
+		if (!paint_kits.empty())
+		{
+			if (cfg.skin_id < 0)
+			{
+				if (cfg.skin >= 0 && cfg.skin < static_cast< int >(paint_kits.size()))
+				{
+					skin_index = cfg.skin;
+					skin_id = paint_kits[skin_index].second;
+					has_paint = true;
+				}
+			}
+			else
+			{
+				const auto found = std::find_if(paint_kits.begin(), paint_kits.end(), [&](const auto& entry)
+				{
+					return entry.second == cfg.skin_id;
+				});
+				if (found != paint_kits.end())
+				{
+					skin_index = static_cast< int >(std::distance(paint_kits.begin(), found));
+					skin_id = cfg.skin_id;
+					has_paint = true;
+				}
+			}
+			if (has_paint)
+			{
+				cfg.skin = skin_index;
+				cfg.skin_id = skin_id;
+			}
+		}
 
 		auto client_class = weapon->get_client_class();
 		if (!client_class)
 			return false;
 
-		weapon->fallback_paint_kit() = skin_data.second;
+		const bool is_knife = client_class->class_id == CKnife;
+		if (!is_knife && !has_paint)
+		{
+			cfg.old_skin = -1;
+			cfg.old_skin_id = -1;
+			return false;
+		}
 
+		// A knife can still change models while its paint catalog is unavailable.
+		// Clear a stale paint in that case, but leave cfg.skin_id untouched so
+		// the saved selection can be resolved when the catalog arrives.
+		weapon->fallback_paint_kit() = has_paint ? skin_id : 0;
 		weapon->original_owner_xuid_low() = 0;
 		weapon->original_owner_xuid_high() = 0;
 		weapon->fallback_wear() = 0.001f;
 		weapon->item_id_high() = -1;
 
-		if (client_class->class_id == CKnife)
+		if (is_knife)
 		{
 			if (cfg.knife_model > 0)
 			{
@@ -969,9 +943,10 @@ namespace skin_changer
 				}
 			}
 
-			auto updated = cfg.old_skin != cfg.skin;
+			auto updated = cfg.old_skin_id != skin_id || cfg.old_skin != skin_index;
 
-			cfg.old_skin = cfg.skin;
+			cfg.old_skin = skin_index;
+			cfg.old_skin_id = skin_id;
 
 			if (!updated)
 				updated = cfg.old_model != cfg.knife_model;
@@ -981,9 +956,10 @@ namespace skin_changer
 			return updated;
 		}
 
-		const auto updated = cfg.old_skin != cfg.skin;
+		const auto updated = cfg.old_skin_id != skin_id || cfg.old_skin != skin_index;
 
-		cfg.old_skin = cfg.skin;
+		cfg.old_skin = skin_index;
+		cfg.old_skin_id = skin_id;
 
 		return updated;
 	}
@@ -1071,7 +1047,8 @@ namespace skin_changer
 		player_info_t info{};
 		HACKS->engine->get_player_info(HACKS->local->index(), &info);
 
-		if (g_cfg.skins.model_glove == 0)
+		const auto selected_glove = glove_definition();
+		if (selected_glove == 0)
 		{
 			if (old_kit != -1 || old_glove != -1)
 			{
@@ -1115,8 +1092,20 @@ namespace skin_changer
 		if (!HACKS->weapon)
 			return;
 
-		auto glove_index = item_def_glove();
-		auto glove_kit = glove_skins_id();
+		auto glove_index = selected_glove;
+		auto glove_kit = glove_paint_kit();
+
+		// A paint ID can be valid globally but not for the selected glove.
+		// Keep the saved value for the browser to migrate, but never send an
+		// unknown paint to the game; use the model's first available paint.
+		if (skin_catalog::loaded() && glove_kit > 0)
+		{
+			const auto available = skin_catalog::paint_kits_for_item(glove_index);
+			if (available.empty())
+				glove_kit = 0;
+			else if (std::find(available.begin(), available.end(), glove_kit) == available.end())
+				glove_kit = available.front();
+		}
 
 		if (glove_index)
 		{
@@ -1136,7 +1125,7 @@ namespace skin_changer
 
 			auto& paint_kit = glove->fallback_paint_kit();
 
-			if (glove_kit && glove_kit != paint_kit)
+			if (glove_kit != paint_kit)
 			{
 				paint_kit = glove_kit;
 
@@ -1158,19 +1147,21 @@ namespace skin_changer
 
 			auto& definition_index = glove->item_definition_index();
 
-			const auto& replacement_item = get_weapon_info(glove_index);
+			const auto* replacement_item = get_weapon_info(glove_index);
+			const std::string replacement_model = replacement_item
+				? replacement_item->model : skin_catalog::item_model_path(glove_index, true);
+			if (replacement_model.empty())
+				return;
 
 			if (glove_index && glove_index != definition_index)
 			{
-				if (!replacement_item)
-					return;
 
 				definition_index = glove_index;
 
-				if (weapon_indexes.find(replacement_item->model) == weapon_indexes.end())
-					weapon_indexes.emplace(replacement_item->model, HACKS->model_info->get_model_index(replacement_item->model));
+				if (weapon_indexes.find(replacement_model) == weapon_indexes.end())
+					weapon_indexes.emplace(replacement_model, HACKS->model_info->get_model_index(replacement_model.c_str()));
 
-				glove->set_model_index(weapon_indexes.at(replacement_item->model));
+				glove->set_model_index(weapon_indexes.at(replacement_model));
 				const auto networkable = glove->get_networkable_entity();
 
 				using fn = void(__thiscall*)(void*, const int);
@@ -1230,6 +1221,7 @@ namespace skin_changer
 				{
 					call_force_update = true;
 					skin_cfg.old_skin = -1;
+				skin_cfg.old_skin_id = -1;
 				}
 
 				continue;

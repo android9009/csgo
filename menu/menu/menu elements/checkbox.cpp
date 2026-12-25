@@ -18,7 +18,7 @@ bool c_menu::checkbox(const char* label, bool* v)
 	const ImVec2 label_size = CalcTextSize(label, NULL, true);
 
 	const ImVec2 pos = window->DC.CursorPos;
-	const ImRect total_bb(pos, pos + ImVec2(256, 36));
+	const ImRect total_bb(pos, pos + ImVec2(control_width, 36));
 	ItemSize(total_bb, style.FramePadding.y);
 	if (!ItemAdd(total_bb, id))
 		return false;
@@ -37,7 +37,7 @@ bool c_menu::checkbox(const char* label, bool* v)
 	this->create_animation(mod.hovered_alpha, hovered, 1.f, lerp_animation);
 	this->create_animation(mod.alpha, *v, 0.4f, lerp_animation);
 
-	auto back_size = ImVec2(256, 32);
+	auto back_size = ImVec2(control_width, 32);
 
 	// background
 	auto back_alpha = (20 + (30 * mod.hovered_alpha)) * alpha;
@@ -46,7 +46,7 @@ bool c_menu::checkbox(const char* label, bool* v)
 
 	// main body
 	auto body_size = ImVec2(28, 14);
-	auto body_min = pos + ImVec2(220, 9);
+	auto body_min = pos + ImVec2(control_width - 44.f, 9);
 	auto body_max = body_min + body_size;
 	draw_list->AddRectFilled(body_min, body_max, c_color(0, 0, 0, 80 * alpha).as_imcolor(), 8.f);
 
@@ -81,7 +81,7 @@ bool c_menu::checkbox_columns(const char* label, unsigned int& v, const std::vec
 	const ImVec2 label_size = CalcTextSize(label, NULL, true);
 
 	int cond_size = conditions.size();
-	auto back_size = ImVec2(256, (43.75f * cond_size) + 13.f);
+	auto back_size = ImVec2(control_width, (43.75f * cond_size) + 13.f);
 	const ImVec2 pos = window->DC.CursorPos;
 	const ImRect total_bb(pos, pos + back_size);
 	ItemSize(total_bb, style.FramePadding.y);
@@ -106,7 +106,7 @@ bool c_menu::checkbox_columns(const char* label, unsigned int& v, const std::vec
 
 	// separator
 	auto separator_pos = pos + ImVec2(0, 31);
-	draw_list->AddLine(separator_pos, separator_pos + ImVec2(256, 0), c_color(0, 0, 0, 80 * alpha).as_imcolor());
+	draw_list->AddLine(separator_pos, separator_pos + ImVec2(control_width, 0), c_color(0, 0, 0, 80 * alpha).as_imcolor());
 
 	// checkboxes for changing condition
 	auto checkboxes_pos = separator_pos + ImVec2(0, 17);
@@ -119,7 +119,7 @@ bool c_menu::checkbox_columns(const char* label, unsigned int& v, const std::vec
 		auto checkbox_bounds = [&](int idx)
 		{
 			ImVec2 checkbox_size = ImVec2(16, 16);
-			ImVec2 checkbox_base = checkboxes_pos + ImVec2(200 + (24 * idx), (checkbox_size.y * i) * 2);
+			ImVec2 checkbox_base = checkboxes_pos + ImVec2(control_width - 56.f + (24 * idx), (checkbox_size.y * i) * 2);
 			ImRect checkbox_bounds = ImRect(checkbox_base, checkbox_base + checkbox_size);
 
 			return checkbox_bounds;
