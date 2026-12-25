@@ -71,24 +71,12 @@ jobs:
           $env:NL_SHA = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant()
           $env:NL_COMMIT = (git rev-parse --short HEAD).Trim()
 
-          $patch = @'
-import datetime, json, os, pathlib
-path = pathlib.Path("neverlose/dist/versions.json")
-data = json.loads(path.read_text(encoding="utf-8"))
-sha = os.environ["NL_SHA"]
-commit = os.environ["NL_COMMIT"]
-for entry in data["versions"]:
-    if entry.get("id") == "current":
-        entry["sha256"] = sha
-        entry["build_date"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
-        entry["notes"] = (
-            "Built by GitHub Actions from arena/0a43ddaf-csgo (" + commit + "). "
-            "Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl."
-        )
-path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-print("patched", path, sha)
-'@
-          $patch | python -
+          python tools/update_manifest.py `
+            --manifest neverlose/dist/versions.json `
+            --id current `
+            --sha256 $env:NL_SHA `
+            --commit $env:NL_COMMIT `
+            --ref $env:GITHUB_REF_NAME
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           "$env:NL_SHA  neverlose.dll" | Set-Content -Encoding ascii 'neverlose/dist/SHA256SUMS'
