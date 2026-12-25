@@ -252,8 +252,11 @@ namespace dormant_aimbot
             if (auto* native = FindNativeRow(nl_menu::SidebarRoot()))
             {
                 g_native_node = native;
-                Neutralize(native);
-                EnsureOwnRow(native);
+                if (!g_card)
+                    g_card = native->parent;
+                PinNative(native);
+                EnsureOwnRow(g_card);
+                DetachNative(native);
             }
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
