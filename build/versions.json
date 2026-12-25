@@ -5,7 +5,7 @@
   "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/build/versions.json",
   "injector": {
     "path": "build/injector.exe",
-    "sha256": "951902f6a593b4dec92022046eb15efcb4f7416a9d21e2ac749c166bbc8d61f1"
+    "sha256": "d7d1602f61ae3718a8b6bbe38f69dcd5e3555cb5eb3c597faaff188cb3c6b8c8"
   },
   "versions": [
     {
@@ -14,8 +14,8 @@
       "ref": "arena/0a43ddaf-csgo",
       "path": "build/versions/current/neverlose.dll",
       "build_date": "2026-12-25",
-      "notes": "· legitbot tab hidden and Direct Shot removed\n· menu locked to 830x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a blue Reset button in the gear settings\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl",
-      "sha256": "400724cd506d807341d992a8d60056d7396f5ca16f6eef622f89f64e174286a7"
+      "notes": "· legitbot tab hidden and Direct Shot removed\n· menu locked to 830x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a blue Reset button in the gear settings\n· shared ESP stealer: reads the voice-channel shared ESP of other cheats and shows their dormant enemies\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl",
+      "sha256": "27bbe552914b5ab617734a6a6e082b2619a39517ebfd78c8b93c183a6d373a71"
     },
     {
       "id": "embedded-server",
