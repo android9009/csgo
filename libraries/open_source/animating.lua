@@ -1,14 +1,8 @@
 -- [[nl-animating v1]]
--- Animation fix library. Loader edition adds one thing the original missed: the
--- model is animated at the origin of the lag record the ragebot shoots at, not
--- at the current networked origin, so bones and hitboxes stop disagreeing with
--- the backtrack shot. Records come from libraries/open_source/lagrecord.lua.
-local LagRecords do
-	local loaded, module = pcall(require, "lagrecord")
-	if loaded and type(module) == "table" and module.select then
-		LagRecords = module
-	end
-end
+-- Animation fix library. Self contained: it keeps its own per-player sample
+-- history (origin + simulation time) and animates the model at the spot that
+-- history says it should be at, instead of trusting the stale abs origin the
+-- engine left behind. No other library has to be loaded for it to work.
 
 if not pcall(ffi.sizeof, "BaseAnimatingStateInfo") then
 	ffi.cdef([[
@@ -403,6 +397,10 @@ local data = {
 	RecordAnimationPolicy = "newest",
 	RecordAnimationInterpolation = true,
 	RecordAnimationStats = { applied = 0, skipped = 0 },
+	RecordAnimationMaxJump = 16384,
+	RecordAnimationLimit = 32,
+	RecordAnimationLookup = { tick = -1, byAddress = {} },
+	RecordHistory = {},
 	SetWeaponWorldModelCached = {},
 	SetWeaponWorldModelVHelpers = {},
 	Matrix3X4Cached = ffi.typeof("float*"),
@@ -1977,85 +1975,285 @@ data.__index.PlayersSimulation = function(self)
 	end
 
 	for _, ptr in pairs(entity.get_players()) do
-		local origin = ptr:get_origin()
-		local entindex = ptr:get_index()
-		local simulation_time = ptr:get_simulation_time()
-		local simulation_delta = self:TimeToTicks(simulation_time.current - simulation_time.old)
-		if not self.PlayerData[entindex] then
-			self.PlayerData[entindex] = {
-				Lag = 0,
-				Ticks = 0,
-				Different = 0,
-				Exploits = false,
-				Teleport = false,
-				PrevOrigin = origin,
-				CurrentOrigin = origin
-			}
-		end
+		local ok_read, origin, entindex, simulation_time = pcall(function()
+			return ptr:get_origin(), ptr:get_index(), ptr:get_simulation_time()
+		end)
+		if ok_read and origin ~= nil and entindex ~= nil and simulation_time ~= nil then
+			local simulation_delta = self:TimeToTicks(simulation_time.current - simulation_time.old)
 
-		self.PlayerData[entindex].CurrentOrigin = origin
-		self.PlayerData[entindex].Ticks = simulation_delta - 1
-
-		if LagRecords ~= nil then
-			local ok_snapshot, snapshot = pcall(LagRecords.snapshot, ptr, {
-				mode = self.RecordAnimationPolicy or "newest",
-			})
-			if ok_snapshot and snapshot ~= nil then
-				-- the tracked record knows the real choke count, which is what the
-				-- resolver and the fake lag estimate actually need
-				self.PlayerData[entindex].Ticks = tonumber(snapshot.choked) or self.PlayerData[entindex].Ticks
-				self.PlayerData[entindex].Lag = self.PlayerData[entindex].Ticks
-				self.PlayerData[entindex].RecordSimulation = snapshot.simulation_time
-				self.PlayerData[entindex].RecordAnimated = snapshot.animated_simulation
+			if not self.PlayerData[entindex] then
+				self.PlayerData[entindex] = {
+					Lag = 0,
+					Ticks = 0,
+					Different = 0,
+					Exploits = false,
+					Teleport = false,
+					PrevOrigin = origin,
+					CurrentOrigin = origin
+				}
 			end
-		end
-		self.PlayerData[entindex].Exploits = simulation_delta < 0
-		self.PlayerData[entindex].Different = (self.PlayerData[entindex].CurrentOrigin - self.PlayerData[entindex].PrevOrigin):lengthsqr()
-		self.PlayerData[entindex].Teleport = self.PlayerData[entindex].Different > 4096
-		if self.PlayerData[entindex].Ticks > 0 then
-			self.PlayerData[entindex].Lag = self.PlayerData[entindex].Ticks
-		end
 
-		self.PlayerData[entindex].PrevOrigin = origin
+			local data = self.PlayerData[entindex]
+
+			data.CurrentOrigin = origin
+			data.Ticks = simulation_delta - 1
+			data.Exploits = simulation_delta < 0
+
+			-- own sample history, this is what the animation fix reads back
+			local sample = self:PushLagSample(entindex, origin, simulation_time.current)
+			if sample ~= nil then
+				data.RecordSimulation = sample.simulation_time
+				data.RecordAnimated = simulation_time.current
+			end
+
+			data.Different = (data.CurrentOrigin - data.PrevOrigin):lengthsqr()
+			data.Teleport = data.Different > 4096
+
+			if data.Ticks > 0 then
+				data.Lag = data.Ticks
+			end
+
+			if data.Teleport then
+				-- the old samples describe a place the player is no longer near
+				self.RecordHistory[entindex] = nil
+				self.RecordAnimationLookup = { tick = -1, byAddress = {} }
+			end
+
+			data.PrevOrigin = origin
+		end
 	end
 end
 
--- Moves an enemy to the origin of the lag record that is about to be shot, so
--- the client-side animation (and therefore every bone) is solved at that spot.
--- The origin is networked data, so the next server update puts it back by
--- itself; nothing has to be restored here.
+-- Local sample history. Every server update of a player lands here as
+-- { origin, simulation_time, tick }; newest first, capped. This is the only
+-- input the animation fix needs, which is why the library stays standalone.
+data.__index.PushLagSample = function(self, entindex, origin, simulation_time)
+	if entindex == nil or origin == nil or tonumber(origin.x) == nil then
+		return nil
+	end
+
+	local history = self.RecordHistory[entindex]
+	if history == nil then
+		history = {}
+		self.RecordHistory[entindex] = history
+	end
+
+	local simulation = tonumber(simulation_time)
+	local newest = history[1]
+
+	if newest ~= nil and simulation ~= nil and tonumber(newest.simulation_time) == simulation then
+		-- same server tick, only the interpolation moved: refresh in place
+		newest.origin = origin
+		newest.tick = globals.tickcount
+		return newest
+	end
+
+	local record = {
+		origin = origin,
+		simulation_time = simulation,
+		tick = globals.tickcount
+	}
+
+	table.insert(history, 1, record)
+
+	while #history > (self.RecordAnimationLimit or 32) do
+		table.remove(history)
+	end
+
+	return record
+end
+
+data.__index.GetLagSamples = function(self, player)
+	if player == nil then
+		return nil
+	end
+	local ok, entindex = pcall(function() return player:get_index() end)
+	if not ok or entindex == nil then
+		return nil
+	end
+	return self.RecordHistory[entindex]
+end
+
+data.__index.SelectRecord = function(self, player, mode)
+	local history = self:GetLagSamples(player)
+	if history == nil or history[1] == nil then
+		return nil
+	end
+
+	if mode ~= "closest" then
+		-- newest sample: the freshest spot the player was actually seen at
+		return history[1]
+	end
+
+	local ok, real = pcall(function() return player:get_origin() end)
+	if not ok or real == nil then
+		return history[1]
+	end
+
+	local best, best_distance = history[1], nil
+
+	for index = 1, #history do
+		local record = history[index]
+		if record.origin ~= nil then
+			local distance = (record.origin - real):lengthsqr()
+			if best_distance == nil or distance < best_distance then
+				best, best_distance = record, distance
+			end
+		end
+	end
+
+	return best
+end
+
+-- Sub-tick interpolation between the two newest samples, so the model is
+-- animated for the time of the shot and not for the last snapshot boundary.
+data.__index.InterpolateRecord = function(self, player, record, server_time)
+	if record == nil or record.origin == nil then
+		return nil
+	end
+
+	local history = self:GetLagSamples(player)
+	local newer, older = nil, nil
+
+	if history ~= nil then
+		for index = 1, #history do
+			local sample = history[index]
+			if sample.origin ~= nil and sample.simulation_time ~= nil then
+				if tonumber(sample.simulation_time) == tonumber(record.simulation_time) then
+					newer = sample
+				elseif newer ~= nil and older == nil then
+					older = sample
+					break
+				elseif newer == nil and tonumber(sample.simulation_time) < tonumber(record.simulation_time) then
+					older = sample
+					break
+				end
+			end
+		end
+	end
+
+	if newer == nil or older == nil then
+		return { x = record.origin.x, y = record.origin.y, z = record.origin.z, fraction = 1 }
+	end
+
+	local from, to = tonumber(older.simulation_time), tonumber(newer.simulation_time)
+	local now = tonumber(server_time)
+
+	if from == nil or to == nil or now == nil or to <= from then
+		return { x = record.origin.x, y = record.origin.y, z = record.origin.z, fraction = 1 }
+	end
+
+	local fraction = math.clamp((now - from) / (to - from), 0, 1)
+
+	return {
+		x = older.origin.x + (newer.origin.x - older.origin.x) * fraction,
+		y = older.origin.y + (newer.origin.y - older.origin.y) * fraction,
+		z = older.origin.z + (newer.origin.z - older.origin.z) * fraction,
+		fraction = fraction,
+	}
+end
+
+-- Maps the animation pointer UpdateClientSideAnimation was called for back to
+-- the player it belongs to. Rebuilt at most once per tick instead of a full
+-- entity walk on every model update.
+data.__index.RecordAnimationPlayerFor = function(self, ptr)
+	local tick = globals.tickcount
+	local cache = self.RecordAnimationLookup
+
+	if cache ~= nil and cache.tick == tick then
+		return cache.byAddress[tostring(ptr)]
+	end
+
+	cache = { tick = tick, byAddress = {} }
+
+	local ok, players = pcall(entity.get_players)
+	if ok and players then
+		for _, Player in pairs(players) do
+			if Player ~= nil then
+				local Address = self:GetClientEntity(Player)
+				if Address and Address ~= false then
+					local key = tostring(ffi.cast("void*", Address))
+					cache.byAddress[key] = Player
+				end
+			end
+		end
+	end
+
+	self.RecordAnimationLookup = cache
+	return cache.byAddress[tostring(ptr)]
+end
+
 data.__index.ApplyRecordAnimation = function(self, ptr)
-	if not self.RecordAnimationFix or LagRecords == nil then
+	if not self.RecordAnimationFix then
 		return false
 	end
 	if self.CHelpers == nil or self.CHelpers.OverrideAbsOrigin == nil then
 		return false
+	end
+	if not globals.is_in_game then
+		return false
+	end
+
+	local Player = self:RecordAnimationPlayerFor(ptr)
+	if Player == nil then
+		return false
+	end
+
+	local ok_alive, alive = pcall(function() return Player:is_alive() end)
+	if not ok_alive or not alive then
+		return false
+	end
+
+	local ok_local, local_player = pcall(entity.get_local_player)
+	if ok_local and local_player ~= nil and local_player == Player then
+		return false
+	end
+
+	local record = self:SelectRecord(Player, self.RecordAnimationPolicy or "newest")
+	if record == nil or record.origin == nil then
+		self.RecordAnimationStats.skipped = self.RecordAnimationStats.skipped + 1
+		return false
+	end
+
+	local origin = record.origin
+
+	if self.RecordAnimationInterpolation then
+		local interpolated = self:InterpolateRecord(Player, record, globals.estimated_tickbase * globals.tickinterval)
+		if interpolated ~= nil then
+			origin = interpolated
+		end
+	end
+
+	if tonumber(origin.x) == nil then
+		return false
+	end
+
+	-- never yank a model further than a normal step: a bogus sample must not
+	-- teleport anyone across the map
+	local ok_real, real = pcall(function() return Player:get_origin() end)
+	if ok_real and real ~= nil and tonumber(real.x) ~= nil then
+		local dx, dy, dz = origin.x - real.x, origin.y - real.y, origin.z - real.z
+		local distance = dx * dx + dy * dy + dz * dz
+
+		if distance > (self.RecordAnimationMaxJump or 16384) then
+			self.RecordAnimationStats.skipped = self.RecordAnimationStats.skipped + 1
+			return false
+		end
+		if distance < 0.0625 then
+			-- the engine already has it there, nothing to correct
+			return false
+		end
 	end
 
 	if self.RecordOriginScratch == nil then
 		self.RecordOriginScratch = ffi.new("Vector")
 	end
 
-	for _, Player in pairs(entity.get_players()) do
-		local Address = self:GetClientEntity(Player)
-		if Address and ptr == Address then
-			local ok, origin = pcall(LagRecords.origin_for, Player, {
-				mode = self.RecordAnimationPolicy or "newest",
-			}, LagRecords.server_ticks())
-			if not ok or origin == nil then
-				self.RecordAnimationStats.skipped = self.RecordAnimationStats.skipped + 1
-				return false
-			end
-
-			local point = self.RecordOriginScratch
-			point.x, point.y, point.z = origin.x, origin.y, origin.z
-			self.CHelpers.OverrideAbsOrigin(Address, point)
-			self.RecordAnimationStats.applied = self.RecordAnimationStats.applied + 1
-			return true
-		end
-	end
-
-	return false
+	local point = self.RecordOriginScratch
+	point.x, point.y, point.z = origin.x, origin.y, origin.z
+	self.CHelpers.OverrideAbsOrigin(self:GetClientEntity(Player), point)
+	self.RecordAnimationStats.applied = self.RecordAnimationStats.applied + 1
+	return true
 end
 
 data.__index.SetRecordAnimationFix = function(self, enabled, policy)
@@ -2073,7 +2271,7 @@ data.__index.GetRecordAnimationFix = function(self)
 		interpolation = self.RecordAnimationInterpolation,
 		applied = self.RecordAnimationStats.applied,
 		skipped = self.RecordAnimationStats.skipped,
-		records = LagRecords ~= nil,
+		samples = self.RecordAnimationLimit,
 	}
 end
 

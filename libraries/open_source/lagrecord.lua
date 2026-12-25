@@ -23,30 +23,26 @@ local reloaded_0_2 = scan_uint32("2B 05 ? ? ? ? 03 05 ? ? ? ? 83 CF 10", 2)
 
 
 
+-- Newest first. The list is capped: a long round used to keep every record the
+-- expiry pass had not reached yet, and every select() had to walk all of them.
+local RECORD_LIMIT = 32
+
 local function reloaded_0_3(arg_1_0, arg_1_1)
 
-	local reloaded_1_0 = {}
+	local list = {}
 
+	list[1] = arg_1_1
 
-
-	reloaded_1_0[#reloaded_1_0 + 1] = arg_1_1
-
-
-
-	for iter_1_0, iter_1_1 in pairs(arg_1_0) do
-
-		if iter_1_1 ~= nil then
-
-			reloaded_1_0[#reloaded_1_0 + 1] = iter_1_1
-
+	for _, record in pairs(arg_1_0) do
+		if record ~= nil then
+			list[#list + 1] = record
+			if #list >= RECORD_LIMIT then
+				break
+			end
 		end
-
 	end
 
-
-
-	return reloaded_1_0
-
+	return list
 end
 
 
@@ -298,67 +294,54 @@ local reloaded_0_5 = new_class():struct("lagrecord")({
 	end,
 
 	verify_records = function(arg_12_0, arg_12_1, arg_12_2)
-
 		if arg_12_1 == nil or arg_12_1.records == nil or arg_12_1.localdata == nil then
-
 			return
-
 		end
 
+		local records = arg_12_1.records
+		local localdata = arg_12_1.localdata
+		local newest_origin = records[1] and records[1].origin
+		local allow_updates = localdata.allow_updates
+		local break_distance = arg_12_0.record_break_distance or 4096
 
+		-- The decompiled version wrote nils straight into the array while walking
+		-- it with ipairs. ipairs stops at the first hole, so every older record
+		-- stayed allocated but unreachable (#records became meaningless). Build
+		-- the surviving list first and write it back once.
+		local kept = {}
 
-		local reloaded_12_0 = arg_12_1.records
+		for index = 1, #records do
+			local record = records[index]
 
-		local reloaded_12_1 = arg_12_1.localdata
+			if record ~= nil then
+				local drop = false
+				local older = index ~= 1
 
-		local reloaded_12_2 = reloaded_12_0[1] and reloaded_12_0[1].origin
-
-		local reloaded_12_3 = reloaded_12_1.allow_updates
-
-
-
-		for iter_12_0, iter_12_1 in ipairs(reloaded_12_0) do
-
-			local reloaded_12_4 = iter_12_0 ~= 1
-
-
-
-			if reloaded_12_3 == false then
-
-				reloaded_12_4 = true
-
-			end
-
-
-
-			if is_alive == false then
-
-				rawset(reloaded_12_0, iter_12_0, nil)
-
-			elseif reloaded_12_4 == true and reloaded_12_2 then
-
-				if arg_12_2 >= iter_12_1.simulation_time then
-
-					rawset(reloaded_12_0, iter_12_0, nil)
-
-				elseif reloaded_12_2:distsqr(iter_12_1.origin) > 4096 then
-
-					for iter_12_2 = 2, #reloaded_12_0 do
-
-						rawset(reloaded_12_0, iter_12_2, nil)
-
-					end
-
-
-
-					break
-
+				if allow_updates == false then
+					older = true
 				end
 
-			end
+				if older and newest_origin ~= nil then
+					if arg_12_2 >= (tonumber(record.simulation_time) or 0) then
+						drop = true
+					elseif record.origin ~= nil and newest_origin:distsqr(record.origin) > break_distance then
+						-- everything older than a >64 unit jump is stale as well
+						break
+					end
+				end
 
+				if not drop then
+					kept[#kept + 1] = record
+				end
+			end
 		end
 
+		for index = #kept + 1, #records do
+			rawset(records, index, nil)
+		end
+		for index = 1, #kept do
+			records[index] = kept[index]
+		end
 	end,
 
 	on_net_update = function(arg_13_0, arg_13_1, arg_13_2, arg_13_3)
@@ -451,7 +434,7 @@ local reloaded_0_5 = new_class():struct("lagrecord")({
 
 					tick = arg_13_2,
 
-					shifting = to_ticks(reloaded_13_6) - arg_13_2 - 1,
+					shifting = math.clamp(to_ticks(reloaded_13_6) - arg_13_2 - 1, - 72, 72),
 
 					elapsed = math.clamp(reloaded_13_4[1] and arg_13_2 - reloaded_13_4[1].tick - 1 or 0, 0, 72),
 
@@ -988,7 +971,14 @@ local function eye_and_forward()
 end
 
 -- Lower is better. `mode` overrides M.config.policy for a single call.
-local function score(record, mode, eye, forward)
+local function age_penalty(record, now)
+    local simulation = tonumber(record.simulation_time)
+    if not simulation then return 1 end
+    local age = math.max(0, (now or M.server_ticks()) - simulation)
+    return age / math.max(1, max_unlag_ticks())
+end
+
+local function score(record, mode, eye, forward, now)
     if mode == 'crosshair' and eye and forward then
         local dx = (record.origin.x or 0) - eye.x
         local dy = (record.origin.y or 0) - eye.y
@@ -998,6 +988,21 @@ local function score(record, mode, eye, forward)
         local dot = (dx * forward.x + dy * forward.y + dz * forward.z) / length
         -- dot 1.0 == dead on the crosshair
         return 1.0 - dot
+    end
+    if mode == 'hybrid' then
+        -- crosshair angle first, staleness second: a record that is one tick old
+        -- and slightly off beats a two-second old perfect one every time
+        local angle = 0
+        if eye and forward then
+            local dx = (record.origin.x or 0) - eye.x
+            local dy = (record.origin.y or 0) - eye.y
+            local dz = (record.origin.z or 0) - eye.z
+            local length = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if length > 0.001 then
+                angle = 1.0 - (dx * forward.x + dy * forward.y + dz * forward.z) / length
+            end
+        end
+        return angle * 4.0 + age_penalty(record, now)
     end
     if mode == 'closest' and eye then
         local dx = (record.origin.x or 0) - eye.x
@@ -1034,7 +1039,7 @@ function M.select(player, options)
             usable = false
         end
         if usable then
-            local value = score(record, mode, eye, forward)
+            local value = score(record, mode, eye, forward, now)
             if best == nil or value < best_score then
                 best, best_index, best_score = record, index, value
             end
@@ -1095,6 +1100,21 @@ function M.origin_for(player, options, target_ticks)
     local snapshot = M.snapshot(player, options)
     if snapshot == nil then return nil, nil end
     return M.interpolate_origin(snapshot.record, target_ticks), snapshot
+end
+
+-- What a backtrack resolver wants: the record id that should be shot, with the
+-- crosshair preference weighted against staleness.
+function M.select_for_backtrack(player, options)
+    local opts = options or {}
+    local record, id = M.select(player, { mode = opts.mode or 'hybrid', skip_first = opts.skip_first })
+    return id, record
+end
+
+-- compaction pass, exposed so it can be forced (and unit tested) without a
+-- network update
+function M.verify_records(data, now)
+    local tracker = reloaded_0_5.lagrecord or reloaded_0_5
+    return tracker:verify_records(data, now or M.server_ticks())
 end
 
 M.set_update_callback = M.api.set_update_callback
