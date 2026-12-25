@@ -21,6 +21,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/reqitem", get(reqitem_handler))
         .route("/api/items", get(items_handler))
         .route("/api/settings", get(get_settings_handler).post(post_settings_handler))
+        .route(
+            "/api/dormant_aimbot",
+            get(dormant_aimbot_handler).post(post_dormant_aimbot_handler),
+        )
         .route("/api/settings.kv", get(get_settings_kv_handler))
         .route("/lua/{*name}", get(lua_handler))
         .fallback(fallback_handler)
@@ -175,6 +179,18 @@ async fn items_handler(
             "languages": languages,
         }),
     )
+}
+
+/// Custom dormant aimbot toggle, shared with the bundled Lua script.
+async fn dormant_aimbot_handler() -> Json<serde_json::Value> {
+    Json(json!({ "enabled": crate::features::enabled() }))
+}
+
+async fn post_dormant_aimbot_handler(Json(body): Json<serde_json::Value>) -> Json<serde_json::Value> {
+    if let Some(value) = body.get("enabled").and_then(|value| value.as_bool()) {
+        crate::features::set_enabled(value);
+    }
+    Json(json!({ "enabled": crate::features::enabled() }))
 }
 
 async fn get_settings_handler(State(state): State<AppState>) -> Response {

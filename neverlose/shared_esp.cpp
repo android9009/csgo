@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "FindPattern.h"
+#include "dormant_aimbot.h"
 #include "nl_controls.h"
 #include "nl_imgui.h"
 #include "nl_menu.h"
@@ -642,6 +643,11 @@ namespace
     {
         if (!g_master_enabled)
             return false;
+
+        // the custom dormant aimbot needs the recovered positions even when the
+        // ESP checkbox is off
+        if (dormant_aimbot::Enabled())
+            return true;
 
         const ULONGLONG now = GetTickCount64();
         if (now - g_gate_stamp > 500)

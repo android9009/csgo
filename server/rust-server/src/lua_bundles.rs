@@ -2,34 +2,68 @@
 //!
 //! The cheat keeps its scripts in `<cloud>/scripts`; the loader drops its own
 //! helpers there so they show up in the Lua tab without any manual copying.
-//! The same source is exposed as the `shared_esp` library through
-//! `libraries/open_source`, so scripts can `require('shared_esp')` as well.
+//! The same sources are exposed as libraries through `libraries/open_source`,
+//! so scripts can also `require('shared_esp')` / `require('dormant_aimbot')`.
 
 use std::path::Path;
+
+struct Bundle
+{
+    marker: &'static str,
+    file_name: &'static str,
+    header: &'static str,
+    source: &'static str,
+}
 
 /// Raw source of the shared ESP stealer (library form, self-starting).
 pub const SHARED_ESP_SOURCE: &str =
     include_str!("../../../libraries/open_source/shared_esp.lua");
 
-/// Marker written into the generated file; also used to recognise our own copies
-/// (a file without it belongs to the user and is never touched).
-const SCRIPT_MARKER: &str = "nl-shared-esp";
+/// Raw source of the custom dormant aimbot.
+pub const DORMANT_AIMBOT_SOURCE: &str =
+    include_str!("../../../libraries/open_source/dormant_aimbot.lua");
 
-const SCRIPT_FILE_NAME: &str = "Shared ESP Stealer.lua";
-
-const SCRIPT_HEADER: &str = "\
+const SHARED_ESP_HEADER: &str = "\
 -- Shared ESP Stealer
 -- Installed automatically by the loader - remove it to get rid of the feature.
 -- Reads shared ESP data broadcast by other cheats over the voice channel and
 -- feeds the decoded positions into the cheat's own ESP. It stays idle unless
--- \"Shared ESP\" is enabled in Visuals > Players.
+-- \"Shared ESP\" is enabled in Visuals > Players or the custom dormant aimbot
+-- row is checked.
 ";
 
-fn marker_version(source: &str) -> Option<u32> {
-    let start = source.find(SCRIPT_MARKER)?;
-    let rest = source[start + SCRIPT_MARKER.len()..].trim_start();
+const DORMANT_AIMBOT_HEADER: &str = "\
+-- Dormant Aimbot
+-- Installed automatically by the loader - remove it to get rid of the feature.
+-- Custom dormant aimbot: the cheat's own dormant aimbot checkbox is hidden and
+-- pinned to off by the loader, its old keybind is forwarded to the
+-- \"Dormant Aimbot\" row in Aimbot > Ragebot > Main, and this script only aims
+-- while that row is checked (state comes from the embedded backend).
+";
+
+const BUNDLES: &[Bundle] = &[
+    Bundle {
+        marker: "nl-shared-esp",
+        file_name: "Shared ESP Stealer.lua",
+        header: SHARED_ESP_HEADER,
+        source: SHARED_ESP_SOURCE,
+    },
+    Bundle {
+        marker: "nl-dormant-aimbot",
+        file_name: "Dormant Aimbot.lua",
+        header: DORMANT_AIMBOT_HEADER,
+        source: DORMANT_AIMBOT_SOURCE,
+    },
+];
+
+fn marker_version(source: &str, marker: &str) -> Option<u32> {
+    let start = source.find(marker)?;
+    let rest = source[start + marker.len()..].trim_start();
     let rest = rest.strip_prefix('v')?;
-    let digits: String = rest.chars().take_while(|character| character.is_ascii_digit()).collect();
+    let digits: String = rest
+        .chars()
+        .take_while(|character| character.is_ascii_digit())
+        .collect();
     digits.parse().ok()
 }
 
@@ -39,14 +73,16 @@ fn marker_version(source: &str) -> Option<u32> {
 /// * a file carrying our marker is replaced when the bundled version is newer,
 /// * anything else is left alone, so user edits and user scripts survive.
 pub async fn install_bundled_scripts(root: &Path) {
-    if let Err(error) = install_shared_esp(root).await {
-        tracing::warn!("[lua] failed to install bundled scripts: {error}");
+    for bundle in BUNDLES {
+        if let Err(error) = install(root, bundle).await {
+            tracing::warn!("[lua] failed to install {}: {error}", bundle.file_name);
+        }
     }
 }
 
-async fn install_shared_esp(root: &Path) -> std::io::Result<()> {
-    let Some(bundled_version) = marker_version(SHARED_ESP_SOURCE) else {
-        tracing::warn!("[lua] shared_esp.lua has no version marker, skipping install");
+async fn install(root: &Path, bundle: &Bundle) -> std::io::Result<()> {
+    let Some(bundled_version) = marker_version(bundle.source, bundle.marker) else {
+        tracing::warn!("[lua] {} has no version marker, skipping", bundle.file_name);
         return Ok(());
     };
 
@@ -55,15 +91,12 @@ async fn install_shared_esp(root: &Path) -> std::io::Result<()> {
         tokio::fs::create_dir_all(&dir).await?;
     }
 
-    let path = dir.join(SCRIPT_FILE_NAME);
+    let path = dir.join(bundle.file_name);
 
     if let Ok(existing) = tokio::fs::read_to_string(&path).await {
-        match marker_version(&existing) {
+        match marker_version(&existing, bundle.marker) {
             Some(installed_version) if installed_version >= bundled_version => {
-                tracing::debug!(
-                    "[lua] {} already at v{installed_version}",
-                    path.display()
-                );
+                tracing::debug!("[lua] {} already at v{installed_version}", path.display());
                 return Ok(());
             }
             Some(installed_version) => {
@@ -83,9 +116,10 @@ async fn install_shared_esp(root: &Path) -> std::io::Result<()> {
         }
     }
 
-    let mut content = String::with_capacity(SCRIPT_HEADER.len() + SHARED_ESP_SOURCE.len() + 2);
-    content.push_str(SCRIPT_HEADER);
-    content.push_str(SHARED_ESP_SOURCE);
+    let mut content =
+        String::with_capacity(bundle.header.len() + bundle.source.len() + 2);
+    content.push_str(bundle.header);
+    content.push_str(bundle.source);
     if !content.ends_with('\n') {
         content.push('\n');
     }
@@ -97,20 +131,21 @@ async fn install_shared_esp(root: &Path) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{marker_version, SHARED_ESP_SOURCE};
+    use super::{DORMANT_AIMBOT_SOURCE, SHARED_ESP_SOURCE, marker_version};
 
     #[test]
-    fn bundled_source_declares_a_version() {
-        assert!(marker_version(SHARED_ESP_SOURCE).is_some());
+    fn bundled_sources_declare_a_version() {
+        assert!(marker_version(SHARED_ESP_SOURCE, "nl-shared-esp").is_some());
+        assert!(marker_version(DORMANT_AIMBOT_SOURCE, "nl-dormant-aimbot").is_some());
     }
 
     #[test]
     fn foreign_files_have_no_version() {
-        assert_eq!(marker_version("-- my own script"), None);
+        assert_eq!(marker_version("-- my own script", "nl-shared-esp"), None);
     }
 
     #[test]
     fn version_is_read_from_the_header() {
-        assert_eq!(marker_version("-- [[nl-shared-esp v7]]\nreturn {}"), Some(7));
+        assert_eq!(marker_version("-- [[nl-shared-esp v7]]\nreturn {}", "nl-shared-esp"), Some(7));
     }
 }

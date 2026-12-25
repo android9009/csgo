@@ -23,6 +23,7 @@ DEFAULT_NOTES = (
     "menu locked to 830x583 px, the resize grips are hidden",
     "\"Unlock menu layout\" checkbox and a blue Reset button in the gear settings",
     "shared ESP stealer: reads the voice-channel shared ESP of other cheats and shows their dormant enemies",
+    "custom \"Dormant Aimbot\" row replaces the native one; the old keybind still toggles it and the cheat's own dormant aimbot is disabled",
     "embedded Rust backend inside neverlose.dll",
     "state, settings and logs live in %TEMP%\\nl",
 )
