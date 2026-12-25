@@ -1,0 +1,100 @@
+name: NL build
+
+on:
+  push:
+    branches:
+      - arena/0a43ddaf-csgo
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-pc-windows-msvc
+
+      - name: Build DLL and loader
+        shell: pwsh
+        run: |
+          ./build.ps1 -Configuration Release -VersionId current *>&1 | Tee-Object -FilePath build-log.txt
+          if (-not $?) { throw 'build.ps1 failed' }
+          $required = @('build/injector.exe', 'build/versions.json', 'build/versions/current/neverlose.dll')
+          foreach ($file in $required) {
+            if (-not (Test-Path $file)) { throw "missing build output: $file" }
+          }
+
+      - name: Portable logic tests
+        shell: pwsh
+        run: |
+          cmake --preset tests -S loader *>&1 | Tee-Object -FilePath tests-log.txt
+          cmake --build loader/build-tests --config Debug *>&1 | Tee-Object -FilePath tests-log.txt -Append
+          ctest --test-dir loader/build-tests -C Debug --output-on-failure *>&1 | Tee-Object -FilePath tests-log.txt -Append
+          if (-not $?) { throw 'loader tests failed' }
+
+      - name: Upload build folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: nl-build
+          path: build/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish DLL and its hash
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = 'build/versions/current/neverlose.dll'
+          $size = (Get-Item $dll).Length
+          if ($size -ge 100000000) { throw 'DLL exceeds the GitHub file size limit' }
+
+          New-Item -ItemType Directory -Force 'neverlose/dist' | Out-Null
+          Copy-Item $dll 'neverlose/dist/neverlose.dll' -Force
+          Copy-Item 'build/versions.json' 'neverlose/dist/versions.json' -Force
+
+          $env:NL_SHA = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          $env:NL_COMMIT = (git rev-parse --short HEAD).Trim()
+
+          python tools/update_manifest.py --manifest neverlose/dist/versions.json --id current --sha256 $env:NL_SHA --commit $env:NL_COMMIT --ref $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE -ne 0) { throw 'manifest stamping failed' }
+
+          "$env:NL_SHA  neverlose.dll" | Set-Content -Encoding ascii 'neverlose/dist/SHA256SUMS'
+          Copy-Item 'neverlose/dist/versions.json' 'loader/data/versions.json' -Force
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f neverlose/dist/neverlose.dll neverlose/dist/versions.json neverlose/dist/SHA256SUMS loader/data/versions.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host 'artifacts unchanged'; exit 0 }
+          git commit -m "Publish neverlose.dll for $env:NL_COMMIT with its hash"
+          if ($LASTEXITCODE -ne 0) { throw 'commit failed' }
+          git push origin HEAD:refs/heads/arena/0a43ddaf-csgo
+          if ($LASTEXITCODE -ne 0) { throw 'push failed' }
+
+      - name: Park logs on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force 'neverlose/dist' | Out-Null
+          $out = @()
+          foreach ($file in @('build-log.txt', 'tests-log.txt')) {
+            if (Test-Path $file) {
+              $out += "===== $file"
+              $out += Get-Content $file -Raw
+            }
+          }
+          if ($out.Count -eq 0) { $out = @('no captured output') }
+          $out | Set-Content 'neverlose/dist/build-log.txt' -Encoding utf8
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f neverlose/dist/build-log.txt
+          git commit -m "[skip ci] build log for $env:GITHUB_SHA"
+          git push origin HEAD:refs/heads/arena/0a43ddaf-csgo
