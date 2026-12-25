@@ -232,6 +232,13 @@ void PopulateStore(const Catalog& catalog, data::CheatStore& store) {
         product = &store.items.back();
     }
 
+    if (catalog.versions.empty()) {
+        // No catalog (missing, unparsable, unreachable): keep the branch list
+        // the store already has instead of turning the card into "Branch: ?".
+        Log("Catalog has no versions; keeping the store's own branches");
+        return;
+    }
+
     // Persisted selection before the branch list is replaced.
     const std::string previousSelection = product->selectedBranch;
     std::vector<std::pair<std::string, std::time_t>> previousLaunches;

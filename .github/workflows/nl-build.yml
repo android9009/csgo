@@ -68,6 +68,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'manifest stamping failed' }
           Copy-Item 'build/versions.json' 'loader/data/versions.json' -Force
 
+          python tools/embed_manifest.py
+          if ($LASTEXITCODE -ne 0) { throw 'embed_manifest.py failed' }
+
           @(
             "$env:NL_SHA  versions/current/neverlose.dll"
             "$env:NL_EXE_SHA  injector.exe"
@@ -75,7 +78,7 @@ jobs:
 
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f build/injector.exe build/versions.json build/SHA256SUMS build/versions/current/neverlose.dll build/versions/current/BUILD.txt loader/data/versions.json
+          git add -f build/injector.exe build/versions.json build/SHA256SUMS build/versions/current/neverlose.dll build/versions/current/BUILD.txt loader/data/versions.json loader/src/EmbeddedManifest.cpp
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) { Write-Host 'artifacts unchanged'; exit 0 }
           git commit -m "Publish build/ for $env:NL_COMMIT with its hashes"
@@ -85,6 +88,7 @@ jobs:
 
       - name: Park logs on failure
         if: failure()
+        continue-on-error: true
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force 'ci-logs' | Out-Null
@@ -97,8 +101,10 @@ jobs:
           }
           if ($out.Count -eq 0) { $out = @('no captured output') }
           $out | Set-Content 'ci-logs/build-log.txt' -Encoding utf8
+          Write-Host ($out -join "`n")
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -f ci-logs/build-log.txt
-          git commit -m "[skip ci] build log for $env:GITHUB_SHA"
-          git push origin HEAD:refs/heads/arena/0a43ddaf-csgo
+          git commit -m "[skip ci] build log for $env:GITHUB_SHA" 2>&1 | Out-Host
+          git push origin HEAD:refs/heads/arena/0a43ddaf-csgo 2>&1 | Out-Host
+          exit 0

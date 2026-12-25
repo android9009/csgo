@@ -87,6 +87,19 @@ if (-not $SkipDll -and -not $msbuild) {
     throw 'MSBuild.exe was not found. Install Visual Studio Build Tools with the C++ workload.'
 }
 
+# Keep the catalog compiled into the loader in step with the published one, so a
+# lone injector.exe still lists branches.
+$python = Get-Command python -ErrorAction SilentlyContinue
+if ($python) {
+    Write-Step 'Embedding versions.json into the loader'
+    & python (Join-Path $root 'tools\embed_manifest.py') `
+        --manifest (Join-Path $root 'loader\data\versions.json') `
+        --out (Join-Path $root 'loader\src\EmbeddedManifest.cpp')
+    if ($LASTEXITCODE -ne 0) { throw "embed_manifest.py failed with exit code $LASTEXITCODE" }
+} else {
+    Write-Host 'python was not found; the committed EmbeddedManifest.cpp is used as is.' -ForegroundColor Yellow
+}
+
 New-Item -ItemType Directory -Force $buildDir | Out-Null
 New-Item -ItemType Directory -Force $versionsDir | Out-Null
 

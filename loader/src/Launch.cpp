@@ -139,17 +139,23 @@ void Run(Job job) {
     // The published layout puts neverlose.dll right next to injector.exe. A
     // copy that hashes to the build the catalog describes is that build, so use
     // it instead of fetching the same 60+ MB again.
-    if (!haveLocal && !entry.sha256.empty()) {
+    if (!haveLocal) {
         const std::filesystem::path sibling = LoaderRoot() / "neverlose.dll";
         std::error_code siblingEc;
         if (std::filesystem::is_regular_file(sibling, siblingEc) && !siblingEc) {
-            std::array<std::uint8_t, 32> siblingDigest{};
-            std::string siblingError;
-            if (HashFile(sibling, siblingDigest, siblingError) &&
-                crypto::MatchesHex(siblingDigest, entry.sha256)) {
+            if (entry.sha256.empty()) {
                 localDll = sibling;
                 haveLocal = true;
-                Log("Using the dll next to the loader: {}", localDll.string());
+                Log("Using the unverified dll next to the loader: {}", localDll.string());
+            } else {
+                std::array<std::uint8_t, 32> siblingDigest{};
+                std::string siblingError;
+                if (HashFile(sibling, siblingDigest, siblingError) &&
+                    crypto::MatchesHex(siblingDigest, entry.sha256)) {
+                    localDll = sibling;
+                    haveLocal = true;
+                    Log("Using the dll next to the loader: {}", localDll.string());
+                }
             }
         }
     }

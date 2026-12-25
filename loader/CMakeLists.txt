@@ -65,6 +65,7 @@ if(NL_BUILD_APP)
     src/Texture.cpp
     ${NL_FONT_SOURCES}
     src/Embedded.cpp
+    src/EmbeddedManifest.cpp
     src/ui/Dashboard.cpp
     src/ui/GameModal.cpp
     src/ui/Textures.cpp

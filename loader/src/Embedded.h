@@ -14,5 +14,6 @@ Blob Csgo();
 Blob Valorant();
 Blob Apex();
 Blob CheatsJson();
+Blob Manifest();
 
 }

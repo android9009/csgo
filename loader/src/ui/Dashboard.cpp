@@ -247,7 +247,7 @@ void DrawAvatarFooter(ImDrawList* dl, Theme& theme, const UiGpuResources& gpu, f
     ImGui::SetCursorPos(
         ImVec2(ip.x + kImageSize + 10.f, ip.y + (kImageSize - ImGui::GetTextLineHeight()) / 2.f));
     const ScopedTextColor color(theme.text, 0.9f * contentAlpha);
-    ImGui::TextUnformatted("yowls");
+    ImGui::TextUnformatted("user");
 }
 
 void DrawWindowChrome(ImDrawList* dl, Theme& theme, UiState& ui, float contentAlpha, float dt,

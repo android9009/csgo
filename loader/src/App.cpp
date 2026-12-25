@@ -1,6 +1,7 @@
 #include "App.h"
 #include "AppWindow.h"
 #include "Catalog.h"
+#include "Embedded.h"
 #include "Launch.h"
 #include "Net.h"
 #include "Paths.h"
@@ -8,6 +9,7 @@
 #include "AppFrame.h"
 #include "Log.h"
 #include "ui/Anim.h"
+#include <string_view>
 #include "imgui_impl_win32.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam,
@@ -81,10 +83,31 @@ bool App::Init(HINSTANCE inst) {
     catalog::Catalog& activeCatalog = catalog::Active();
     std::string manifestError;
     if (catalog::LoadManifestFile(ManifestPath(), activeCatalog, &manifestError)) {
-        activeCatalog.source = "bundled " + ManifestPath().string();
+        activeCatalog.source = ManifestPath().string();
+        Log("Catalog loaded from {}", activeCatalog.source);
     } else {
-        activeCatalog.warning = manifestError;
-        Log("Bundled versions.json unusable: {}", manifestError);
+        // A copied injector.exe usually has no versions.json next to it. The
+        // catalog compiled into the binary keeps the branch picker usable
+        // until the file or the remote refresh provides the real one.
+        Log("versions.json next to the loader is unusable: {}", manifestError);
+        const embed::Blob blob = embed::Manifest();
+        std::string fallbackError = "the built-in catalog is empty";
+        bool haveFallback = false;
+        if (blob.data && blob.size > 0) {
+            const std::string_view text(reinterpret_cast<const char*>(blob.data), blob.size);
+            haveFallback = catalog::ParseManifest(text, activeCatalog, &fallbackError);
+        }
+        if (haveFallback) {
+            // Hashes in the compiled snapshot describe the build that compiled
+            // it, so they must not veto a download the catalog cannot vouch for.
+            for (auto& version : activeCatalog.versions) version.sha256.clear();
+            activeCatalog.warning = manifestError;
+            activeCatalog.source = "built-in fallback";
+            Log("Using the built-in catalog ({} version(s))", activeCatalog.versions.size());
+        } else {
+            activeCatalog.warning = manifestError;
+            Log("No usable catalog: {} (built-in: {})", manifestError, fallbackError);
+        }
     }
     catalog::ScanLocalVersions(VersionsDir(), activeCatalog);
     catalog::PopulateStore(activeCatalog, a.frame.Store());

@@ -502,7 +502,7 @@ BranchPopupLayout DrawDetailBody(Theme& theme, UiState& ui, data::CheatInfo& inf
     ImGui::InvisibleButton("##branchBtn", ImVec2(branchSz, branchSz));
     bool branchHov = ImGui::IsItemHovered();
     if (ImGui::IsItemClicked() && !ui.inject.active && !ui.modal.closing)
-        ui.modal.branchMenu = !ui.modal.branchMenu;
+        ui.modal.branchMenu = !info.branches.empty() && !ui.modal.branchMenu;
 
     {
         constexpr float kBranchAnimSec = 0.20f;
@@ -530,6 +530,13 @@ BranchPopupLayout DrawDetailBody(Theme& theme, UiState& ui, data::CheatInfo& inf
         drawList->PathLineTo(ImVec2(center.x, center.y + ah));
         drawList->PathLineTo(ImVec2(center.x + aw, center.y - ah * 0.35f));
         drawList->PathStroke(chevron, ImDrawFlags_None, 1.4f);
+    }
+
+    // With no branch to pick there is no popup to draw, so the menu must not
+    // stay "open": that state used to leave the Load button permanently dead.
+    if (info.branches.empty()) {
+        ui.modal.branchMenu = false;
+        ui.modal.branchMenuT = 0.f;
     }
 
     const bool loadInteractive = !loadBlocked && !ui.inject.active && !ui.modal.closing;
@@ -646,7 +653,7 @@ std::string BranchLabel(const data::BranchInfo& b) {
 
 void FillDisplayedBranch(UiState& ui, const data::CheatInfo& info, time_t now) {
     const data::BranchInfo* b = info.ActiveBranch();
-    ui.modal.displayedBranch = b ? BranchLabel(*b) : "—";
+    ui.modal.displayedBranch = b ? BranchLabel(*b) : "none";
     ui.modal.displayedUpdated = FormatDate(b ? b->buildDate : 0, now);
     ui.modal.displayedValid = FormatValidUntil(info.lifetime, info.license);
     ui.modal.displayedLastLaunch = FormatRelativeTime(b ? b->lastLaunch : 0, now);

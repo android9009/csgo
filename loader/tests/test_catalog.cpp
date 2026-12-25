@@ -198,3 +198,42 @@ TEST_CASE("populate store keeps selection and last launch by id") {
 
     std::filesystem::remove_all(versionsDir.parent_path());
 }
+
+TEST_CASE("an empty catalog keeps the branches the store already had") {
+    // Regression: a loader started without versions.json used to clear the
+    // branch list, which left the card on "Branch: ?" and the Load button dead.
+    nl::data::CheatStore store;
+    nl::data::CheatInfo info;
+    info.id = "csgo";
+    info.name = "Counter-Strike: Global Offensive";
+    info.selectedBranch = "release";
+    info.lifetime = true;
+    nl::data::BranchInfo branch;
+    branch.id = "release";
+    branch.name = "Release";
+    branch.lastLaunch = 4242;
+    info.branches.push_back(branch);
+    store.items.push_back(info);
+
+    const nl::catalog::Catalog empty;
+    nl::catalog::PopulateStore(empty, store);
+
+    const auto* product = store.Find("csgo");
+    REQUIRE(product);
+    REQUIRE(product->branches.size() == 1);
+    CHECK(product->branches.front().id == "release");
+    CHECK(product->selectedBranch == "release");
+    CHECK(product->branches.front().lastLaunch == 4242);
+    CHECK(product->lifetime);
+}
+
+TEST_CASE("a store without the product still gets one when the catalog is empty") {
+    nl::data::CheatStore store;
+    const nl::catalog::Catalog empty;
+    nl::catalog::PopulateStore(empty, store);
+
+    const auto* product = store.Find("csgo");
+    REQUIRE(product);
+    CHECK(product->branches.empty());
+    CHECK(product->selectedBranch.empty());
+}
