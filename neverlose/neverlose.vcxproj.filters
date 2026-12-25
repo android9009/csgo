@@ -24,6 +24,9 @@
     <ClCompile Include="menu_resize.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="menu_tweaks.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ragebot_controls.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

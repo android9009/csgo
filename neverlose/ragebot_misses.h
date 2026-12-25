@@ -116,7 +116,9 @@ namespace ragebot_misses
         }
         inline void __cdecl Capture(const void* shot)
         {
-            if (ready && shot) Remember(shot, ragebot_controls::DirectShot());
+            // Direct Shot is gone, so no shot is eligible for the correction
+            // pass; identities are still recorded for the native labels.
+            if (ready && shot) Remember(shot, false);
         }
         struct Evidence { const void* frame = nullptr; ShotKey key{}; bool original_missed = false; };
         inline thread_local Evidence evidence{};
@@ -284,7 +286,7 @@ namespace ragebot_misses
         if (!detail::label_trampoline && !install(detail::LabelAddress,
             reinterpret_cast<void*>(&detail::LabelFlag), &detail::label_trampoline, 2)) return false;
         detail::ready = true;
-        ragebot_diagnostics::Log("Direct Shot miss classification hooks ready");
+        ragebot_diagnostics::Log("miss classification hooks ready (no shot is eligible yet)");
         return true;
     }
 }

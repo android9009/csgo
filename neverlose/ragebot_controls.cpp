@@ -15,10 +15,6 @@ namespace ragebot_controls
         // prologue instead so HookFn never relocates a nested relative call.
         constexpr uintptr_t DestructorAddress = 0x413274C0;
         constexpr uintptr_t LocalizationAddress = 0x41B969A0;
-        constexpr uint32_t DirectHash = nl_menu::Hash("femboylose_ragebot_direct_shot");
-        constexpr uint32_t DirectTooltipHash = nl_menu::Hash("femboylose_ragebot_direct_shot_desc");
-        constexpr uint32_t IgnoreMinDamageHash = nl_menu::Hash("femboylose_ragebot_direct_shot_ignore_min_damage");
-        constexpr uint32_t IgnoreMinDamageTooltipHash = nl_menu::Hash("femboylose_ragebot_direct_shot_ignore_min_damage_desc");
         constexpr uint32_t ForceHash = nl_menu::Hash("femboylose_ragebot_force_shot");
         constexpr uint32_t ForceTooltipHash = nl_menu::Hash("femboylose_ragebot_force_shot_desc");
         constexpr uint8_t ConstructorGuard[] = {0x55,0x89,0xE5,0x53,0x57};
@@ -39,12 +35,6 @@ namespace ragebot_controls
         struct RootControls
         {
             nl_menu::Node* root = nullptr;
-            nl_controls::OwnedBool direct;
-            nl_controls::OwnedBool ignore_min_damage;
-            // Accuracy has 16 native weapon panes. These stateless rows draw
-            // the Global pane's real native setting, preserving one shared
-            // Direct Shot toggle, options collection and hotkey state.
-            nl_menu::Node* direct_views[15]{};
             nl_controls::OwnedBool force[16];
             RootControls* next = nullptr;
             bool complete = false;
@@ -81,53 +71,6 @@ namespace ragebot_controls
             auto* owned = FindUnlocked(root);
             return owned && owned->complete ? owned : nullptr;
         }
-        RootControls* ViewOwnerUnlocked(const nl_menu::Node* view)
-        {
-            for (auto* owned = roots; owned; owned = owned->next)
-                for (auto* candidate : owned->direct_views)
-                    if (candidate == view && view && owned->complete) return owned;
-            return nullptr;
-        }
-        bool __fastcall RenderDirectView(nl_menu::Node* view, void*)
-        {
-            AcquireSRWLockShared(&lifetime_lock);
-            const auto* owned = ViewOwnerUnlocked(view);
-            bool result = false;
-            if (owned)
-            {
-                auto* direct = owned->direct.AsNode();
-                using RenderFn = bool(__thiscall*)(nl_menu::Node*);
-                const auto render = *reinterpret_cast<uintptr_t*>(direct->vtable + 0x14);
-                result = reinterpret_cast<RenderFn>(render)(direct);
-            }
-            ReleaseSRWLockShared(&lifetime_lock);
-            return result;
-        }
-        void* __fastcall SerializeDirectView(nl_menu::Node* view, void*, void* output)
-        {
-            AcquireSRWLockShared(&lifetime_lock);
-            const auto* owned = ViewOwnerUnlocked(view);
-            if (owned)
-            {
-                auto* direct = owned->direct.AsNode();
-                using SerializeFn = void*(__thiscall*)(nl_menu::Node*, void*);
-                const auto serialize = *reinterpret_cast<uintptr_t*>(direct->vtable + 0x1C);
-                reinterpret_cast<SerializeFn>(serialize)(direct, output);
-            }
-            else if (output)
-            {
-                *static_cast<uint8_t*>(output) = 0;
-                *reinterpret_cast<uintptr_t*>(static_cast<uint8_t*>(output) + 8) = 0;
-            }
-            ReleaseSRWLockShared(&lifetime_lock);
-            return output;
-        }
-        void __fastcall LoadDirectView(nl_menu::Node*, void*, void*)
-        {
-            // Only the Global pane owns the saved value. Profile copies may
-            // serialize a view to preserve native keybind metadata, but loads
-            // and resets of another weapon pane must not change shared state.
-        }
         void ReleaseUnlocked(nl_menu::Node* root)
         {
             for (auto** slot = &roots; *slot; slot = &(*slot)->next)
@@ -135,10 +78,7 @@ namespace ragebot_controls
                 auto* owned = *slot;
                 if (owned->root != root) continue;
                 *slot = owned->next;
-                for (auto* view : owned->direct_views) nl_menu::Destroy(view);
                 for (auto& setting : owned->force) nl_controls::DestroyBool(setting);
-                nl_controls::DestroyBool(owned->ignore_min_damage);
-                nl_controls::DestroyBool(owned->direct);
                 delete owned;
                 return;
             }
@@ -200,34 +140,8 @@ namespace ragebot_controls
             owned->root = root;
             owned->next = roots;
             roots = owned;
-            owned->direct = nl_controls::CreateBool(accuracy[0], DirectHash, DirectTooltipHash);
-            if (owned->direct)
-                owned->ignore_min_damage = nl_controls::CreateBool(owned->direct.AsNode(),
-                    IgnoreMinDamageHash, IgnoreMinDamageTooltipHash);
-            if (!owned->direct || !owned->ignore_min_damage)
-            {
-                ragebot_diagnostics::Log("Controls registration root=%p failed: Direct Shot/Ignore Min. Damage creation node=%p",
-                    static_cast<void*>(root), static_cast<void*>(owned->direct.value));
-                ReleaseUnlocked(root);
-                return false;
-            }
             for (size_t i = 0; i < 16; ++i)
             {
-                if (i)
-                {
-                    auto* view = nl_menu::CreateCallbackRow(accuracy[i], DirectHash, &RenderDirectView);
-                    owned->direct_views[i - 1] = view;
-                    if (!view)
-                    {
-                        ragebot_diagnostics::Log("Controls registration root=%p failed: Direct Shot view context=%zu",
-                            static_cast<void*>(root), i);
-                        ReleaseUnlocked(root);
-                        return false;
-                    }
-                    auto* table = reinterpret_cast<uintptr_t*>(view->vtable);
-                    table[0x1C / 4] = reinterpret_cast<uintptr_t>(&SerializeDirectView);
-                    table[0x20 / 4] = reinterpret_cast<uintptr_t>(&LoadDirectView);
-                }
                 owned->force[i] = nl_controls::CreateBool(hit_chance[i], ForceHash, ForceTooltipHash);
                 if (!owned->force[i])
                 {
@@ -238,7 +152,7 @@ namespace ragebot_controls
                 }
             }
             owned->complete = true;
-            ragebot_diagnostics::Log("Controls registered root=%p: 18 native settings, 15 Direct Shot views, published=%d",
+            ragebot_diagnostics::Log("Controls registered root=%p: 16 Force Shot settings, published=%d",
                 static_cast<void*>(root), PublishedUnlocked() == owned);
             return true;
         }
@@ -278,13 +192,7 @@ namespace ragebot_controls
         {
             switch (hash)
             {
-            case DirectHash: return "Direct Shot";
-            case IgnoreMinDamageHash: return "Ignore Min. Damage";
             case ForceHash: return "Force Shot";
-            case DirectTooltipHash:
-                return "Uses every hitbox and maximum multipoint with native backtrack. Bypasses Hit Chance, Delay Shot, forced safety and body aim. Keeps minimum damage unless Ignore Min. Damage is enabled.";
-            case IgnoreMinDamageTooltipHash:
-                return "Overrides the configured minimum damage with 1 damage while Direct Shot is enabled.";
             case ForceTooltipHash:
                 return "Allows a shot at maximum weapon accuracy even if Hit Chance is not met. Normal shots may fire sooner when Hit Chance passes.";
             default: return nullptr;
@@ -321,22 +229,6 @@ namespace ragebot_controls
         const bool ready = detail::PublishedUnlocked() != nullptr;
         ReleaseSRWLockShared(&detail::lifetime_lock);
         return ready;
-    }
-    bool DirectShot()
-    {
-        AcquireSRWLockShared(&detail::lifetime_lock);
-        const auto* owned = detail::PublishedUnlocked();
-        const bool value = owned && nl_controls::Value(owned->direct.value);
-        ReleaseSRWLockShared(&detail::lifetime_lock);
-        return value;
-    }
-    bool DirectShotIgnoreMinDamage()
-    {
-        AcquireSRWLockShared(&detail::lifetime_lock);
-        const auto* owned = detail::PublishedUnlocked();
-        const bool value = owned && nl_controls::Value(owned->ignore_min_damage.value);
-        ReleaseSRWLockShared(&detail::lifetime_lock);
-        return value;
     }
     bool ForceShot(unsigned weapon_context)
     {

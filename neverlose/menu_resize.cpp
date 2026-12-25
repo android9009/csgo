@@ -746,6 +746,7 @@ namespace
 
     void __cdecl EndMenuContent()
     {
+        hide_legitbot_tab();
         EnsureSettingsCard();
         DrawResizeGrips();
         reinterpret_cast<nl_imgui::EndChildFn>(nl_imgui::ADDR_END_CHILD)();

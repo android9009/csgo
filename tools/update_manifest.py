@@ -19,11 +19,11 @@ import sys
 # short list of what this build actually contains rather than a paragraph. The
 # dots are drawn by the UI; the text stays plain so any client can render it.
 DEFAULT_NOTES = (
+    "legitbot tab hidden and Direct Shot removed",
     "menu locked to 780x583 px, the resize grips are hidden",
     "\"Unlock menu layout\" checkbox and a blue Reset button in the gear settings",
     "embedded Rust backend inside neverlose.dll",
     "state, settings and logs live in %TEMP%\\nl",
-    "four-stream download with a sha256 check",
 )
 
 

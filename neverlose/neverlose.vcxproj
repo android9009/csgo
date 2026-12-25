@@ -102,6 +102,7 @@
     <ClCompile Include="crypto_capture.cpp" />
     <ClCompile Include="branding.cpp" />
     <ClCompile Include="menu_resize.cpp" />
+    <ClCompile Include="menu_tweaks.cpp" />
     <ClCompile Include="ragebot_controls.cpp" />
     <ClCompile Include="profile_avatar.cpp">
       <ExceptionHandling>Sync</ExceptionHandling>

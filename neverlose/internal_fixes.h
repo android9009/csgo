@@ -10,6 +10,7 @@ void apply_branding_settings();
 void branding_set_menu_state(const bool* state);
 bool apply_menu_resize();
 void save_menu_layout_if_dirty();
+void hide_legitbot_tab();
 bool apply_fake_latency_limit();
 void apply_client_patches(void* cl);
 void apply_materialsystem_patches(void* mat);
