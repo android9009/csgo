@@ -1,3 +1,5 @@
+#include <Windows.h>
+
 #include "Catalog.h"
 #include "Log.h"
 #include "Net.h"

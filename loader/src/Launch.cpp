@@ -1,3 +1,5 @@
+#include <Windows.h>
+
 #include "Launch.h"
 #include "Game.h"
 #include "Inject.h"
