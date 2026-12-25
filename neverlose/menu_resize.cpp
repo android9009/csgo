@@ -1,6 +1,7 @@
 #define NOMINMAX
 #include <Windows.h>
 
+#include "HookFn.h"
 #include "internal_fixes.h"
 #include "nl_menu.h"
 #include "nl_ui.h"
@@ -35,18 +36,14 @@ namespace
     // while "Unlock menu layout" is on.
     constexpr float DefaultMenuWidth = 780.0f;
     constexpr float DefaultMenuHeight = 583.0f;
-    // Interface / About & Settings / "Settings". Its card (Animation Speed,
-    // Auto Save, ESP Scale, Language, Menu Scale, Style) is the only anchor
-    // that exists before the gear is opened and renders child rows. A native
-    // row is preferred: its parent is that card by construction.
-    constexpr uint32_t SettingsAnchors[] = {
-        nl_menu::Hash("settings_main_menu_scale"),
-        nl_menu::Hash("settings_main_language"),
-        nl_menu::Hash("settings_main_style"),
-        nl_menu::Hash("settings_main_auto_save"),
-        nl_menu::Hash("settings_main"),
-        nl_menu::Hash("settings"),
-    };
+    // Interface / About & Settings / "Settings". This constructor builds the
+    // native card (Auto Save, Language, Menu Scale, ESP Scale, Animation Speed,
+    // Style): ecx is the card node and the rows are created as its children.
+    constexpr uintptr_t SettingsCardCtorAddress = 0x412B4E40;
+    constexpr uint32_t SettingsCardHash = 0x7C9A7F6A;
+    constexpr uint32_t AutoSaveLabelHash = 0xD2979A80;
+    constexpr unsigned char SettingsCardCtorGuard[]{
+        0x55, 0x8B, 0xEC, 0x53, 0x57, 0x56, 0x83, 0xE4, 0xF0, 0x81, 0xEC};
     constexpr uint32_t UnlockRowHash = nl_menu::Hash("govnolose_menu_unlock");
     constexpr uint32_t ResetRowHash = nl_menu::Hash("govnolose_menu_reset");
     constexpr float ResetDuration = 0.22f;
@@ -603,30 +600,6 @@ namespace
         reinterpret_cast<nl_imgui::VoidFn>(PopClipRectAddress)();
     }
 
-    // The native card only exposes the stock rows. "Unlock menu layout" and
-    // "Reset" are callback rows appended to it.
-    nl_menu::Node* g_layout_card = nullptr;
-    bool g_layout_rows = false;
-    int g_layout_row_attempts = 0;
-
-    nl_menu::Node* FindNodeByHash(nl_menu::Node* node, uint32_t hash, int depth)
-    {
-        if (!node || depth > 6)
-            return nullptr;
-        const size_t count = nl_menu::ChildCount(node);
-        for (size_t index = 0; index < count; ++index)
-        {
-            auto* child = node->children_begin[index];
-            if (!child)
-                continue;
-            if (child->hash == hash)
-                return child;
-            if (auto* found = FindNodeByHash(child, hash, depth + 1))
-                return found;
-        }
-        return nullptr;
-    }
-
     bool __fastcall RenderUnlockRow(nl_menu::Node*, void*)
     {
         __try
@@ -650,62 +623,105 @@ namespace
         return false;
     }
 
-    nl_menu::Node* ResolveLayoutCard()
+    bool g_layout_rows = false;
+
+    // The card is identified by its own group hash and, should the native code
+    // hash it differently, by the "Auto Save" row it always constructs.
+    bool IsSettingsCard(nl_menu::Node* node)
     {
-        // A loaded config rebuilds the page, so the cached card is revalidated.
-        if (g_layout_card)
-        {
-            if (nl_menu::Contains(g_layout_card->parent, g_layout_card))
-                return g_layout_card;
-            g_layout_card = nullptr;
-            g_layout_rows = false;
-        }
-        auto* root = nl_menu::SidebarRoot();
-        if (!root)
+        if (!node)
+            return false;
+        if (node->hash == SettingsCardHash)
+            return true;
+        const size_t count = nl_menu::ChildCount(node);
+        for (size_t index = 0; index < count; ++index)
+            if (node->children_begin[index] && node->children_begin[index]->hash == AutoSaveLabelHash)
+                return true;
+        return false;
+    }
+
+    void AddLayoutRows(nl_menu::Node* card)
+    {
+        if (!IsSettingsCard(card))
+            return;
+        // CreateCallbackRow is idempotent per hash, so a rebuilt card simply
+        // gets the same two rows again.
+        if (nl_menu::CreateCallbackRow(card, UnlockRowHash, RenderUnlockRow)
+            && nl_menu::CreateCallbackRow(card, ResetRowHash, RenderResetRow))
+            g_layout_rows = true;
+    }
+
+    nl_menu::Node* FindNodeByHash(nl_menu::Node* node, uint32_t hash, int depth)
+    {
+        if (!node || depth > 8)
             return nullptr;
-        const auto generic = nl_menu::NativeRuntime().generic_vtable;
-        for (const uint32_t hash : SettingsAnchors)
+        const size_t count = nl_menu::ChildCount(node);
+        for (size_t index = 0; index < count; ++index)
         {
-            auto* node = FindNodeByHash(root, hash, 0);
-            if (!node)
+            auto* child = node->children_begin[index];
+            if (!child)
                 continue;
-            // A group anchor is used as is, a native row anchor through its
-            // card (the node that already owns sibling rows).
-            auto* card = node->vtable == generic ? node : node->parent;
-            if (card && nl_menu::ChildCount(card))
-            {
-                g_layout_card = card;
-                return g_layout_card;
-            }
+            if (child->hash == hash)
+                return child;
+            if (auto* found = FindNodeByHash(child, hash, depth + 1))
+                return found;
         }
         return nullptr;
     }
 
-    // Re-checked periodically: the settings page may only be built once the
-    // gear is opened, so there is no attempt cap.
-    void EnsureLayoutRows()
+    void* g_settings_card_trampoline = nullptr;
+    using SettingsCardCtorFn = void* (__fastcall*)(void*, void*);
+
+    // The card constructor is the only place that hands out the node our rows
+    // have to live in; appending them here keeps them in the native card.
+    void* __fastcall SettingsCardCtor(void* card, void* owner)
     {
-        if (++g_layout_row_attempts % 20 != 0)
+        const auto construct = reinterpret_cast<SettingsCardCtorFn>(g_settings_card_trampoline);
+        if (!construct)
+            return nullptr;
+        void* result = construct(card, owner);
+        __try
+        {
+            AddLayoutRows(static_cast<nl_menu::Node*>(card));
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { }
+        return result;
+    }
+
+    bool InstallSettingsCardHook()
+    {
+        if (g_settings_card_trampoline)
+            return true;
+        if (std::memcmp(reinterpret_cast<const void*>(SettingsCardCtorAddress),
+                SettingsCardCtorGuard, sizeof(SettingsCardCtorGuard)) != 0)
+            return false;
+        return HookFn(reinterpret_cast<void*>(SettingsCardCtorAddress),
+            reinterpret_cast<void*>(&SettingsCardCtor), 0, &g_settings_card_trampoline) >= 0;
+    }
+
+    // The card is normally reached through its constructor, but a tree that was
+    // built before the hook needs the lookup as well.
+    int g_layout_row_attempts = 0;
+    void EnsureSettingsCard()
+    {
+        if (g_layout_rows || ++g_layout_row_attempts % 30 != 0)
             return;
         __try
         {
-            auto* card = ResolveLayoutCard();
-            if (!card || g_layout_rows)
-                return;
-            auto* unlock = nl_menu::CreateCallbackRow(card, UnlockRowHash, RenderUnlockRow);
-            auto* reset = nl_menu::CreateCallbackRow(card, ResetRowHash, RenderResetRow);
-            g_layout_rows = unlock && reset;
+            auto* card = FindNodeByHash(nl_menu::SidebarRoot(), SettingsCardHash, 0);
+            if (!card)
+                card = FindNodeByHash(nl_menu::SidebarRoot(), AutoSaveLabelHash, 0);
+            // A row anchor means the card is the row's parent.
+            if (card && card->hash == AutoSaveLabelHash)
+                card = card->parent;
+            AddLayoutRows(card);
         }
-        __except (EXCEPTION_EXECUTE_HANDLER)
-        {
-            g_layout_card = nullptr;
-            g_layout_rows = false;
-        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { }
     }
 
     void __cdecl EndMenuContent()
     {
-        EnsureLayoutRows();
+        EnsureSettingsCard();
         DrawResizeGrips();
         reinterpret_cast<nl_imgui::EndChildFn>(nl_imgui::ADDR_END_CHILD)();
     }
@@ -782,6 +798,9 @@ bool apply_menu_resize()
     };
     if (!ApplyCallPatches(patches))
         return false;
+
+    if (!InstallSettingsCardHook())
+        OutputDebugStringA("[Menu] Settings card hook was not applied; \"Unlock menu layout\" is missing.\n");
 
     g_layout_persistence = ApplyLayoutPersistence();
     if (!g_layout_persistence)
