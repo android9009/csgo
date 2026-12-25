@@ -5,7 +5,7 @@
   "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/build/versions.json",
   "injector": {
     "path": "build/injector.exe",
-    "sha256": "d6bf9bf894773d82dd822e85e40d5a54ff436c50b0c59c48b79dd3d33bb6b0e1"
+    "sha256": "0ead1f135b749c48852c2352a93a5a29139ca053648d608bd7f4b9dc752f4468"
   },
   "versions": [
     {
@@ -14,8 +14,8 @@
       "ref": "arena/0a43ddaf-csgo",
       "path": "build/versions/current/neverlose.dll",
       "build_date": "2026-12-25",
-      "notes": "Built by GitHub Actions from arena/0a43ddaf-csgo (3d797f6). Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl.",
-      "sha256": "858b6102f7e87a485239a347e57debf9cd615ba72eb83ebb394e7f098f49e9b2"
+      "notes": "Built by GitHub Actions from arena/0a43ddaf-csgo (38ad8fb). Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl.",
+      "sha256": "7a1f48d831e9594d2af7026ef70b335e3535d5e47bdfbd1377482e8fc7831ff8"
     },
     {
       "id": "embedded-server",
