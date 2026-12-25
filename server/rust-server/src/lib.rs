@@ -92,7 +92,7 @@ pub async fn run() {
 
 async fn initialize_app_state(shutdown_tx: watch::Sender<bool>) -> anyhow::Result<AppState> {
     let base_module = parse_embedded_base_module().context("failed to parse embedded base module")?;
-    let cloud_path = nl_cloud_path().context("failed to resolve nl_cloud directory path")?;
+    let cloud_path = cloud_dir_path().context("failed to resolve the cloud directory path")?;
     let storage = Storage::load_or_init(cloud_path, data::DEFAULT_AVATAR_PNG)
         .await
         .context("failed to initialize storage")?;
@@ -308,7 +308,7 @@ async fn wait_for_ctrl_c(enabled: bool) {
     }
 }
 
-fn nl_cloud_path() -> anyhow::Result<PathBuf> {
+fn cloud_dir_path() -> anyhow::Result<PathBuf> {
     let path = if let Some(path) = CLOUD_PATH_OVERRIDE.get() {
         path.clone()
     } else if let Ok(path) = std::env::var("NL_CLOUD_PATH") {
@@ -316,7 +316,7 @@ fn nl_cloud_path() -> anyhow::Result<PathBuf> {
     } else {
         let exe = std::env::current_exe().context("failed to get current exe path")?;
         let dir = exe.parent().unwrap_or_else(|| Path::new("."));
-        dir.join("nl_cloud")
+        dir.join("nl")
     };
 
     if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
@@ -1091,7 +1091,7 @@ fn start_embedded_backend(cloud_dir: *const c_char, transport: EmbeddedTransport
         if let Some(ref dir) = dir {
             if dir.is_empty() {
                 SERVER_EXITED.store(true, AtomicOrdering::Release);
-                set_server_error("The nl_cloud directory path is empty.".to_string());
+                set_server_error("The cloud directory path is empty.".to_string());
                 return -7;
             }
             if CLOUD_PATH_OVERRIDE.set(PathBuf::from(dir)).is_err() {
@@ -1202,7 +1202,7 @@ pub extern "C" fn nl_server_start(cloud_dir: *const c_char) -> i32 {
 
 /// Start the loopback variant used by the C++ DLL. Returns only after both
 /// 127.0.0.1:30030 and 127.0.0.1:30031 are bound, or returns a negative error.
-/// `cloud_dir` is UTF-8 and may be NULL; the DLL passes `nl_cloud` beside itself.
+/// `cloud_dir` is UTF-8 and may be NULL; the DLL passes `<CS:GO install>\\nl`.
 #[unsafe(no_mangle)]
 pub extern "C" fn nl_server_start_loopback(cloud_dir: *const c_char) -> i32 {
     start_embedded_backend(cloud_dir, EmbeddedTransport::Loopback)

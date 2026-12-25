@@ -3,7 +3,9 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <string>
+#include <vector>
 
 extern "C"
 {
@@ -47,8 +49,198 @@ namespace embedded_server
             return true;
         }
 
+        std::wstring read_registry_string(HKEY root, const wchar_t* subkey, const wchar_t* value)
+        {
+            HKEY key = nullptr;
+            if (RegOpenKeyExW(root, subkey, 0, KEY_READ | KEY_WOW64_32KEY, &key) != ERROR_SUCCESS)
+                return {};
+
+            std::wstring buffer(MAX_PATH * 2, L'\0');
+            DWORD type = 0;
+            DWORD size = static_cast<DWORD>(buffer.size() * sizeof(wchar_t));
+            const LONG status = RegQueryValueExW(key, value, nullptr, &type,
+                reinterpret_cast<LPBYTE>(buffer.data()), &size);
+            RegCloseKey(key);
+            if (status != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ))
+                return {};
+
+            buffer.resize(size / sizeof(wchar_t));
+            while (!buffer.empty() && buffer.back() == L'\0')
+                buffer.pop_back();
+            return buffer;
+        }
+
+        bool is_regular_file(const std::wstring& path)
+        {
+            const DWORD attributes = GetFileAttributesW(path.c_str());
+            return attributes != INVALID_FILE_ATTRIBUTES
+                && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+        }
+
+        void push_unique(std::vector<std::wstring>& list, const std::wstring& value)
+        {
+            if (value.empty())
+                return;
+            for (const auto& existing : list)
+            {
+                if (_wcsicmp(existing.c_str(), value.c_str()) == 0)
+                    return;
+            }
+            list.push_back(value);
+        }
+
+        // Collects every "path" value from <steam>\steamapps\libraryfolders.vdf.
+        void append_library_folders(const std::wstring& steam_root, std::vector<std::wstring>& out)
+        {
+            const std::wstring vdf = steam_root + L"\\steamapps\\libraryfolders.vdf";
+            HANDLE file = CreateFileW(vdf.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file == INVALID_HANDLE_VALUE)
+                return;
+
+            std::string text;
+            char buffer[8192];
+            DWORD read = 0;
+            while (ReadFile(file, buffer, sizeof(buffer), &read, nullptr) && read != 0)
+                text.append(buffer, read);
+            CloseHandle(file);
+
+            const std::string key = "\"path\"";
+            size_t position = 0;
+            while ((position = text.find(key, position)) != std::string::npos)
+            {
+                position += key.size();
+                const size_t open = text.find('"', position);
+                if (open == std::string::npos)
+                    break;
+                const size_t close = text.find('"', open + 1);
+                if (close == std::string::npos)
+                    break;
+
+                std::string raw = text.substr(open + 1, close - open - 1);
+                std::string unescaped;
+                unescaped.reserve(raw.size());
+                for (size_t i = 0; i < raw.size(); ++i)
+                {
+                    if (raw[i] == '\\' && i + 1 < raw.size())
+                        unescaped.push_back(raw[++i]);
+                    else
+                        unescaped.push_back(raw[i]);
+                }
+
+                const int wide_length = MultiByteToWideChar(CP_UTF8, 0, unescaped.data(),
+                    static_cast<int>(unescaped.size()), nullptr, 0);
+                if (wide_length > 0)
+                {
+                    std::wstring wide(static_cast<size_t>(wide_length), L'\0');
+                    MultiByteToWideChar(CP_UTF8, 0, unescaped.data(),
+                        static_cast<int>(unescaped.size()), wide.data(), wide_length);
+                    push_unique(out, wide);
+                }
+                position = close + 1;
+            }
+        }
+
+        // <steam library>\steamapps\common\Counter-Strike Global Offensive\csgo.exe
+        bool find_csgo_dir(std::wstring& game_dir, std::string& source)
+        {
+            wchar_t environment[MAX_PATH * 2]{};
+            if (GetEnvironmentVariableW(L"NL_GAME_DIR", environment,
+                    static_cast<DWORD>(std::size(environment))) > 0)
+            {
+                std::wstring candidate(environment);
+                while (!candidate.empty() && (candidate.back() == L'\\' || candidate.back() == L'/'))
+                    candidate.pop_back();
+                if (is_regular_file(candidate + L"\\csgo.exe"))
+                {
+                    game_dir = candidate;
+                    source = "NL_GAME_DIR";
+                    return true;
+                }
+            }
+
+            std::vector<std::wstring> roots;
+            push_unique(roots, read_registry_string(HKEY_CURRENT_USER,
+                L"Software\\Valve\\Steam", L"SteamPath"));
+            push_unique(roots, read_registry_string(HKEY_LOCAL_MACHINE,
+                L"SOFTWARE\\WOW6432Node\\Valve\\Steam", L"InstallPath"));
+            push_unique(roots, read_registry_string(HKEY_LOCAL_MACHINE,
+                L"SOFTWARE\\Valve\\Steam", L"InstallPath"));
+            push_unique(roots, L"C:\\Program Files (x86)\\Steam");
+
+            const std::vector<std::wstring> steam_roots = roots;
+            for (const auto& root : steam_roots)
+                append_library_folders(root, roots);
+
+            for (const auto& library : roots)
+            {
+                const std::wstring candidate =
+                    library + L"\\steamapps\\common\\Counter-Strike Global Offensive";
+                if (is_regular_file(candidate + L"\\csgo.exe"))
+                {
+                    game_dir = candidate;
+                    std::string library_utf8;
+                    std::string ignored;
+                    if (utf8_from_wide(library, library_utf8, ignored, "library path"))
+                        source = "steam library " + library_utf8;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool utf8_from_wide(const std::wstring& wide, std::string& out, std::string& error,
+            const char* what)
+        {
+            const int length = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(),
+                static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+            if (length <= 0)
+            {
+                set_win32_error(error, what);
+                return false;
+            }
+            out.resize(static_cast<size_t>(length));
+            if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(),
+                    static_cast<int>(wide.size()), out.data(), length, nullptr, nullptr) != length)
+            {
+                set_win32_error(error, what);
+                out.clear();
+                return false;
+            }
+            return true;
+        }
+
+        // Storage root: <CS:GO install>\nl. NL_CLOUD_PATH wins, then the game
+        // folder from NL_GAME_DIR / the Steam libraries, then the DLL folder so a
+        // portable install still starts instead of failing outright.
         bool make_cloud_path(HMODULE module, std::string& cloud_path, std::string& error)
         {
+            wchar_t environment[MAX_PATH * 2]{};
+            if (GetEnvironmentVariableW(L"NL_CLOUD_PATH", environment,
+                    static_cast<DWORD>(std::size(environment))) > 0)
+            {
+                return utf8_from_wide(environment, cloud_path, error,
+                    "Could not encode NL_CLOUD_PATH as UTF-8");
+            }
+
+            std::wstring game_dir;
+            std::string source;
+            if (find_csgo_dir(game_dir, source))
+            {
+                const std::wstring nl_dir = game_dir + L"\\nl";
+                OutputDebugStringA("[Server] cloud storage: ");
+                OutputDebugStringA((source + "\\nl").c_str());
+                OutputDebugStringA("\n");
+                return utf8_from_wide(nl_dir, cloud_path, error,
+                    "Could not encode the game folder as UTF-8");
+            }
+
+            if (!module)
+            {
+                error = "The DLL module handle is null.";
+                return false;
+            }
+
             // Windows extended paths can be up to 32,767 UTF-16 code units.
             std::wstring module_path(32768, L'\0');
             const DWORD length = GetModuleFileNameW(module, module_path.data(),
@@ -68,27 +260,10 @@ namespace embedded_server
             }
 
             module_path.resize(separator + 1);
-            module_path += L"nl_cloud";
-
-            const int utf8_length = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
-                module_path.data(), static_cast<int>(module_path.size()), nullptr, 0,
-                nullptr, nullptr);
-            if (utf8_length <= 0)
-            {
-                set_win32_error(error, "Could not encode the DLL directory as UTF-8");
-                return false;
-            }
-
-            cloud_path.resize(static_cast<size_t>(utf8_length));
-            if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
-                    module_path.data(), static_cast<int>(module_path.size()),
-                    cloud_path.data(), utf8_length, nullptr, nullptr) != utf8_length)
-            {
-                set_win32_error(error, "Could not encode the cloud path as UTF-8");
-                cloud_path.clear();
-                return false;
-            }
-            return true;
+            module_path += L"nl";
+            OutputDebugStringA("[Server] CS:GO not found; falling back to <dll>\\nl\n");
+            return utf8_from_wide(module_path, cloud_path, error,
+                "Could not encode the cloud path as UTF-8");
         }
 
         void append_rust_error(std::string& error, std::int32_t result)

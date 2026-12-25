@@ -22,7 +22,7 @@ namespace
     {
         std::string brand_title       = "FEMBOYLOSE"; // Linked: Main Menu + About Panel title
         std::string watermark_logo    = "femboylose";
-        std::string username          = "astolfo";    // Synced to nl_cloud/state.json + live UI
+        std::string username          = "astolfo";    // Synced to nl/state.json + live UI
         std::string about_branch      = "v2.0.0";
         std::string about_updated     = "08.12.2026";
         std::string valid_until       = "Lifetime";   // Linked: About "Valid Until" + Profile value

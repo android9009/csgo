@@ -48,7 +48,7 @@ On injection the DLL maps its image, then calls `embedded_server::Start()`
 (`neverlose/embedded_server.cpp`), which:
 
 1. pins the DLL for the process lifetime (`GetModuleHandleExW` + `PIN`),
-2. resolves `<folder of neverlose.dll>\nl_cloud` as the storage root,
+2. resolves the CS:GO install folder (Steam registry + `libraryfolders.vdf`, `NL_GAME_DIR` override) and uses `<CS:GO install>\nl` as the storage root,
 3. calls `nl_server_start_loopback()` and waits for both listeners to bind.
 
 Once it returns `true`, the same process serves:
@@ -75,6 +75,89 @@ The standalone binary still builds (`cargo run` in `server\rust-server`) and is
 useful for editing configs without the game; it binds the same ports, so do not
 run both at once.
 
+## Loader (`build\injector.exe`)
+
+`loader/` is the GUI loader (Win32 + D3D11 + Dear ImGui). It downloads the DLL
+from the configured git ref, verifies it, starts CS:GO if needed and injects.
+The console `injector/` project still builds and does the same thing without a UI.
+
+One-shot build:
+
+```powershell
+pwsh -File build.ps1
+```
+
+It runs MSBuild (DLL, which itself runs Cargo for the embedded server), CMake
+(loader, output renamed to `injector.exe`) and assembles:
+
+```text
+build\injector.exe
+buildersions.json
+buildersions\current
+everlose.dll
+buildersions\current\BUILD.txt      # id, label, build time, source dll, sha256
+```
+
+Every build gets its own folder under `build\versions\`; `injector.exe` finds
+them next to itself and lists them as selectable branches in the product card.
+
+### Version catalog
+
+`versions.json` (bundled in `loader/data/`, published at
+`neverlose/dist/versions.json`) is the only place that decides what can be
+downloaded:
+
+```json
+{
+  "repo": "android9009/csgo",
+  "default_ref": "arena/0a43ddaf-csgo",
+  "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/neverlose/dist/versions.json",
+  "versions": [
+    {
+      "id": "current",
+      "name": "Current branch",
+      "ref": "arena/0a43ddaf-csgo",
+      "path": "neverlose/dist/neverlose.dll",
+      "sha256": "…64 hex…",
+      "build_date": "2026-12-25",
+      "notes": "- what changed"
+    }
+  ]
+}
+```
+
+- `id` is the folder name under `versions\` and the key the loader persists the
+  selection against. `[A-Za-z0-9._-]` only.
+- `ref` + `path` build the download URL
+  `https://github.com/<repo>/raw/<ref>/<path>`. Missing either one marks the
+  entry local-only; it still shows up if `versions\<id>\neverlose.dll` exists.
+- `sha256` is optional. With it, a mismatch deletes the file and fails the
+  launch; without it, the loader says the build is unverified instead of
+  pretending otherwise.
+- `notes` are shown in the changelog area of the product card.
+
+The loader reads the bundled `versions.json` first, then merges a remote refresh
+(same file, fetched in the background) and re-scans `versions\` for local builds.
+
+### Launch pipeline
+
+1. resolve the selected version: local `versions\<id>\neverlose.dll` or download
+   from the catalog URL (progress shown in the panel),
+2. verify `sha256` when the manifest publishes one,
+3. locate CS:GO (registry → `libraryfolders.vdf` → `steamapps\common` scan →
+   `NL_GAME_DIR` override),
+4. write `<CS:GO install>\nl\loader.txt` with version/ref/url/target, so the
+   folder itself records what was loaded and from where,
+5. start `csgo.exe -steam -insecure` when the game is not running yet,
+6. inject `LoadLibraryW` (with `ntdll!NtOpenFile` restored in the target first).
+
+Failures stay on screen with the exact reason (404, hash mismatch, game folder
+not found, injection error); nothing is silently retried.
+
+Cloud storage moved: it is `<CS:GO install>\nl`
+(`steamapps\common\Counter-Strike Global Offensive\nl`). `NL_CLOUD_PATH`
+overrides it for both the DLL and the loader.
+
 ## Official releases
 
 Official release binaries are built by GitHub Actions from the public source repository.
@@ -96,7 +179,7 @@ right-click resets are saved as defaults.
 
 ## Server notes
 
-All Neverlose configs, scripts, styles, and language files are stored in the `nl_cloud` folder next to `neverlose.dll` (or next to `neverlose-server.exe` when the standalone backend is used).
+All Neverlose configs, scripts, styles, and language files are stored in `nl` inside the CS:GO install folder (`steamapps\common\Counter-Strike Global Offensive\nl`). Override with `NL_CLOUD_PATH`; the standalone backend falls back to `nl` next to `neverlose-server.exe`.
 
 You do not need a PostgreSQL database.
 

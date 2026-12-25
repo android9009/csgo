@@ -14,7 +14,7 @@ NTSTATUS NTAPI MainThread(LPVOID lpThreadParameter)
 
 	// Backend lives inside this DLL: the Rust runtime binds 127.0.0.1:30031
 	// (HTTP) and 127.0.0.1:30030 (WSS) from here, storage rooted at
-	// <dll dir>\nl_cloud. Start() returns only after both listeners are bound.
+	// <CS:GO install>\nl. Start() returns only after both listeners are bound.
 	std::string server_error;
 	if (!embedded_server::Start(module, server_error))
 	{

@@ -57,7 +57,7 @@ async fn upload_avatar_handler(State(state): State<AppState>, body: Bytes) -> Re
     }
     match state.storage.write_avatar(&body).await {
         Ok(()) => {
-            tracing::info!("[HTTP] updated nl_cloud/avatar.png ({} bytes)", body.len());
+            tracing::info!("[HTTP] updated nl/avatar.png ({} bytes)", body.len());
             json_response(StatusCode::OK, json!({ "status": "ok" }))
         }
         Err(e) => {
@@ -296,7 +296,7 @@ fn sanitize_lua_library_name(name: &str) -> Option<String> {
 include!(concat!(env!("OUT_DIR"), "/embedded_lua.rs"));
 
 async fn read_lua_library(state: &AppState, name: &str) -> Option<Vec<u8>> {
-    // 1. Check user-provided local libraries in `nl_cloud/libraries/` first (allows overrides/additions).
+    // 1. Check user-provided local libraries in `nl/libraries/` first (allows overrides/additions).
     let libs_dir = state.storage.root_dir().join("libraries");
     if libs_dir.exists() {
         let candidates = [
@@ -313,7 +313,7 @@ async fn read_lua_library(state: &AppState, name: &str) -> Option<Vec<u8>> {
         }
     }
 
-    // 2. Check user scripts in `nl_cloud/scripts/` by name.
+    // 2. Check user scripts in `nl/scripts/` by name.
     if let Ok(Some(script)) = state.storage.get_script_by_name(name).await {
         if !script.content.is_empty() {
             return Some(script.content.into_bytes());

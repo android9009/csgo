@@ -1,0 +1,105 @@
+name: Build loader and cheat DLL
+
+on:
+  push:
+    branches: [arena/0a43ddaf-csgo]
+    paths:
+      - 'loader/**'
+      - 'neverlose/**'
+      - 'server/**'
+      - 'build.ps1'
+      - '.github/workflows/nl-loader.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-pc-windows-msvc
+
+      - name: Build injector.exe + neverlose.dll into build/
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./build.ps1 -Configuration Release -VersionId current
+          foreach ($file in @('build/injector.exe', 'build/versions.json', 'build/versions/current/neverlose.dll')) {
+            if (!(Test-Path $file)) { throw "Missing build output: $file" }
+          }
+
+      - name: Portable logic tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --preset tests -S loader
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build loader/build-tests --config Debug
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir loader/build-tests -C Debug --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nl-build
+          path: build/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish the DLL and its hash to this branch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = 'build/versions/current/neverlose.dll'
+          if ((Get-Item $dll).Length -ge 100000000) {
+            throw 'The DLL exceeds the GitHub file size limit; download it from the workflow artifact instead.'
+          }
+
+          New-Item -ItemType Directory -Force 'neverlose/dist' | Out-Null
+          Copy-Item $dll 'neverlose/dist/neverlose.dll' -Force
+          Copy-Item 'build/versions.json' 'neverlose/dist/versions.json' -Force
+
+          $env:NL_SHA = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          $env:NL_COMMIT = (git rev-parse --short HEAD).Trim()
+
+          $patch = @'
+import datetime, json, os, pathlib
+path = pathlib.Path("neverlose/dist/versions.json")
+data = json.loads(path.read_text(encoding="utf-8"))
+sha = os.environ["NL_SHA"]
+commit = os.environ["NL_COMMIT"]
+for entry in data["versions"]:
+    if entry.get("id") == "current":
+        entry["sha256"] = sha
+        entry["build_date"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        entry["notes"] = (
+            "Built by GitHub Actions from arena/0a43ddaf-csgo (" + commit + "). "
+            "Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl."
+        )
+path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+print("patched", path, sha)
+'@
+          $patch | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          "$env:NL_SHA  neverlose.dll" | Set-Content -Encoding ascii 'neverlose/dist/SHA256SUMS'
+          Copy-Item 'neverlose/dist/versions.json' 'loader/data/versions.json' -Force
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f neverlose/dist/neverlose.dll neverlose/dist/versions.json neverlose/dist/SHA256SUMS loader/data/versions.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host 'Artifacts unchanged'; exit 0 }
+          git commit -m "Publish neverlose.dll for $env:NL_COMMIT with its hash"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git push origin HEAD:refs/heads/arena/0a43ddaf-csgo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

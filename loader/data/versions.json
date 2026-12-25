@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "repo": "android9009/csgo",
+  "default_ref": "arena/0a43ddaf-csgo",
+  "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/neverlose/dist/versions.json",
+  "versions": [
+    {
+      "id": "current",
+      "name": "Current branch",
+      "ref": "arena/0a43ddaf-csgo",
+      "path": "neverlose/dist/neverlose.dll",
+      "build_date": "2026-12-25",
+      "notes": "Built from arena/0a43ddaf-csgo: flat layout, Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl. No published sha256 yet, so the loader marks this build as unverified until CI commits neverlose/dist/."
+    },
+    {
+      "id": "embedded-server",
+      "name": "Embedded server",
+      "ref": "arena/bfca7de7-csgo",
+      "path": "neverlose/dist/neverlose.dll",
+      "sha256": "4320de9acd956a97a3a4e54d1bb05f3adbfa01fc8bc12ffe06b753914053941b",
+      "build_date": "2026-12-21",
+      "notes": "Verified binary from arena/bfca7de7-csgo (neverlose/ layout, in-DLL Rust backend). Hash matches that branch's neverlose/dist/SHA256SUMS."
+    }
+  ]
+}

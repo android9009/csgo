@@ -2,6 +2,10 @@
 **/Release/
 Debug/
 target/
+build/
+loader/build/
+loader/build-tests/
+versions/
 .vs/
 **/compare_bins/
 server/rust-server/certs/
