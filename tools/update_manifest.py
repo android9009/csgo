@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stamp the hash of a freshly built neverlose.dll into versions.json.
+"""Stamp the hashes of the freshly built neverlose.dll and injector.exe.
 
 The catalog is the only thing that lets the loader download a build, so the
 published entry must carry a hash that was computed from the artefact that is
@@ -21,19 +21,37 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--manifest", required=True, help="path to versions.json")
     parser.add_argument("--id", required=True, help="version id to stamp")
     parser.add_argument("--sha256", required=True, help="lowercase hex digest of the DLL")
+    parser.add_argument(
+        "--injector-sha256",
+        default=None,
+        help="lowercase hex digest of injector.exe; stamped into the top-level injector block",
+    )
     parser.add_argument("--commit", required=True, help="source commit the build came from")
     parser.add_argument("--ref", default="arena/0a43ddaf-csgo", help="git ref the build came from")
     parser.add_argument("--date", default=None, help="build date (YYYY-MM-DD), defaults to today")
     return parser.parse_args(argv)
 
 
+def check_digest(value: str, what: str) -> str | None:
+    digest = value.strip().lower()
+    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        print(f"error: '{value}' is not a SHA-256 hex digest ({what})", file=sys.stderr)
+        return None
+    return digest
+
+
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
 
-    digest = args.sha256.strip().lower()
-    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
-        print(f"error: '{args.sha256}' is not a SHA-256 hex digest", file=sys.stderr)
+    digest = check_digest(args.sha256, "neverlose.dll")
+    if digest is None:
         return 2
+
+    injector_digest = None
+    if args.injector_sha256 is not None:
+        injector_digest = check_digest(args.injector_sha256, "injector.exe")
+        if injector_digest is None:
+            return 2
 
     path = pathlib.Path(args.manifest)
     try:
@@ -68,8 +86,20 @@ def main(argv: list[str]) -> int:
         )
         return 1
 
+    if injector_digest is not None:
+        # The loader lives in the same published folder; recording its hash lets
+        # a future self-update verify what it downloaded.
+        injector = data.get("injector")
+        if not isinstance(injector, dict):
+            injector = {}
+        injector.setdefault("path", "injector.exe")
+        injector["sha256"] = injector_digest
+        data["injector"] = injector
+
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"stamped {args.id} into {path}: {digest}")
+    if injector_digest is not None:
+        print(f"stamped injector.exe into {path}: {injector_digest}")
     return 0
 
 

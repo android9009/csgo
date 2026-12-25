@@ -15,10 +15,12 @@ this repo:
 | `src/Game.cpp` | Steam/CS:GO discovery, process lookup, `csgo.exe` launch |
 | `src/Inject.cpp` | `LoadLibraryW` injection with `NtOpenFile` restore |
 | `src/Launch.cpp` | the staged pipeline the UI polls every frame |
-| `src/Paths.cpp` | `versions.json` and `versions\` next to `injector.exe` |
+| `src/Paths.cpp` | `versions.json`, `versions\` and the published `neverlose.dll` next to `injector.exe` |
 
 Build from the repository root with `pwsh -File build.ps1`; the loader lands in
-`build\injector.exe` together with `versions.json` and `versions\<id>\`.
+`build\injector.exe` together with `versions.json` and `versions\<id>\`. Add
+`-PublishRoot` to refresh the repository-root release layout
+(`injector.exe` + `neverlose.dll` + `versions.json` + `SHA256SUMS`).
 
 Portable logic (catalog parsing, hashing, store persistence) is covered by
 doctest and builds without Windows: `cmake --preset tests -S loader`.

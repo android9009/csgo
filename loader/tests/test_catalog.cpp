@@ -25,13 +25,14 @@ constexpr const char* kManifest = R"({
   "repo": "android9009/csgo",
   "default_ref": "arena/test-branch",
   "manifest_url": "https://example.invalid/versions.json",
+  "injector": { "path": "injector.exe", "sha256": "0000000000000000000000000000000000000000000000000000000000000000" },
   "versions": [
     {
       "id": "release-1.3.0",
       "name": "Release",
       "version": "1.3.0",
       "ref": "nightly",
-      "path": "neverlose/dist/neverlose.dll",
+      "path": "neverlose.dll",
       "sha256": "4320de9acd956a97a3a4e54d1bb05f3adbfa01fc8bc12ffe06b753914053941b",
       "build_date": "2026-12-24",
       "notes": "- embedded server\n- fixed offsets"
@@ -76,7 +77,7 @@ TEST_CASE("manifest parsing yields fetchable and local-only entries") {
     CHECK(release.buildDate > 0);
     CHECK_FALSE(release.Installed());
     CHECK(nl::catalog::RawUrl(catalog, release) ==
-          "https://github.com/android9009/csgo/raw/nightly/neverlose/dist/neverlose.dll");
+          "https://github.com/android9009/csgo/raw/nightly/neverlose.dll");
 
     // An entry with no ref/path inherits default_ref but must stay unpublished.
     const auto& localOnly = catalog.versions[1];

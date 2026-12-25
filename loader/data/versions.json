@@ -2,15 +2,19 @@
   "schema": 1,
   "repo": "android9009/csgo",
   "default_ref": "arena/0a43ddaf-csgo",
-  "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/neverlose/dist/versions.json",
+  "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/versions.json",
+  "injector": {
+    "path": "injector.exe",
+    "sha256": ""
+  },
   "versions": [
     {
       "id": "current",
       "name": "Current branch",
       "ref": "arena/0a43ddaf-csgo",
-      "path": "neverlose/dist/neverlose.dll",
+      "path": "neverlose.dll",
       "build_date": "2026-12-25",
-      "notes": "Built by GitHub Actions from arena/0a43ddaf-csgo (05bbe56). Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl.",
+      "notes": "Built by GitHub Actions from arena/0a43ddaf-csgo (16bce38). Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl.",
       "sha256": "36bd4b00ba44f9e50bc1cd5187b7d8900ee1b899ebf6529cfddae55bb2377f8c"
     },
     {
@@ -20,7 +24,7 @@
       "path": "neverlose/dist/neverlose.dll",
       "sha256": "4320de9acd956a97a3a4e54d1bb05f3adbfa01fc8bc12ffe06b753914053941b",
       "build_date": "2026-12-21",
-      "notes": "Verified binary from arena/bfca7de7-csgo (neverlose/ layout, in-DLL Rust backend). Hash matches that branch's neverlose/dist/SHA256SUMS."
+      "notes": "Verified binary from arena/bfca7de7-csgo (that branch keeps the older neverlose/dist layout, in-DLL Rust backend). Hash matches that branch's neverlose/dist/SHA256SUMS."
     }
   ]
 }

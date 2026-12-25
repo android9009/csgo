@@ -25,9 +25,12 @@ jobs:
       - name: Build DLL and loader
         shell: pwsh
         run: |
-          ./build.ps1 -Configuration Release -VersionId current *>&1 | Tee-Object -FilePath build-log.txt
+          ./build.ps1 -Configuration Release -VersionId current -PublishRoot *>&1 | Tee-Object -FilePath build-log.txt
           if (-not $?) { throw 'build.ps1 failed' }
-          $required = @('build/injector.exe', 'build/versions.json', 'build/versions/current/neverlose.dll')
+          $required = @(
+            'build/injector.exe', 'build/versions.json', 'build/versions/current/neverlose.dll',
+            'injector.exe', 'neverlose.dll', 'versions.json', 'SHA256SUMS'
+          )
           foreach ($file in $required) {
             if (-not (Test-Path $file)) { throw "missing build output: $file" }
           }
@@ -48,33 +51,34 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish DLL and its hash
+      - name: Publish the DLL, the injector and their hashes
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $dll = 'build/versions/current/neverlose.dll'
+          $dll = 'neverlose.dll'
+          $exe = 'injector.exe'
           $size = (Get-Item $dll).Length
           if ($size -ge 100000000) { throw 'DLL exceeds the GitHub file size limit' }
 
-          New-Item -ItemType Directory -Force 'neverlose/dist' | Out-Null
-          Copy-Item $dll 'neverlose/dist/neverlose.dll' -Force
-          Copy-Item 'build/versions.json' 'neverlose/dist/versions.json' -Force
-
           $env:NL_SHA = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          $env:NL_EXE_SHA = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $env:NL_COMMIT = (git rev-parse --short HEAD).Trim()
 
-          python tools/update_manifest.py --manifest neverlose/dist/versions.json --id current --sha256 $env:NL_SHA --commit $env:NL_COMMIT --ref $env:GITHUB_REF_NAME
+          python tools/update_manifest.py --manifest versions.json --id current --sha256 $env:NL_SHA --injector-sha256 $env:NL_EXE_SHA --commit $env:NL_COMMIT --ref $env:GITHUB_REF_NAME
           if ($LASTEXITCODE -ne 0) { throw 'manifest stamping failed' }
+          Copy-Item 'versions.json' 'loader/data/versions.json' -Force
 
-          "$env:NL_SHA  neverlose.dll" | Set-Content -Encoding ascii 'neverlose/dist/SHA256SUMS'
-          Copy-Item 'neverlose/dist/versions.json' 'loader/data/versions.json' -Force
+          @(
+            "$env:NL_SHA  neverlose.dll"
+            "$env:NL_EXE_SHA  injector.exe"
+          ) | Set-Content -Encoding ascii 'SHA256SUMS'
 
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f neverlose/dist/neverlose.dll neverlose/dist/versions.json neverlose/dist/SHA256SUMS loader/data/versions.json
+          git add -f neverlose.dll injector.exe versions.json SHA256SUMS loader/data/versions.json
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) { Write-Host 'artifacts unchanged'; exit 0 }
-          git commit -m "Publish neverlose.dll for $env:NL_COMMIT with its hash"
+          git commit -m "Publish neverlose.dll and injector.exe for $env:NL_COMMIT with their hashes"
           if ($LASTEXITCODE -ne 0) { throw 'commit failed' }
           git push origin HEAD:refs/heads/arena/0a43ddaf-csgo
           if ($LASTEXITCODE -ne 0) { throw 'push failed' }
@@ -83,7 +87,7 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force 'neverlose/dist' | Out-Null
+          New-Item -ItemType Directory -Force 'ci-logs' | Out-Null
           $out = @()
           foreach ($file in @('build-log.txt', 'tests-log.txt')) {
             if (Test-Path $file) {
@@ -92,9 +96,9 @@ jobs:
             }
           }
           if ($out.Count -eq 0) { $out = @('no captured output') }
-          $out | Set-Content 'neverlose/dist/build-log.txt' -Encoding utf8
+          $out | Set-Content 'ci-logs/build-log.txt' -Encoding utf8
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f neverlose/dist/build-log.txt
+          git add -f ci-logs/build-log.txt
           git commit -m "[skip ci] build log for $env:GITHUB_SHA"
           git push origin HEAD:refs/heads/arena/0a43ddaf-csgo

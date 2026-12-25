@@ -35,12 +35,29 @@ Expected outputs:
 
 ```text
 Release\neverlose.dll          (contains the HTTP + WSS backend)
-Release\injector.exe
 server\rust-server\target\i686-pc-windows-msvc\release\neverlose_server.lib
 ```
 
-Place `neverlose.dll` and `injector.exe` in the same folder before running.
-Run the injector and target normally under the same Windows account, without elevation.
+The injector is not part of the solution any more: it is the GUI loader in
+`loader/`, built with CMake (see below). Place `neverlose.dll` and `injector.exe`
+in the same folder before running — that is exactly the layout the repository
+root ships. Run the injector and target normally under the same Windows
+account, without elevation.
+
+## Published files
+
+The download layout lives in the repository root, not in a subfolder:
+
+```text
+injector.exe        GUI loader (built from loader/)
+neverlose.dll       the cheat DLL with the embedded server, next to the loader
+versions.json       version catalog the loader and the cloud read
+SHA256SUMS          sha256 of neverlose.dll and injector.exe
+```
+
+`injector.exe` and `neverlose.dll` are committed by CI with `git add -f` and are
+listed in `.gitignore`, so a local build cannot accidentally publish itself.
+A local build reproduces the same layout with `pwsh -File build.ps1 -PublishRoot`.
 
 ## Embedded server
 
@@ -75,11 +92,11 @@ The standalone binary still builds (`cargo run` in `server\rust-server`) and is
 useful for editing configs without the game; it binds the same ports, so do not
 run both at once.
 
-## Loader (`build\injector.exe`)
+## Loader (`injector.exe`)
 
 `loader/` is the GUI loader (Win32 + D3D11 + Dear ImGui). It downloads the DLL
 from the configured git ref, verifies it, starts CS:GO if needed and injects.
-The console `injector/` project still builds and does the same thing without a UI.
+The old console `injector/` project was removed; `loader/` replaced it.
 
 One-shot build:
 
@@ -92,32 +109,39 @@ It runs MSBuild (DLL, which itself runs Cargo for the embedded server), CMake
 
 ```text
 build\injector.exe
-buildersions.json
-buildersions\current
-everlose.dll
-buildersions\current\BUILD.txt      # id, label, build time, source dll, sha256
+build\versions.json
+build\versions\current\neverlose.dll
+build\versions\current\BUILD.txt      # id, label, build time, source dll, sha256
 ```
 
 Every build gets its own folder under `build\versions\`; `injector.exe` finds
 them next to itself and lists them as selectable branches in the product card.
 
+Add `-PublishRoot` to also refresh `injector.exe`, `neverlose.dll`,
+`versions.json` and `SHA256SUMS` in the repository root, which is what the CI
+commits.
+
+If `neverlose.dll` sits directly next to `injector.exe` (the published layout)
+and its sha256 matches the catalog entry, the loader uses that copy and skips
+the download.
+
 ### Version catalog
 
-`versions.json` (bundled in `loader/data/`, published at
-`neverlose/dist/versions.json`) is the only place that decides what can be
-downloaded:
+`versions.json` (bundled in `loader/data/`, published in the repository root)
+is the only place that decides what can be downloaded:
 
 ```json
 {
   "repo": "android9009/csgo",
   "default_ref": "arena/0a43ddaf-csgo",
-  "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/neverlose/dist/versions.json",
+  "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/versions.json",
+  "injector": { "path": "injector.exe", "sha256": "…64 hex…" },
   "versions": [
     {
       "id": "current",
       "name": "Current branch",
       "ref": "arena/0a43ddaf-csgo",
-      "path": "neverlose/dist/neverlose.dll",
+      "path": "neverlose.dll",
       "sha256": "…64 hex…",
       "build_date": "2026-12-25",
       "notes": "- what changed"
@@ -135,15 +159,20 @@ downloaded:
   launch; without it, the loader says the build is unverified instead of
   pretending otherwise.
 - `notes` are shown in the changelog area of the product card.
+- the top-level `injector` block records the published `injector.exe` and its
+  hash; the loader ignores it for now, it exists so a self-update can verify
+  what it fetched.
 
 The loader reads the bundled `versions.json` first, then merges a remote refresh
 (same file, fetched in the background) and re-scans `versions\` for local builds.
 
 ### Launch pipeline
 
-1. resolve the selected version: local `versions\<id>\neverlose.dll` or download
-   from the catalog URL (progress shown in the panel),
-2. verify `sha256` when the manifest publishes one,
+1. resolve the selected version: local `versions\<id>\neverlose.dll`, else
+   `neverlose.dll` next to `injector.exe` when its hash matches the entry, else
+   download from the catalog URL (progress shown in the panel),
+2. verify `sha256` when the manifest publishes one (only a file this run
+   downloaded is deleted on mismatch; a hand-placed DLL stays),
 3. locate CS:GO (registry → `libraryfolders.vdf` → `steamapps\common` scan →
    `NL_GAME_DIR` override),
 4. write `<CS:GO install>\nl\loader.txt` with version/ref/url/target, so the
@@ -162,7 +191,8 @@ overrides it for both the DLL and the loader.
 
 Official release binaries are built by GitHub Actions from the public source repository.
 
-Each GitHub release includes `SHA256SUMS.txt` with the exact source commit and the hashes of the CI-produced artifacts.
+Each GitHub release includes `SHA256SUMS` with the hashes of the CI-produced
+artifacts (`neverlose.dll` and `injector.exe`) from the repository root.
 
 Local builds are useful for auditing, modifying, or running your own copy of the project. They are not currently guaranteed to be byte-for-byte identical to the official GitHub Actions release artifacts.
 

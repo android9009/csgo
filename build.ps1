@@ -12,7 +12,17 @@
         build\versions\<id>\neverlose.dll     one folder per build
         build\versions\<id>\BUILD.txt         what it is, where it came from, sha256
 
-    injector.exe resolves versions.json and versions\ relative to itself.
+        injector.exe resolves versions.json and versions\ relative to itself.
+
+    With -PublishRoot the same run also refreshes the publishable layout in the
+    repository root, which is what the CI commits:
+
+        injector.exe                          GUI loader / injector
+        neverlose.dll                         the cheat DLL, next to the loader
+        versions.json                         catalog the loader and the cloud read
+        SHA256SUMS                            hashes of both binaries
+
+    Those four files are gitignored; CI stages them with git add -f.
 
 .PARAMETER Configuration
     Release (default) or Debug. Debug builds of the DLL link the same
@@ -26,6 +36,7 @@
 .EXAMPLE
     pwsh -File build.ps1
     pwsh -File build.ps1 -Configuration Debug -VersionId current
+    pwsh -File build.ps1 -PublishRoot      # also refresh the repo-root layout
 #>
 [CmdletBinding()]
 param(
@@ -33,7 +44,8 @@ param(
     [string]$Configuration = 'Release',
     [string]$VersionId = 'current',
     [switch]$SkipLoader,
-    [switch]$SkipDll
+    [switch]$SkipDll,
+    [switch]$PublishRoot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -133,9 +145,9 @@ Copy-Item $loaderExe (Join-Path $buildDir 'injector.exe') -Force
 
 $manifestSource = Find-FirstExisting @(
     (Join-Path $root 'loader\data\versions.json'),
-    (Join-Path $root 'neverlose\dist\versions.json')
+    (Join-Path $root 'versions.json')
 )
-if (-not $manifestSource) { throw 'versions.json was not found in loader\data or neverlose\dist.' }
+if (-not $manifestSource) { throw 'versions.json was not found in loader\data or the repository root.' }
 Copy-Item $manifestSource (Join-Path $buildDir 'versions.json') -Force
 
 if ($VersionId -notmatch '^[A-Za-z0-9._-]+$') {
@@ -156,13 +168,37 @@ built at   : $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
 source dll : $dllSource
 sha256     : $sha
 cloud dir  : <CS:GO install>\nl   (override with NL_CLOUD_PATH)
+published  : repository root (injector.exe + neverlose.dll) when -PublishRoot is used
 "@
 Set-Content -Path (Join-Path $versionDir 'BUILD.txt') -Value $buildInfo -Encoding utf8
+
+# ------------------------------------------------------------ publish layout
+# The repository root is the download layout: injector.exe and neverlose.dll sit
+# side by side, versions.json describes them and SHA256SUMS pins both.
+if ($PublishRoot) {
+    Write-Step 'Refreshing the repository-root release layout'
+    Copy-Item $loaderExe (Join-Path $root 'injector.exe') -Force
+    Copy-Item $dllSource (Join-Path $root 'neverlose.dll') -Force
+    Copy-Item $manifestSource (Join-Path $root 'versions.json') -Force
+
+    $rootDllSha = (Get-FileHash (Join-Path $root 'neverlose.dll') -Algorithm SHA256).Hash.ToLowerInvariant()
+    $rootExeSha = (Get-FileHash (Join-Path $root 'injector.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+    @(
+        "$rootDllSha  neverlose.dll"
+        "$rootExeSha  injector.exe"
+    ) | Set-Content (Join-Path $root 'SHA256SUMS') -Encoding ascii
+
+    Write-Host "  $root\injector.exe   $rootExeSha"
+    Write-Host "  $root\neverlose.dll  $rootDllSha"
+}
 
 Write-Host ''
 Write-Host 'Done:' -ForegroundColor Green
 Write-Host "  $buildDir\injector.exe"
 Write-Host "  $buildDir\versions.json"
 Write-Host "  $versionDir\neverlose.dll  ($sha)"
+if ($PublishRoot) {
+    Write-Host "  $root\injector.exe + neverlose.dll + versions.json + SHA256SUMS"
+}
 Write-Host ''
-Write-Host 'Run build\injector.exe; pick a version in the product card and press Load.' -ForegroundColor Gray
+Write-Host 'Run build\injector.exe (or injector.exe in the repository root); pick a version in the product card and press Load.' -ForegroundColor Gray

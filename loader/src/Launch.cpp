@@ -133,7 +133,26 @@ void Run(Job job) {
     if (localDll.empty()) localDll = job.versionsDir / entry.id / "neverlose.dll";
 
     std::error_code ec;
-    const bool haveLocal = std::filesystem::is_regular_file(localDll, ec) && !ec;
+    bool haveLocal = std::filesystem::is_regular_file(localDll, ec) && !ec;
+    bool downloadedNow = false;
+
+    // The published layout puts neverlose.dll right next to injector.exe. A
+    // copy that hashes to the build the catalog describes is that build, so use
+    // it instead of fetching the same 60+ MB again.
+    if (!haveLocal && !entry.sha256.empty()) {
+        const std::filesystem::path sibling = LoaderRoot() / "neverlose.dll";
+        std::error_code siblingEc;
+        if (std::filesystem::is_regular_file(sibling, siblingEc) && !siblingEc) {
+            std::array<std::uint8_t, 32> siblingDigest{};
+            std::string siblingError;
+            if (HashFile(sibling, siblingDigest, siblingError) &&
+                crypto::MatchesHex(siblingDigest, entry.sha256)) {
+                localDll = sibling;
+                haveLocal = true;
+                Log("Using the dll next to the loader: {}", localDll.string());
+            }
+        }
+    }
 
     if (!haveLocal) {
         if (job.url.empty()) {
@@ -156,6 +175,7 @@ void Run(Job job) {
                   net::Narrow(job.url));
             return;
         }
+        downloadedNow = true;
     } else {
         SetStatus(Stage::Prepare, 0.35f, "Using local build " + entry.Label(),
                   "using existing " + localDll.string() + " (no download)");
@@ -170,11 +190,16 @@ void Run(Job job) {
             return;
         }
         if (!crypto::MatchesHex(digest, entry.sha256)) {
-            // A corrupted or swapped file must not reach the game.
-            std::filesystem::remove(localDll, ec);
+            // A corrupted or swapped file must not reach the game. Only the copy
+            // this run fetched is deleted: a file the user placed themselves
+            // (versions\<id>\ or next to injector.exe) stays where it is.
+            const std::string outcome =
+                downloadedNow
+                    ? " The file was deleted; the next attempt downloads it again."
+                    : " The file was left in place; delete it to force a fresh download.";
+            if (downloadedNow) std::filesystem::remove(localDll, ec);
             Fail("hash mismatch for " + entry.Label(),
-                 "expected " + entry.sha256 + ", got " + crypto::ToHex(digest) +
-                     ". The file was deleted; the next attempt downloads it again.");
+                 "expected " + entry.sha256 + ", got " + crypto::ToHex(digest) + "." + outcome);
             return;
         }
         Log("Verified sha256 for {}", entry.id);

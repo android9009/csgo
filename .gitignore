@@ -12,6 +12,10 @@ server/rust-server/certs/
 **/.DS_Store
 **/target_inspect/
 
+# Published binaries in the repository root (CI commits them with git add -f)
+/injector.exe
+/neverlose.dll
+
 # Files
 *.dll
 *.sdf
