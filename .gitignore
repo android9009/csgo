@@ -11,6 +11,7 @@ versions/
 server/rust-server/certs/
 **/.DS_Store
 **/target_inspect/
+__pycache__/
 
 # build/ is a build output, but CI commits the published layout inside it
 # (injector.exe, versions.json, SHA256SUMS, versions\<id>\) with git add -f.

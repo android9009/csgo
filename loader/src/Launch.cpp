@@ -75,6 +75,26 @@ std::string FormatMegabytes(std::uint64_t bytes) {
     return buffer;
 }
 
+std::string FormatSpeed(double bytesPerSecond) {
+    char buffer[32];
+    const double megabytes = bytesPerSecond / (1024.0 * 1024.0);
+    if (megabytes >= 1.0)
+        std::snprintf(buffer, sizeof(buffer), "%.1f MB/s", megabytes);
+    else
+        std::snprintf(buffer, sizeof(buffer), "%.0f KB/s", bytesPerSecond / 1024.0);
+    return buffer;
+}
+
+std::string FormatEta(double seconds) {
+    char buffer[32];
+    const int total = static_cast<int>(seconds + 0.5);
+    if (total >= 60)
+        std::snprintf(buffer, sizeof(buffer), "%d:%02d left", total / 60, total % 60);
+    else
+        std::snprintf(buffer, sizeof(buffer), "%ds left", total < 0 ? 0 : total);
+    return buffer;
+}
+
 bool HashFile(const std::filesystem::path& path, std::array<std::uint8_t, 32>& digest,
               std::string& error) {
     std::ifstream in(path, std::ios::binary);
@@ -171,8 +191,10 @@ void Run(Job job) {
 
         g_progress->received.store(0, std::memory_order_relaxed);
         g_progress->total.store(0, std::memory_order_relaxed);
-        SetStatus(Stage::Download, 0.10f, "Downloading " + entry.Label(),
-                  "source: " + net::Narrow(job.url) + "\ndestination: " + localDll.string());
+        // The source URL lives in the log; the panel shows progress, speed and
+        // ETA only, so a slow line does not look like a stuck loader.
+        Log("Downloading {} from {}", entry.id, net::Narrow(job.url));
+        SetStatus(Stage::Download, 0.10f, "Downloading " + entry.Label(), "connecting...");
 
         const net::DownloadResult download =
             net::DownloadFile(job.url, localDll, g_progress, 512u * 1024u * 1024u);
@@ -341,6 +363,32 @@ Snapshot Poll() {
                                   FormatMegabytes(total);
             } else if (received > 0) {
                 snapshot.status = "Downloading " + FormatMegabytes(received);
+            }
+
+            // Smoothed throughput and ETA, sampled from the shared counters.
+            static auto lastSample = std::chrono::steady_clock::now();
+            static std::uint64_t lastBytes = 0;
+            static double smoothed = 0.0;
+            const auto sampleTime = std::chrono::steady_clock::now();
+            const double seconds = std::chrono::duration<double>(sampleTime - lastSample).count();
+            if (received < lastBytes || seconds > 30.0) {
+                lastBytes = received;
+                lastSample = sampleTime;
+                smoothed = 0.0;
+            } else if (seconds >= 0.3) {
+                const double instant =
+                    static_cast<double>(received - lastBytes) / seconds;
+                smoothed = smoothed <= 0.0 ? instant : smoothed * 0.6 + instant * 0.4;
+                lastBytes = received;
+                lastSample = sampleTime;
+            }
+            if (smoothed > 0.0) {
+                std::string detail = FormatSpeed(smoothed);
+                if (total > received) {
+                    detail += "  ";
+                    detail += FormatEta(static_cast<double>(total - received) / smoothed);
+                }
+                snapshot.detail = std::move(detail);
             }
         }
     }

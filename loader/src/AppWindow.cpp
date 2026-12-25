@@ -6,6 +6,14 @@ namespace nl {
 namespace {
 
 constexpr wchar_t kWndClassName[] = L"NlLoaderWnd";
+constexpr int kAppIconId = 1; // 1 ICON "nl.ico" in res/NL.rc
+
+HICON LoadAppIcon(int metric) {
+    const int cx = GetSystemMetrics(metric);
+    const int cy = GetSystemMetrics(metric == SM_CXSMICON ? SM_CYSMICON : SM_CYICON);
+    return static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(kAppIconId),
+                                         IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR));
+}
 
 }
 
@@ -23,6 +31,8 @@ bool AppWindow::Create(HINSTANCE inst, int targetW, int targetH, AppWindowHost* 
     wc.lpfnWndProc = AppWindow::WndProc;
     wc.hInstance = inst;
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    wc.hIcon = LoadAppIcon(SM_CXICON);
+    wc.hIconSm = LoadAppIcon(SM_CXSMICON);
     wc.lpszClassName = kWndClassName;
     if (!RegisterClassExW(&wc)) {
         const DWORD err = GetLastError();
@@ -42,6 +52,13 @@ bool AppWindow::Create(HINSTANCE inst, int targetW, int targetH, AppWindowHost* 
         Log("CreateWindowExW failed: {}", GetLastError());
         return false;
     }
+
+    // WS_POPUP windows keep the class icon in Alt-Tab but the taskbar button
+    // follows WM_SETICON, so set both sizes explicitly.
+    if (const HICON big = LoadAppIcon(SM_CXICON))
+        SendMessageW(hwnd_, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big));
+    if (const HICON small = LoadAppIcon(SM_CXSMICON))
+        SendMessageW(hwnd_, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small));
     dpi_ = DpiForWindowOrDefault(hwnd_);
     lastLayeredAlpha_ = 0;
     SetLayeredWindowAttributes(hwnd_, 0, 0, LWA_ALPHA);

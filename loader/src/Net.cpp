@@ -12,11 +12,14 @@
 #include <winhttp.h>
 #endif
 
+#include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <cwchar>
 #include <fstream>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 namespace nl::net {
@@ -86,10 +89,18 @@ bool CrackUrl(const std::wstring& url, UrlParts& out, std::string& error) {
     return true;
 }
 
+struct RequestOptions {
+    const wchar_t* method = L"GET";
+    std::wstring headers;      // raw header block, e.g. L"Range: bytes=0-1023"
+    bool decompress = true;    // must stay false for byte ranges: ranges apply to
+                               // the encoded body, a decoded body would corrupt them
+};
+
 // Opens the request and returns the response handle. `session` and `connection`
 // must outlive the returned handle; callers hold them in scope.
 bool OpenRequest(const std::wstring& url, HINTERNET session, InternetHandle& connection,
-                 InternetHandle& request, std::string& error) {
+                 InternetHandle& request, std::string& error,
+                 const RequestOptions& options = RequestOptions{}) {
     UrlParts parts;
     if (!CrackUrl(url, parts, error)) return false;
 
@@ -100,8 +111,8 @@ bool OpenRequest(const std::wstring& url, HINTERNET session, InternetHandle& con
         return false;
     }
 
-    request = InternetHandle(WinHttpOpenRequest(connection.handle, L"GET", parts.path.c_str(),
-                                                nullptr, WINHTTP_NO_REFERER,
+    request = InternetHandle(WinHttpOpenRequest(connection.handle, options.method,
+                                                parts.path.c_str(), nullptr, WINHTTP_NO_REFERER,
                                                 WINHTTP_DEFAULT_ACCEPT_TYPES,
                                                 parts.secure ? WINHTTP_FLAG_SECURE : 0));
     if (!request) {
@@ -112,9 +123,16 @@ bool OpenRequest(const std::wstring& url, HINTERNET session, InternetHandle& con
     DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
     WinHttpSetOption(request.handle, WINHTTP_OPTION_REDIRECT_POLICY, &redirects, sizeof(redirects));
 
-    DWORD decompress = WINHTTP_DECOMPRESSION_FLAG_ALL;
-    WinHttpSetOption(request.handle, WINHTTP_OPTION_DECOMPRESSION, &decompress,
-                     sizeof(decompress));
+    if (options.decompress) {
+        DWORD decompress = WINHTTP_DECOMPRESSION_FLAG_ALL;
+        WinHttpSetOption(request.handle, WINHTTP_OPTION_DECOMPRESSION, &decompress,
+                         sizeof(decompress));
+    }
+
+    if (!options.headers.empty()) {
+        WinHttpAddRequestHeaders(request.handle, options.headers.c_str(),
+                                 static_cast<DWORD>(-1), WINHTTP_ADDREQ_FLAG_ADD);
+    }
 
     if (!WinHttpSendRequest(request.handle, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
                             WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) {
@@ -126,6 +144,13 @@ bool OpenRequest(const std::wstring& url, HINTERNET session, InternetHandle& con
         return false;
     }
     return true;
+}
+
+bool QueryStatus(HINTERNET request, DWORD& status) {
+    DWORD size = sizeof(status);
+    return WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                               WINHTTP_HEADER_NAME_BY_INDEX, &status, &size,
+                               WINHTTP_NO_HEADER_INDEX) != FALSE;
 }
 
 bool CheckStatus(HINTERNET request, std::string& error) {
@@ -156,6 +181,23 @@ std::uint64_t QueryContentLength(HINTERNET request) {
     return _wcstoui64(buffer, nullptr, 10);
 }
 
+// "bytes 0-0/63763968" -> 63763968. Tells both the size and that the server
+// honoured the range, so one 1-byte probe replaces a HEAD plus a range guess.
+bool QueryContentRangeTotal(HINTERNET request, std::uint64_t& total) {
+    wchar_t buffer[128]{};
+    DWORD size = sizeof(buffer);
+    if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_CUSTOM, const_cast<LPWSTR>(L"Content-Range"),
+                             buffer, &size, WINHTTP_NO_HEADER_INDEX)) {
+        return false;
+    }
+    const wchar_t* slash = std::wcsrchr(buffer, L'/');
+    if (!slash || slash[1] == L'\0') return false;
+    const std::uint64_t parsed = _wcstoui64(slash + 1, nullptr, 10);
+    if (parsed == 0) return false;
+    total = parsed;
+    return true;
+}
+
 InternetHandle OpenSession() {
     InternetHandle session(WinHttpOpen(L"NL-Loader/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
@@ -164,6 +206,132 @@ InternetHandle OpenSession() {
     // for the default two minutes.
     WinHttpSetTimeouts(session.handle, 3000, 3000, 6000, 15000);
     return session;
+}
+
+// One byte range of a parallel download.
+struct ChunkPlan {
+    std::uint64_t from = 0;
+    std::uint64_t to = 0;
+    std::filesystem::path file;
+};
+
+struct ChunkOutcome {
+    bool ok = false;
+    std::string error;
+};
+
+ChunkOutcome FetchRange(const std::wstring& url, const ChunkPlan& plan,
+                        const std::shared_ptr<Progress>& progress) {
+    ChunkOutcome outcome;
+    const InternetHandle session = OpenSession();
+    if (!session) {
+        outcome.error = LastErrorText("could not initialize WinHTTP");
+        return outcome;
+    }
+
+    RequestOptions options;
+    options.decompress = false; // ranges address the encoded body
+    options.headers = L"Range: bytes=" + std::to_wstring(plan.from) + L"-" +
+                      std::to_wstring(plan.to);
+
+    InternetHandle connection;
+    InternetHandle request;
+    if (!OpenRequest(url, session.handle, connection, request, outcome.error, options))
+        return outcome;
+    if (!CheckStatus(request.handle, outcome.error)) return outcome;
+
+    // A server that ignores "Range" answers 200 with the whole file; writing
+    // that as a slice would silently corrupt the assembly.
+    DWORD status = 0;
+    if (!QueryStatus(request.handle, status) || status != 206) {
+        outcome.error = "the endpoint did not honour the byte range (HTTP " +
+                        std::to_string(status) + ")";
+        return outcome;
+    }
+
+    std::ofstream out(plan.file, std::ios::binary | std::ios::trunc);
+    if (!out.is_open()) {
+        outcome.error = "cannot open " + plan.file.string() + " for writing";
+        return outcome;
+    }
+
+    const std::uint64_t expected = plan.to - plan.from + 1;
+    std::uint64_t written = 0;
+    std::vector<char> buffer(256 * 1024);
+    while (written < expected) {
+        DWORD available = 0;
+        if (!WinHttpQueryDataAvailable(request.handle, &available)) {
+            outcome.error = LastErrorText("could not query the response body");
+            return outcome;
+        }
+        if (available == 0) break;
+
+        const std::uint64_t left = expected - written;
+        DWORD want = available < buffer.size() ? available : static_cast<DWORD>(buffer.size());
+        if (static_cast<std::uint64_t>(want) > left) want = static_cast<DWORD>(left);
+
+        DWORD read = 0;
+        if (!WinHttpReadData(request.handle, buffer.data(), want, &read)) {
+            outcome.error = LastErrorText("could not read the response body");
+            return outcome;
+        }
+        if (read == 0) break;
+
+        out.write(buffer.data(), static_cast<std::streamsize>(read));
+        if (!out) {
+            outcome.error = "failed while writing " + plan.file.string();
+            return outcome;
+        }
+        written += read;
+        if (progress) progress->received.fetch_add(read, std::memory_order_relaxed);
+    }
+
+    out.flush();
+    if (!out) {
+        outcome.error = "failed to flush " + plan.file.string();
+        return outcome;
+    }
+    if (written != expected) {
+        outcome.error = "short range read (" + std::to_string(written) + " of " +
+                        std::to_string(expected) + " bytes)";
+        return outcome;
+    }
+    outcome.ok = true;
+    return outcome;
+}
+
+// Four connections instead of one: raw.githubusercontent throttles a single
+// stream, which turned a 64 MB dll into minutes of waiting.
+constexpr int kParallelChunks = 4;
+constexpr std::uint64_t kParallelThreshold = 8u * 1024u * 1024u;
+
+// Asks for a single byte to learn both the size and whether ranges work.
+bool ProbeRange(const std::wstring& url, std::uint64_t& total, std::string& error) {
+    const InternetHandle session = OpenSession();
+    if (!session) {
+        error = LastErrorText("could not initialize WinHTTP");
+        return false;
+    }
+
+    RequestOptions options;
+    options.decompress = false;
+    options.headers = L"Range: bytes=0-0";
+
+    InternetHandle connection;
+    InternetHandle request;
+    if (!OpenRequest(url, session.handle, connection, request, error, options)) return false;
+    if (!CheckStatus(request.handle, error)) return false;
+
+    DWORD status = 0;
+    if (!QueryStatus(request.handle, status)) {
+        error = LastErrorText("could not read the HTTP status code");
+        return false;
+    }
+    if (status != 206) {
+        error = "the endpoint ignored the byte range (HTTP " + std::to_string(status) + ")";
+        return false;
+    }
+    return QueryContentRangeTotal(request.handle, total);
 }
 
 } // namespace
@@ -268,10 +436,140 @@ TextResult GetText(const std::wstring& url, std::size_t maxBytes) {
 #endif
 }
 
+namespace {
+
+#ifdef _WIN32
+// Fetches `total` bytes as kParallelChunks ranges and stitches them into
+// `partial`. Returns false when any slice failed, leaving the caller to fall
+// back to the single-stream path.
+bool DownloadParallel(const std::wstring& url, const std::filesystem::path& partial,
+                      std::uint64_t total, const std::shared_ptr<Progress>& progress,
+                      std::string& error) {
+    const std::uint64_t chunkSize =
+        (total + static_cast<std::uint64_t>(kParallelChunks) - 1) / kParallelChunks;
+
+    std::vector<ChunkPlan> plans;
+    plans.reserve(kParallelChunks);
+    for (int i = 0; i < kParallelChunks; ++i) {
+        const std::uint64_t from = static_cast<std::uint64_t>(i) * chunkSize;
+        if (from >= total) break;
+        const std::uint64_t to = std::min(total, from + chunkSize) - 1;
+
+        ChunkPlan plan;
+        plan.from = from;
+        plan.to = to;
+        plan.file = partial;
+        plan.file += ".chunk" + std::to_string(i);
+        plans.push_back(std::move(plan));
+    }
+    if (plans.size() < 2) {
+        error = "not enough slices for a parallel download";
+        return false;
+    }
+
+    if (progress) {
+        progress->total.store(total, std::memory_order_relaxed);
+        progress->received.store(0, std::memory_order_relaxed);
+    }
+    Log("Downloading {} bytes over {} connections", total, plans.size());
+
+    std::vector<ChunkOutcome> outcomes(plans.size());
+    std::vector<std::thread> workers;
+    workers.reserve(plans.size());
+    for (std::size_t i = 0; i < plans.size(); ++i) {
+        workers.emplace_back([&, i]() { outcomes[i] = FetchRange(url, plans[i], progress); });
+    }
+    for (auto& worker : workers) {
+        if (worker.joinable()) worker.join();
+    }
+
+    std::error_code ec;
+    bool ok = true;
+    for (std::size_t i = 0; i < outcomes.size(); ++i) {
+        if (!outcomes[i].ok) {
+            if (ok) error = outcomes[i].error; // keep the first real reason
+            ok = false;
+            Log("Download slice {} failed: {}", i, outcomes[i].error);
+        }
+    }
+
+    if (ok) {
+        std::uint64_t written = 0;
+        std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+        if (!out.is_open()) {
+            error = "cannot open " + partial.string() + " for writing";
+            ok = false;
+        } else {
+            for (const auto& plan : plans) {
+                std::ifstream in(plan.file, std::ios::binary);
+                if (!in.is_open()) {
+                    error = "cannot reopen slice " + plan.file.string();
+                    ok = false;
+                    break;
+                }
+                out << in.rdbuf();
+                written += static_cast<std::uint64_t>(
+                    std::filesystem::file_size(plan.file, ec));
+            }
+            out.flush();
+            if (ok && (!out || written != total)) {
+                error = "assembled " + std::to_string(written) + " of " +
+                        std::to_string(total) + " bytes";
+                ok = false;
+            }
+        }
+    }
+
+    for (const auto& plan : plans) std::filesystem::remove(plan.file, ec);
+    if (!ok) std::filesystem::remove(partial, ec);
+    return ok;
+}
+#endif // _WIN32
+
+} // namespace
+
 DownloadResult DownloadFile(const std::wstring& url, const std::filesystem::path& destination,
                             const std::shared_ptr<Progress>& progress, std::size_t maxBytes) {
     DownloadResult result;
 #ifdef _WIN32
+    std::filesystem::path partial = destination;
+    partial += ".part";
+
+    std::error_code dirEc;
+    std::filesystem::create_directories(destination.parent_path(), dirEc);
+
+    // Parallel path first: same bytes, four connections.
+    {
+        std::uint64_t rangedTotal = 0;
+        std::string probeError;
+        if (ProbeRange(url, rangedTotal, probeError) &&
+            rangedTotal > kParallelThreshold &&
+            rangedTotal <= static_cast<std::uint64_t>(maxBytes)) {
+            std::string parallelError;
+            if (DownloadParallel(url, partial, rangedTotal, progress, parallelError)) {
+                std::filesystem::remove(destination, dirEc);
+                std::filesystem::rename(partial, destination, dirEc);
+                if (dirEc) {
+                    result.error = "could not move the download into place: " + dirEc.message();
+                    std::filesystem::remove(partial, dirEc);
+                    return result;
+                }
+                result.ok = true;
+                result.bytes = rangedTotal;
+                return result;
+            }
+            Log("Parallel download failed ({}); falling back to a single stream",
+                parallelError);
+        } else if (!probeError.empty()) {
+            Log("Byte ranges unavailable: {}", probeError);
+        }
+    }
+
+    if (progress) {
+        progress->total.store(0, std::memory_order_relaxed);
+        progress->received.store(0, std::memory_order_relaxed);
+    }
+
     const InternetHandle session = OpenSession();
     if (!session) {
         result.error = LastErrorText("could not initialize WinHTTP");
@@ -289,11 +587,7 @@ DownloadResult DownloadFile(const std::wstring& url, const std::filesystem::path
         progress->received.store(0, std::memory_order_relaxed);
     }
 
-    std::filesystem::path partial = destination;
-    partial += ".part";
-
     std::error_code ec;
-    std::filesystem::create_directories(destination.parent_path(), ec);
 
     std::uint64_t written = 0;
     {

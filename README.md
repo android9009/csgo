@@ -121,7 +121,14 @@ A single `injector.exe` is enough to run it:
   reason instead of silently doing nothing;
 - the profile picture is `loader/avatars/user.png`, embedded by
   `python tools/embed_avatar.py loader/avatars/user.png`; the nickname is plain
-  `user`.
+  `user`;
+- the app icon is `loader/res/nl.ico`, generated from `loader/avatars/icon.png`
+  by `python tools/make_icon.py loader/avatars/icon.png loader/res/nl.ico`
+  (16-256 px, PNG-compressed entries) and referenced from `res/NL.rc`;
+- the DLL is fetched over four parallel byte ranges (GitHub throttles a single
+  stream), with a single-stream fallback when the endpoint ignores `Range`; the
+  panel shows `Downloading X / Y` plus speed and ETA, the URL only goes to
+  `nl_debug.log`.
 
 One-shot build:
 
