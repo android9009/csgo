@@ -5,7 +5,7 @@
   "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/build/versions.json",
   "injector": {
     "path": "build/injector.exe",
-    "sha256": "1dab258e49b7e380564afc35d9c8109ad1f3d55aa91c3d90b0b9fd9ea927974e"
+    "sha256": "e886db5f6cd54e7c7397cecec4111ec354b10b76e866210efbc51bb9e74ddae7"
   },
   "versions": [
     {
@@ -14,8 +14,8 @@
       "ref": "arena/0a43ddaf-csgo",
       "path": "build/versions/current/neverlose.dll",
       "build_date": "2026-12-25",
-      "notes": "· legitbot tab hidden and Direct Shot removed\n· menu locked to 830x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a blue Reset button in the gear settings\n· shared ESP stealer: always on, reads the voice-channel shared ESP of other cheats and shows their dormant enemies\n· loader: the published manifest is re-read and the raw URLs are cache-busted right before every launch, so a fresh build is never missed\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl",
-      "sha256": "dd6187e2aa83508bf5c691e1f85c718365228809eec41594b15f0cb67f1f0a53"
+      "notes": "· legitbot tab hidden and Direct Shot removed\n· menu locked to 830x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a blue Reset button in the gear settings\n· shared ESP stealer: always on, reads the voice-channel shared ESP of other cheats and shows their dormant enemies\n· lag records rebuilt: guarded engine scans, record selection (newest / closest / crosshair), expiry, teleport filter and origin interpolation\n· animation fix animates the model at the selected lag record origin, so bones and hitboxes match the backtrack shot\n· loader: the published manifest is re-read and the raw URLs are cache-busted right before every launch, so a fresh build is never missed\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl",
+      "sha256": "1efccb3a9ce43024095eeac3735c5ae674c726e2e2a8bbdeb4240bf0ad360c46"
     },
     {
       "id": "embedded-server",
