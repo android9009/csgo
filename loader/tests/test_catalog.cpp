@@ -10,10 +10,13 @@
 namespace {
 
 std::filesystem::path TempDir(const char* tag) {
-    const auto dir = std::filesystem::temp_directory_path() /
-                     (std::string("nl_catalog_test_") + tag + "_" +
-                      std::to_string(static_cast<unsigned long long>(std::rand())));
-    std::filesystem::create_directories(dir);
+    static unsigned counter = 0;
+    const auto base = std::filesystem::temp_directory_path();
+    const auto dir = base / (std::string("nl_catalog_test_") + tag + "_" +
+                             std::to_string(static_cast<unsigned long long>(counter++)));
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir, ec);
     return dir;
 }
 
@@ -129,6 +132,12 @@ TEST_CASE("local version folders are picked up and merged") {
     }
     // Folder without a DLL must be ignored.
     std::filesystem::create_directories(versionsDir / "empty");
+
+    std::error_code probeEc;
+    INFO("versions dir: ", versionsDir.string());
+    INFO("dll written: ",
+         std::filesystem::is_regular_file(versionsDir / "release-1.3.0" / "neverlose.dll", probeEc));
+    INFO("dir is_directory: ", std::filesystem::is_directory(versionsDir, probeEc));
 
     nl::catalog::ScanLocalVersions(versionsDir, catalog);
 

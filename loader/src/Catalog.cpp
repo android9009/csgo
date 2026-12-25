@@ -157,16 +157,25 @@ bool LoadManifestFile(const std::filesystem::path& path, Catalog& out, std::stri
 
 void ScanLocalVersions(const std::filesystem::path& versionsDir, Catalog& out) {
     namespace fs = std::filesystem;
-    std::error_code ec;
-    if (!fs::is_directory(versionsDir, ec)) return;
 
-    for (const auto& dirEntry : fs::directory_iterator(versionsDir, ec)) {
-        if (ec) break;
-        if (!dirEntry.is_directory()) continue;
-        const fs::path dll = dirEntry.path() / "neverlose.dll";
-        if (!fs::is_regular_file(dll, ec) || ec) continue;
+    std::error_code dirEc;
+    if (!fs::is_directory(versionsDir, dirEc) || dirEc) {
+        if (dirEc) Log("versions scan: {} is not usable: {}", versionsDir.string(), dirEc.message());
+        return;
+    }
 
-        const std::string id = dirEntry.path().filename().string();
+    for (fs::directory_iterator it(versionsDir, dirEc), end; it != end; it.increment(dirEc)) {
+        if (dirEc) {
+            Log("versions scan of {} stopped: {}", versionsDir.string(), dirEc.message());
+            break;
+        }
+        std::error_code entryEc;
+        if (!it->is_directory(entryEc) || entryEc) continue;
+        const fs::path dll = it->path() / "neverlose.dll";
+        std::error_code fileEc;
+        if (!fs::is_regular_file(dll, fileEc) || fileEc) continue;
+
+        const std::string id = it->path().filename().string();
         const auto known = std::find_if(out.versions.begin(), out.versions.end(),
                                         [&](const VersionEntry& v) { return v.id == id; });
         if (known != out.versions.end()) {
