@@ -162,6 +162,9 @@
   <ItemGroup>
     <ResourceCompile Include="neverlose.rc" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="bins\nl.bin" />
+  </ItemGroup>
   <Target Name="BuildRustServerLibrary" BeforeTargets="Link" Condition="'$(Platform)'=='Win32'">
     <Error Condition="!Exists('$(SolutionDir)server\rust-server\Cargo.toml')" Text="The Rust server crate was not found at $(SolutionDir)server\rust-server." />
     <Exec Command="cargo build --lib --locked --target $(RustServerTarget) $(RustServerBuildArgs)" WorkingDirectory="$(SolutionDir)server\rust-server" />
