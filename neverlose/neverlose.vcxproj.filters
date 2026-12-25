@@ -45,6 +45,9 @@
     <ClCompile Include="voice_codec_patch.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="shared_esp.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="neverlose.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

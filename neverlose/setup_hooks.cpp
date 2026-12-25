@@ -13,6 +13,7 @@
 #include "ragebot_shots.h"
 #include "ragebot_misses.h"
 #include "ragebot_diagnostics.h"
+#include "shared_esp.h"
 #include "embedded_server.h"
 #include <cstdlib>
 
@@ -163,6 +164,9 @@ void neverlose::setup_hooks()
     apply_branding_settings();
     if (!apply_menu_resize())
         OutputDebugStringA("[Menu] Native resize hooks were not applied.\n");
+    // Inbound voice hook: collects the shared ESP other cheats broadcast.
+    if (!shared_esp::Install(install_ragebot_hook))
+        ragebot_diagnostics::Log("shared ESP voice hook was not installed");
     // Both the initial scalar range and its recurring native update must agree.
     // Apply before entry() constructs any native sidebar/configuration trees.
     if (!apply_fake_latency_limit())

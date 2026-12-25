@@ -111,6 +111,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="client_patches.cpp" />
     <ClCompile Include="voice_codec_patch.cpp" />
+    <ClCompile Include="shared_esp.cpp" />
     <ClCompile Include="neverlose.cpp" />
     <ClCompile Include="fix_dump.cpp" />
     <ClCompile Include="setup_hooks.cpp" />

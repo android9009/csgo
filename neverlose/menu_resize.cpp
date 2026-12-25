@@ -3,6 +3,7 @@
 
 #include "HookFn.h"
 #include "internal_fixes.h"
+#include "shared_esp.h"
 #include "nl_menu.h"
 #include "nl_ui.h"
 
@@ -674,6 +675,7 @@ namespace
         if (nl_menu::CreateCallbackRow(card, UnlockRowHash, RenderUnlockRow)
             && nl_menu::CreateCallbackRow(card, ResetRowHash, RenderResetRow))
             g_layout_rows = true;
+        nl_menu::CreateCallbackRow(card, shared_esp::SettingsRowHash, shared_esp::RenderSettingsRow);
     }
 
     nl_menu::Node* FindNodeByHash(nl_menu::Node* node, uint32_t hash, int depth)
