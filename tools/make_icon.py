@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""Build loader/res/nl.ico from a source PNG.
+"""Build loader/res/nl.ico -- the icon of injector.exe.
 
-The loader window and the exe carry the NL mark. Rather than shipping a binary
-blob nobody can regenerate, the icon is derived from the PNG in loader/avatars
-or any other source image:
+The mark is the same "NL" the loader draws in its own header: this tool reads
+the Inter Black bytes compiled into loader/src/FontsFree.cpp (UI_FONT_BOLD, the
+font Theme::fontLogo uses), rasterizes the wordmark, and lays it on a rounded
+tile in the loader palette. Nothing is cropped from a screenshot.
 
-    python tools/make_icon.py loader/avatars/icon.png loader/res/nl.ico
+    python tools/make_icon.py                       # -> loader/res/nl.ico
+    python tools/make_icon.py --text NL --size-gap 0.5
+    python tools/make_icon.py --image photo.png     # icon from a picture
 
-Pure standard library: PNG is decoded/encoded with zlib, the mark is trimmed to
-its visible pixels and re-rendered centred on a transparent square for every
-size Windows asks for (16-256).
+Entries 16-128 are stored as 32-bit DIBs and 256 as PNG, which is what Windows
+Explorer reads for a downloaded file (PNG-only icons often fall back to the
+generic exe glyph until the app is running).
+
+Pure standard library: PNG is decoded/encoded with zlib, glyph outlines come
+from tools/wordmark.py.
 """
 
 from __future__ import annotations
@@ -19,7 +25,19 @@ import struct
 import sys
 import zlib
 
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
+
+import wordmark  # noqa: E402  (local helper module)
+
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
+
+# Loader palette (see loader/src/ui/Theme.h): near-black background, blue accent
+# behind the white wordmark, exactly how DrawLogoAndHeader paints "NL".
+TILE_TOP = (10, 13, 18)
+TILE_BOTTOM = (4, 6, 9)
+TEXT_COLOR = (255, 255, 255)
+ACCENT_COLOR = (93, 123, 200)
+TILE_RADIUS = 0.20  # fraction of the icon edge
 
 
 # --------------------------------------------------------------------------- png
@@ -46,9 +64,7 @@ def decode_png(data: bytes) -> tuple[int, int, bytearray]:
         payload = data[offset + 8 : offset + 8 + length]
         offset += 12 + length
         if kind == b"IHDR":
-            width, height, bit_depth, color_type, _, _, interlace = struct.unpack(
-                ">IIBBBBB", payload
-            )
+            width, height, bit_depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", payload)
         elif kind == b"IDAT":
             idat += payload
         elif kind == b"IEND":
@@ -132,9 +148,114 @@ def encode_png(width: int, height: int, rgba: bytes) -> bytes:
     )
 
 
-# ------------------------------------------------------------------------ scale
+# ------------------------------------------------------------------------ tile
+def tile_coverage(size: int, radius_fraction: float = TILE_RADIUS) -> list[float]:
+    """Anti-aliased rounded-square coverage from a signed distance field."""
+    radius = max(1.0, size * radius_fraction)
+    half = size * 0.5
+    inner = half - radius
+    out = [0.0] * (size * size)
+    for y in range(size):
+        dy = abs((y + 0.5) - half) - inner
+        for x in range(size):
+            dx = abs((x + 0.5) - half) - inner
+            qx = dx if dx > 0.0 else 0.0
+            qy = dy if dy > 0.0 else 0.0
+            distance = (qx * qx + qy * qy) ** 0.5 + min(max(dx, dy), 0.0) - radius
+            coverage = 0.5 - distance
+            if coverage <= 0.0:
+                continue
+            out[y * size + x] = 1.0 if coverage >= 1.0 else coverage
+    return out
+
+
+def tile_gradient(size: int) -> list[tuple[int, int, int]]:
+    shades = []
+    for y in range(size):
+        t = y / max(1, size - 1)
+        shades.append(tuple(
+            int(round(TILE_TOP[channel] + (TILE_BOTTOM[channel] - TILE_TOP[channel]) * t))
+            for channel in range(3)
+        ))
+    return shades
+
+
+# -------------------------------------------------------------------- wordmark
+def wordmark_segments(font: wordmark.TrueType, text: str, size: int, width_limit: float,
+                      height_fraction: float):
+    contours = wordmark.text_contours(font, text, tracking=font.units_per_em * 0.01)
+    if not contours:
+        raise ValueError(f"{text!r} has no outlines in this font")
+
+    xs = [x for contour in contours for x, _, _ in contour]
+    ys = [y for contour in contours for _, y, _ in contour]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    box_w = max(1.0, max_x - min_x)
+    box_h = max(1.0, max_y - min_y)
+
+    scale = min((size * height_fraction) / box_h, (size * width_limit) / box_w)
+    drawn_w = box_w * scale
+    drawn_h = box_h * scale
+    ox = (size - drawn_w) * 0.5 - min_x * scale
+    oy = (size - drawn_h) * 0.5 + max_y * scale
+
+    # Font units are y-up, pixels are y-down.
+    shifted = [
+        [(x * scale + ox, oy - y * scale, on) for x, y, on in contour] for contour in contours
+    ]
+    return wordmark.flatten(shifted)
+
+
+def translate(segments, dx: float, dy: float = 0.0):
+    return [(x0 + dx, y0 + dy, x1 + dx, y1 + dy) for x0, y0, x1, y1 in segments]
+
+
+def render_wordmark(font: wordmark.TrueType, text: str, size: int, width_limit: float,
+                    height_fraction: float) -> bytes:
+    # Tiny sizes get a slightly bigger mark and no accent copy: the shadow only
+    # turns into a violet fringe at 16 px.
+    tiny = size <= 24
+    if tiny:
+        height_fraction *= 1.1
+        width_limit = min(0.84, width_limit * 1.12)
+    segments = wordmark_segments(font, text, size, width_limit, height_fraction)
+    subsamples = 4 if size <= 32 else 8
+    # The accent copy behind the mark only reads as a shadow from 48 px up;
+    # below that it just smears blue into the strokes.
+    shadow = translate(segments, max(1.0, size * 0.022) if size >= 48 else 0.0)
+    white = wordmark.rasterize(segments, size, subsamples)
+    accent = wordmark.rasterize(shadow, size, subsamples)
+
+    tile = tile_coverage(size)
+    gradient = tile_gradient(size)
+    out = bytearray(size * size * 4)
+    for y in range(size):
+        base_color = gradient[y]
+        for x in range(size):
+            index = y * size + x
+            alpha = tile[index]
+            if alpha <= 0.0:
+                continue
+            color = list(base_color)
+            accent_alpha = min(1.0, accent[index])
+            if accent_alpha > 0.0:
+                for channel in range(3):
+                    color[channel] = color[channel] * (1.0 - accent_alpha) + ACCENT_COLOR[channel] * accent_alpha
+            white_alpha = min(1.0, white[index])
+            if white_alpha > 0.0:
+                for channel in range(3):
+                    color[channel] = color[channel] * (1.0 - white_alpha) + TEXT_COLOR[channel] * white_alpha
+            target = index * 4
+            out[target] = int(round(color[0]))
+            out[target + 1] = int(round(color[1]))
+            out[target + 2] = int(round(color[2]))
+            out[target + 3] = int(round(alpha * 255.0))
+    return bytes(out)
+
+
+# ------------------------------------------------------------- icon from image
 def dominant_color(width: int, height: int, rgba: bytearray) -> tuple[int, int, int]:
-    """The most common opaque colour: the tile the mark sits on."""
     counts: dict[tuple[int, int, int], int] = {}
     for index in range(width * height):
         base = index * 4
@@ -148,10 +269,7 @@ def dominant_color(width: int, height: int, rgba: bytearray) -> tuple[int, int, 
     return (key[0] | 4, key[1] | 4, key[2] | 4)
 
 
-def mask_background(
-    rgba: bytearray, background: tuple[int, int, int], tolerance: int = 28
-) -> bytearray:
-    """Clear the flat tile colour so only the mark is left to scale."""
+def mask_background(rgba: bytearray, background: tuple[int, int, int], tolerance: int = 28) -> bytearray:
     out = bytearray(rgba)
     for base in range(0, len(out), 4):
         if (
@@ -164,7 +282,6 @@ def mask_background(
 
 
 def trim(width: int, height: int, rgba: bytearray) -> tuple[int, int, int, int]:
-    """Bounding box of the mark, ignoring stray hairlines left in the artwork."""
     columns = [0] * width
     rows = [0] * height
     for y in range(height):
@@ -174,15 +291,13 @@ def trim(width: int, height: int, rgba: bytearray) -> tuple[int, int, int, int]:
                 columns[x] += alpha
                 rows[y] += alpha
 
-    def span(totals: list[int]) -> tuple[int, int] | None:
+    def span(totals: list[int]):
         peak = max(totals) if totals else 0
         if peak <= 0:
             return None
         threshold = max(1, int(peak * 0.02))
         first = next((i for i, total in enumerate(totals) if total >= threshold), None)
-        last = next(
-            (i for i in range(len(totals) - 1, -1, -1) if totals[i] >= threshold), None
-        )
+        last = next((i for i in range(len(totals) - 1, -1, -1) if totals[i] >= threshold), None)
         if first is None or last is None:
             return None
         return first, last
@@ -216,16 +331,9 @@ def sample(width: int, height: int, rgba: bytearray, x: float, y: float) -> tupl
     return out[0], out[1], out[2], out[3]
 
 
-def render_square(
-    width: int,
-    height: int,
-    rgba: bytearray,
-    box: tuple[int, int, int, int],
-    size: int,
-    background: tuple[int, int, int] | None,
-) -> bytes:
+def render_square(width: int, height: int, rgba: bytearray, box: tuple[int, int, int, int],
+                  size: int, background: tuple[int, int, int] | None) -> bytes:
     left, top, box_w, box_h = box
-    # The mark fills ~74% of the tile, leaving room so Windows does not clip it.
     scale = (size * 0.74) / max(box_w, box_h)
     drawn_w = box_w * scale
     drawn_h = box_h * scale
@@ -237,6 +345,7 @@ def render_square(
         for index in range(size * size):
             base = index * 4
             canvas[base : base + 4] = bytes((background[0], background[1], background[2], 255))
+
     for y in range(size):
         sy = (y - origin_y) / scale
         if sy < 0 or sy >= box_h:
@@ -252,7 +361,6 @@ def render_square(
             if background is None:
                 canvas[target : target + 4] = bytes(px)
             else:
-                # Blend the mark over the tile so anti-aliased edges stay smooth.
                 alpha = px[3] / 255.0
                 for channel in range(3):
                     canvas[target + channel] = int(
@@ -262,66 +370,108 @@ def render_square(
 
 
 # ------------------------------------------------------------------------- ico
+def dib_entry(size: int, rgba: bytes) -> bytes:
+    """32-bit BMP icon image: header + bottom-up BGRA + (empty) AND mask."""
+    header = struct.pack(
+        "<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, size * size * 4, 0, 0, 0, 0
+    )
+    pixels = bytearray()
+    for y in range(size - 1, -1, -1):
+        row = rgba[y * size * 4 : (y + 1) * size * 4]
+        for x in range(size):
+            r, g, b, a = row[x * 4 : x * 4 + 4]
+            pixels += bytes((b, g, r, a))
+    mask_stride = ((size + 31) // 32) * 4
+    mask = bytes(mask_stride * size)
+    return header + bytes(pixels) + mask
+
+
 def build_ico(images: list[tuple[int, bytes]]) -> bytes:
     header = struct.pack("<HHH", 0, 1, len(images))
     entries = bytearray()
     payload = bytearray()
     offset = 6 + 16 * len(images)
-    for size, png in images:
+    for size, blob in images:
         dimension = 0 if size >= 256 else size
-        entries += struct.pack(
-            "<BBBBHHII", dimension, dimension, 0, 0, 1, 32, len(png), offset + len(payload)
-        )
-        payload += png
+        entries += struct.pack("<BBBBHHII", dimension, dimension, 0, 0, 1, 32, len(blob),
+                               offset + len(payload))
+        payload += blob
     return header + bytes(entries) + bytes(payload)
 
 
-def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", help="PNG with the mark (transparent background works best)")
-    parser.add_argument("output", nargs="?", default="loader/res/nl.ico")
-    parser.add_argument(
-        "--transparent",
-        action="store_true",
-        help="keep the tile transparent instead of filling it with the source background",
-    )
-    args = parser.parse_args(argv)
-
-    try:
-        with open(args.source, "rb") as handle:
-            data = handle.read()
-        width, height, rgba = decode_png(data)
-    except (OSError, ValueError) as error:
-        print(f"error: cannot read {args.source}: {error}", file=sys.stderr)
-        return 2
-
-    background = dominant_color(width, height, rgba)
-    # The reference artwork is the mark on a flat tile: drop the tile, keep the
-    # mark, then paint the tile colour back as a square canvas.
-    mark = mask_background(rgba, background)
-    box = trim(width, height, mark)
-    if box[2] <= 0 or box[3] <= 0:
-        print(f"error: {args.source} is fully transparent", file=sys.stderr)
-        return 1
-
-    tile = None if args.transparent else background
+def build_icon(pixels_for_size) -> bytes:
     images = []
     for size in ICON_SIZES:
-        pixels = render_square(width, height, mark, box, size, tile)
-        images.append((size, encode_png(size, size, pixels)))
+        rgba = pixels_for_size(size)
+        blob = encode_png(size, size, rgba) if size >= 256 else dib_entry(size, rgba)
+        images.append((size, blob))
+    return build_ico(images)
 
-    ico = build_ico(images)
+
+# ------------------------------------------------------------------------ main
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", nargs="?", default="loader/res/nl.ico")
+    parser.add_argument("--text", default="NL", help="wordmark to draw (default: NL)")
+    parser.add_argument(
+        "--font",
+        default="loader/src/FontsFree.cpp",
+        help="TTF file or C++ source holding the UI_FONT_BOLD byte array",
+    )
+    parser.add_argument(
+        "--image",
+        help="build the icon from a picture instead of the wordmark font",
+    )
+    parser.add_argument(
+        "--height-fraction", type=float, default=0.52,
+        help="wordmark cap height as a fraction of the icon edge (default: 0.52)",
+    )
+    parser.add_argument(
+        "--width-limit", type=float, default=0.70,
+        help="wordmark width cap as a fraction of the icon edge (default: 0.70)",
+    )
+    parser.add_argument("--preview", help="also write the 256x256 tile as a PNG")
+    args = parser.parse_args(argv)
+
+    if args.image:
+        try:
+            with open(args.image, "rb") as handle:
+                width, height, rgba = decode_png(handle.read())
+        except (OSError, ValueError) as error:
+            print(f"error: cannot read {args.image}: {error}", file=sys.stderr)
+            return 2
+        background = dominant_color(width, height, rgba)
+        mark = mask_background(rgba, background)
+        box = trim(width, height, mark)
+        if box[2] <= 0 or box[3] <= 0:
+            print(f"error: {args.image} is fully transparent", file=sys.stderr)
+            return 1
+        pixels_for_size = lambda size: render_square(width, height, mark, box, size, background)  # noqa: E731
+        note = f"picture {args.image} ({width}x{height})"
+    else:
+        try:
+            font = wordmark.TrueType(wordmark.load_font_bytes(args.font))
+        except (OSError, ValueError) as error:
+            print(f"error: cannot load the wordmark font: {error}", file=sys.stderr)
+            return 2
+        pixels_for_size = lambda size: render_wordmark(  # noqa: E731
+            font, args.text, size, args.width_limit, args.height_fraction
+        )
+        note = f'wordmark "{args.text}" from {args.font} (Inter Black, the loader logo font)'
+
+    icon = build_icon(pixels_for_size)
     try:
         with open(args.output, "wb") as handle:
-            handle.write(ico)
+            handle.write(icon)
+        if args.preview:
+            with open(args.preview, "wb") as handle:
+                handle.write(encode_png(256, 256, pixels_for_size(256)))
     except OSError as error:
         print(f"error: cannot write {args.output}: {error}", file=sys.stderr)
         return 2
 
-    print(
-        f"wrote {args.output}: {len(ico)} bytes, sizes {', '.join(str(s) for s in ICON_SIZES)}"
-        f" (mark {box[2]}x{box[3]} from {width}x{height})"
-    )
+    print(f"wrote {args.output}: {len(icon)} bytes, sizes {', '.join(str(s) for s in ICON_SIZES)}")
+    print(f"  source: {note}")
     return 0
 
 

@@ -122,9 +122,13 @@ A single `injector.exe` is enough to run it:
 - the profile picture is `loader/avatars/user.png`, embedded by
   `python tools/embed_avatar.py loader/avatars/user.png`; the nickname is plain
   `user`;
-- the app icon is `loader/res/nl.ico`, generated from `loader/avatars/icon.png`
-  by `python tools/make_icon.py loader/avatars/icon.png loader/res/nl.ico`
-  (16-256 px, PNG-compressed entries) and referenced from `res/NL.rc`;
+- the app icon is `loader/res/nl.ico`, built by `python tools/make_icon.py`
+  from the loader's own logo: it rasterizes the `NL` wordmark with the Inter
+  Black bytes in `loader/src/FontsFree.cpp` (`UI_FONT_BOLD`, the font behind
+  `Theme::fontLogo`) on a rounded tile in the theme palette, and writes 16-128
+  as 32-bit DIB entries plus 256 as PNG, because Explorer falls back to the
+  generic exe glyph for PNG-only icons (`--image photo.png` still builds one
+  from a picture). `res/NL.rc` attaches it as icon group 1;
 - the DLL is fetched over four parallel byte ranges (GitHub throttles a single
   stream), with a single-stream fallback when the endpoint ignores `Range`; the
   panel shows one `Downloading X / Y` caption and the bar, the URL only goes to
