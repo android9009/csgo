@@ -10,9 +10,18 @@ The C++ project must be built as **Release | x86**.
 
 If you are using Visual Studio, make sure the selected configuration is **Release | x86**.
 
+Add the 32-bit Rust target once (the DLL is x86):
+
+```powershell
+rustup target add i686-pc-windows-msvc
+```
+
 ## Building
 
-Build the C++ project:
+The server is embedded in the DLL: `server\rust-server` is a `staticlib`
+(`neverlose_server.lib`) that the DLL links against, so the DLL no longer needs a
+separate `neverlose-server.exe` running next to it. MSBuild invokes Cargo itself
+through the `BuildRustServerLibrary` target, before the link step.
 
 ```powershell
 msbuild neverlose.sln `
@@ -22,24 +31,49 @@ msbuild neverlose.sln `
   /m
 ```
 
-Build the Rust server:
-
-```powershell
-cd server\rust-server
-cargo build --release --locked
-cd ..\..
-```
-
 Expected outputs:
 
 ```text
-Release\neverlose.dll
+Release\neverlose.dll          (contains the HTTP + WSS backend)
 Release\injector.exe
-server\rust-server\target\release\neverlose-server.exe
+server\rust-server\target\i686-pc-windows-msvc\release\neverlose_server.lib
 ```
 
-Place all three files in the same folder before running.
+Place `neverlose.dll` and `injector.exe` in the same folder before running.
 Run the injector and target normally under the same Windows account, without elevation.
+
+## Embedded server
+
+On injection the DLL maps its image, then calls `embedded_server::Start()`
+(`neverlose/embedded_server.cpp`), which:
+
+1. pins the DLL for the process lifetime (`GetModuleHandleExW` + `PIN`),
+2. resolves `<folder of neverlose.dll>\nl_cloud` as the storage root,
+3. calls `nl_server_start_loopback()` and waits for both listeners to bind.
+
+Once it returns `true`, the same process serves:
+
+- `http://127.0.0.1:30031` — the HTTP API the menu and `Requestor.cpp` use,
+- `wss://127.0.0.1:30030` — the WebSocket endpoint `nl.bin`'s websocketpp client reaches through the `getaddrinfo` redirect.
+
+TLS certificates are generated next to the DLL under `certs\` on first start, so
+that folder must be writable (point `TLS_CERT` / `TLS_KEY` elsewhere otherwise).
+The embedded variant has no idle timeout (`NL_IDLE_TIMEOUT_SECS=0` default), so it
+stays up while the game finishes loading. Override with `NL_IDLE_TIMEOUT_SECS=<seconds>`,
+`NL_CLOUD_PATH`, `TLS_CERT`, `TLS_KEY` if needed.
+
+Failure handling: if the backend cannot bind (port taken by the standalone
+`neverlose-server.exe`, missing `i686-pc-windows-msvc` target, storage error),
+`MainThread` logs the Rust-side reason, releases the mapped image and shows a
+message box instead of continuing into `fix_dump()`.
+
+Shutdown: `on_process_exit()` calls `embedded_server::Stop()`, which only flags the
+Rust runtime. Never wait for the runtime from `DllMain`. A host that needs to wait
+can call the exported `nl_server_wait_stopped(timeout_ms)` from a normal thread.
+
+The standalone binary still builds (`cargo run` in `server\rust-server`) and is
+useful for editing configs without the game; it binds the same ports, so do not
+run both at once.
 
 ## Official releases
 
@@ -62,7 +96,7 @@ right-click resets are saved as defaults.
 
 ## Server notes
 
-All Neverlose configs, scripts, styles, and language files are stored next to `neverlose-server.exe` in the `nl_cloud` folder.
+All Neverlose configs, scripts, styles, and language files are stored in the `nl_cloud` folder next to `neverlose.dll` (or next to `neverlose-server.exe` when the standalone backend is used).
 
 You do not need a PostgreSQL database.
 
