@@ -43,7 +43,7 @@ namespace
     constexpr uint32_t SettingsCardHash = 0x7C9A7F6A;
     constexpr uint32_t AutoSaveLabelHash = 0xD2979A80;
     constexpr unsigned char SettingsCardCtorGuard[]{
-        0x55, 0x8B, 0xEC, 0x53, 0x57, 0x56, 0x83, 0xE4, 0xF0, 0x81, 0xEC};
+        0x55, 0x89, 0xE5, 0x53, 0x57, 0x56, 0x83, 0xE4, 0xF0, 0x81, 0xEC};
     constexpr uint32_t UnlockRowHash = nl_menu::Hash("govnolose_menu_unlock");
     constexpr uint32_t ResetRowHash = nl_menu::Hash("govnolose_menu_reset");
     constexpr float ResetDuration = 0.22f;
