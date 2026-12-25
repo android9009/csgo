@@ -18,9 +18,9 @@ this repo:
 | `src/Paths.cpp` | `versions.json`, `versions\` and the published `neverlose.dll` next to `injector.exe` |
 
 Build from the repository root with `pwsh -File build.ps1`; the loader lands in
-`build\injector.exe` together with `versions.json` and `versions\<id>\`. Add
-`-PublishRoot` to refresh the repository-root release layout
-(`injector.exe` + `neverlose.dll` + `versions.json` + `SHA256SUMS`).
+`build\injector.exe` together with `versions.json`, `SHA256SUMS` and
+`versions\<id>\`. That folder is also what CI publishes, so a checkout of the
+branch gives a ready-to-run `build\injector.exe`.
 
 Portable logic (catalog parsing, hashing, store persistence) is covered by
 doctest and builds without Windows: `cmake --preset tests -S loader`.

@@ -39,25 +39,28 @@ server\rust-server\target\i686-pc-windows-msvc\release\neverlose_server.lib
 ```
 
 The injector is not part of the solution any more: it is the GUI loader in
-`loader/`, built with CMake (see below). Place `neverlose.dll` and `injector.exe`
-in the same folder before running — that is exactly the layout the repository
-root ships. Run the injector and target normally under the same Windows
-account, without elevation.
+`loader/`, built with CMake (see below). Run the injector and the target
+normally under the same Windows account, without elevation.
 
-## Published files
+## Published files (`build/`)
 
-The download layout lives in the repository root, not in a subfolder:
+The published download layout is the `build` folder of this branch, exactly as
+`build.ps1` assembles it:
 
 ```text
-injector.exe        GUI loader (built from loader/)
-neverlose.dll       the cheat DLL with the embedded server, next to the loader
-versions.json       version catalog the loader and the cloud read
-SHA256SUMS          sha256 of neverlose.dll and injector.exe
+build\injector.exe                      GUI loader
+build\versions.json                     version catalog the loader and the cloud read
+build\SHA256SUMS                        sha256 of both binaries
+build\versions\current\neverlose.dll   the cheat DLL with the embedded server
+build\versions\current\BUILD.txt       id, build time, source dll, sha256
 ```
 
-`injector.exe` and `neverlose.dll` are committed by CI with `git add -f` and are
-listed in `.gitignore`, so a local build cannot accidentally publish itself.
-A local build reproduces the same layout with `pwsh -File build.ps1 -PublishRoot`.
+Download `build\injector.exe` plus the `build\versions` folder, keep them
+together, and run `injector.exe`. `build/` is a build output and stays in
+`.gitignore`; the CI stages those five paths with `git add -f` after a green
+build, so a local `pwsh -File build.ps1` produces the same folder without
+publishing anything. Add a `-VersionId <id>` run to get another
+`build\versions\<id>\` next to the published one.
 
 ## Embedded server
 
@@ -116,32 +119,28 @@ build\versions\current\BUILD.txt      # id, label, build time, source dll, sha25
 
 Every build gets its own folder under `build\versions\`; `injector.exe` finds
 them next to itself and lists them as selectable branches in the product card.
+`build\SHA256SUMS` pins `versions\<id>\neverlose.dll` and `injector.exe`.
 
-Add `-PublishRoot` to also refresh `injector.exe`, `neverlose.dll`,
-`versions.json` and `SHA256SUMS` in the repository root, which is what the CI
-commits.
-
-If `neverlose.dll` sits directly next to `injector.exe` (the published layout)
-and its sha256 matches the catalog entry, the loader uses that copy and skips
-the download.
+If a `neverlose.dll` also sits directly next to `injector.exe` and its sha256
+matches the catalog entry, the loader uses that copy and skips the download.
 
 ### Version catalog
 
-`versions.json` (bundled in `loader/data/`, published in the repository root)
+`versions.json` (bundled in `loader/data/`, published as `build/versions.json`)
 is the only place that decides what can be downloaded:
 
 ```json
 {
   "repo": "android9009/csgo",
   "default_ref": "arena/0a43ddaf-csgo",
-  "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/versions.json",
+  "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/build/versions.json",
   "injector": { "path": "injector.exe", "sha256": "…64 hex…" },
   "versions": [
     {
       "id": "current",
       "name": "Current branch",
       "ref": "arena/0a43ddaf-csgo",
-      "path": "neverlose.dll",
+      "path": "build/versions/current/neverlose.dll",
       "sha256": "…64 hex…",
       "build_date": "2026-12-25",
       "notes": "- what changed"
@@ -191,8 +190,8 @@ overrides it for both the DLL and the loader.
 
 Official release binaries are built by GitHub Actions from the public source repository.
 
-Each GitHub release includes `SHA256SUMS` with the hashes of the CI-produced
-artifacts (`neverlose.dll` and `injector.exe`) from the repository root.
+Each GitHub release includes `build/SHA256SUMS` with the hashes of the
+CI-produced artifacts (`versions/current/neverlose.dll` and `injector.exe`).
 
 Local builds are useful for auditing, modifying, or running your own copy of the project. They are not currently guaranteed to be byte-for-byte identical to the official GitHub Actions release artifacts.
 
