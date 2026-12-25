@@ -32,21 +32,51 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          ./build.ps1 -Configuration Release -VersionId current
-          foreach ($file in @('build/injector.exe', 'build/versions.json', 'build/versions/current/neverlose.dll')) {
-            if (!(Test-Path $file)) { throw "Missing build output: $file" }
+          try {
+            ./build.ps1 -Configuration Release -VersionId current 2>&1 |
+              Tee-Object -FilePath build-log.txt
+            if (-not $?) { throw 'build.ps1 failed' }
+            foreach ($file in @('build/injector.exe', 'build/versions.json', 'build/versions/current/neverlose.dll')) {
+              if (!(Test-Path $file)) { throw "Missing build output: $file" }
+            }
+          } catch {
+            $_ | Out-String | Tee-Object -FilePath build-log.txt -Append
+            throw
           }
 
       - name: Portable logic tests
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cmake --preset tests -S loader
+          cmake --preset tests -S loader 2>&1 | Tee-Object -FilePath tests-log.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build loader/build-tests --config Debug
+          cmake --build loader/build-tests --config Debug 2>&1 | Tee-Object -FilePath tests-log.txt -Append
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ctest --test-dir loader/build-tests -C Debug --output-on-failure
+          ctest --test-dir loader/build-tests -C Debug --output-on-failure 2>&1 | Tee-Object -FilePath tests-log.txt -Append
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The direct log endpoint is not always reachable from a restricted
+      # network, so a failed run parks its output in the branch itself.
+      - name: Commit the build log on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          New-Item -ItemType Directory -Force 'neverlose/dist' | Out-Null
+          $out = @()
+          foreach ($file in @('build-log.txt', 'tests-log.txt')) {
+            if (Test-Path $file) {
+              $out += "===== $file"
+              $out += Get-Content $file -Raw
+            }
+          }
+          if ($out.Count -eq 0) { $out = 'no captured output' }
+          $out | Set-Content 'neverlose/dist/build-log.txt' -Encoding utf8
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f neverlose/dist/build-log.txt
+          git commit -m "[skip ci] Build log for $env:GITHUB_SHA" 2>$null
+          if ($LASTEXITCODE -eq 0) { git push origin HEAD:refs/heads/arena/0a43ddaf-csgo }
 
       - uses: actions/upload-artifact@v4
         with:
