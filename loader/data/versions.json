@@ -19,12 +19,12 @@
     },
     {
       "id": "embedded-server",
-      "name": "Embedded server",
+      "name": "Embedded server (archive)",
       "ref": "arena/bfca7de7-csgo",
       "path": "neverlose/dist/neverlose.dll",
       "sha256": "4320de9acd956a97a3a4e54d1bb05f3adbfa01fc8bc12ffe06b753914053941b",
       "build_date": "2026-12-21",
-      "notes": "· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl\n· four-stream download with a sha256 check\n· GOVNOLOSE menu that starts as `user`"
+      "notes": "· archived snapshot of arena/bfca7de7-csgo (2026-12-21)\n· first build with the embedded Rust backend\n· older layout: storage and logs inside <game>\\nl\n· no parallel download, old branding; use Current branch"
     }
   ]
 }
