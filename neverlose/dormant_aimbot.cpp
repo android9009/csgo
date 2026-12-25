@@ -99,6 +99,15 @@ namespace
         return false;
     }
 
+    // "Should this row be shown right now". The Bool renderer (0x41BBB170) asks
+    // the node itself through +0x24 and then eases its alpha (+0x54) towards 0
+    // while the answer is false, skipping the draw as soon as alpha reaches 0.
+    // Overriding it hides the row for good instead of fighting the animation.
+    bool __fastcall HiddenRow(nl_menu::Node*, void*)
+    {
+        return false;
+    }
+
     void HideRender(nl_menu::Node* node)
     {
         if (!IsNativeBool(node) || !node->vtable)
@@ -108,6 +117,9 @@ namespace
         {
             const auto* source = reinterpret_cast<const uintptr_t*>(node->vtable);
             std::memcpy(g_hidden_vtable, source, sizeof(g_hidden_vtable));
+            // +0x24 keeps the row out of the frame, +0x14 stays a no-draw so no
+            // render path can bring it back.
+            g_hidden_vtable[0x24 / sizeof(uintptr_t)] = reinterpret_cast<uintptr_t>(&HiddenRow);
             g_hidden_vtable[0x14 / sizeof(uintptr_t)] = reinterpret_cast<uintptr_t>(&SkipRender);
             g_hidden_vtable_ready = true;
         }
@@ -125,6 +137,7 @@ namespace
         auto* bytes = reinterpret_cast<unsigned char*>(node);
         bytes[OverrideValueOffset] = 0;
         bytes[OverrideFlagOffset] = 1;
+        // the renderer eases alpha towards the +0x24 answer, so it stays at 0
         *reinterpret_cast<float*>(bytes + AlphaOffset) = 0.0f;
         HideRender(node);
     }
