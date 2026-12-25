@@ -141,6 +141,27 @@ namespace embedded_server
             }
         }
 
+        bool utf8_from_wide(const std::wstring& wide, std::string& out, std::string& error,
+            const char* what)
+        {
+            const int length = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(),
+                static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+            if (length <= 0)
+            {
+                set_win32_error(error, what);
+                return false;
+            }
+            out.resize(static_cast<size_t>(length));
+            if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(),
+                    static_cast<int>(wide.size()), out.data(), length, nullptr, nullptr) != length)
+            {
+                set_win32_error(error, what);
+                out.clear();
+                return false;
+            }
+            return true;
+        }
+
         // <steam library>\steamapps\common\Counter-Strike Global Offensive\csgo.exe
         bool find_csgo_dir(std::wstring& game_dir, std::string& source)
         {
@@ -187,27 +208,6 @@ namespace embedded_server
                 }
             }
             return false;
-        }
-
-        bool utf8_from_wide(const std::wstring& wide, std::string& out, std::string& error,
-            const char* what)
-        {
-            const int length = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(),
-                static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
-            if (length <= 0)
-            {
-                set_win32_error(error, what);
-                return false;
-            }
-            out.resize(static_cast<size_t>(length));
-            if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(),
-                    static_cast<int>(wide.size()), out.data(), length, nullptr, nullptr) != length)
-            {
-                set_win32_error(error, what);
-                out.clear();
-                return false;
-            }
-            return true;
         }
 
         // Storage root: <CS:GO install>\nl. NL_CLOUD_PATH wins, then the game
