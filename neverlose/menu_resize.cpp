@@ -612,11 +612,36 @@ namespace
         return false;
     }
 
+    // The native button keeps the row layout and the input state; the accent
+    // fill and the centred label are painted over it in the same frame, so the
+    // button itself is blue instead of only its text.
     bool __fastcall RenderResetRow(nl_menu::Node*, void*)
     {
         __try
         {
-            if (nl_imgui::Button("Reset"))
+            constexpr const char* label = "Reset";
+            const auto available = nl_imgui::GetContentRegionAvail();
+            const nl_imgui::Vec2 size{std::max(available.x, 0.0f), nl_imgui::GetFrameHeight()};
+            const bool pressed = nl_imgui::Button("##menu_layout_reset", size);
+            const auto area = nl_ui::LastItemRect();
+            if (!nl_ui::Valid(area))
+                return false;
+
+            const auto mouse = nl_imgui::GetMousePos();
+            const bool hovered = mouse.x >= area.min.x && mouse.x <= area.max.x
+                && mouse.y >= area.min.y && mouse.y <= area.max.y;
+            const float rounding = nl_imgui::GetFrameRounding();
+            nl_ui::Fill(area, nl_ui::ActiveLink, 1.0f, rounding);
+            if (pressed)
+                nl_ui::Fill(area, nl_ui::Shadow, 0.28f, rounding);
+            else if (hovered)
+                nl_ui::Fill(area, nl_ui::Text, 0.14f, rounding);
+
+            const auto text = nl_imgui::CalcTextSize(label);
+            nl_ui::DrawText({area.min.x + (area.max.x - area.min.x - text.x) * 0.5f,
+                area.min.y + (area.max.y - area.min.y - text.y) * 0.5f},
+                label, nl_ui::Text, 1.0f);
+            if (pressed)
                 ResetMenuLayout();
         }
         __except (EXCEPTION_EXECUTE_HANDLER) { }
