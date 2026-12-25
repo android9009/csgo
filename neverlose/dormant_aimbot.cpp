@@ -19,7 +19,7 @@ extern "C"
 
 namespace
 {
-    // Aimbot > Ragebot > Main card builder; it pushes the "Dormant Aimbot" label
+    // Aimbot > Ragebot > Main card builder; it pushes the native "Dormant Aimbot" label
     // hash 0x462E0606 and creates that row (verified in nl.bin at 0x412BE61D).
     constexpr uintptr_t RagebotMainCardCtor = 0x412BE510;
     constexpr unsigned char RagebotMainCardGuard[] = {
@@ -309,7 +309,7 @@ namespace dormant_aimbot
         __try
         {
             bool value = Enabled();
-            if (nl_imgui::Checkbox("Dormant Aimbot", &value))
+            if (nl_imgui::Checkbox("dormant aimbot", &value))
                 SetEnabled(value);
         }
         __except (EXCEPTION_EXECUTE_HANDLER)

@@ -12,7 +12,8 @@ namespace nl_menu { struct Node; }
 // 0x462E0606) is turned invisible and pinned to "off" through its own override
 // bytes, so neither the menu, a bind nor a config can re-enable the native
 // behaviour. The same node keeps its keybind: every change of its stored value is
-// forwarded to the loader's own "Dormant Aimbot" row, which drives the custom
+// forwarded to the loader's own "dormant aimbot" row (lower case, so it is
+// obvious which row is ours), which drives the custom
 // implementation (neverlose/shared_esp.cpp + the dormant_aimbot Lua library).
 namespace dormant_aimbot
 {

@@ -2,7 +2,7 @@
 --
 -- Custom dormant aimbot. The cheat's own "Dormant Aimbot" checkbox is hidden and
 -- hard-disabled by the loader (neverlose/dormant_aimbot.cpp); its old keybind is
--- forwarded to the "Dormant Aimbot" row the loader adds, and this script reads
+-- forwarded to the "dormant aimbot" row the loader adds (lower case), and this script reads
 -- that state through the embedded backend.
 --
 -- The algorithm is the community dormant aimbot: keep a per-player network

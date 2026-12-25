@@ -33,11 +33,12 @@ const SHARED_ESP_HEADER: &str = "\
 ";
 
 const DORMANT_AIMBOT_HEADER: &str = "\
--- Dormant Aimbot
+-- dormant aimbot
 -- Installed automatically by the loader - remove it to get rid of the feature.
--- Custom dormant aimbot: the cheat's own dormant aimbot checkbox is hidden and
--- pinned to off by the loader, its old keybind is forwarded to the
--- \"Dormant Aimbot\" row in Aimbot > Ragebot > Main, and this script only aims
+-- Custom dormant aimbot; the menu row is spelled in lower case so it is easy
+-- to tell it apart from the cheat's own entry. The native checkbox is hidden
+-- and pinned to off, its old keybind is forwarded to the lower-case
+-- \"dormant aimbot\" row in Aimbot > Ragebot > Main, and this script only aims
 -- while that row is checked (state comes from the embedded backend).
 ";
 
