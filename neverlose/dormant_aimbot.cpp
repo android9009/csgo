@@ -6,7 +6,6 @@
 #include <cstring>
 
 #include "HookFn.h"
-#include "nl_controls.h"
 #include "nl_imgui.h"
 #include "nl_menu.h"
 
@@ -33,14 +32,9 @@ namespace
     constexpr size_t StoredValueOffset = 0xBC;
     constexpr size_t OverrideValueOffset = 0xBD;
     constexpr size_t OverrideFlagOffset = 0xBE;
-    constexpr size_t AlphaOffset = 0x54;
-
-    // Copy of the Bool vtable with the render slot (+0x14, the same slot the
-    // loader's own callback rows replace) pointing at SkipRender.
-    uintptr_t g_hidden_vtable[64];
-    bool g_hidden_vtable_ready = false;
 
     nl_menu::Node* g_native_node = nullptr;
+    nl_menu::Node* g_card = nullptr;      // card the native row lives in
     nl_menu::Node* g_own_row = nullptr;
     bool g_row_ready = false;
     bool g_have_baseline = false;
@@ -84,78 +78,50 @@ namespace
         return Search::Run(root, dormant_aimbot::NativeLabelHash, 0, budget);
     }
 
-    bool IsNativeBool(nl_menu::Node* node)
+    // The row is identified by its label hash only: the cheat swaps derived
+    // vtables after construction, so comparing vtable pointers is unreliable.
+    bool IsNativeRow(nl_menu::Node* node)
     {
-        if (!node || !node->vtable)
-            return false;
-        return node->vtable == nl_controls::BoolVtable
-            || (g_hidden_vtable_ready && node->vtable == reinterpret_cast<uintptr_t>(g_hidden_vtable));
+        return node && node->hash == dormant_aimbot::NativeLabelHash;
     }
 
-    // Renders nothing; the node keeps living in the tree so its keybind and the
-    // configuration entry keep working.
-    bool __fastcall SkipRender(nl_menu::Node*, void*)
+    // The cheat's own dormant aimbot stays impossible to switch on: the value
+    // override (+BD / +BE) is pinned to "off" while the stored value (+BC) is
+    // left alone so the user's old keybind keeps flipping it and we can see it.
+    void PinNative(nl_menu::Node* node)
     {
-        return false;
-    }
-
-    // "Should this row be shown right now". The Bool renderer (0x41BBB170) asks
-    // the node itself through +0x24 and then eases its alpha (+0x54) towards 0
-    // while the answer is false, skipping the draw as soon as alpha reaches 0.
-    // Overriding it hides the row for good instead of fighting the animation.
-    bool __fastcall HiddenRow(nl_menu::Node*, void*)
-    {
-        return false;
-    }
-
-    void HideRender(nl_menu::Node* node)
-    {
-        if (!IsNativeBool(node) || !node->vtable)
+        if (!IsNativeRow(node))
             return;
-
-        if (!g_hidden_vtable_ready)
-        {
-            const auto* source = reinterpret_cast<const uintptr_t*>(node->vtable);
-            std::memcpy(g_hidden_vtable, source, sizeof(g_hidden_vtable));
-            // +0x24 keeps the row out of the frame, +0x14 stays a no-draw so no
-            // render path can bring it back.
-            g_hidden_vtable[0x24 / sizeof(uintptr_t)] = reinterpret_cast<uintptr_t>(&HiddenRow);
-            g_hidden_vtable[0x14 / sizeof(uintptr_t)] = reinterpret_cast<uintptr_t>(&SkipRender);
-            g_hidden_vtable_ready = true;
-        }
-
-        if (node->vtable != reinterpret_cast<uintptr_t>(g_hidden_vtable))
-            node->vtable = reinterpret_cast<uintptr_t>(g_hidden_vtable);
-    }
-
-    // Keeps the native row invisible and pinned to "off" through its own override.
-    void Neutralize(nl_menu::Node* node)
-    {
-        if (!IsNativeBool(node))
-            return;
-
         auto* bytes = reinterpret_cast<unsigned char*>(node);
         bytes[OverrideValueOffset] = 0;
         bytes[OverrideFlagOffset] = 1;
-        // the renderer eases alpha towards the +0x24 answer, so it stays at 0
-        *reinterpret_cast<float*>(bytes + AlphaOffset) = 0.0f;
-        HideRender(node);
     }
 
-    void EnsureOwnRow(nl_menu::Node* native)
+    // Moves the native row out of its card so nothing draws it again. The object
+    // itself stays alive, so its stored value is still readable for the bind.
+    void DetachNative(nl_menu::Node* node)
     {
-        if (g_row_ready || !native)
+        if (!node)
             return;
+        if (nl_menu::Node* parent = node->parent)
+        {
+            if (nl_menu::Contains(parent, node))
+                nl_menu::RemoveChild(parent, node);
+        }
+    }
 
-        nl_menu::Node* parent = native->parent;
-        if (!parent)
+    // Our row goes into the same card the native one was built in (the Ragebot
+    // "Enabled" gear), so it sits exactly where the old checkbox used to.
+    void EnsureOwnRow(nl_menu::Node* card)
+    {
+        if (!card)
             return;
-
-        if (!g_own_row)
-            g_own_row = nl_menu::CreateCallbackRow(parent, dormant_aimbot::SettingsRowHash,
-                dormant_aimbot::RenderRow);
-        if (g_own_row)
-            g_row_ready = true;
+        if (g_own_row && nl_menu::Contains(card, g_own_row))
+            return;
+        g_row_ready = false;
+        g_own_row = nl_menu::CreateCallbackRow(card, dormant_aimbot::SettingsRowHash,
+            dormant_aimbot::RenderRow);
+        g_row_ready = g_own_row != nullptr;
     }
 
     void PrepareCard(nl_menu::Node* card)
@@ -170,8 +136,13 @@ namespace
             return;
 
         g_native_node = native;
-        Neutralize(native);
-        EnsureOwnRow(native);
+        g_card = card;
+        PinNative(native);
+
+        // our row has to live where the native one lived: the Ragebot "Enabled"
+        // gear card, right below everything else
+        EnsureOwnRow(card);
+        DetachNative(native);
     }
 
     using CardCtorFn = void* (__fastcall*)(void*, void*);
@@ -211,7 +182,7 @@ namespace
     // ---------------------------------------------------------- bind forward
     void ForwardBind()
     {
-        if (!IsNativeBool(g_native_node))
+        if (!IsNativeRow(g_native_node))
             return;
 
         auto* bytes = reinterpret_cast<unsigned char*>(g_native_node);
@@ -221,7 +192,7 @@ namespace
         {
             g_have_baseline = true;
             g_baseline_stored = stored;
-            // whatever the user had before (bind or config) becomes our state
+            // migrate: someone who had the old checkbox on gets ours on
             if (stored)
                 dormant_aimbot::SetEnabled(true);
         }
@@ -231,11 +202,11 @@ namespace
             dormant_aimbot::SetEnabled(stored != 0);
         }
 
-        // a bind may also drive the override slot; treat any "on" value as a press
+        // a hold-style bind drives the override slot instead
         if (bytes[OverrideValueOffset] != 0)
             dormant_aimbot::SetEnabled(true);
 
-        Neutralize(g_native_node);
+        PinNative(g_native_node);
     }
 
     DWORD __stdcall Worker(void*)
@@ -335,17 +306,19 @@ namespace dormant_aimbot
     {
         __try
         {
-            if (!IsNativeBool(g_native_node))
+            if (!IsNativeRow(g_native_node))
             {
                 if (auto* native = FindNativeRow(nl_menu::SidebarRoot()))
                     g_native_node = native;
             }
 
-            if (IsNativeBool(g_native_node))
+            if (IsNativeRow(g_native_node))
             {
                 ForwardBind();
-                EnsureOwnRow(g_native_node);
+                PinNative(g_native_node);
             }
+            EnsureOwnRow(g_card);
+            DetachNative(g_native_node);
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
