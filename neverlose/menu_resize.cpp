@@ -2,6 +2,7 @@
 #include <Windows.h>
 
 #include "internal_fixes.h"
+#include "nl_menu.h"
 #include "nl_ui.h"
 
 #include <algorithm>
@@ -29,6 +30,18 @@ namespace
     constexpr int FlattenChildren = 1 << 11;
     constexpr int NoNavFocus = 1 << 18;
     constexpr float CompactSidebarWidth = 128.0f;
+    // Locked layout: the menu opens at this logical size, measured from the
+    // user's screenshot (780 x 583 px at 100% menu scale), and only resizes
+    // while "Unlock menu layout" is on.
+    constexpr float DefaultMenuWidth = 780.0f;
+    constexpr float DefaultMenuHeight = 583.0f;
+    // Native row of Interface / About & Settings / "Settings". The card that
+    // owns it (Animation Speed, Auto Save, ESP Scale, Language, Menu Scale,
+    // Style) is the only anchor that both exists before the gear is opened and
+    // is guaranteed to render child rows.
+    constexpr uint32_t SettingsRowHash = nl_menu::Hash("settings_main_menu_scale");
+    constexpr uint32_t UnlockRowHash = nl_menu::Hash("govnolose_menu_unlock");
+    constexpr uint32_t ResetRowHash = nl_menu::Hash("govnolose_menu_reset");
     constexpr float ResetDuration = 0.22f;
     constexpr double MaxLayoutDimension = 65536.0;
     constexpr uintptr_t FindJsonKeyAddress = 0x41301510;
@@ -50,6 +63,7 @@ namespace
     {
         Vec2 menu{};
         float sidebar = 0.0f;
+        bool unlocked = false;
     };
 
     SRWLOCK g_layout_lock = SRWLOCK_INIT;
@@ -60,6 +74,19 @@ namespace
     float LayoutDimension(double value)
     {
         return value > 0.0 && value <= MaxLayoutDimension ? static_cast<float>(value) : 0.0f;
+    }
+
+    Vec2 DefaultMenuSize()
+    {
+        return {DefaultMenuWidth, DefaultMenuHeight};
+    }
+
+    bool LayoutUnlocked()
+    {
+        AcquireSRWLockShared(&g_layout_lock);
+        const bool unlocked = g_layout.unlocked;
+        ReleaseSRWLockShared(&g_layout_lock);
+        return unlocked;
     }
 
     LayoutSizes LayoutSnapshot()
@@ -88,6 +115,27 @@ namespace
         g_layout_dirty |= g_layout.sidebar != width;
         g_layout.sidebar = width;
         ReleaseSRWLockExclusive(&g_layout_lock);
+    }
+
+    void SetLayoutUnlocked(bool unlocked)
+    {
+        AcquireSRWLockExclusive(&g_layout_lock);
+        g_layout_dirty |= g_layout.unlocked != unlocked;
+        g_layout.unlocked = unlocked;
+        ReleaseSRWLockExclusive(&g_layout_lock);
+    }
+
+    void KickMenuResetAnimation();
+
+    // Clears both overrides, so the menu animates back to its default size.
+    void ResetMenuLayout()
+    {
+        AcquireSRWLockExclusive(&g_layout_lock);
+        g_layout_dirty |= PositiveSize(g_layout.menu) || g_layout.sidebar > 0.0f;
+        g_layout.menu = {};
+        g_layout.sidebar = 0.0f;
+        ReleaseSRWLockExclusive(&g_layout_lock);
+        KickMenuResetAnimation();
     }
 
     enum class JsonType : uint8_t { Null, Object, Array, Integer = 5, Unsigned, Float };
@@ -148,11 +196,17 @@ namespace
             return {};
 
         const auto& array = *static_cast<const NativeJsonArray*>(field.data.pointer);
-        if (!array.first || array.last - array.first != 3)
+        if (!array.first || array.last - array.first < 3 || array.last - array.first > 4)
             return {};
 
-        const Vec2 menu{ReadLayoutDimension(array.first[0]), ReadLayoutDimension(array.first[1])};
-        return {PositiveSize(menu) ? menu : Vec2{}, ReadLayoutDimension(array.first[2])};
+        // A three-value layout predates the locked menu, so its stored size is
+        // dropped and the menu opens at the default size; the sidebar width is
+        // still the user's own.
+        const bool legacy = array.last - array.first == 3;
+        const Vec2 menu = legacy ? Vec2{}
+            : Vec2{ReadLayoutDimension(array.first[0]), ReadLayoutDimension(array.first[1])};
+        const bool unlocked = !legacy && ReadLayoutDimension(array.first[3]) >= 0.5f;
+        return {PositiveSize(menu) ? menu : Vec2{}, ReadLayoutDimension(array.first[2]), unlocked};
     }
 
     void __cdecl LoadType7Layout(const NativeJson* root)
@@ -191,14 +245,17 @@ namespace
                 *field = {};
             }
 
+            constexpr size_t ValueCount = 4;
             using IndexArray = NativeJson*(__thiscall*)(NativeJson*, size_t);
-            auto* values = reinterpret_cast<IndexArray>(IndexJsonArrayAddress)(field, 2) - 2;
+            auto* values = reinterpret_cast<IndexArray>(IndexJsonArrayAddress)(field, ValueCount - 1)
+                - (ValueCount - 1);
             AcquireSRWLockExclusive(&g_layout_lock);
             const auto layout = g_layout;
             g_layout_dirty = false;
             ReleaseSRWLockExclusive(&g_layout_lock);
 
-            const std::array sizes{layout.menu.x, layout.menu.y, layout.sidebar};
+            const std::array sizes{layout.menu.x, layout.menu.y, layout.sidebar,
+                layout.unlocked ? 1.0f : 0.0f};
             for (size_t index = 0; index < sizes.size(); ++index)
             {
                 values[index].type = JsonType::Float;
@@ -350,6 +407,19 @@ namespace
         float divider_x = 0.0f;
     } g_resize;
 
+    void KickMenuResetAnimation()
+    {
+        const float scale = nl_imgui::GetUIScale();
+        const auto& menu = g_resize.visible_menu;
+        if (!std::isfinite(scale) || scale <= 0.0f || !nl_ui::Valid(menu))
+            return;
+        const Vec2 current{menu.max.x - menu.min.x, menu.max.y - menu.min.y};
+        if (!PositiveSize(current))
+            return;
+        g_resize.menu_reset.start_size = {current.x / scale, current.y / scale};
+        g_resize.menu_reset.elapsed = 0.0f;
+    }
+
     void __cdecl SetMenuSize(const Vec2* native_size, int condition)
     {
         using Setter = void(__cdecl*)(const Vec2*, int);
@@ -374,13 +444,24 @@ namespace
             reinterpret_cast<uintptr_t>(nl_imgui::GetStyle()) + WindowMinSizeOffset);
         g_resize.minimum_menu_size = {native_size->x * 0.82f,
             std::max(240.0f * scale, main_window_style_minimum.y)};
+        const auto display = DisplaySize();
+        const auto minimum = g_resize.minimum_menu_size;
+        // The menu is locked to this size while the layout is not unlocked.
+        const auto clamp_size = [&](const Vec2& logical) {
+            return Vec2{Fit(logical.x * scale, minimum.x, display.x),
+                Fit(logical.y * scale, minimum.y, display.y)};
+        };
+
         const auto menu_size = LayoutSnapshot().menu;
         auto& reset = g_resize.menu_reset;
         if (PositiveSize(menu_size))
             reset.Finish();
         else if (!reset.Active())
         {
-            set_size(native_size, condition);
+            const auto locked = clamp_size(DefaultMenuSize());
+            if (locked.x < main_window_style_minimum.x)
+                main_window_style_minimum.x = locked.x;
+            set_size(&locked, condition);
             return;
         }
 
@@ -388,20 +469,19 @@ namespace
         if (reset.Active())
         {
             const float blend = reset.Advance(FrameDeltaTime());
+            const auto locked = clamp_size(DefaultMenuSize());
             if (!reset.Active())
             {
-                set_size(native_size, condition);
+                if (locked.x < main_window_style_minimum.x)
+                    main_window_style_minimum.x = locked.x;
+                set_size(&locked, condition);
                 return;
             }
-            size = {std::lerp(reset.start_size.x * scale, native_size->x, blend),
-                std::lerp(reset.start_size.y * scale, native_size->y, blend)};
+            size = {std::lerp(reset.start_size.x * scale, locked.x, blend),
+                std::lerp(reset.start_size.y * scale, locked.y, blend)};
         }
         else
-        {
-            const auto display = DisplaySize();
-            const auto minimum = g_resize.minimum_menu_size;
-            size = {Fit(menu_size.x * scale, minimum.x, display.x), Fit(menu_size.y * scale, minimum.y, display.y)};
-        }
+            size = clamp_size(menu_size);
         if (size.x < main_window_style_minimum.x)
             main_window_style_minimum.x = size.x;
         set_size(&size, condition);
@@ -426,8 +506,14 @@ namespace
         const Vec2 current_size{menu.max.x - menu.min.x, menu.max.y - menu.min.y};
         const auto layout = LayoutSnapshot();
         auto& menu_reset = g_resize.menu_reset;
+        // Locked layout: no grip is drawn and no drag can resize the menu.
+        const bool unlocked = layout.unlocked;
         const auto corner = CornerBounds(visible, scale);
-        const auto corner_action = g_resize.corner.Update("##menu_resize_corner", corner, mouse, current_size);
+        const auto corner_action = unlocked
+            ? g_resize.corner.Update("##menu_resize_corner", corner, mouse, current_size)
+            : GripAction::None;
+        if (!unlocked)
+            g_resize.corner.highlight = 0.0f;
         const Vec2 logical_size{current_size.x / scale, current_size.y / scale};
         const bool menu_reanchored = menu_reset.ReanchorForInput(corner_action, g_resize.corner.dragging,
             PositiveSize(layout.menu), logical_size);
@@ -456,7 +542,11 @@ namespace
 
         const float rounded_width = std::round(width);
         const auto divider = DividerBounds(visible, sidebar_left + rounded_width, scale);
-        const auto divider_action = g_resize.divider.Update("##menu_resize_sidebar", divider, mouse, {rounded_width, 0.0f});
+        const auto divider_action = unlocked
+            ? g_resize.divider.Update("##menu_resize_sidebar", divider, mouse, {rounded_width, 0.0f})
+            : GripAction::None;
+        if (!unlocked)
+            g_resize.divider.highlight = 0.0f;
         const float logical_width = rounded_width / scale;
         const bool sidebar_reanchored = sidebar_reset.ReanchorForInput(divider_action, g_resize.divider.dragging,
             layout.sidebar > 0.0f, {logical_width, 0.0f});
@@ -477,6 +567,8 @@ namespace
 
     void DrawResizeGrips()
     {
+        if (!LayoutUnlocked())
+            return;
         const auto& menu = g_resize.visible_menu;
         const float scale = nl_imgui::GetUIScale();
         if (!nl_ui::CanDraw() || !nl_ui::Valid(menu) || menu.max.x - menu.min.x < 24.0f * scale
@@ -504,8 +596,98 @@ namespace
         reinterpret_cast<nl_imgui::VoidFn>(PopClipRectAddress)();
     }
 
+    // The native card only exposes the stock rows. "Unlock menu layout" and
+    // "Reset" are callback rows appended to it.
+    nl_menu::Node* g_layout_card = nullptr;
+    bool g_layout_rows = false;
+    int g_layout_row_attempts = 0;
+
+    nl_menu::Node* FindNodeByHash(nl_menu::Node* node, uint32_t hash, int depth)
+    {
+        if (!node || depth > 6)
+            return nullptr;
+        const size_t count = nl_menu::ChildCount(node);
+        for (size_t index = 0; index < count; ++index)
+        {
+            auto* child = node->children_begin[index];
+            if (!child)
+                continue;
+            if (child->hash == hash)
+                return child;
+            if (auto* found = FindNodeByHash(child, hash, depth + 1))
+                return found;
+        }
+        return nullptr;
+    }
+
+    bool __fastcall RenderUnlockRow(nl_menu::Node*, void*)
+    {
+        __try
+        {
+            bool unlocked = LayoutUnlocked();
+            if (nl_imgui::Checkbox("Unlock menu layout", &unlocked))
+                SetLayoutUnlocked(unlocked);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { }
+        return false;
+    }
+
+    bool __fastcall RenderResetRow(nl_menu::Node*, void*)
+    {
+        __try
+        {
+            if (nl_imgui::Button("Reset"))
+                ResetMenuLayout();
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { }
+        return false;
+    }
+
+    nl_menu::Node* ResolveLayoutCard()
+    {
+        // A loaded config rebuilds the page, so the cached card is revalidated.
+        if (g_layout_card)
+        {
+            if (nl_menu::Contains(g_layout_card->parent, g_layout_card))
+                return g_layout_card;
+            g_layout_card = nullptr;
+            g_layout_rows = false;
+        }
+        auto* root = nl_menu::SidebarRoot();
+        if (!root)
+            return nullptr;
+        auto* row = FindNodeByHash(root, SettingsRowHash, 0);
+        if (!row || !row->parent || !nl_menu::ChildCount(row->parent))
+            return nullptr;
+        g_layout_card = row->parent;
+        return g_layout_card;
+    }
+
+    // Re-checked periodically: the settings page may only be built once the
+    // gear is opened, so there is no attempt cap.
+    void EnsureLayoutRows()
+    {
+        if (++g_layout_row_attempts % 20 != 0)
+            return;
+        __try
+        {
+            auto* card = ResolveLayoutCard();
+            if (!card || g_layout_rows)
+                return;
+            auto* unlock = nl_menu::CreateCallbackRow(card, UnlockRowHash, RenderUnlockRow);
+            auto* reset = nl_menu::CreateCallbackRow(card, ResetRowHash, RenderResetRow);
+            g_layout_rows = unlock && reset;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            g_layout_card = nullptr;
+            g_layout_rows = false;
+        }
+    }
+
     void __cdecl EndMenuContent()
     {
+        EnsureLayoutRows();
         DrawResizeGrips();
         reinterpret_cast<nl_imgui::EndChildFn>(nl_imgui::ADDR_END_CHILD)();
     }
