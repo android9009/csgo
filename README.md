@@ -181,7 +181,7 @@ is the only place that decides what can be downloaded:
       "path": "build/versions/current/neverlose.dll",
       "sha256": "…64 hex…",
       "build_date": "2026-12-25",
-      "notes": "- what changed"
+      "notes": "· what changed\n· something else"
     }
   ]
 }
@@ -192,10 +192,13 @@ is the only place that decides what can be downloaded:
 - `ref` + `path` build the download URL
   `https://github.com/<repo>/raw/<ref>/<path>`. Missing either one marks the
   entry local-only; it still shows up if `versions\<id>\neverlose.dll` exists.
-- `sha256` is optional. With it, a mismatch deletes the file and fails the
-  launch; without it, the loader says the build is unverified instead of
-  pretending otherwise.
-- `notes` are shown in the changelog area of the product card.
+- `sha256` is optional. With it, a file that does not match is ignored (never
+  used for the launch); a copy fetched by this run is deleted on a mismatch, and
+  an outdated build in the temp cache is replaced by the published one. Files
+  the user placed himself are left untouched.
+- `notes` is the changelog: one bullet per line (`tools/update_manifest.py`
+  writes `·` bullets). The product card renders each line as a dot plus text
+  with a hanging indent.
 - the top-level `injector` block records the published `injector.exe` and its
   hash; the loader ignores it for now, it exists so a self-update can verify
   what it fetched.
@@ -209,13 +212,13 @@ The loader reads the bundled `versions.json` first, then merges a remote refresh
    else `neverlose.dll` shipped next to `injector.exe` or in `versions\<id>\`
    when its hash matches the entry, else download from the catalog URL (progress
    shown in the panel),
-2. verify `sha256` when the manifest publishes one (only a file this run
-   downloaded is deleted on mismatch; a hand-placed DLL stays),
+2. verify `sha256` when the manifest publishes one (a copy this run downloaded is
+   deleted on mismatch; anything the user placed himself stays),
 3. locate CS:GO (registry → `libraryfolders.vdf` → `steamapps\common` scan →
    `NL_GAME_DIR` override),
 4. write `%TEMP%\nl\cloud\loader.txt` with version/ref/url/target, so the
-   folder records what was loaded and from where; a leftover `<CS:GO>\nl` from
-   older builds is deleted first (at startup and again before launching),
+   folder records what was loaded and from where (the `nl` folder inside the
+   game directory is never touched),
 5. start `csgo.exe -steam -insecure` with `NL_CLOUD_PATH=%TEMP%\nl\cloud` in
    the inherited environment, so the DLL keeps its storage in temp,
 6. copy the dll into `%TEMP%\nl\stage\` and inject `LoadLibraryW` from there

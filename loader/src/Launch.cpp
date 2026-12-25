@@ -157,57 +157,67 @@ void Run(Job job) {
 
     SetStatus(Stage::Prepare, 0.04f, "Preparing " + entry.Label());
 
-    std::filesystem::path localDll = entry.localDll;
-    if (localDll.empty()) localDll = job.versionsDir / entry.id / "neverlose.dll";
+    // Resolution order, best first: the path the catalog scanned, the temp
+    // cache, then builds shipped with the loader. A candidate is only used when
+    // its hash matches the published one, so a leftover file can never reach the
+    // game; files that do not match are left where they are.
+    const std::filesystem::path cacheDll = job.versionsDir / entry.id / "neverlose.dll";
+    const std::filesystem::path root = LoaderRoot();
+    const std::array<std::filesystem::path, 5> candidates{
+        entry.localDll,
+        cacheDll,
+        root / "neverlose.dll",
+        root / "versions" / entry.id / "neverlose.dll",
+        root / "versions" / "current" / "neverlose.dll",
+    };
 
-    std::error_code ec;
-    bool haveLocal = std::filesystem::is_regular_file(localDll, ec) && !ec;
-    bool downloadedNow = false;
-
-    // Builds shipped with the loader (the published layout puts the dll in
-    // versions\<id>\ or next to injector.exe) are reused instead of fetching
-    // the same 60+ MB again, but only when the hash proves it is that build.
-    if (!haveLocal) {
-        const std::filesystem::path root = LoaderRoot();
-        const std::array<std::filesystem::path, 3> shipped{
-            root / "neverlose.dll",
-            root / "versions" / entry.id / "neverlose.dll",
-            root / "versions" / "current" / "neverlose.dll",
-        };
-        for (const std::filesystem::path& candidate : shipped) {
-            std::error_code candidateEc;
-            if (!std::filesystem::is_regular_file(candidate, candidateEc) || candidateEc) continue;
-            if (entry.sha256.empty()) {
-                localDll = candidate;
-                haveLocal = true;
-                Log("Using the unverified dll shipped with the loader: {}", localDll.string());
-                break;
-            }
-            std::array<std::uint8_t, 32> digest{};
-            std::string hashError;
-            if (HashFile(candidate, digest, hashError) &&
-                crypto::MatchesHex(digest, entry.sha256)) {
-                localDll = candidate;
-                haveLocal = true;
-                Log("Using the dll shipped with the loader: {}", localDll.string());
-                break;
-            }
+    std::filesystem::path localDll;
+    for (const std::filesystem::path& candidate : candidates) {
+        if (candidate.empty()) continue;
+        std::error_code candidateEc;
+        if (!std::filesystem::is_regular_file(candidate, candidateEc) || candidateEc) continue;
+        if (entry.sha256.empty()) {
+            localDll = candidate;
+            Log("Using the unverified dll at {}", localDll.string());
+            break;
         }
+        std::array<std::uint8_t, 32> digest{};
+        std::string hashError;
+        if (!HashFile(candidate, digest, hashError)) continue;
+        if (!crypto::MatchesHex(digest, entry.sha256)) {
+            Log("Ignoring {}: it is not the published build, the file stays untouched",
+                candidate.string());
+            continue;
+        }
+        localDll = candidate;
+        Log("Using the dll at {}", localDll.string());
+        break;
     }
 
-    if (!haveLocal) {
+    std::error_code ec;
+    bool downloadedNow = false;
+
+    if (localDll.empty()) {
         if (job.url.empty()) {
             Fail("no published build for " + entry.id,
-                 "versions.json does not give a ref/path for '" + entry.id +
-                     "', and " + localDll.string() +
-                     " does not exist. Publish it or drop the DLL there manually.");
+                 "versions.json does not give a ref/path for '" + entry.id + "', and " +
+                     cacheDll.string() + " does not exist. Publish it or drop the DLL there.");
             return;
         }
 
+        // An outdated build in the temp cache is replaced by the published one;
+        // copies the user placed himself are never deleted, only ignored above.
+        std::error_code staleEc;
+        if (!entry.sha256.empty() && std::filesystem::exists(cacheDll, staleEc)) {
+            Log("Replacing the cached build at {}", cacheDll.string());
+            std::filesystem::remove(cacheDll, staleEc);
+        }
+        localDll = cacheDll;
+
         g_progress->received.store(0, std::memory_order_relaxed);
         g_progress->total.store(0, std::memory_order_relaxed);
-        // The source URL lives in the log; the panel shows progress, speed and
-        // ETA only, so a slow line does not look like a stuck loader.
+        // The source URL lives in the log; the panel shows progress only, so a
+        // slow line does not look like a stuck loader.
         Log("Downloading {} from {}", entry.id, net::Narrow(job.url));
         SetStatus(Stage::Download, 0.10f, "Downloading " + entry.Label());
 
@@ -231,16 +241,13 @@ void Run(Job job) {
             return;
         }
         if (!crypto::MatchesHex(digest, entry.sha256)) {
-            // A corrupted or swapped file must not reach the game. Only the copy
-            // this run fetched is deleted: a file the user placed themselves
-            // (versions\<id>\ or next to injector.exe) stays where it is.
-            const std::string outcome =
-                downloadedNow
-                    ? " The file was deleted; the next attempt downloads it again."
-                    : " The file was left in place; delete it to force a fresh download.";
+            // A corrupted or swapped file must not reach the game. A copy fetched
+            // by this run is removed so the next attempt downloads it again.
             if (downloadedNow) std::filesystem::remove(localDll, ec);
             Fail("hash mismatch for " + entry.Label(),
-                 "expected " + entry.sha256 + ", got " + crypto::ToHex(digest) + "." + outcome);
+                 "expected " + entry.sha256 + ", got " + crypto::ToHex(digest) +
+                     (downloadedNow ? ". The file was deleted; retry to download it again."
+                                    : ". The file was left in place."));
             return;
         }
         Log("Verified sha256 for {}", entry.id);
@@ -269,7 +276,6 @@ void Run(Job job) {
 
     unsigned long pid = game::FindProcessId(L"csgo.exe");
     if (pid == 0) {
-        game::RemoveGameCloudDir(install);
         SetStatus(Stage::StartGame, 0.70f, "Starting csgo.exe");
         const game::LaunchResult launched = game::LaunchCsgo(install);
         if (!launched.ok) {

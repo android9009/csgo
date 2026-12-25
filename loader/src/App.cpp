@@ -2,7 +2,6 @@
 #include "AppWindow.h"
 #include "Catalog.h"
 #include "Embedded.h"
-#include "Game.h"
 #include "Launch.h"
 #include "Net.h"
 #include "Paths.h"
@@ -11,7 +10,6 @@
 #include "Log.h"
 
 #include <string_view>
-#include <thread>
 
 #include "imgui_impl_win32.h"
 #include "ui/Anim.h"
@@ -123,14 +121,6 @@ bool App::Init(HINSTANCE inst) {
     else
         Log("Catalog has no manifest_url; skipping remote refresh");
 
-    // Sweep the nl folder older builds left inside the game directory. Runs off
-    // the UI thread: finding the install walks the Steam libraries.
-    std::thread([] {
-        const game::Install install = game::FindCsgo();
-        if (!install.Valid()) return;
-        if (game::FindProcessId(L"csgo.exe") != 0) return;
-        game::RemoveGameCloudDir(install);
-    }).detach();
 
     a.frame.InitClock();
     return true;

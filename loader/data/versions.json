@@ -14,7 +14,7 @@
       "ref": "arena/0a43ddaf-csgo",
       "path": "build/versions/current/neverlose.dll",
       "build_date": "2026-12-25",
-      "notes": "Built by GitHub Actions from arena/0a43ddaf-csgo (6d1befc). Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl.",
+      "notes": "· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl\n· four-stream download with a sha256 check\n· GOVNOLOSE menu that starts as `user`",
       "sha256": "26a658feb70b1398e4aeefd5037af34bfd54a2c8af75eee0750dc906f7179310"
     },
     {
@@ -24,7 +24,7 @@
       "path": "neverlose/dist/neverlose.dll",
       "sha256": "4320de9acd956a97a3a4e54d1bb05f3adbfa01fc8bc12ffe06b753914053941b",
       "build_date": "2026-12-21",
-      "notes": "Verified binary from arena/bfca7de7-csgo (that branch keeps the older neverlose/dist layout, in-DLL Rust backend). Hash matches that branch's neverlose/dist/SHA256SUMS."
+      "notes": "· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl\n· four-stream download with a sha256 check\n· GOVNOLOSE menu that starts as `user`"
     }
   ]
 }

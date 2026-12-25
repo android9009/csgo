@@ -170,20 +170,6 @@ std::filesystem::path CloudDir(const Install& install) {
     return nl::CloudDirPath();
 }
 
-void RemoveGameCloudDir(const Install& install) {
-    if (!install.Valid()) return;
-    const std::filesystem::path legacy = install.dir / L"nl";
-    std::error_code ec;
-    if (!std::filesystem::exists(legacy, ec)) return;
-    const std::uintmax_t removed = std::filesystem::remove_all(legacy, ec);
-    if (ec)
-        Log("Could not fully remove the old game cloud folder {}: {}", legacy.string(),
-            ec.message());
-    else
-        Log("Removed the old game cloud folder {} ({} entries); storage now lives in temp",
-            legacy.string(), removed);
-}
-
 void RemoveWhenProcessExits(unsigned long pid, std::filesystem::path staged) {
     if (staged.empty()) return;
 #ifdef _WIN32

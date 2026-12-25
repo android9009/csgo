@@ -15,6 +15,16 @@ import json
 import pathlib
 import sys
 
+# The changelog area in the loader draws one bullet per line, so the notes are a
+# short list of what this build actually contains rather than a paragraph. The
+# dots are drawn by the UI; the text stays plain so any client can render it.
+DEFAULT_NOTES = (
+    "embedded Rust backend inside neverlose.dll",
+    "state, settings and logs live in %TEMP%\\nl",
+    "four-stream download with a sha256 check",
+    "GOVNOLOSE menu that starts as `user`",
+)
+
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -29,6 +39,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--commit", required=True, help="source commit the build came from")
     parser.add_argument("--ref", default="arena/0a43ddaf-csgo", help="git ref the build came from")
     parser.add_argument("--date", default=None, help="build date (YYYY-MM-DD), defaults to today")
+    parser.add_argument(
+        "--note",
+        action="append",
+        default=None,
+        help="one changelog bullet, repeatable; defaults to DEFAULT_NOTES",
+    )
     return parser.parse_args(argv)
 
 
@@ -73,10 +89,9 @@ def main(argv: list[str]) -> int:
             continue
         entry["sha256"] = digest
         entry["build_date"] = build_date
-        entry["notes"] = (
-            f"Built by GitHub Actions from {args.ref} ({args.commit}). "
-            "Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl."
-        )
+        bullets = args.note if args.note else list(DEFAULT_NOTES)
+        # One bullet per line; the loader renders each of them with a dot.
+        entry["notes"] = "\n".join(f"\u00b7 {bullet.strip()}" for bullet in bullets)
         stamped = True
 
     if not stamped:

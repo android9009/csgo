@@ -12,9 +12,13 @@
 #include <cstdint>
 #include <ctime>
 #include <sstream>
+#include <string>
+#include <vector>
 
 namespace nl::ui {
 namespace {
+
+void DrawChangelogLines(Theme& theme, const std::vector<std::string>& lines, float alpha);
 
 void DrawGitBranchIcon(ImDrawList* drawList, ImVec2 center, float size, ImU32 color) {
     const float radius = size * 0.13f;
@@ -244,8 +248,7 @@ void DrawMetaColumns(Theme& theme, UiState& ui, const ImVec2& windowPos, float m
         ImGui::PopStyleColor();
         ImGui::PushStyleColor(ImGuiCol_Text,
                               ImVec4(theme.textDim.x, theme.textDim.y, theme.textDim.z, fadeA));
-        for (const auto& line : block.lines)
-            ImGui::TextUnformatted(line.c_str());
+        DrawChangelogLines(theme, block.lines, fadeA);
         ImGui::PopStyleColor();
     }
     ImGui::PopTextWrapPos();
@@ -299,6 +302,40 @@ void DrawFooterLinks(Theme& theme, UiState& ui, const ImVec2& windowPos, ImVec2 
                       community);
     drawList->AddText(ImVec2(windowPos.x + leftPad + communitySz.x + 15.f, textY),
                       ImGui::GetColorU32(apiCol), api);
+}
+
+// Changelog lines are bullets: a dot in the accent colour, then the text, with
+// a hanging indent so wrapped lines line up under the first word. Markers that
+// a manifest already carries ("· ", "• ", "- ") are stripped first.
+void DrawChangelogLines(Theme& theme, const std::vector<std::string>& lines, float alpha) {
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    static const char* kMarkers[] = {"\xC2\xB7 ", "\xE2\x80\xA2 ", "- "};
+    const float indent = 9.f;
+    for (const std::string& raw : lines) {
+        std::string text = raw;
+        while (!text.empty() && (text.back() == '\r' || text.back() == ' ')) text.pop_back();
+        for (const char* marker : kMarkers) {
+            const std::string prefix(marker);
+            if (text.compare(0, prefix.size(), prefix) == 0) {
+                text.erase(0, prefix.size());
+                break;
+            }
+        }
+        if (text.empty()) {
+            ImGui::Dummy(ImVec2(0.f, 4.f));
+            continue;
+        }
+
+        ImGui::Indent(indent);
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        const float lineH = ImGui::GetTextLineHeight();
+        drawList->AddCircleFilled(
+            ImVec2(pos.x - indent + 2.5f, pos.y + lineH * 0.5f), 1.7f,
+            ImGui::GetColorU32(ImVec4(theme.accent.x, theme.accent.y, theme.accent.z,
+                                      0.9f * alpha)));
+        ImGui::TextUnformatted(text.c_str());
+        ImGui::Unindent(indent);
+    }
 }
 
 void DrawInjectProgress(Theme& theme, ImDrawList* drawList, ID3D11ShaderResourceView* tex,
