@@ -9,6 +9,7 @@ add_executable(nl_tests
   ${CMAKE_SOURCE_DIR}/src/Sha256.cpp
   ${CMAKE_SOURCE_DIR}/src/Cheats.cpp
   ${CMAKE_SOURCE_DIR}/src/Embedded.cpp
+  ${CMAKE_SOURCE_DIR}/src/EmbeddedManifest.cpp
   ${CMAKE_SOURCE_DIR}/src/Log.cpp
   ${CMAKE_SOURCE_DIR}/src/Paths.cpp
   ${CMAKE_SOURCE_DIR}/src/ui/Scroll.cpp

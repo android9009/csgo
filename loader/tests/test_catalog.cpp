@@ -3,8 +3,10 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 
 #include "Catalog.h"
+#include "Embedded.h"
 #include "Sha256.h"
 
 namespace {
@@ -236,4 +238,21 @@ TEST_CASE("a store without the product still gets one when the catalog is empty"
     REQUIRE(product);
     CHECK(product->branches.empty());
     CHECK(product->selectedBranch.empty());
+}
+
+TEST_CASE("the catalog compiled into the loader is a usable manifest") {
+    // A lone injector.exe has no versions.json next to it, so App falls back to
+    // this blob. It must parse, and it must list the branch the loader ships.
+    const nl::embed::Blob blob = nl::embed::Manifest();
+    REQUIRE(blob.data);
+    REQUIRE(blob.size > 0);
+
+    nl::catalog::Catalog catalog;
+    std::string error;
+    const std::string_view text(reinterpret_cast<const char*>(blob.data), blob.size);
+    REQUIRE(nl::catalog::ParseManifest(text, catalog, &error));
+    CHECK(error.empty());
+    CHECK(!catalog.repo.empty());
+    REQUIRE_FALSE(catalog.versions.empty());
+    CHECK(catalog.versions.front().published);
 }
