@@ -10,7 +10,8 @@
       "ref": "arena/0a43ddaf-csgo",
       "path": "neverlose/dist/neverlose.dll",
       "build_date": "2026-12-25",
-      "notes": "Built from arena/0a43ddaf-csgo: flat layout, Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl. No published sha256 yet, so the loader marks this build as unverified until CI commits neverlose/dist/."
+      "notes": "Built by GitHub Actions from arena/0a43ddaf-csgo (4e43f3a). Rust backend embedded in neverlose.dll, cloud storage in <game>\\nl.",
+      "sha256": "a70b95a670f1f90d528b7f307347a9c831eb4d431ad49e26cc899f5d92fac6fb"
     },
     {
       "id": "embedded-server",
