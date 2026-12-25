@@ -456,7 +456,7 @@ void c_menu::draw_sub_tabs(int& selector, const std::vector< std::string >& tabs
 	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.f, 0.f, 0.f, 0.f));
 	ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.f, 0.f, 0.f, 0.f));
 	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, alpha));
-	auto& accent = g_cfg.misc.ui_color.base();
+	const auto accent = g_cfg.misc.ui_color.base();
 	for (int i = 0; i < static_cast<int>(tabs.size()); ++i)
 	{
 		auto& info = subtab_info[tabs[0]][i];
