@@ -48,9 +48,6 @@
     <ClCompile Include="shared_esp.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="dormant_aimbot.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="neverlose.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

@@ -3,43 +3,28 @@
 //! The cheat keeps its scripts in `<cloud>/scripts`; the loader drops its own
 //! helpers there so they show up in the Lua tab without any manual copying.
 //! The same sources are exposed as libraries through `libraries/open_source`,
-//! so scripts can also `require('shared_esp')` / `require('dormant_aimbot')`.
+//! so scripts can also `require('shared_esp')`.
 
 use std::path::Path;
 
-struct Bundle
-{
+struct Bundle {
     marker: &'static str,
     file_name: &'static str,
     header: &'static str,
     source: &'static str,
 }
 
-/// Raw source of the shared ESP stealer (library form, self-starting).
+/// Raw source of the shared ESP stealer (library form, starts by itself).
 pub const SHARED_ESP_SOURCE: &str =
     include_str!("../../../libraries/open_source/shared_esp.lua");
-
-/// Raw source of the custom dormant aimbot.
-pub const DORMANT_AIMBOT_SOURCE: &str =
-    include_str!("../../../libraries/open_source/dormant_aimbot.lua");
 
 const SHARED_ESP_HEADER: &str = "\
 -- Shared ESP Stealer
 -- Installed automatically by the loader - remove it to get rid of the feature.
 -- Reads shared ESP data broadcast by other cheats over the voice channel and
--- feeds the decoded positions into the cheat's own ESP. It stays idle unless
--- \"Shared ESP\" is enabled in Visuals > Players or the custom dormant aimbot
--- row is checked.
-";
-
-const DORMANT_AIMBOT_HEADER: &str = "\
--- dormant aimbot
--- Installed automatically by the loader - remove it to get rid of the feature.
--- Custom dormant aimbot; the menu row is spelled in lower case so it is easy
--- to tell it apart from the cheat's own entry. The native checkbox is hidden
--- and pinned to off, its old keybind is forwarded to the lower-case
--- \"dormant aimbot\" row in Aimbot > Ragebot > Main, and this script only aims
--- while that row is checked (state comes from the embedded backend).
+-- feeds the decoded positions into the cheat's own ESP. It runs by itself:
+-- there is no checkbox for it in the menu, and it does not depend on the
+-- cheat's own shared ESP switch.
 ";
 
 const BUNDLES: &[Bundle] = &[
@@ -48,12 +33,6 @@ const BUNDLES: &[Bundle] = &[
         file_name: "Shared ESP Stealer.lua",
         header: SHARED_ESP_HEADER,
         source: SHARED_ESP_SOURCE,
-    },
-    Bundle {
-        marker: "nl-dormant-aimbot",
-        file_name: "Dormant Aimbot.lua",
-        header: DORMANT_AIMBOT_HEADER,
-        source: DORMANT_AIMBOT_SOURCE,
     },
 ];
 
@@ -132,12 +111,11 @@ async fn install(root: &Path, bundle: &Bundle) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{DORMANT_AIMBOT_SOURCE, SHARED_ESP_SOURCE, marker_version};
+    use super::{SHARED_ESP_SOURCE, marker_version};
 
     #[test]
     fn bundled_sources_declare_a_version() {
         assert!(marker_version(SHARED_ESP_SOURCE, "nl-shared-esp").is_some());
-        assert!(marker_version(DORMANT_AIMBOT_SOURCE, "nl-dormant-aimbot").is_some());
     }
 
     #[test]

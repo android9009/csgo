@@ -1,7 +1,6 @@
 pub mod client_msg;
 pub mod config;
 pub mod data;
-pub mod features;
 pub mod http;
 pub mod lua_bundles;
 pub mod models;
@@ -99,7 +98,6 @@ async fn initialize_app_state(shutdown_tx: watch::Sender<bool>) -> anyhow::Resul
         .await
         .context("failed to initialize storage")?;
 
-    features::init(storage.root_dir());
     lua_bundles::install_bundled_scripts(storage.root_dir()).await;
 
     let added = storage

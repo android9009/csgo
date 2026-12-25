@@ -29,17 +29,11 @@ namespace shared_esp
         return value;
     }
 
-    // Row hash for the settings card; menu_resize.cpp registers the row with it.
-    constexpr uint32_t SettingsRowHash = Hash("femboylose_shared_esp_steal");
-
     bool Install(InstallHookFn installer);
     bool Installed();
 
-    // Draws the "Steal shared ESP" checkbox; called from the settings card.
-    bool __fastcall RenderSettingsRow(nl_menu::Node* node, void* arguments);
-
+    // Always on: no settings row, no toggle. Kept for callers that ask.
     bool Enabled();
-    void SetEnabled(bool value);
 
     struct Counters
     {

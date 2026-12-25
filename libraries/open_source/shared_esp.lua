@@ -1,11 +1,11 @@
--- [[nl-shared-esp v2]]
+-- [[nl-shared-esp v3]]
 --
 -- Reads shared-ESP payloads that *other* cheats broadcast over the voice channel
 -- and feeds the decoded positions into the cheat's own ESP (fills in dormant
 -- enemies instead of drawing a second ESP layer).
 --
--- It is intentionally gated: nothing is applied unless the cheat's own
--- "Shared ESP" switch is enabled in Visuals > Players.
+-- It always runs: there is no checkbox of its own any more and it does not wait
+-- for the cheat's own "Shared ESP" switch either.
 --
 -- The file works both ways:
 --   * as a script   -> nl/scripts/Shared ESP Stealer.lua (installed by the loader)
@@ -587,99 +587,8 @@ local function apply(packet, handle, cheat_name)
     return true
 end
 
----------------------------------------------------------------------- gate
-
-local SETTING_PATHS = {
-    { 'Visuals', 'Players', 'Shared ESP' },
-    { 'Visuals', 'Players', 'Main', 'Shared ESP' },
-    { 'Visuals', 'Players', 'ESP', 'Shared ESP' },
-    { 'Visuals', 'Players', 'Settings', 'Shared ESP' },
-    { 'Visuals', 'Players', 'Other', 'Shared ESP' },
-    { 'Visuals', 'Players', 'Shared', 'Shared ESP' },
-    { 'Miscellaneous', 'Main', 'Shared ESP' },
-    { 'Settings', 'Main', 'Shared ESP' },
-}
-
-local shared_esp_ref, shared_esp_path
-
-local function locate_shared_esp_setting()
-    if shared_esp_ref ~= nil then
-        return shared_esp_ref
-    end
-    if type(ui) ~= 'table' or type(ui.find) ~= 'function' then
-        return nil
-    end
-
-    for _, path in ipairs(SETTING_PATHS) do
-        local called, ref = pcall(ui.find, path[1], path[2], path[3], path[4])
-        if called and ref ~= nil then
-            shared_esp_ref = ref
-            shared_esp_path = table.concat(path, ' > ')
-            return ref
-        end
-    end
-
-    return nil
-end
-
-local function own_shared_esp_enabled()
-    local ref = locate_shared_esp_setting()
-    if not ref then
-        -- the switch was not found: keep working instead of silently dying.
-        return true
-    end
-
-    local called, value = pcall(function() return ref:get() end)
-    if not called then
-        return true
-    end
-    return value and true or false
-end
-
-------------------------------------------------------------------------- menu
-
-local menu_enabled = true
-
-local function build_menu()
-    if type(ui) ~= 'table' or type(ui.create) ~= 'function' then
-        return
-    end
-
-    local called, group = pcall(ui.create, 'Shared ESP')
-    if not called or group == nil or type(group) ~= 'table' then
-        return
-    end
-
-    local ok_enabled, enabled_switch = pcall(function()
-        return group:switch('Steal shared ESP from other cheats', true)
-    end)
-
-    if ok_enabled and enabled_switch ~= nil then
-        pcall(function()
-            menu_enabled = enabled_switch:get() and true or false
-        end)
-        pcall(function()
-            enabled_switch:set_callback(function(ref)
-                menu_enabled = ref:get() and true or false
-            end)
-        end)
-    end
-
-    local ok_debug, debug_switch = pcall(function()
-        return group:switch('Log every stolen packet', false)
-    end)
-
-    if ok_debug and debug_switch ~= nil then
-        pcall(function()
-            debug_enabled = debug_switch:get() and true or false
-        end)
-        pcall(function()
-            debug_switch:set_callback(function(ref)
-                debug_enabled = ref:get() and true or false
-            end)
-        end)
-    end
-end
+-- The stealer is always active: no menu switch of its own and no dependency on
+-- the cheat's shared ESP checkbox.
 
 ------------------------------------------------------------------ confirmation
 
@@ -735,14 +644,6 @@ local function on_voice_message(event)
         return
     end
 
-    if not menu_enabled then
-        return
-    end
-
-    if not own_shared_esp_enabled() then
-        return
-    end
-
     if event.entity == nil then
         return
     end
@@ -792,10 +693,8 @@ local function install(options)
     end
 
     installed = true
-    build_menu()
 
-    local gate = locate_shared_esp_setting() and shared_esp_path or 'not found (running ungated)'
-    print(string.format('\aFF9ACD32[shared esp]\aDEFAULT v%d ready, gate: Shared ESP = %s', VERSION, gate))
+    print(string.format('\aFF9ACD32[shared esp]\aDEFAULT v%d ready (always on)', VERSION))
     return true
 end
 

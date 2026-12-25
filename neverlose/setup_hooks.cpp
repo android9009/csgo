@@ -13,7 +13,6 @@
 #include "ragebot_shots.h"
 #include "ragebot_misses.h"
 #include "ragebot_diagnostics.h"
-#include "dormant_aimbot.h"
 #include "shared_esp.h"
 #include "embedded_server.h"
 #include <cstdlib>
@@ -168,9 +167,6 @@ void neverlose::setup_hooks()
     // Inbound voice hook: collects the shared ESP other cheats broadcast.
     if (!shared_esp::Install(install_ragebot_hook))
         ragebot_diagnostics::Log("shared ESP voice hook was not installed");
-    // Replaces the native dormant aimbot with the loader's own row and logic.
-    if (!dormant_aimbot::Install(install_ragebot_hook))
-        ragebot_diagnostics::Log("dormant aimbot module was not installed");
     // Both the initial scalar range and its recurring native update must agree.
     // Apply before entry() constructs any native sidebar/configuration trees.
     if (!apply_fake_latency_limit())

@@ -8,10 +8,6 @@
 #include <cstring>
 
 #include "FindPattern.h"
-#include "dormant_aimbot.h"
-#include "nl_controls.h"
-#include "nl_imgui.h"
-#include "nl_menu.h"
 
 namespace
 {
@@ -22,7 +18,6 @@ namespace
     constexpr uintptr_t kTeamOffset = 0xF4;     // int   m_iTeamNum
     constexpr uintptr_t kDormantOffset = 0xED;  // bool  m_bDormant
 
-    constexpr uint32_t kSharedEspLabelHash = nl_menu::Hash("shared esp");
     constexpr int kMaxEntityIndex = 64;
     constexpr float kMaxCoordinate = 16384.0f;
 
@@ -129,9 +124,6 @@ namespace
 
     // ---------------------------------------------------------------- state
     bool g_installed = false;
-    bool g_master_enabled = true;
-    bool g_gate_cached = true;
-    ULONGLONG g_gate_stamp = 0;
     bool g_player_info_ready = false;
 
     using VoiceDataFn = bool(__fastcall*)(void*, void*, svc_voice_data*);
@@ -589,75 +581,8 @@ namespace
     }
 
     // ------------------------------------------------------------------ gate
-    nl_menu::Node* FindByHash(nl_menu::Node* node, uint32_t hash, int depth, int& budget)
-    {
-        if (!node || depth > 8 || budget <= 0)
-            return nullptr;
-        --budget;
-
-        if (node->hash == hash)
-            return node;
-
-        const size_t count = nl_menu::ChildCount(node);
-        for (size_t i = 0; i < count && budget > 0; ++i)
-        {
-            if (auto* found = FindByHash(node->children_begin[i], hash, depth + 1, budget))
-                return found;
-        }
-        return nullptr;
-    }
-
-    bool CheatSharedEspEnabled()
-    {
-        bool enabled = true;
-        __try
-        {
-            nl_menu::Node* root = nl_menu::SidebarRoot();
-            if (!root)
-                return true;
-
-            int budget = 4096;
-            nl_menu::Node* node = FindByHash(root, kSharedEspLabelHash, 0, budget);
-            if (!node || node->vtable != nl_controls::BoolVtable)
-            {
-                static bool reported = false;
-                if (!reported)
-                {
-                    reported = true;
-                    OutputDebugStringA("[shared esp] the cheat's Shared ESP switch was not found; "
-                        "the module keeps running and only the settings row can turn it off.\n");
-                }
-                return true;
-            }
-
-            enabled = nl_controls::Value(reinterpret_cast<const nl_controls::Bool*>(node));
-        }
-        __except (EXCEPTION_EXECUTE_HANDLER)
-        {
-            enabled = true;
-        }
-        return enabled;
-    }
-
-    bool GateOpen()
-    {
-        if (!g_master_enabled)
-            return false;
-
-        // the custom dormant aimbot needs the recovered positions even when the
-        // ESP checkbox is off
-        if (dormant_aimbot::Enabled())
-            return true;
-
-        const ULONGLONG now = GetTickCount64();
-        if (now - g_gate_stamp > 500)
-        {
-            g_gate_cached = CheatSharedEspEnabled();
-            g_gate_stamp = now;
-        }
-        return g_gate_cached;
-    }
-
+    // The stealer always runs: there is no toggle any more, neither ours nor the
+    // cheat's shared ESP checkbox. Voice packets are simply always processed.
     // ---------------------------------------------------------------- packets
     void ProcessVoiceData(const svc_voice_data& message)
     {
@@ -703,7 +628,7 @@ namespace
     {
         __try
         {
-            if (message && GateOpen())
+            if (message)
                 ProcessVoiceData(*message);
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
@@ -789,31 +714,6 @@ namespace shared_esp
     bool Installed()
     {
         return g_installed;
-    }
-
-    bool __fastcall RenderSettingsRow(nl_menu::Node*, void*)
-    {
-        __try
-        {
-            bool value = g_master_enabled;
-            if (nl_imgui::Checkbox("Steal shared ESP from other cheats", &value))
-                SetEnabled(value);
-        }
-        __except (EXCEPTION_EXECUTE_HANDLER)
-        {
-        }
-        return false;
-    }
-
-    bool Enabled()
-    {
-        return g_master_enabled && (g_gate_stamp ? g_gate_cached : true);
-    }
-
-    void SetEnabled(bool value)
-    {
-        g_master_enabled = value;
-        g_gate_stamp = 0;
     }
 
     Counters Snapshot()
