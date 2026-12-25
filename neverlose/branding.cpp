@@ -20,9 +20,9 @@ namespace
 {
     struct BrandingSettings
     {
-        std::string brand_title       = "FEMBOYLOSE"; // Linked: Main Menu + About Panel title
-        std::string watermark_logo    = "femboylose";
-        std::string username          = "astolfo";    // Synced to nl/state.json + live UI
+        std::string brand_title       = "GOVNOLOSE"; // Linked: Main Menu + About Panel title
+        std::string watermark_logo    = "GOVNOLOSE";
+        std::string username          = "user";       // Same nickname as the loader
         std::string about_branch      = "v2.0.0";
         std::string about_updated     = "08.12.2026";
         std::string valid_until       = "Lifetime";   // Linked: About "Valid Until" + Profile value
@@ -69,9 +69,9 @@ namespace
         auto take = [](const char* buf, const char* fallback) -> std::string {
             return (buf && buf[0] != '\0') ? std::string(buf) : std::string(fallback);
         };
-        g_settings.brand_title    = take(g_editor.brand_title, "FEMBOYLOSE");
-        g_settings.watermark_logo = take(g_editor.watermark_logo, "femboylose");
-        g_settings.username       = take(g_editor.username, "astolfo");
+        g_settings.brand_title    = take(g_editor.brand_title, "GOVNOLOSE");
+        g_settings.watermark_logo = take(g_editor.watermark_logo, "GOVNOLOSE");
+        g_settings.username       = take(g_editor.username, "user");
         g_settings.valid_until    = take(g_editor.valid_until, "Lifetime");
     }
 

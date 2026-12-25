@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include "profile_avatar.h"
+#include "embedded_avatar.h"
 #include <shobjidl.h>
 #include <wincodec.h>
 #include <winhttp.h>
@@ -43,6 +44,7 @@ namespace profile_avatar
         void* __cdecl CreateNativePng(const void* bytes, size_t length);
 
         std::atomic<State> g_state{ State::Idle };
+        std::atomic<bool> g_embedded_applied{ false };
         std::atomic<bool> g_busy{ false };
         std::atomic<CreateImageFn> g_factory{ CreateNativePng };
         SRWLOCK g_pending_lock = SRWLOCK_INIT;
@@ -293,6 +295,19 @@ namespace profile_avatar
         }
     }
 
+    namespace
+    {
+        // The menu starts with the loader's picture instead of an empty slot.
+        // Runs on the render thread once the native user manager exists; it is
+        // silent, so the profile editor keeps showing its idle state.
+        bool ApplyEmbeddedAvatar()
+        {
+            void** slot = NativeAvatarSlot();
+            if (!slot) return false; // user manager not constructed yet
+            return CommitNativeImage(slot, kProfileAvatarPng, kProfileAvatarPngSize);
+        }
+    }
+
     void ConfigureNativeImageFactory(CreateImageFn factory)
     {
         g_factory.store(factory, std::memory_order_release);
@@ -336,6 +351,14 @@ namespace profile_avatar
 
     bool ApplyOnRenderThread()
     {
+        if (!g_embedded_applied.load(std::memory_order_acquire)
+            && g_state.load(std::memory_order_acquire) == State::Idle
+            && !g_busy.load(std::memory_order_acquire))
+        {
+            if (ApplyEmbeddedAvatar())
+                g_embedded_applied.store(true, std::memory_order_release);
+            return false;
+        }
         if (g_state.load(std::memory_order_acquire) != State::Ready) return false;
         void** slot = NativeAvatarSlot();
         if (!slot) return false;

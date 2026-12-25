@@ -125,7 +125,7 @@ namespace watermark_editor
         inline const char* Name()
         {
             const char* text = host.brand_name ? host.brand_name() : nullptr;
-            return text && *text ? text : "femboylose";
+            return text && *text ? text : "GOVNOLOSE";
         }
         inline void* Font(size_t offset)
         {

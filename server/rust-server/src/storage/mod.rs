@@ -77,7 +77,7 @@ impl Storage {
 
     async fn load_state_with_recovery(state_path: &Path) -> Result<StateData> {
         let default_state = || StateData {
-            username: "astolfo".to_string(),
+            username: "user".to_string(),
             type7_blob: None,
             type7_updated_at: None,
             last_loaded_config_id: None,

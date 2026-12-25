@@ -233,7 +233,7 @@ static bool is_native_call(uintptr_t site, uintptr_t expected)
     return code[0] == 0xE8 && site + 5 + *reinterpret_cast<const int32_t*>(code + 1) == expected;
 }
 // Navigation width stays independent of the editable title.
-static const char g_sidebar_layout_title[] = "FEMBOYLOSE";
+static const char g_sidebar_layout_title[] = "GOVNOLOSE";
 static __declspec(naked) nl_imgui::Vec2* __cdecl sidebar_title_size(nl_imgui::Vec2*, const char*, const char*, bool, float, int)
 {
     __asm { mov dword ptr [esp + 8], offset g_sidebar_layout_title
