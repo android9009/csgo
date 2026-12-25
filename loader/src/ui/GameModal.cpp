@@ -752,9 +752,14 @@ void DrawGameModal(Theme& theme, UiState& ui, const UiGpuResources& gpu, data::C
                                frame, out);
     } else {
         ID3D11ShaderResourceView* tex = gpu.ArtFor(ArtForGameId(ui.modal.gameId));
+        // Progress shows one line and the bar. The extra grey captions that
+        // used to sit under it (source, destination, pid, paths) are gone; the
+        // only text left is the caption plus the reason when something failed.
         DrawInjectProgress(theme, drawList, tex, windowPos, modalW, modalH,
                            ui.modal.alpha * ui.inject.logoAlpha, ui.inject.progress,
-                           ui.inject.caption, ui.inject.detail, ui.inject.failed);
+                           ui.inject.caption,
+                           ui.inject.failed ? ui.inject.detail : std::string(),
+                           ui.inject.failed);
     }
 
     if (!ui.inject.showContent && contentAlpha > 0.001f) {
