@@ -315,6 +315,28 @@ local decoders = {
         end,
     },
     {
+        name = 'spirthack',
+        ticks = 32,
+        decode = function(event)
+            local buffer = event.buffer
+
+            local identifier = buffer:read_bits(16)
+            if identifier ~= 53456 then
+                return nil
+            end
+
+            return {
+                identifier = identifier,
+                entity_id = buffer:read_bits(7) + 1,
+                x = buffer:read_coord(),
+                y = buffer:read_coord(),
+                z = buffer:read_coord(),
+                tick_count = buffer:read_bits(32),
+                health = buffer:read_bits(7),
+            }
+        end,
+    },
+    {
         name = 'nixware',
         ticks = 32,
         decode = function(event)

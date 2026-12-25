@@ -321,10 +321,11 @@ namespace
         return true;
     }
 
-    bool DecodeNixware(BitReader& reader, const svc_voice_data&, Decoded& out)
+    // nixware / spirthack share one layout, only the identifier differs
+    bool DecodeNixwareFamily(BitReader& reader, uint32_t expected, Decoded& out)
     {
         const uint32_t identifier = reader.ReadBits(16);
-        if (identifier != 48879u)
+        if (identifier != expected)
             return false;
 
         out.entity = static_cast<int>(reader.ReadBits(7)) + 1;
@@ -335,6 +336,16 @@ namespace
         out.health = static_cast<int>(reader.ReadBits(7));
         out.has_health = true;
         return true;
+    }
+
+    bool DecodeNixware(BitReader& reader, const svc_voice_data&, Decoded& out)
+    {
+        return DecodeNixwareFamily(reader, 48879u, out);
+    }
+
+    bool DecodeSpirthack(BitReader& reader, const svc_voice_data&, Decoded& out)
+    {
+        return DecodeNixwareFamily(reader, 53456u, out);
     }
 
     // gamesense key stream: fixed permutation shuffled with the sender identity
@@ -456,6 +467,7 @@ namespace
         { "pandora", &DecodePandora, false },
         { "plague", &DecodePlague, false },
         { "nixware", &DecodeNixware, false },
+        { "spirthack", &DecodeSpirthack, false },
         { "gamesense", &DecodeGamesense, true },
         { "onetap", &DecodeOnetap, true },
     };
