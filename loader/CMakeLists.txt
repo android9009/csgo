@@ -38,6 +38,14 @@ if(NL_BUILD_APP)
     message(STATUS "NL: Inter (default)")
   endif()
 
+  if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(WARNING
+      "NL: building the loader as 64-bit, but csgo.exe and neverlose.dll are 32-bit. "
+      "Injection will refuse to run; use the Win32/x86 preset (loader/CMakePresets.json).")
+  else()
+    message(STATUS "NL: loader target is 32-bit, matching csgo.exe and neverlose.dll")
+  endif()
+
   add_executable(NL WIN32
     src/main.cpp
     src/App.cpp

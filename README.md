@@ -42,6 +42,12 @@ The injector is not part of the solution any more: it is the GUI loader in
 `loader/`, built with CMake (see below). Run the injector and the target
 normally under the same Windows account, without elevation.
 
+The loader is built **32-bit (Win32)** on purpose: `csgo.exe` and
+`neverlose.dll` are 32-bit, and a 64-bit process cannot start a remote thread on
+a 32-bit `kernel32!LoadLibraryW`. Both `loader/CMakePresets.json` and
+`loader/src/Inject.cpp` enforce that, so a mismatched build refuses with a clear
+message instead of patching the wrong bytes.
+
 ## Published files (`build/`)
 
 The published download layout is the `build` folder of this branch, exactly as

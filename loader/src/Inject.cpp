@@ -55,6 +55,43 @@ void* ModuleBase(unsigned long pid, const wchar_t* moduleName) {
     return base;
 }
 
+// The DLL and csgo.exe are 32-bit, so the loader must be 32-bit too: a 64-bit
+// process cannot start a remote thread on a 32-bit kernel32!LoadLibraryW, and
+// the ntdll offsets below would belong to the wrong architecture. Refuse with
+// an explicit message instead of patching the wrong bytes.
+bool TargetBitnessMatches(HANDLE process) {
+    using IsWow64Process2Fn = BOOL(WINAPI*)(HANDLE, USHORT*, USHORT*);
+    static const auto isWow64Process2 = reinterpret_cast<IsWow64Process2Fn>(
+        GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "IsWow64Process2"));
+
+    constexpr USHORT kMachineUnknown = 0;
+    const USHORT selfMachine =
+        sizeof(void*) == 8 ? IMAGE_FILE_MACHINE_AMD64 : IMAGE_FILE_MACHINE_I386;
+
+    if (isWow64Process2) {
+        USHORT targetMachine = kMachineUnknown;
+        USHORT nativeMachine = kMachineUnknown;
+        if (isWow64Process2(process, &targetMachine, &nativeMachine)) {
+            // processMachine is 0 for a native process, which means the target
+            // runs on the host architecture.
+            if (targetMachine == kMachineUnknown) targetMachine = nativeMachine;
+            if (targetMachine != kMachineUnknown) return targetMachine == selfMachine;
+        }
+    }
+
+    // Older systems: compare against the host bitness through IsWow64Process.
+    BOOL targetWow = FALSE;
+    if (!IsWow64Process(process, &targetWow)) return true;
+#if defined(_WIN64)
+    // A 64-bit loader can only drive a native 64-bit target.
+    return targetWow == FALSE;
+#else
+    // On a 32-bit host every process is 32-bit, so a 32-bit loader matches.
+    (void)targetWow;
+    return true;
+#endif
+}
+
 // Copies the first bytes of a clean ntdll export into the target so a hooked or
 // patched NtOpenFile cannot deny the subsequent LoadLibraryW.
 void RestoreNtOpenFile(HANDLE process, unsigned long pid) {
@@ -114,6 +151,14 @@ Result IntoProcess(unsigned long pid, const std::filesystem::path& dllPath) {
                            ? "access denied opening the game (run the loader and the game as the "
                              "same user, without elevation)"
                            : "OpenProcess failed: " + nl::net::ErrorText(error);
+        return result;
+    }
+
+    if (!TargetBitnessMatches(process.handle)) {
+        result.error = sizeof(void*) == 8
+                           ? "the loader is 64-bit but the game is 32-bit; rebuild the loader "
+                             "as Win32 (loader/CMakePresets.json preset 'default') and inject again"
+                           : "the loader is 32-bit but the game is 64-bit; this build cannot inject it";
         return result;
     }
 

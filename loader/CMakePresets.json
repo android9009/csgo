@@ -8,8 +8,11 @@
   "configurePresets": [
     {
       "name": "default",
-      "displayName": "x64 (newest Visual Studio generator)",
-      "architecture": "x64",
+      "displayName": "x86 Win32 (newest Visual Studio generator)",
+      "architecture": {
+        "value": "Win32",
+        "strategy": "set"
+      },
       "binaryDir": "${sourceDir}/build"
     },
     {
