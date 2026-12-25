@@ -1,7 +1,7 @@
 version id : current
-label      : Release build from 070bd86
-built at   : 2026-12-25 16:52:26
+label      : Release build from 8ab08c6
+built at   : 2026-12-25 17:04:03
 source dll : Release\neverlose.dll
-sha256     : 1efccb3a9ce43024095eeac3735c5ae674c726e2e2a8bbdeb4240bf0ad360c46
+sha256     : 565824057009c8906f3f82079f32215f2b4c93fa65b511b6d167472baeac0b79
 cloud dir  : <CS:GO install>\nl   (override with NL_CLOUD_PATH)
 layout     : build\injector.exe + build\versions\current\neverlose.dll
