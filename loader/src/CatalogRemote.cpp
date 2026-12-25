@@ -43,7 +43,12 @@ void StartRemoteRefresh(std::wstring url, std::filesystem::path versionsDir) {
         std::string message;
         bool ok = false;
 
-        const net::TextResult text = net::GetText(url, 4u * 1024u * 1024u);
+        // Raw URLs are cached per address, so ask for a fresh copy explicitly.
+        std::wstring fetchUrl = url;
+        fetchUrl += fetchUrl.find(L'?') == std::wstring::npos ? L'?' : L'&';
+        fetchUrl += L"t=" + std::to_wstring(GetTickCount64());
+
+        const net::TextResult text = net::GetText(fetchUrl, 4u * 1024u * 1024u);
         if (!text.ok) {
             message = "remote versions.json unavailable (" + text.error + "); using the bundled catalog";
         } else {

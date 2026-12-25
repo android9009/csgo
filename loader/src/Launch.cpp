@@ -31,6 +31,60 @@ struct Job {
     std::filesystem::path versionsDir;
 };
 
+// GitHub serves raw/<branch>/<path> through a cache keyed by the URL, so the
+// same link can hand back the previous build for minutes after a publish. Both
+// the manifest and the dll therefore get a nonce that changes with every run.
+std::wstring CacheBusted(const std::wstring& url, std::wstring_view tag) {
+    if (url.empty()) return url;
+    std::wstring out = url;
+    out += out.find(L'?') == std::wstring::npos ? L'?' : L'&';
+    out.append(tag);
+    return out;
+}
+
+std::wstring ShortSha(const std::string& sha) {
+    return net::Widen(sha.size() > 12 ? sha.substr(0, 12) : sha);
+}
+
+// Re-reads the published manifest on the worker thread so a build published
+// while the loader was open is picked up instead of the one cached at startup.
+// Only the job's own copy is touched, never the shared catalog.
+void RefreshJobEntry(Job& job) {
+    const catalog::Catalog& active = catalog::Active();
+    if (active.manifestUrl.empty()) return;
+
+    const std::wstring manifestUrl =
+        CacheBusted(net::Widen(active.manifestUrl), L"t=" + std::to_wstring(GetTickCount64()));
+    const net::TextResult text = net::GetText(manifestUrl, 4u * 1024u * 1024u);
+    if (!text.ok) {
+        Log("Manifest refresh failed ({}); using the catalog loaded at startup", text.error);
+        return;
+    }
+
+    catalog::Catalog fresh;
+    std::string parseError;
+    if (!catalog::ParseManifest(text.body, fresh, &parseError)) {
+        Log("Manifest refresh rejected ({}); using the catalog loaded at startup", parseError);
+        return;
+    }
+    if (fresh.repo.empty()) fresh.repo = active.repo;
+
+    for (const auto& candidate : fresh.versions) {
+        if (candidate.id != job.entry.id) continue;
+        if (!job.entry.sha256.empty() && candidate.sha256 != job.entry.sha256) {
+            Log("Catalog moved for '{}': {} -> {}", candidate.id, net::Narrow(ShortSha(job.entry.sha256)),
+                net::Narrow(ShortSha(candidate.sha256)));
+        }
+        job.entry = candidate;
+        if (job.entry.published)
+            job.url = catalog::RawUrlWide(fresh, job.entry);
+        else
+            job.url.clear();
+        return;
+    }
+    Log("Refreshed catalog has no entry for '{}'", job.entry.id);
+}
+
 void SetStatus(Stage stage, float progress, std::string status, std::string detail = {}) {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_snapshot.stage = stage;
@@ -147,6 +201,9 @@ std::string Timestamp() {
 }
 
 void Run(Job job) {
+    // Fresh manifest first: the shared catalog may predate the last publish.
+    RefreshJobEntry(job);
+
     const catalog::VersionEntry& entry = job.entry;
 
     // A previous session may have died before its watcher removed the copy.
@@ -221,13 +278,36 @@ void Run(Job job) {
         Log("Downloading {} from {}", entry.id, net::Narrow(job.url));
         SetStatus(Stage::Download, 0.10f, "Downloading " + entry.Label());
 
-        const net::DownloadResult download =
-            net::DownloadFile(job.url, localDll, g_progress, 512u * 1024u * 1024u);
+        // The nonce keeps a cached copy of the previous build out of the way.
+        std::wstring downloadUrl = CacheBusted(job.url, L"sha=" + ShortSha(entry.sha256));
+        net::DownloadResult download =
+            net::DownloadFile(downloadUrl, localDll, g_progress, 512u * 1024u * 1024u);
         if (!download.ok) {
             Fail("download failed for " + entry.id, download.error);
             return;
         }
         downloadedNow = true;
+
+        // A stale proxy or CDN entry can still slip through; one clean retry.
+        if (!entry.sha256.empty()) {
+            std::array<std::uint8_t, 32> digest{};
+            std::string hashError;
+            if (HashFile(localDll, digest, hashError) && !crypto::MatchesHex(digest, entry.sha256)) {
+                Log("Downloaded build did not match {}; downloading it once more",
+                    entry.sha256);
+                std::error_code retryEc;
+                std::filesystem::remove(localDll, retryEc);
+                downloadUrl = CacheBusted(job.url,
+                    L"sha=" + ShortSha(entry.sha256) + L"&retry=" +
+                        std::to_wstring(GetTickCount64()));
+                download =
+                    net::DownloadFile(downloadUrl, localDll, g_progress, 512u * 1024u * 1024u);
+                if (!download.ok) {
+                    Fail("download failed for " + entry.id, download.error);
+                    return;
+                }
+            }
+        }
     } else {
         SetStatus(Stage::Prepare, 0.35f, "Using local build " + entry.Label());
     }
