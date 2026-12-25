@@ -5,7 +5,7 @@
   "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/build/versions.json",
   "injector": {
     "path": "build/injector.exe",
-    "sha256": "1aee1f49e6ff1759cfef8a8353c6212162171b28d69c8158c33fb518b8ea71f2"
+    "sha256": "cf2901dcb36922401220d67434689355bdce0ec27b36e590904e70d3b4a68489"
   },
   "versions": [
     {
@@ -14,8 +14,8 @@
       "ref": "arena/0a43ddaf-csgo",
       "path": "build/versions/current/neverlose.dll",
       "build_date": "2026-12-25",
-      "notes": "· menu locked to 780x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a blue Reset button in the gear settings\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl\n· four-stream download with a sha256 check",
-      "sha256": "85bd354c4d3907f7b1e300329955207463727a9156355f4df1c4e68f2a4649e3"
+      "notes": "· legitbot tab hidden and Direct Shot removed\n· menu locked to 780x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a blue Reset button in the gear settings\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl",
+      "sha256": "69559f27bab2d0eeabdaab05b4d1b13e0c795271507b9030a42c9be9a5813ec9"
     },
     {
       "id": "embedded-server",
