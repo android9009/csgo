@@ -1,0 +1,114 @@
+===== build-log.txt
+
+== Building neverlose.dll (Release|x86, embedded Rust server)
+Build started 12/25/2026 10:48:14 AM.
+
+     1>Project "D:\a\csgo\csgo\neverlose.sln" on node 1 (default targets).
+     1>ValidateSolutionConfiguration:
+         Building solution configuration "Release|x86".
+     1>Project "D:\a\csgo\csgo\neverlose.sln" (1) is building "D:\a\csgo\csgo\neverlose\neverlose.vcxproj" (2) on node 1 (default targets).
+     2>PrepareForBuild:
+         Creating directory "Release\".
+     1>Project "D:\a\csgo\csgo\neverlose.sln" (1) is building "D:\a\csgo\csgo\injector\injector.vcxproj" (3) on node 2 (default targets).
+     3>PrepareForBuild:
+         Creating directory "Release\".
+     2>PrepareForBuild:
+         Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+     3>PrepareForBuild:
+         Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+     2>PrepareForBuild:
+         Creating directory "D:\a\csgo\csgo\Release\".
+     3>PrepareForBuild:
+         Creating directory "D:\a\csgo\csgo\Release\".
+     2>PrepareForBuild:
+         Creating directory "Release\neverlose.tlog\".
+     3>PrepareForBuild:
+         Creating directory "Release\injector.tlog\".
+     2>InitializeBuildStatus:
+         Creating "Release\neverlose.tlog\unsuccessfulbuild" because "AlwaysCreate" was specified.
+     3>InitializeBuildStatus:
+         Creating "Release\injector.tlog\unsuccessfulbuild" because "AlwaysCreate" was specified.
+     2>InitializeBuildStatus:
+         Touching "Release\neverlose.tlog\unsuccessfulbuild".
+     3>InitializeBuildStatus:
+         Touching "Release\injector.tlog\unsuccessfulbuild".
+     2>ComputeStdModulesCompileInputs:
+         Reading library manifest file 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\modules\modules.json' which provides data for library 'microsoft/STL'.
+         Adding module source 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\modules\std.ixx' from library 'microsoft/STL' to be built with this project.
+         Adding module source 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\modules\std.compat.ixx' from library 'microsoft/STL' to be built with this project.
+     3>ComputeStdModulesCompileInputs:
+         Reading library manifest file 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\modules\modules.json' which provides data for library 'microsoft/STL'.
+         Adding module source 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\modules\std.ixx' from library 'microsoft/STL' to be built with this project.
+         Adding module source 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\modules\std.compat.ixx' from library 'microsoft/STL' to be built with this project.
+       MakeDirsForCl:
+         Creating directory "D:\a\csgo\csgo\injector\Release\microsoft\STL".
+       SetModuleDependencies:
+         Creating directory "Release\injector_MD.tlog\".
+     2>MakeDirsForCl:
+         Creating directory "D:\a\csgo\csgo\neverlose\Release\microsoft\STL".
+       SetModuleDependencies:
+         Creating directory "Release\neverlose_MD.tlog\".
+       ClCompile:
+         C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\HostX86\x86\CL.exe /c /ID:\a\csgo\csgo\phnt\include /ID:\a\csgo\csgo\detours\include /nologo /W3 /WX- /diagnostics:column /sdl- /O2 /Oi /Oy- /GL /D WIN32 /D NDEBUG /D _CONSOLE /D _WINDLL /D _UNICODE /D UNICODE /Gm- /MD /GS- /Gy /fp:precise /Zc:wchar_t /Zc:forScope /Zc:inline /std:c++23 /permissive- /Fo"Release\\" /Fd"Release\vc145.pdb" /external:W3 /Gd /TP /wd6262 /wd4996 /wd4530 /analyze- /FC /errorReport:queue crypto_capture.cpp branding.cpp menu_resize.cpp ragebot_controls.cpp embedded_server.cpp main.cpp client_patches.cpp voice_codec_patch.cpp neverlose.cpp fix_dump.cpp setup_hooks.cpp HookFn.cpp entry.cpp fix_interfaces.cpp fix_cvars.cpp fix_signatures.cpp FindPattern.cpp mem_dispatcher.cpp sha256.cpp fix_imports.cpp Requestor.cpp spoof.cpp spoof_cpuid.cpp spoof_kusd.cpp spoof_peb.cpp VEH.cpp
+     3>ClCompile:
+         C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\HostX86\x86\CL.exe /c /Zi /nologo /W3 /WX- /diagnostics:column /sdl- /O2 /Oi /Oy- /GL /D WIN32 /D NDEBUG /D _CONSOLE /D _UNICODE /D UNICODE /Gm- /EHsc /MD /GS /Gy /fp:precise /Zc:wchar_t /Zc:forScope /Zc:inline /std:c++23 /permissive- /Fo"Release\\" /Fd"Release\vc145.pdb" /external:W3 /Gd /TP /analyze- /FC /errorReport:queue main.cpp
+     2>ClCompile:
+         crypto_capture.cpp
+     3>ClCompile:
+         main.cpp
+     2>ClCompile:
+         branding.cpp
+     3>Link:
+         C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\HostX86\x86\link.exe /ERRORREPORT:QUEUE /OUT:"D:\a\csgo\csgo\Release\injector.exe" /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib comdlg32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib uuid.lib odbc32.lib odbccp32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /PDB:"D:\a\csgo\csgo\Release\injector.pdb" /SUBSYSTEM:CONSOLE /OPT:REF /OPT:ICF /LTCG:incremental /LTCGOUT:"Release\injector.iobj" /TLBID:1 /DYNAMICBASE /NXCOMPAT /IMPLIB:"D:\a\csgo\csgo\Release\injector.lib" /MACHINE:X86 /SAFESEH Release\main.obj
+         Generating code
+         Previous IPDB not found, fall back to full compilation.
+         All 31 functions were compiled because no usable IPDB/IOBJ from previous compilation was found.
+         Finished generating code
+         injector.vcxproj -> D:\a\csgo\csgo\Release\injector.exe
+     2>ClCompile:
+         menu_resize.cpp
+     3>FinalizeBuildStatus:
+         Deleting file "Release\injector.tlog\unsuccessfulbuild".
+         Touching "Release\injector.tlog\injector.lastbuildstate".
+     3>Done Building Project "D:\a\csgo\csgo\injector\injector.vcxproj" (default targets).
+     2>ClCompile:
+         ragebot_controls.cpp
+         embedded_server.cpp
+         main.cpp
+     2>D:\a\csgo\csgo\neverlose\embedded_server.cpp(184,25): error C3861: 'utf8_from_wide': identifier not found [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+         client_patches.cpp
+         voice_codec_patch.cpp
+         neverlose.cpp
+         fix_dump.cpp
+         setup_hooks.cpp
+         HookFn.cpp
+         entry.cpp
+         fix_interfaces.cpp
+         fix_cvars.cpp
+         fix_signatures.cpp
+         FindPattern.cpp
+         mem_dispatcher.cpp
+         sha256.cpp
+         fix_imports.cpp
+         Compiling...
+         Requestor.cpp
+         spoof.cpp
+         spoof_cpuid.cpp
+         spoof_kusd.cpp
+         spoof_peb.cpp
+         VEH.cpp
+     2>Done Building Project "D:\a\csgo\csgo\neverlose\neverlose.vcxproj" (default targets) -- FAILED.
+     1>Done Building Project "D:\a\csgo\csgo\neverlose.sln" (default targets) -- FAILED.
+
+Build FAILED.
+
+       "D:\a\csgo\csgo\neverlose.sln" (default target) (1) ->
+       "D:\a\csgo\csgo\neverlose\neverlose.vcxproj" (default target) (2) ->
+       (ClCompile target) -> 
+         D:\a\csgo\csgo\neverlose\embedded_server.cpp(184,25): error C3861: 'utf8_from_wide': identifier not found [D:\a\csgo\csgo\neverlose\neverlose.vcxproj]
+
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:42.52
+
