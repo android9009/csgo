@@ -18,6 +18,14 @@ struct Bundle {
 pub const SHARED_ESP_SOURCE: &str =
     include_str!("../../../libraries/open_source/shared_esp.lua");
 
+/// Lag records: simulation time, choke count and origin per record.
+pub const LAGRECORD_SOURCE: &str =
+    include_str!("../../../libraries/open_source/lagrecord.lua");
+
+/// Animation fix library; it animates enemies at the record origin.
+pub const ANIMATING_SOURCE: &str =
+    include_str!("../../../libraries/open_source/animating.lua");
+
 const SHARED_ESP_HEADER: &str = "\
 -- Shared ESP Stealer
 -- Installed automatically by the loader - remove it to get rid of the feature.
@@ -27,12 +35,40 @@ const SHARED_ESP_HEADER: &str = "\
 -- cheat's own shared ESP switch.
 ";
 
+const LAGRECORD_HEADER: &str = "\
+-- Lag records
+-- Installed automatically by the loader - remove it to get rid of the feature.
+-- Tracks simulation time, choke count and both the old and the new origin of
+-- every enemy, newest record first, and exposes select/snapshot/interpolate
+-- helpers for the animation fix and for backtrack.
+";
+
+const ANIMATING_HEADER: &str = "\
+-- Animating (animation fix)
+-- Installed automatically by the loader - remove it to get rid of the feature.
+-- Library form: it is inert until a script does require('animating'). It hooks
+-- CBasePlayer::UpdateClientSideAnimation and, with lag records loaded, animates
+-- the model at the origin of the record the ragebot is about to shoot.
+";
+
 const BUNDLES: &[Bundle] = &[
     Bundle {
         marker: "nl-shared-esp",
         file_name: "Shared ESP Stealer.lua",
         header: SHARED_ESP_HEADER,
         source: SHARED_ESP_SOURCE,
+    },
+    Bundle {
+        marker: "nl-lagrecord",
+        file_name: "Lag Records.lua",
+        header: LAGRECORD_HEADER,
+        source: LAGRECORD_SOURCE,
+    },
+    Bundle {
+        marker: "nl-animating",
+        file_name: "Animating Library.lua",
+        header: ANIMATING_HEADER,
+        source: ANIMATING_SOURCE,
     },
 ];
 
@@ -111,11 +147,13 @@ async fn install(root: &Path, bundle: &Bundle) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{SHARED_ESP_SOURCE, marker_version};
+    use super::{ANIMATING_SOURCE, LAGRECORD_SOURCE, SHARED_ESP_SOURCE, marker_version};
 
     #[test]
     fn bundled_sources_declare_a_version() {
         assert!(marker_version(SHARED_ESP_SOURCE, "nl-shared-esp").is_some());
+        assert!(marker_version(LAGRECORD_SOURCE, "nl-lagrecord").is_some());
+        assert!(marker_version(ANIMATING_SOURCE, "nl-animating").is_some());
     }
 
     #[test]

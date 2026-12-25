@@ -1,3 +1,15 @@
+-- [[nl-animating v1]]
+-- Animation fix library. Loader edition adds one thing the original missed: the
+-- model is animated at the origin of the lag record the ragebot shoots at, not
+-- at the current networked origin, so bones and hitboxes stop disagreeing with
+-- the backtrack shot. Records come from libraries/open_source/lagrecord.lua.
+local LagRecords do
+	local loaded, module = pcall(require, "lagrecord")
+	if loaded and type(module) == "table" and module.select then
+		LagRecords = module
+	end
+end
+
 if not pcall(ffi.sizeof, "BaseAnimatingStateInfo") then
 	ffi.cdef([[
 		typedef struct {
@@ -387,6 +399,10 @@ local data = {
 	CachedApiCallBackHandlers = {},
 	HookedWeaponModelCached = {},
 	LibraryName = "Animating Library",
+	RecordAnimationFix = true,
+	RecordAnimationPolicy = "newest",
+	RecordAnimationInterpolation = true,
+	RecordAnimationStats = { applied = 0, skipped = 0 },
 	SetWeaponWorldModelCached = {},
 	SetWeaponWorldModelVHelpers = {},
 	Matrix3X4Cached = ffi.typeof("float*"),
@@ -1979,6 +1995,20 @@ data.__index.PlayersSimulation = function(self)
 
 		self.PlayerData[entindex].CurrentOrigin = origin
 		self.PlayerData[entindex].Ticks = simulation_delta - 1
+
+		if LagRecords ~= nil then
+			local ok_snapshot, snapshot = pcall(LagRecords.snapshot, ptr, {
+				mode = self.RecordAnimationPolicy or "newest",
+			})
+			if ok_snapshot and snapshot ~= nil then
+				-- the tracked record knows the real choke count, which is what the
+				-- resolver and the fake lag estimate actually need
+				self.PlayerData[entindex].Ticks = tonumber(snapshot.choked) or self.PlayerData[entindex].Ticks
+				self.PlayerData[entindex].Lag = self.PlayerData[entindex].Ticks
+				self.PlayerData[entindex].RecordSimulation = snapshot.simulation_time
+				self.PlayerData[entindex].RecordAnimated = snapshot.animated_simulation
+			end
+		end
 		self.PlayerData[entindex].Exploits = simulation_delta < 0
 		self.PlayerData[entindex].Different = (self.PlayerData[entindex].CurrentOrigin - self.PlayerData[entindex].PrevOrigin):lengthsqr()
 		self.PlayerData[entindex].Teleport = self.PlayerData[entindex].Different > 4096
@@ -1990,7 +2020,66 @@ data.__index.PlayersSimulation = function(self)
 	end
 end
 
+-- Moves an enemy to the origin of the lag record that is about to be shot, so
+-- the client-side animation (and therefore every bone) is solved at that spot.
+-- The origin is networked data, so the next server update puts it back by
+-- itself; nothing has to be restored here.
+data.__index.ApplyRecordAnimation = function(self, ptr)
+	if not self.RecordAnimationFix or LagRecords == nil then
+		return false
+	end
+	if self.CHelpers == nil or self.CHelpers.OverrideAbsOrigin == nil then
+		return false
+	end
+
+	if self.RecordOriginScratch == nil then
+		self.RecordOriginScratch = ffi.new("Vector")
+	end
+
+	for _, Player in pairs(entity.get_players()) do
+		local Address = self:GetClientEntity(Player)
+		if Address and ptr == Address then
+			local ok, origin = pcall(LagRecords.origin_for, Player, {
+				mode = self.RecordAnimationPolicy or "newest",
+			}, LagRecords.server_ticks())
+			if not ok or origin == nil then
+				self.RecordAnimationStats.skipped = self.RecordAnimationStats.skipped + 1
+				return false
+			end
+
+			local point = self.RecordOriginScratch
+			point.x, point.y, point.z = origin.x, origin.y, origin.z
+			self.CHelpers.OverrideAbsOrigin(Address, point)
+			self.RecordAnimationStats.applied = self.RecordAnimationStats.applied + 1
+			return true
+		end
+	end
+
+	return false
+end
+
+data.__index.SetRecordAnimationFix = function(self, enabled, policy)
+	self.RecordAnimationFix = enabled and true or false
+	if type(policy) == "string" then
+		self.RecordAnimationPolicy = policy
+	end
+	return self.RecordAnimationFix
+end
+
+data.__index.GetRecordAnimationFix = function(self)
+	return {
+		enabled = self.RecordAnimationFix,
+		policy = self.RecordAnimationPolicy,
+		interpolation = self.RecordAnimationInterpolation,
+		applied = self.RecordAnimationStats.applied,
+		skipped = self.RecordAnimationStats.skipped,
+		records = LagRecords ~= nil,
+	}
+end
+
 data.__index.UpdateClientSideAnimation = function(self, ptr, edx)
+	pcall(function() self:ApplyRecordAnimation(ptr) end)
+
 	for entindex, cached in pairs(self.SetBodyYawCached) do	
 		local Player = entity.get(entindex)
 		local SetTickcount = self.SetBodyYawState[entindex]

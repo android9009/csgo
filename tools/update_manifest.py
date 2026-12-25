@@ -23,6 +23,8 @@ DEFAULT_NOTES = (
     "menu locked to 830x583 px, the resize grips are hidden",
     "\"Unlock menu layout\" checkbox and a blue Reset button in the gear settings",
     "shared ESP stealer: always on, reads the voice-channel shared ESP of other cheats and shows their dormant enemies",
+    "lag records rebuilt: guarded engine scans, record selection (newest / closest / crosshair), expiry, teleport filter and origin interpolation",
+    "animation fix animates the model at the selected lag record origin, so bones and hitboxes match the backtrack shot",
     "loader: the published manifest is re-read and the raw URLs are cache-busted right before every launch, so a fresh build is never missed",
     "embedded Rust backend inside neverlose.dll",
     "state, settings and logs live in %TEMP%\\nl",
