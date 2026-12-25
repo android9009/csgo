@@ -16,7 +16,7 @@ add_executable(nl_tests
 
 target_compile_features(nl_tests PRIVATE cxx_std_20)
 target_include_directories(nl_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_include_directories(nl_tests SYSTEM PRIVATE ${NL_VENDOR})
+target_include_directories(nl_tests SYSTEM PRIVATE ${NL_VENDOR} ${NL_VENDOR}/doctest)
 target_compile_definitions(nl_tests PRIVATE
   NL_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
 )

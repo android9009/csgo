@@ -119,14 +119,21 @@ std::vector<std::filesystem::path> SteamRoots() {
     return roots;
 }
 
+#endif // _WIN32
+
 } // namespace
 
 Install FindCsgo() {
     namespace fs = std::filesystem;
 
 #ifdef _WIN32
-    if (const char* overrideDir = std::getenv("NL_GAME_DIR"); overrideDir && *overrideDir) {
+    // _dupenv_s instead of getenv: the loader is built with /WX and MSVC treats
+    // the deprecated CRT call as an error.
+    char* overrideDir = nullptr;
+    std::size_t overrideSize = 0;
+    if (_dupenv_s(&overrideDir, &overrideSize, "NL_GAME_DIR") == 0 && overrideDir) {
         const fs::path dir = net::Widen(overrideDir);
+        free(overrideDir);
         if (HasGameExe(dir)) return MakeInstall(dir, "NL_GAME_DIR");
     }
 
