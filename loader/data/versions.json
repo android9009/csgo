@@ -5,7 +5,7 @@
   "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/build/versions.json",
   "injector": {
     "path": "build/injector.exe",
-    "sha256": "ce07ee7a6c79514eba7cc7803a5ed3f5554167a7a2d23ef97b15d506e3762dfa"
+    "sha256": "5b0a9c4c046296b6f1f01040727d35162cc834d7f2fbca7c1be469c39c199461"
   },
   "versions": [
     {
@@ -14,8 +14,8 @@
       "ref": "arena/0a43ddaf-csgo",
       "path": "build/versions/current/neverlose.dll",
       "build_date": "2026-12-25",
-      "notes": "· legitbot tab hidden and Direct Shot removed\n· menu locked to 830x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a blue Reset button in the gear settings\n· shared ESP stealer: reads the voice-channel shared ESP of other cheats and shows their dormant enemies\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl",
-      "sha256": "85f074f4dd06e067f3a7642b5077c975578d2fc6841b5b7070e1bdf98c96742f"
+      "notes": "· legitbot tab hidden and Direct Shot removed\n· menu locked to 830x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a blue Reset button in the gear settings\n· shared ESP stealer: reads the voice-channel shared ESP of other cheats and shows their dormant enemies\n· custom \"Dormant Aimbot\" row replaces the native one; the old keybind still toggles it and the cheat's own dormant aimbot is disabled\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl",
+      "sha256": "a4b040c38da45d4d398392f69fecca9e38e29cd3e04630c3fb6f749379d2c19a"
     },
     {
       "id": "embedded-server",
