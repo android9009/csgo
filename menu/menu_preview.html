@@ -1569,7 +1569,7 @@
      refreshEspPreview); visibility follows the real Elements multi
      and color controls of the subtab. */
   .esp-preview-control { height: auto; padding: 0; background: transparent; }
-  .esp-stage { position: relative; height: 288px; overflow: hidden; border-radius: 4px; border: 1px solid rgb(255 255 255 / 7%); }
+  .esp-stage { position: relative; height: 304px; overflow: hidden; border-radius: 4px; border: 1px solid rgb(255 255 255 / 7%); }
   .esp-agent { position: absolute; left: 50%; transform: translateX(-50%); bottom: 48px; height: 214px; pointer-events: none; filter: drop-shadow(0 8px 16px rgb(0 0 0 / 65%)); }
   .esp-el { position: absolute; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
   .esp-el:active { cursor: grabbing; }
@@ -2529,7 +2529,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
      bits, right-click opens per-element mini menus. Preview-only
      extras: Skeleton overlay and individual flag lines. */
   const espPreviews = new Map();
-  const ESP_BOX_W = 109, ESP_BOX_H = 206, ESP_BOX_Y = 32;
+  const ESP_BOX_W = 109, ESP_BOX_H = 206, ESP_BOX_Y = 48;
   const ESP_PALETTE = ['#ffffff', '#ff4d4d', '#7dff5a', '#4da3ff', '#ffd84d', '#c77dff', '#4dffe0'];
   const ESP_FLAG_DEFS = [
     ['armor', 'HK', '#ffffff'], ['pin', 'PIN', '#ff4d4d'], ['hit', 'HIT', '#ffffff'],
@@ -2590,7 +2590,6 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     pos('box', b.x, b.y);
     pv.els.box.style.width = `${ESP_BOX_W}px`;
     pv.els.box.style.height = `${ESP_BOX_H}px`;
-    pos('name', W / 2, b.y - 18);
     const temp = pv.tempAnchor && pv.dragPoint ? pv.tempAnchor : null;
     const barVisible = (key) => pv.els[key] && pv.els[key].style.display !== 'none';
     const barAnchorOf = (key) => (temp && temp.key === key) ? temp.anchor : pv.barOne[key].anchor;
@@ -2638,9 +2637,26 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     placeBar('health');
     placeBar('ammo');
     const ammoBottom = barVisible('ammo') && barAnchorOf('ammo') === 'bottom';
-    const wy = b.y + b.h + 5 + (ammoBottom ? 12 : 4);
-    pos('weapon', W / 2, wy);
-    pos('icon', W / 2 - 18, wy + 12);
+    const centralVisible = (k) => pv.els[k] && pv.els[k].style.display !== 'none';
+    const slotOf = (k) => (pv.slot && pv.slot[k]) || (k === 'name' ? 'top' : 'bottom');
+    {
+      let edge = b.y - 5;
+      const rowH = { name: 13, weapon: 12, icon: 11 };
+      for (const k of ['name', 'weapon', 'icon']) {
+        if (slotOf(k) !== 'top' || !centralVisible(k)) continue;
+        const y = edge - rowH[k];
+        pos(k, k === 'icon' ? W / 2 - 18 : W / 2, y);
+        edge = y - 2;
+      }
+    }
+    {
+      let y = b.y + b.h + 5 + (ammoBottom ? 12 : 4);
+      for (const k of ['weapon', 'icon']) {
+        if (slotOf(k) !== 'bottom' || !centralVisible(k)) continue;
+        pos(k, k === 'icon' ? W / 2 - 18 : W / 2, y);
+        y += 12;
+      }
+    }
     const sideOff = (side) => {
       let sm = 0, n = 0;
       for (const k of ['health', 'ammo']) {
@@ -2893,6 +2909,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const enableControl = findIn('General', 'Enable');
     const pv = {
       subId, els: {}, drag: {}, overrides: {}, textSize: {}, skeleton: true,
+      slot: { name: 'top', weapon: 'bottom', icon: 'bottom' },
       flagsVis: { armor: true, hit: true, zoom: true, reload: true, bomb: true, defuse: true, pin: true, fd: true, lc: true, xp: true },
       flagOne: {},
       barOne: { health: { anchor: 'left', len: null, thick: 4 }, ammo: { anchor: 'bottom', len: null, thick: 3 } },
@@ -3017,16 +3034,14 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
           } else if (isBar) pv.barOne[key].anchor = pv.tempAnchor.anchor;
         }
         pv.tempAnchor = null; pv.dragPoint = null; pv.activeDrag = null;
-        if (key === 'name') pv.drag[key] = { x: 0, y: 0 };
-        else if (key === 'weapon' || key === 'icon') {
-          const elTop = parseFloat(el.style.top || '0');
-          const cur = pv.drag[key] || { x: 0, y: 0 };
-          const homeTop = elTop - cur.y;
-          const hgt = el.offsetHeight || (key === 'icon' ? 11 : 12);
-          const topY = espBoxRect(pv).y - 31;
-          const centerY = elTop + hgt / 2;
-          const midY = ((topY + hgt / 2) + (homeTop + hgt / 2)) / 2;
-          pv.drag[key] = { x: 0, y: centerY < midY ? topY - homeTop : 0 };
+        if (key === 'name' || key === 'weapon' || key === 'icon') {
+          if (pv.slot && key !== 'name') {
+            const b = espBoxRect(pv);
+            const hgt = el.offsetHeight || (key === 'icon' ? 11 : 12);
+            const centerY = parseFloat(el.style.top || '0') + hgt / 2;
+            pv.slot[key] = centerY < b.y + b.h / 2 ? 'top' : 'bottom';
+          }
+          pv.drag[key] = { x: 0, y: 0 };
         }
         el.classList.remove('dragging');
         layoutEsp(pv);
