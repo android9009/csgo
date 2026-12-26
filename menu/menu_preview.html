@@ -1583,7 +1583,7 @@
   .esp-ammobar { height: 3px; background: rgb(0 0 0 / 65%); border-radius: 1px; }
   .esp-ammofill { height: 100%; width: 86%; }
   .esp-weapon { transform: translateX(-50%); font-size: 10px; font-weight: 600; letter-spacing: .4px; white-space: nowrap; text-shadow: 0 1px 2px rgb(0 0 0 / 80%); }
-  .esp-icon { width: 16px; color: #fff; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 80%)); }
+  .esp-icon { width: 36px; color: #fff; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 80%)); }
   .esp-icon svg { width: 100%; height: auto; display: block; }
   .esp-flags { font-weight: 700; white-space: nowrap; text-shadow: 0 1px 1px rgb(0 0 0 / 85%); }
   .esp-flag-line { display: block; font-weight: 700; white-space: nowrap; text-shadow: 0 1px 1px rgb(0 0 0 / 85%); }
@@ -1591,7 +1591,7 @@
   .esp-snap-hint { position: absolute; z-index: 5; border: 1px dashed rgb(255 255 255 / 45%); border-radius: 2px; background: rgb(255 255 255 / 7%); pointer-events: none; }
   .esp-el.dragging { z-index: 60; }
   .esp-resize-handle { position: absolute; right: -5px; bottom: -5px; width: 9px; height: 9px; border: 1px solid rgb(255 255 255 / 70%); border-radius: 2px; background: #14161c; opacity: 0; cursor: nwse-resize; touch-action: none; z-index: 5; }
-  .esp-el:hover .esp-resize-handle, .esp-el.dragging .esp-resize-handle { opacity: 1; }
+  .esp-el.dragging .esp-resize-handle, .esp-el.esp-bar-sel .esp-resize-handle { opacity: 1; }
   .esp-bar-h.esp-healthbar .esp-healthfill { left: 0; top: 0; right: auto; bottom: auto; width: 72%; height: 100%; }
   .esp-bar-h.esp-healthbar .esp-healthnum { left: calc(100% + 4px); right: auto; }
   .esp-bar-v.esp-ammobar .esp-ammofill { position: absolute; left: 0; bottom: 0; width: 100%; height: 86%; }
@@ -2540,7 +2540,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     ['zoom', 'ZOOM', '#ffffff'], ['reload', 'RELOAD', '#ffffff'], ['defuse', 'DEF', '#ff4d4d'],
     ['bomb', 'C4', '#ff4d4d'], ['fd', 'FD', '#ffffff']
   ];
-  const ESP_PISTOL = '<svg viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M79.238 115.768l-28.51 67.863h406.15l-.273-67.862h-263.83v55.605h-15v-55.605h-16.68v55.605H146.1v-55.605h-17.434v55.605h-15v-55.605H79.238zm387.834 15.96v40.66h18.688v-40.66h-18.688zM56.768 198.63l20.566 32.015L28.894 406.5l101.68 7.174 21.54-97.996h115.74l14.664-80.252 174.55-3.873-.13-32.922H56.767zM263.44 235.85l-11.17 61.142h-96.05l12.98-59.05 12.53-.278-2.224 35.5 14.262 13.576 1.003-33.65 24.69-16.264 43.98-.976z"/></svg>';
+  const ESP_RIFLE = '<svg viewBox="0 0 512 150" fill="currentColor" aria-hidden="true"><rect x="330" y="66" width="162" height="9"/><rect x="484" y="60" width="20" height="20"/><path d="M148 56h188l12 14v24H148z"/><rect x="204" y="32" width="94" height="17"/><rect x="220" y="49" width="9" height="10"/><rect x="268" y="49" width="9" height="10"/><rect x="298" y="48" width="22" height="13"/><path d="M230 94h32l8 32-11 4-9-28h-14z"/><path d="M166 94h22l-5 28-17 2z"/><path d="M14 48h136l-4 46H58L38 110H14z"/></svg>';
   const ESP_GEAR = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/></svg>';
   const ESP_SKELETON = '<svg viewBox="0 0 109 206" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="54" cy="21" r="9"/><path d="M54 36 L54 62 M54 62 L54 107 M41 55 L68 55 M41 55 L32 88 L39 109 M68 55 L77 88 L74 114 M54 107 L45 153 L39 200 M54 107 L64 158 L70 200"/></g></svg>';
 
@@ -2640,8 +2640,9 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     placeBar('health');
     placeBar('ammo');
     const ammoBottom = barVisible('ammo') && barAnchorOf('ammo') === 'bottom';
-    pos('weapon', W / 2, b.y + b.h + 5 + (ammoBottom ? 12 : 4));
-    pos('icon', b.x - 21, b.y + 2);
+    const wy = b.y + b.h + 5 + (ammoBottom ? 12 : 4);
+    pos('weapon', W / 2, wy);
+    pos('icon', W / 2 - 54, wy - 2);
     const sideOff = (side) => {
       let sm = 0, n = 0;
       for (const k of ['health', 'ammo']) {
@@ -2967,7 +2968,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     ammoEl.appendChild(make('div', 'esp-resize-handle'));
     pv.els.ammoFill = ammoFill;
     const weaponEl = mkEl('weapon', 'esp-weapon'); weaponEl.textContent = 'SSG08';
-    const iconEl = mkEl('icon', 'esp-icon'); iconEl.innerHTML = ESP_PISTOL;
+    const iconEl = mkEl('icon', 'esp-icon'); iconEl.innerHTML = ESP_RIFLE;
     for (const [id, text] of ESP_FLAG_DEFS) mkEl(`flag:${id}`, 'esp-flag-line').textContent = text;
     mkEl('oof', 'esp-oof');
     root.appendChild(stage);
@@ -2994,6 +2995,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     stage.addEventListener('pointerdown', (e) => {
       pv.context.hidden = true;
       pv.popup.hidden = true;
+      pv.els.health.classList.remove('esp-bar-sel');
+      pv.els.ammo.classList.remove('esp-bar-sel');
       if (e.button !== 0 || pv.activeDrag) return;
       const handle = e.target.closest('.esp-resize-handle');
       const el = e.target.closest('.esp-el');
@@ -3012,7 +3015,10 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
           cfg.thick = Math.min(14, Math.max(2, th0 + (vertical ? dx : dy)));
           layoutEsp(pv);
         };
+        el.classList.add('dragging');
         const rup = () => {
+          el.classList.remove('dragging');
+          el.classList.add('esp-bar-sel');
           window.removeEventListener('pointermove', rmove);
           window.removeEventListener('pointerup', rup);
           window.removeEventListener('pointercancel', rup);
@@ -3065,6 +3071,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
         }
         pv.tempAnchor = null; pv.dragPoint = null; pv.activeDrag = null;
         el.classList.remove('dragging');
+        if (isBar) el.classList.add('esp-bar-sel');
         layoutEsp(pv);
       };
       window.addEventListener('pointermove', move);
