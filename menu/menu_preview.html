@@ -1588,10 +1588,7 @@
   .esp-flags { font-weight: 700; white-space: nowrap; text-shadow: 0 1px 1px rgb(0 0 0 / 85%); }
   .esp-flag-line { display: block; font-weight: 700; white-space: nowrap; text-shadow: 0 1px 1px rgb(0 0 0 / 85%); }
   .esp-oof { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid #ffb84d; filter: drop-shadow(0 0 3px rgb(0 0 0 / 70%)); }
-  .esp-snap-hint { position: absolute; z-index: 5; border: 1px dashed rgb(255 255 255 / 45%); border-radius: 2px; background: rgb(255 255 255 / 7%); pointer-events: none; }
   .esp-el.dragging { z-index: 60; }
-  .esp-resize-handle { position: absolute; right: -5px; bottom: -5px; width: 9px; height: 9px; border: 1px solid rgb(255 255 255 / 70%); border-radius: 2px; background: #14161c; opacity: 0; cursor: nwse-resize; touch-action: none; z-index: 5; }
-  .esp-el.dragging .esp-resize-handle, .esp-el.esp-bar-sel .esp-resize-handle { opacity: 1; }
   .esp-bar-h.esp-healthbar .esp-healthfill { left: 0; top: 0; right: auto; bottom: auto; width: 72%; height: 100%; }
   .esp-bar-h.esp-healthbar .esp-healthnum { left: calc(100% + 4px); right: auto; }
   .esp-bar-v.esp-ammobar .esp-ammofill { position: absolute; left: 0; bottom: 0; width: 100%; height: 86%; }
@@ -2682,16 +2679,6 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       }
     }
     pos('oof', b.x + b.w + 7, b.y + b.h / 2 - 5);
-    if (pv.hint) {
-      let rect = null;
-      if (temp && temp.key.startsWith('flag:')) rect = slots.get(temp.key.slice(5)) || null;
-      else if (temp && (temp.key === 'health' || temp.key === 'ammo')) rect = barFlushRect(temp.key, temp.anchor);
-      if (rect) {
-        pv.hint.hidden = false;
-        pv.hint.style.left = `${rect.x}px`; pv.hint.style.top = `${rect.y}px`;
-        pv.hint.style.width = `${rect.w}px`; pv.hint.style.height = `${rect.h}px`;
-      } else pv.hint.hidden = true;
-    }
   }
 
   function refreshEspPreview(pv) {
@@ -2909,7 +2896,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       flagsVis: { armor: true, hit: true, zoom: true, reload: true, bomb: true, defuse: true, pin: true, fd: true, lc: true, xp: true },
       flagOne: {},
       barOne: { health: { anchor: 'left', len: null, thick: 4 }, ammo: { anchor: 'bottom', len: null, thick: 3 } },
-      tempAnchor: null, dragPoint: null, activeDrag: null, hint: null,
+      tempAnchor: null, dragPoint: null, activeDrag: null,
       healthCfg: { options: 'Background', number: true },
       bitIndex: {}, colorCtl: {}, colorKeys: new Set(),
       elementsKey: elementsControl ? elementsControl.key : null,
@@ -2939,10 +2926,6 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     img.alt = '';
     img.draggable = false;
     stage.appendChild(img);
-    const hint = make('div', 'esp-snap-hint');
-    hint.hidden = true;
-    stage.appendChild(hint);
-    pv.hint = hint;
     const mkEl = (key, cls) => {
       const el = make('div', `esp-el ${cls}`);
       el.dataset.espEl = key;
@@ -2960,12 +2943,10 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const healthFill = make('div', 'esp-healthfill');
     const healthNum = make('span', 'esp-healthnum', '72');
     healthEl.append(healthFill, healthNum);
-    healthEl.appendChild(make('div', 'esp-resize-handle'));
     pv.els.healthFill = healthFill; pv.els.healthNum = healthNum;
     const ammoEl = mkEl('ammo', 'esp-ammobar');
     const ammoFill = make('div', 'esp-ammofill');
     ammoEl.appendChild(ammoFill);
-    ammoEl.appendChild(make('div', 'esp-resize-handle'));
     pv.els.ammoFill = ammoFill;
     const weaponEl = mkEl('weapon', 'esp-weapon'); weaponEl.textContent = 'SSG08';
     const iconEl = mkEl('icon', 'esp-icon'); iconEl.innerHTML = ESP_RIFLE;
@@ -2995,40 +2976,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     stage.addEventListener('pointerdown', (e) => {
       pv.context.hidden = true;
       pv.popup.hidden = true;
-      pv.els.health.classList.remove('esp-bar-sel');
-      pv.els.ammo.classList.remove('esp-bar-sel');
       if (e.button !== 0 || pv.activeDrag) return;
-      const handle = e.target.closest('.esp-resize-handle');
       const el = e.target.closest('.esp-el');
-      if (handle && el) {
-        const key = el.dataset.espEl;
-        const cfg = pv.barOne[key];
-        if (!cfg) return;
-        const vertical = cfg.anchor === 'left' || cfg.anchor === 'right';
-        const scale = stage.getBoundingClientRect().width / stage.offsetWidth || 1;
-        const sx = e.clientX, sy = e.clientY;
-        const len0 = cfg.len != null ? cfg.len : (vertical ? ESP_BOX_H : ESP_BOX_W);
-        const th0 = cfg.thick;
-        const rmove = (ev) => {
-          const dx = (ev.clientX - sx) / scale, dy = (ev.clientY - sy) / scale;
-          cfg.len = Math.min(300, Math.max(24, len0 + (vertical ? dy : dx)));
-          cfg.thick = Math.min(14, Math.max(2, th0 + (vertical ? dx : dy)));
-          layoutEsp(pv);
-        };
-        el.classList.add('dragging');
-        const rup = () => {
-          el.classList.remove('dragging');
-          el.classList.add('esp-bar-sel');
-          window.removeEventListener('pointermove', rmove);
-          window.removeEventListener('pointerup', rup);
-          window.removeEventListener('pointercancel', rup);
-        };
-        window.addEventListener('pointermove', rmove);
-        window.addEventListener('pointerup', rup);
-        window.addEventListener('pointercancel', rup);
-        e.preventDefault(); e.stopPropagation();
-        return;
-      }
       if (!el) return;
       const key = el.dataset.espEl;
       if (!key || key === 'skeleton') return;
@@ -3071,7 +3020,6 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
         }
         pv.tempAnchor = null; pv.dragPoint = null; pv.activeDrag = null;
         el.classList.remove('dragging');
-        if (isBar) el.classList.add('esp-bar-sel');
         layoutEsp(pv);
       };
       window.addEventListener('pointermove', move);
