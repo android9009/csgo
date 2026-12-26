@@ -14,6 +14,7 @@ namespace skin_changer
 	extern int glove_paint_kit();
 	extern void select_glove_model(int item_definition);
 	extern void select_glove_paint(int paint_kit);
+	extern const std::string& agent_model_path(int model_index);
 	extern int correct_sequence(const short& index, const int seq);
 	extern void on_postdataupdate_start(int stage);
 	extern void on_game_events(c_game_event* event);

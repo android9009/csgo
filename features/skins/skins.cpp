@@ -788,6 +788,15 @@ namespace skin_changer
 		return knifes[model_index].index;
 	}
 
+	const std::string& agent_model_path(int model_index)
+	{
+		static const std::string empty{};
+		if (model_index <= 0)
+			return empty;
+		const auto index = static_cast<std::size_t>(model_index - 1);
+		return index < player_models.size() ? player_models[index] : empty;
+	}
+
 	int glove_definition()
 	{
 		if (g_cfg.skins.model_glove_id >= 0)

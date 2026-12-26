@@ -601,6 +601,137 @@ static int selected_skin_position(const skin_weapon_t& config)
 	return -1;
 }
 
+
+// Econ item icons via VGUI surface textures (Skeet-style): game PNGs are
+// loaded once through ISurface and drawn in a flush pass after ImGui.
+// Weapon glyphs from the icon font remain as fallback behind the texture.
+struct skin_icon_rect
+{
+	float x0{}, y0{}, x1{}, y1{};
+	int texture_id{};
+};
+
+static std::vector<skin_icon_rect> skin_icon_rects{};
+static std::map<std::string, int> skin_texture_cache{};
+static std::map<std::string, int> econ_texture_cache{};
+
+static int load_surface_texture(const std::string& path)
+{
+	if (!HACKS->surface)
+		return -1;
+
+	const auto found = skin_texture_cache.find(path);
+	if (found != skin_texture_cache.end())
+		return found->second;
+
+	int result = -1;
+	const int id = HACKS->surface->create_new_texture_id(false);
+	if (id > 0)
+	{
+		HACKS->surface->draw_set_texture_file(id, path.c_str(), 1, false);
+		if (HACKS->surface->is_texture_id_valid(id))
+			result = id;
+		else
+			HACKS->surface->delete_texture_by_id(id);
+	}
+
+	skin_texture_cache.emplace(path, result);
+	return result;
+}
+
+static int econ_icon_texture(int item_definition, int paint_kit)
+{
+	if (!HACKS->surface || item_definition <= 0)
+		return -1;
+
+	const std::string key = std::to_string(item_definition) + ':' + std::to_string(paint_kit);
+	const auto cached = econ_texture_cache.find(key);
+	if (cached != econ_texture_cache.end())
+		return cached->second;
+
+	int result = -1;
+	for (const auto& path : skin_catalog::preview_paths(item_definition, paint_kit))
+	{
+		result = load_surface_texture(path);
+		if (result > 0)
+			break;
+
+		const std::string prefix = "resource/flash/";
+		if (path.compare(0, prefix.size(), prefix) == 0)
+		{
+			result = load_surface_texture(path.substr(prefix.size()));
+			if (result > 0)
+				break;
+		}
+	}
+
+	econ_texture_cache.emplace(key, result);
+	return result;
+}
+
+static void queue_skin_icon(int texture_id, float x0, float y0, float x1, float y1)
+{
+	if (texture_id <= 0)
+		return;
+	skin_icon_rects.push_back(skin_icon_rect{ x0, y0, x1, y1, texture_id });
+}
+
+// Agent preview (Fatality-style texture): panorama agent portrait when the
+// game ships one for this model, otherwise the slot stays empty.
+static void queue_agent_preview(int model_index, const ImVec2& origin, float x, float y, float w, float h)
+{
+	auto* draw_list = ImGui::GetWindowDrawList();
+	const auto p0 = origin + ImVec2(x, y);
+	const auto p1 = origin + ImVec2(x + w, y + h);
+	draw_list->AddRectFilled(p0, p1, IM_COL32(17, 19, 24, 255), 6.f);
+	draw_list->AddRect(p0, p1, IM_COL32(255, 255, 255, 26), 6.f);
+	if (model_index <= 0 || !HACKS->surface)
+		return;
+
+	std::string path = skin_changer::agent_model_path(model_index);
+	if (path.empty())
+		return;
+
+	const auto slash = path.find_last_of("\\/");
+	if (slash != std::string::npos)
+		path = path.substr(slash + 1);
+	const auto dot = path.rfind('.');
+	if (dot != std::string::npos)
+		path.erase(dot);
+	if (path.empty())
+		return;
+
+	const std::vector<std::string> candidates{
+		"panorama/images/econ/agents/" + path + "_light.png",
+		"panorama/images/econ/agents/" + path + ".png",
+		"panorama/images/econ/agents/" + path + "_light",
+		"panorama/images/econ/agents/" + path,
+	};
+	for (const auto& candidate : candidates)
+	{
+		const int tex = load_surface_texture(candidate);
+		if (tex > 0)
+		{
+			queue_skin_icon(tex, p0.x + 3.f, p0.y + 2.f, p1.x - 3.f, p1.y - 2.f);
+			break;
+		}
+	}
+}
+
+void flush_skin_icons()
+{
+	if (!skin_icon_rects.empty() && HACKS->surface)
+	{
+		HACKS->surface->draw_set_color(255, 255, 255, 255);
+		for (const auto& rect : skin_icon_rects)
+		{
+			HACKS->surface->draw_set_texture(rect.texture_id);
+			HACKS->surface->draw_textured_rect(static_cast<int>(rect.x0), static_cast<int>(rect.y0), static_cast<int>(rect.x1), static_cast<int>(rect.y1));
+		}
+	}
+	skin_icon_rects.clear();
+}
+
 const char* aa_pitch[] =
 {
   xor_strs::aa_disabled.c_str(),
@@ -1823,42 +1954,185 @@ void c_menu::draw_ui_items()
 				ImGui::TextUnformatted(text);
 				ImGui::PopStyleColor();
 			};
-			auto draw_weapon_icon = [&]()
+			auto* draw_list = ImGui::GetWindowDrawList();
+
+			static int picker_mode = 0; // 0 = cards, 1 = weapons, 2 = skins
+			static int picker_group = 0;
+
+			const float card_w = 109.f;
+			const float card_h = 81.f;
+			const float card_gap = 10.f;
+
+			auto resolve_paint_id = [](const skin_weapon_t& cfg) -> int
+			{
+				if (cfg.skin_id >= 0)
+					return cfg.skin_id;
+				if (cfg.skin >= 0 && cfg.skin < static_cast<int>(skin_changer::paint_kits.size()))
+					return skin_changer::paint_kits[cfg.skin].second;
+				return -1;
+			};
+			auto paint_label = [](int paint_id, const skin_weapon_t& cfg) -> std::string
+			{
+				if (skin_catalog::loaded())
+				{
+					auto name = skin_catalog::paint_kit_name(paint_id);
+					if (!name.empty())
+						return name;
+				}
+				if (cfg.skin >= 0 && cfg.skin < static_cast<int>(skin_changer::paint_kits.size()))
+					return skin_changer::paint_kits[cfg.skin].first;
+				return std::string();
+			};
+			auto rarity_color = [](int paint_id) -> ImU32
+			{
+				const auto c = skin_catalog::paint_kit_color(paint_id);
+				if (c[0] == 255 && c[1] == 255 && c[2] == 255)
+					return IM_COL32(128, 128, 132, 255);
+				return IM_COL32(c[0], c[1], c[2], 255);
+			};
+			auto fit_text = [](const std::string& text, float max_w) -> std::string
+			{
+				if (ImGui::CalcTextSize(text.c_str()).x <= max_w)
+					return text;
+				std::string out = text;
+				while (!out.empty() && ImGui::CalcTextSize((out + "..").c_str()).x > max_w)
+					out.pop_back();
+				return out + "..";
+			};
+			auto contains_ci = [](const std::string& haystack, const std::string& needle) -> bool
+			{
+				auto lower = [](const std::string& s) -> std::string
+				{
+					std::string out = s;
+					for (auto& c : out)
+					{
+						if (c >= 'A' && c <= 'Z')
+							c = static_cast<char>(c - 'A' + 'a');
+					}
+					return out;
+				};
+				return lower(haystack).find(lower(needle)) != std::string::npos;
+			};
+			auto draw_text = [&](const ImVec2& pos, ImU32 color, const std::string& text, float font_size)
+			{
+				draw_list->AddText(ImGui::GetFont(), font_size, pos, color, text.c_str());
+			};
+			auto draw_item_icon = [&](int group, int knife_model, int paint_id, const ImVec2& rect_min, const ImVec2& rect_size)
 			{
 				auto& font = RENDER->fonts.weapon_icons_large;
-				if (!font.get())
-					return;
-				ImGui::PushFont(font.get());
-				at(315.f, 91.f);
-				ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.75f * alpha));
-				ImGui::TextUnformatted(skin_item_icon(g_cfg.skins.group_type));
-				ImGui::PopStyleColor();
-				ImGui::PopFont();
+				if (ImFont* glyph_font = font.get())
+				{
+					const char* glyph = skin_item_icon(group);
+					if (glyph && glyph[0])
+					{
+						const float fs = glyph_font->FontSize;
+						const ImVec2 gs = glyph_font->CalcTextSizeA(fs, 9999.f, 0.f, glyph);
+						const ImVec2 pos(rect_min.x + (rect_size.x - gs.x) * 0.5f, rect_min.y + (rect_size.y - fs) * 0.5f);
+						draw_list->AddText(glyph_font, fs, pos, IM_COL32(255, 255, 255, static_cast<int>(0.85f * 255.f * alpha)), glyph);
+					}
+				}
+				const int def = skin_item_definition(group, knife_model);
+				const int tex = econ_icon_texture(def, paint_id);
+				if (tex > 0)
+					queue_skin_icon(tex, rect_min.x + 3.f, rect_min.y + 2.f, rect_min.x + rect_size.x - 3.f, rect_min.y + rect_size.y - 2.f);
+			};
+			auto draw_card_shell = [&](const ImVec2& min_pos, ImU32 bar_color, bool bar_bottom)
+			{
+				const ImVec2 max_pos(min_pos.x + card_w, min_pos.y + card_h);
+				draw_list->AddRectFilled(min_pos, max_pos, IM_COL32(17, 19, 24, 255), 6.f);
+				draw_list->AddRect(min_pos, max_pos, IM_COL32(255, 255, 255, 26), 6.f);
+				if (bar_bottom)
+					draw_list->AddRectFilled(ImVec2(min_pos.x + 4.f, max_pos.y - 3.f), ImVec2(max_pos.x - 4.f, max_pos.y), bar_color, 1.5f);
+				else
+					draw_list->AddRectFilled(min_pos, ImVec2(min_pos.x + 4.f, max_pos.y), bar_color, 2.f);
 			};
 
-			float y = 92.f;
-			 title(16.f, y, CXOR("Choose your weapon"));
-			draw_weapon_icon();
-			y += 24.f;
-			at(16.f, y);
-			bind_combo(CXOR("Painting up...##skins"), CXOR("Painting up..."), &g_cfg.skins.group_type, skin_weapon_configs, IM_ARRAYSIZE(skin_weapon_configs));
-
-			auto& config = g_cfg.skins.skin_weapon[g_cfg.skins.group_type];
-			config.knife_model = std::clamp(config.knife_model, 0, static_cast< int >(IM_ARRAYSIZE(knife_models)) - 1);
-			rebuild_skin_choices(g_cfg.skins.group_type, config.knife_model);
-			y += 52.f;
-			if (g_cfg.skins.group_type == weapon_cfg_knife)
+			if (picker_mode == 0)
 			{
-				at(16.f, y);
-				const int previous_knife_model = config.knife_model;
-				bind_combo(CXOR("Model  "), CXOR("Model  "), &config.knife_model, knife_models, IM_ARRAYSIZE(knife_models));
-				if (config.knife_model != previous_knife_model)
-					rebuild_skin_choices(g_cfg.skins.group_type, config.knife_model);
-				// Also normalize after a config load or a delayed catalog refresh.
-				normalize_knife_skin(config, config.knife_model);
-				y += 52.f;
-			}
+				title(16.f, 92.f, CXOR("Skin changer"));
 
+				float cx = 16.f;
+				float cy = 116.f;
+				int column = 0;
+				auto advance_card = [&]()
+				{
+					++column;
+					cx += card_w + card_gap;
+					if (column >= 5)
+					{
+						column = 0;
+						cx = 16.f;
+						cy += card_h + card_gap;
+					}
+				};
+
+				for (int slot = 0; slot < weapon_cfg_max; ++slot)
+				{
+					auto& cfg = g_cfg.skins.skin_weapon[slot];
+					if (!cfg.enable)
+						continue;
+					const int paint_id = resolve_paint_id(cfg);
+					if (paint_id < 0)
+						continue;
+
+					const ImVec2 card_min(origin.x + cx, origin.y + cy);
+					draw_card_shell(card_min, rarity_color(paint_id), false);
+					draw_item_icon(slot, cfg.knife_model, paint_id, ImVec2(card_min.x + 14.f, card_min.y + 5.f), ImVec2(card_w - 28.f, 38.f));
+					draw_text(ImVec2(card_min.x + 12.f, card_min.y + 50.f), IM_COL32(255, 255, 255, 255), fit_text(std::string(skin_weapon_configs[slot]) + " | " + paint_label(paint_id, cfg), card_w - 20.f), ImGui::GetFontSize());
+
+					at(cx, cy);
+					const bool pick_clicked = ImGui::InvisibleButton((std::string("##skin_card_") + std::to_string(slot)).c_str(), ImVec2(card_w, card_h));
+					at(cx + card_w - 20.f, cy + 2.f);
+					const bool remove_clicked = ImGui::InvisibleButton((std::string("##skin_remove_") + std::to_string(slot)).c_str(), ImVec2(18.f, 18.f));
+					draw_text(ImVec2(card_min.x + card_w - 15.f, card_min.y + 2.f), IM_COL32(255, 255, 255, 130), "x", ImGui::GetFontSize());
+
+					if (remove_clicked)
+					{
+						cfg.enable = false;
+						cfg.skin = -1;
+						cfg.skin_id = -1;
+						cfg.old_skin = -1;
+						cfg.old_skin_id = -1;
+					}
+					else if (pick_clicked)
+					{
+						picker_group = slot;
+						picker_mode = 2;
+					}
+
+					advance_card();
+				}
+
+				{
+					const ImVec2 card_min(origin.x + cx, origin.y + cy);
+					const ImVec2 card_max(card_min.x + card_w, card_min.y + card_h);
+					const ImU32 dash_color = IM_COL32(255, 255, 255, 70);
+					const float dash = 6.f;
+					for (float x = card_min.x; x < card_max.x - 1.f; x += dash + 4.f)
+					{
+						draw_list->AddLine(ImVec2(x, card_min.y), ImVec2(std::min(x + dash, card_max.x), card_min.y), dash_color);
+						draw_list->AddLine(ImVec2(x, card_max.y), ImVec2(std::min(x + dash, card_max.x), card_max.y), dash_color);
+					}
+					for (float ly = card_min.y; ly < card_max.y - 1.f; ly += dash + 4.f)
+					{
+						draw_list->AddLine(ImVec2(card_min.x, ly), ImVec2(card_min.x, std::min(ly + dash, card_max.y)), dash_color);
+						draw_list->AddLine(ImVec2(card_max.x, ly), ImVec2(card_max.x, std::min(ly + dash, card_max.y)), dash_color);
+					}
+
+					const float base_fs = ImGui::GetFontSize();
+					const float big_fs = 30.f;
+					const float plus_w = ImGui::CalcTextSize("+").x * (big_fs / base_fs);
+					draw_text(ImVec2(card_min.x + (card_w - plus_w) * 0.5f, card_min.y + 14.f), IM_COL32(255, 255, 255, 180), "+", big_fs);
+					const std::string add_label = CXOR("Add skin");
+					const float label_w = ImGui::CalcTextSize(add_label.c_str()).x;
+					draw_text(ImVec2(card_min.x + (card_w - label_w) * 0.5f, card_min.y + 52.f), IM_COL32(255, 255, 255, 150), add_label, base_fs);
+
+					at(cx, cy);
+					if (ImGui::InvisibleButton("##skin_add", ImVec2(card_w, card_h)))
+						picker_mode = 1;
+				}
+
+				float y = cy + card_h + 18.f;
 			y += 9.f;
 			title(16.f, y, CXOR("Gloves"));
 			y += 24.f;
@@ -1918,6 +2192,7 @@ void c_menu::draw_ui_items()
 			y += 52.f;
 			at(16.f, y);
 			bind_combo(CXOR("Agent CT"), CXOR("Agent CT"), &g_cfg.skins.model_ct, agents, IM_ARRAYSIZE(agents));
+			queue_agent_preview(g_cfg.skins.model_ct, origin, 16.f + control_width + 14.f, y, 132.f, 48.f);
 			y += 52.f;
 			if (g_cfg.skins.model_ct == 76)
 			{
@@ -1927,6 +2202,7 @@ void c_menu::draw_ui_items()
 			}
 			at(16.f, y);
 			bind_combo(CXOR("Agent T"), CXOR("Agent T"), &g_cfg.skins.model_t, agents, IM_ARRAYSIZE(agents));
+			queue_agent_preview(g_cfg.skins.model_t, origin, 16.f + control_width + 14.f, y, 132.f, 48.f);
 			y += 52.f;
 			if (g_cfg.skins.model_t == 76)
 			{
@@ -1934,30 +2210,131 @@ void c_menu::draw_ui_items()
 				input_text(CXOR("Model path##agent_t"), g_cfg.skins.custom_model_t, 128);
 			}
 #endif
-
-			const float right_x = 369.f;
-			float right_y = 92.f;
-			const std::string list_title = XOR("Skins | ") + std::to_string(native_skin_names.size()) + XOR(" total");
-			title(right_x, right_y, list_title.c_str());
-			right_y += 24.f;
-			at(right_x, right_y);
-			checkbox(CXOR("Enable##skin_enable"), &config.enable);
-			right_y += 36.f;
-			at(right_x, right_y);
-			input_text(CXOR("Skins search##skin_search"), config.skins_search, 256);
-			right_y += 52.f;
-
-			std::vector< std::string > skin_list = native_skin_names;
-			if (skin_list.empty())
-				skin_list.emplace_back(CXOR("No skins available"));
-			int selected_position = native_skin_names.empty() ? -1 : selected_skin_position(config);
-			at(right_x, right_y);
-			const bool skin_changed = listbox(CXOR("skinlist_____"), &selected_position, skin_list, 17, config.skins_search);
-			if (skin_changed && selected_position >= 0 && selected_position < static_cast<int>(skin_choice_indices.size()))
+			}
+			else
 			{
-				config.skin = skin_choice_indices[selected_position];
-				config.skin_id = skin_changer::paint_kits[config.skin].second;
-				config.old_skin = -1;
+				const ImVec2 overlay_min(origin.x + 8.f, origin.y + 84.f);
+				const ImVec2 overlay_max(origin.x + 712.f, origin.y + 512.f);
+				draw_list->AddRectFilled(overlay_min, overlay_max, IM_COL32(9, 10, 13, 250), 6.f);
+				draw_list->AddRect(overlay_min, overlay_max, IM_COL32(255, 255, 255, 30), 6.f);
+
+				auto overlay_button = [&](const char* id, float x, float y, const std::string& label, float font_size) -> bool
+				{
+					at(x, y);
+					const bool clicked = ImGui::InvisibleButton(id, ImVec2(28.f, 28.f));
+					draw_text(ImVec2(origin.x + x + 9.f, origin.y + y + 4.f), IM_COL32(255, 255, 255, 210), label, font_size);
+					return clicked;
+				};
+
+				if (picker_mode == 1)
+				{
+					title(48.f, 98.f, CXOR("Select weapon"));
+					if (overlay_button("##skin_weapon_close", 676.f, 92.f, "x", 18.f))
+						picker_mode = 0;
+
+					at(16.f, 128.f);
+					if (ImGui::BeginChild("##skin_weapon_grid", ImVec2(688.f, 372.f), false))
+					{
+						float gx = 0.f;
+						float gy = 0.f;
+						for (int slot = 0; slot < weapon_cfg_max; ++slot)
+						{
+							ImGui::SetCursorPos(ImVec2(gx, gy));
+							const ImVec2 cursor = ImGui::GetCursorScreenPos();
+							draw_card_shell(cursor, IM_COL32(255, 255, 255, 40), false);
+							draw_item_icon(slot, g_cfg.skins.skin_weapon[slot].knife_model, -1, ImVec2(cursor.x + 14.f, cursor.y + 5.f), ImVec2(card_w - 28.f, 38.f));
+							draw_text(ImVec2(cursor.x + 12.f, cursor.y + 50.f), IM_COL32(255, 255, 255, 255), fit_text(skin_weapon_configs[slot], card_w - 20.f), ImGui::GetFontSize());
+							ImGui::SetCursorPos(ImVec2(gx, gy));
+							if (ImGui::InvisibleButton((std::string("##skin_weapon_") + std::to_string(slot)).c_str(), ImVec2(card_w, card_h)))
+							{
+								picker_group = slot;
+								picker_mode = 2;
+							}
+							gx += card_w + card_gap;
+							if (gx + card_w > 676.f)
+							{
+								gx = 0.f;
+								gy += card_h + card_gap;
+							}
+						}
+					}
+					ImGui::EndChild();
+				}
+				else
+				{
+					auto& cfg = g_cfg.skins.skin_weapon[picker_group];
+					cfg.knife_model = std::clamp(cfg.knife_model, 0, static_cast<int>(IM_ARRAYSIZE(knife_models)) - 1);
+					rebuild_skin_choices(picker_group, cfg.knife_model);
+					if (picker_group == weapon_cfg_knife)
+						normalize_knife_skin(cfg, cfg.knife_model);
+
+					if (overlay_button("##skin_pick_back", 16.f, 92.f, "<", 20.f))
+						picker_mode = 1;
+					title(48.f, 98.f, skin_weapon_configs[picker_group]);
+					if (overlay_button("##skin_pick_close", 676.f, 92.f, "x", 18.f))
+						picker_mode = 0;
+
+					if (picker_group == weapon_cfg_knife)
+					{
+						at(16.f, 124.f);
+						const int previous_knife_model = cfg.knife_model;
+						bind_combo(CXOR("Model  "), CXOR("Model  "), &cfg.knife_model, knife_models, IM_ARRAYSIZE(knife_models));
+						if (cfg.knife_model != previous_knife_model)
+						{
+							rebuild_skin_choices(picker_group, cfg.knife_model);
+							normalize_knife_skin(cfg, cfg.knife_model);
+						}
+					}
+
+					at(369.f, 124.f);
+					input_text(CXOR("Search##skin_search"), cfg.skins_search, 256);
+
+					at(16.f, 180.f);
+					if (ImGui::BeginChild("##skin_paint_grid", ImVec2(688.f, 320.f), false))
+					{
+						const int selected_paint = resolve_paint_id(cfg);
+						const std::string needle = cfg.skins_search;
+						float gx = 0.f;
+						float gy = 0.f;
+						bool applied = false;
+						for (int i = 0; i < static_cast<int>(skin_choice_indices.size()) && !applied; ++i)
+						{
+							const int paint_index = skin_choice_indices[i];
+							if (paint_index < 0 || paint_index >= static_cast<int>(skin_changer::paint_kits.size()))
+								continue;
+							const int paint_id = skin_changer::paint_kits[paint_index].second;
+							if (!contains_ci(native_skin_names[i], needle))
+								continue;
+
+							ImGui::SetCursorPos(ImVec2(gx, gy));
+							const ImVec2 cursor = ImGui::GetCursorScreenPos();
+							const bool is_selected = paint_id == selected_paint;
+							draw_card_shell(cursor, rarity_color(paint_id), true);
+							if (is_selected)
+								draw_list->AddRect(cursor, ImVec2(cursor.x + card_w, cursor.y + card_h), IM_COL32(255, 255, 255, 140), 6.f);
+							draw_item_icon(picker_group, cfg.knife_model, paint_id, ImVec2(cursor.x + 14.f, cursor.y + 5.f), ImVec2(card_w - 28.f, 38.f));
+							draw_text(ImVec2(cursor.x + 12.f, cursor.y + 50.f), IM_COL32(255, 255, 255, 255), fit_text(native_skin_names[i], card_w - 20.f), ImGui::GetFontSize());
+							ImGui::SetCursorPos(ImVec2(gx, gy));
+							if (ImGui::InvisibleButton((std::string("##skin_paint_") + std::to_string(i)).c_str(), ImVec2(card_w, card_h)))
+							{
+								cfg.skin = paint_index;
+								cfg.skin_id = paint_id;
+								cfg.enable = true;
+								cfg.old_skin = -1;
+								cfg.old_skin_id = -1;
+								picker_mode = 0;
+								applied = true;
+							}
+							gx += card_w + card_gap;
+							if (gx + card_w > 676.f)
+							{
+								gx = 0.f;
+								gy += card_h + card_gap;
+							}
+						}
+					}
+					ImGui::EndChild();
+				}
 			}
 		}
 		break;

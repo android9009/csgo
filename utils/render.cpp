@@ -412,6 +412,8 @@ void c_render::end()
 	draw();
 
 	ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
+
+	flush_skin_icons();
 }
 
 const matrix3x4_t& c_render::world_to_screen_matrix()

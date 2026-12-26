@@ -244,6 +244,8 @@ public:
     void update_animation_speed();
 };
 
+void flush_skin_icons();
+
 #ifdef _DEBUG
 inline auto RENDER = std::make_unique<c_render>();
 #else
