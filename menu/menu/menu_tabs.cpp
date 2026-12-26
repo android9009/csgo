@@ -1512,6 +1512,8 @@ void c_menu::draw_ui_items()
 					}
 					end_child;
 
+					auto& enemy_esp = g_cfg.visuals.esp[esp_enemy];
+
 					begin_child(CXOR("Player OOF "));
 					{
 						bind_slider(CXOR("Distance  "), CXOR("Distance  "), &enemy_esp.offscreen_dist, 1, 450, CXOR("%d ft"));

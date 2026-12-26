@@ -383,8 +383,13 @@ void c_esp_preview::draw_menu_preview(int preview_target)
 			auto child_bone = preview_matrix[i].get_origin();
 			auto parent_bone = preview_matrix[bone->parent].get_origin();
 
-			const auto direction = preview_matrix[chest_bone + 1].get_origin() - preview_matrix[chest_bone].get_origin();
-			const auto breast_bone = preview_matrix[chest_bone].get_origin() + direction / 2;
+			const auto chest_origin = preview_matrix[chest_bone].get_origin();
+			const auto next_origin = preview_matrix[chest_bone + 1].get_origin();
+			const vec3_t breast_bone{
+				chest_origin.x + (next_origin.x - chest_origin.x) * 0.5f,
+				chest_origin.y + (next_origin.y - chest_origin.y) * 0.5f,
+				chest_origin.z + (next_origin.z - chest_origin.z) * 0.5f
+			};
 
 			if (i == chest_bone - 1)
 				child_bone = breast_bone;
