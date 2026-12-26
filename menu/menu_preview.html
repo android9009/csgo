@@ -1445,7 +1445,10 @@
      from the frame right when closed; open -> the cheat's plate fill
      c_color(5,5,5, alpha*mod.alpha) has alpha ~(uint8)1.0 = 1/255, i.e.
      effectively TRANSPARENT (missing *255 in begin_combo - the frame bg
-     shows through, no black plate); separator 1px white@5% remains;
+     shows through, no black plate); while open the frame takes the
+     hover tone rgb(255,255,255)@20% (217+38, alpha 50/255) so the plate
+     area reads gray like the cheat under the mouse; separator 1px
+     white@5% remains;
      preview text starts at frame+133 (Max.x - bg_size.x), i.e. plate+7,
      aligned with the option text column; the chevron arrow never
      rotates (same two 1.5px lines, vertex
@@ -1460,6 +1463,7 @@
      square, grab rgb(128,128,128) on rgb(18,18,18). Same tokens applied
      to the widget-panel combos below. */
   .reference-combo:hover::before { background: rgb(255 255 255 / 20%); }
+  .reference-combo.open::before { background: rgb(255 255 255 / 20%); }
   .reference-combo .reference-control-label { color: rgb(255 255 255 / 50%); }
   .reference-combo:focus-visible { outline: none; }
   .reference-combo-preview { right: 7px; padding-right: 29px; transition: background .15s ease, padding .15s ease; }
@@ -1506,6 +1510,7 @@
   .airflow-combo-list::-webkit-scrollbar-thumb { background: rgb(128 128 128); border-radius: 0; }
   .airflow-combo-option:hover { background: transparent; color: #fff; }
   .airflow-combo.open .airflow-combo-preview { background: transparent; box-shadow: inset 0 -1px 0 rgb(255 255 255 / 5%); }
+  .airflow-combo.open .airflow-combo-trigger { background: rgb(255 255 255 / 20%); }
   .combo-arrow { top: 11px; }
   .airflow-combo.open .combo-arrow { transform: rotate(45deg); }
   @keyframes combo-pop { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
@@ -2058,6 +2063,11 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     comboPopup.style.width = `${width}px`;
     const overflow = comboPopup.offsetWidth - width;
     if (overflow > 0) comboPopup.style.width = `${Math.max(0, width - overflow)}px`;
+    if (preview) {
+      const scale = stage.getBoundingClientRect().width / stage.offsetWidth || 1;
+      const excess = (comboPopup.getBoundingClientRect().width - preview.getBoundingClientRect().width) / scale;
+      if (Math.abs(excess) > 0.5) comboPopup.style.width = `${Math.max(0, width - excess)}px`;
+    }
     comboPopup.style.maxHeight = '200px';
     const height = comboPopup.offsetHeight;
     let x = previewBounds ? previewBounds.x : bounds.x + 126;
