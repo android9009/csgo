@@ -2738,8 +2738,10 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     pv.els.name.style.color = espColorFor(pv, 'name', 'Name color', '#ffffff');
     pv.els.name.style.fontSize = ({ Small: '10px', Normal: '11px', Large: '12.5px' })[pv.textSize.name || 'Normal'];
     const hc = espColorFor(pv, 'health', 'Health color', '#b1ff9b');
-    pv.els.healthFill.style.background = pv.healthCfg.options === 'Gradient'
-      ? `linear-gradient(to top, ${hc}, #ffffff)` : hc;
+    const healthOpts = Array.isArray(pv.healthCfg.options) ? pv.healthCfg.options : [];
+    pv.els.health.style.background = healthOpts.includes('Background') ? '' : 'transparent';
+    pv.els.healthFill.style.background = healthOpts.includes('Gradient')
+      ? `linear-gradient(to top, ${hc}, ${pv.healthCfg.gradientColor || '#ffffff'})` : hc;
     pv.els.healthNum.style.display = pv.healthCfg.number ? '' : 'none';
     pv.els.ammoFill.style.background = espColorFor(pv, 'ammo', 'Ammo color', '#508cc8');
     pv.els.weapon.style.color = espColorFor(pv, 'weapon', 'Weapon color', '#ffffff');
@@ -2852,7 +2854,14 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     };
     const colorRow = (label, currentHex, onPick) => {
       const control = { key: synthKey(label), label, type: 'color', alpha: 1 };
-      addSynth(control, currentHex, (hex) => onPick(hex, control));
+      return addSynth(control, currentHex, (hex) => onPick(hex, control));
+    };
+    const multiRow = (label, currentLabels, options, onPick) => {
+      addSynth(
+        { key: synthKey(label), label, type: 'multi', options },
+        currentLabels.map((l) => options.indexOf(l)).filter((i) => i >= 0),
+        (idxs) => onPick(idxs.map((i) => options[i]).filter(Boolean))
+      );
     };
     const toggleRow = (label, onNow, onToggle) => {
       addSynth({ key: synthKey(label), label, type: 'check' }, Boolean(onNow), (v) => onToggle(Boolean(v)));
@@ -2878,9 +2887,13 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       colorRow('Color', cfg.color || def[2], (hex) => { cfg.color = hex; refreshEspPreview(pv); });
       textRow('Flag Style', cfg.text != null ? cfg.text : def[1], (v) => { cfg.text = v; refreshEspPreview(pv); });
     } else if (key === 'health') {
-      comboRow('Options', pv.healthCfg.options, ['Background', 'Gradient', 'Solid'], (v) => { pv.healthCfg.options = v; refreshEspPreview(pv); });
+      let gradEl = null;
+      const syncGradRow = () => { if (gradEl) gradEl.style.display = pv.healthCfg.options.includes('Gradient') ? '' : 'none'; };
+      multiRow('Options', pv.healthCfg.options, ['Background', 'Gradient'], (labels) => { pv.healthCfg.options = labels; refreshEspPreview(pv); syncGradRow(); });
       toggleRow('Number', pv.healthCfg.number, (v) => { pv.healthCfg.number = v; refreshEspPreview(pv); });
       colorRow('Color', espColorFor(pv, 'health', 'Health color', '#b1ff9b'), (hex, c) => writeCfgColor('Health color', hex, c));
+      gradEl = colorRow('Gradient Color', pv.healthCfg.gradientColor || '#ffffff', (hex) => { pv.healthCfg.gradientColor = hex; refreshEspPreview(pv); });
+      syncGradRow();
     } else {
       const label = cfgFor[key];
       const current = espColorFor(pv, key, label, '#ffffff');
@@ -2929,7 +2942,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       flagOne: {},
       barOne: { health: { anchor: 'left', len: null, thick: 4 }, ammo: { anchor: 'bottom', len: null, thick: 3 } },
       tempAnchor: null, dragPoint: null, activeDrag: null,
-      healthCfg: { options: 'Background', number: true },
+      healthCfg: { options: ['Background'], gradientColor: '#ffffff', number: true },
       bitIndex: {}, colorCtl: {}, colorKeys: new Set(),
       elementsKey: elementsControl ? elementsControl.key : null,
       enableKey: enableControl ? enableControl.key : null
