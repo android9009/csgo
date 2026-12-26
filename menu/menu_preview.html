@@ -671,6 +671,7 @@
       top: 0;
       left: var(--stage-pad, 0px);
       width: 720px;
+      z-index: 5;
       display: grid;
       grid-template-columns: 184px 184px 147px;
       gap: 12px;
@@ -1387,7 +1388,7 @@
        subtab child x176 w528 -> x78 w~526 (content keeps 2x255 cols + 18 gap).
        painted window 720x520 -> 620x520; non-subtab child 688 -> 588,
          control_width 335 -> 285 (2 cols + 18 gap). */
-  .menu { width: 620px; left: calc(var(--stage-pad, 0px) + 50px); }
+  .menu { width: 620px; left: calc(var(--stage-pad, 0px) + 50px); z-index: 50; }
   .menu .header { cursor: grab; }
   .menu.menu-dragging { user-select: none; }
   .menu.menu-dragging .header { cursor: grabbing; }
