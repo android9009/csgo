@@ -2,6 +2,56 @@
 
 #define GET_INTERFACE(handle, name, ptr) memory::get_interface(handle, XOR(name).c_str()).cast<ptr*>();
 
+// Fallback MemAlloc004 resolution: tier0 CreateInterface returns null for this
+// interface on some builds, so walk the tier0 interface registry directly
+// (InterfaceReg { create_fn, name, next }) and call the matching creator.
+static c_mem_alloc* find_memalloc_via_registry(HMODULE tier0)
+{
+	if (!tier0)
+		return nullptr;
+
+	c_mem_alloc* result = nullptr;
+	__try
+	{
+		const auto* base = reinterpret_cast<const std::byte*>(tier0);
+		const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+		const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+		const auto image_size = nt->OptionalHeader.SizeOfImage;
+		const char* wanted = "MemAlloc004";
+
+		const std::byte* name_hits[8]{};
+		int name_count = 0;
+		for (std::size_t i = 0; i + 12 < image_size && name_count < 8; ++i)
+		{
+			if (base[i] == std::byte('M') && std::memcmp(base + i, wanted, 12) == 0)
+				name_hits[name_count++] = base + i;
+		}
+
+		for (int n = 0; n < name_count && !result; ++n)
+		{
+			const auto wanted_ptr = reinterpret_cast<std::uintptr_t>(name_hits[n]);
+			for (std::size_t i = 4; i + 4 <= image_size; i += 4)
+			{
+				if (*reinterpret_cast<const std::uintptr_t*>(base + i) != wanted_ptr)
+					continue;
+
+				auto* create_fn = *reinterpret_cast<void* (**)(const char*, int)>(base + i - 4);
+				if (!create_fn)
+					continue;
+
+				result = reinterpret_cast<c_mem_alloc*>(create_fn(wanted, 0));
+				if (result)
+					break;
+			}
+		}
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+		result = nullptr;
+	}
+	return result;
+}
+
 void c_hacks::init_interfaces()
 {
 	client				= GET_INTERFACE(modules.client, "VClient018", c_client);
@@ -26,6 +76,12 @@ void c_hacks::init_interfaces()
 	studio_render		= GET_INTERFACE(modules.studiorender, "VStudioRender026", c_studio_render);
 	model_cache			= GET_INTERFACE(modules.datacache, "MDLCache004", c_model_cache);
 	memalloc			= GET_INTERFACE(modules.tier0, "MemAlloc004", c_mem_alloc);
+	memalloc_src		= memalloc ? 1 : 0;
+	if (!memalloc)
+	{
+		memalloc = find_memalloc_via_registry(modules.tier0);
+		memalloc_src = memalloc ? 2 : 0;
+	}
 	network_string_table_container = GET_INTERFACE(modules.engine, "VEngineClientStringTable001", c_network_string_table_container);
 	engine_sound		= GET_INTERFACE(modules.engine, "IEngineSoundClient003", void);
 

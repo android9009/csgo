@@ -337,6 +337,7 @@ namespace config
 
 			save_bool(visuals[CXOR("eventlog")], CXOR("enable"), default_config.visuals.eventlog.enable);
 			save_bool(visuals[CXOR("eventlog")], CXOR("filter_console"), default_config.visuals.eventlog.filter_console);
+			save_uint(visuals[CXOR("eventlog")], CXOR("filter"), default_config.visuals.eventlog.filter);
 			save_uint(visuals[CXOR("eventlog")], CXOR("logs"), default_config.visuals.eventlog.logs);
 
 			for (int i = 0; i < c_max; ++i)
@@ -359,9 +360,13 @@ namespace config
 		{
 			save_bool(misc, CXOR("auto_jump"), default_config.misc.auto_jump);
 			save_bool(misc, CXOR("auto_strafe"), default_config.misc.auto_strafe);
+			save_uint(misc, CXOR("auto_strafe_modes"), default_config.misc.auto_strafe_modes);
 			save_bool(misc, CXOR("fast_stop"), default_config.misc.fast_stop);
 			save_bool(misc, CXOR("slide_walk"), default_config.misc.slide_walk);
 			save_bool(misc, CXOR("pen_xhair"), default_config.misc.pen_xhair);
+			save_bool(misc, CXOR("local_transparency"), default_config.misc.local_transparency);
+			save_uint(misc, CXOR("local_transparency_objects"), default_config.misc.local_transparency_objects);
+			save_int(misc, CXOR("local_transparency_amt"), default_config.misc.local_transparency_amt);
 
 			for (int i = 0; i < 3; i++)
 			{
@@ -433,6 +438,7 @@ namespace config
 			save_int(misc, CXOR("exposure_max"), default_config.misc.exposure_max);
 			save_clr(misc, CXOR("accent_color"), &default_config.misc.ui_color);
 			save_uint(misc, CXOR("menu_indicators"), default_config.misc.menu_indicators);
+			save_uint(misc, CXOR("watermark_segments"), default_config.misc.watermark_segments);
 			save_uint(misc, CXOR("breaker_animation"), default_config.misc.local_breaker);
 
 			save_bool(misc, CXOR("custom_fog"), default_config.misc.custom_fog);
@@ -678,6 +684,7 @@ namespace config
 
 			save_bool(visuals[CXOR("eventlog")], CXOR("enable"), g_cfg.visuals.eventlog.enable);
 			save_bool(visuals[CXOR("eventlog")], CXOR("filter_console"), g_cfg.visuals.eventlog.filter_console);
+			save_uint(visuals[CXOR("eventlog")], CXOR("filter"), g_cfg.visuals.eventlog.filter);
 			save_uint(visuals[CXOR("eventlog")], CXOR("logs"), g_cfg.visuals.eventlog.logs);
 
 			for (int i = 0; i < c_max; ++i)
@@ -700,9 +707,13 @@ namespace config
 		{
 			save_bool(misc, CXOR("auto_jump"), g_cfg.misc.auto_jump);
 			save_bool(misc, CXOR("auto_strafe"), g_cfg.misc.auto_strafe);
+			save_uint(misc, CXOR("auto_strafe_modes"), g_cfg.misc.auto_strafe_modes);
 			save_bool(misc, CXOR("fast_stop"), g_cfg.misc.fast_stop);
 			save_bool(misc, CXOR("slide_walk"), g_cfg.misc.slide_walk);
 			save_bool(misc, CXOR("pen_xhair"), g_cfg.misc.pen_xhair);
+			save_bool(misc, CXOR("local_transparency"), g_cfg.misc.local_transparency);
+			save_uint(misc, CXOR("local_transparency_objects"), g_cfg.misc.local_transparency_objects);
+			save_int(misc, CXOR("local_transparency_amt"), g_cfg.misc.local_transparency_amt);
 
 			for (int i = 0; i < 3; i++)
 			{
@@ -774,6 +785,7 @@ namespace config
 			save_int(misc, CXOR("exposure_max"), g_cfg.misc.exposure_max);
 			save_clr(misc, CXOR("accent_color"), &g_cfg.misc.ui_color);
 			save_uint(misc, CXOR("menu_indicators"), g_cfg.misc.menu_indicators);
+			save_uint(misc, CXOR("watermark_segments"), g_cfg.misc.watermark_segments);
 			save_uint(misc, CXOR("breaker_animation"), g_cfg.misc.local_breaker);
 	
 			save_bool(misc, CXOR("custom_fog"), g_cfg.misc.custom_fog);
@@ -1029,6 +1041,7 @@ namespace config
 
 			load_bool(visuals[CXOR("eventlog")], CXOR("enable"), g_cfg.visuals.eventlog.enable);
 			load_bool(visuals[CXOR("eventlog")], CXOR("filter_console"), g_cfg.visuals.eventlog.filter_console);
+			load_uint(visuals[CXOR("eventlog")], CXOR("filter"), g_cfg.visuals.eventlog.filter);
 			load_uint(visuals[CXOR("eventlog")], CXOR("logs"), g_cfg.visuals.eventlog.logs);
 
 			for (int i = 0; i < c_max; ++i)
@@ -1065,9 +1078,13 @@ namespace config
 		{
 			load_bool(misc, CXOR("auto_jump"), g_cfg.misc.auto_jump);
 			load_bool(misc, CXOR("auto_strafe"), g_cfg.misc.auto_strafe);
+			load_uint(misc, CXOR("auto_strafe_modes"), g_cfg.misc.auto_strafe_modes);
 			load_bool(misc, CXOR("fast_stop"), g_cfg.misc.fast_stop);
 			load_bool(misc, CXOR("slide_walk"), g_cfg.misc.slide_walk);
 			load_bool(misc, CXOR("pen_xhair"), g_cfg.misc.pen_xhair);
+			load_bool(misc, CXOR("local_transparency"), g_cfg.misc.local_transparency);
+			load_uint(misc, CXOR("local_transparency_objects"), g_cfg.misc.local_transparency_objects);
+			load_int(misc, CXOR("local_transparency_amt"), g_cfg.misc.local_transparency_amt);
 
 			for (int i = 0; i < 3; i++)
 			{
@@ -1139,6 +1156,7 @@ namespace config
 			load_int(misc, CXOR("exposure_max"), g_cfg.misc.exposure_max);
 			load_clr(misc, CXOR("accent_color"), g_cfg.misc.ui_color);
 			load_uint(misc, CXOR("menu_indicators"), g_cfg.misc.menu_indicators);
+			load_uint(misc, CXOR("watermark_segments"), g_cfg.misc.watermark_segments);
 			load_uint(misc, CXOR("breaker_animation"), g_cfg.misc.local_breaker);
 
 			load_bool(misc, CXOR("custom_fog"), g_cfg.misc.custom_fog);
@@ -1205,6 +1223,16 @@ namespace config
 				}
 			}
 		}
+
+		// derive multi-combo bits from legacy bools when the new fields are unset
+		if (g_cfg.misc.auto_strafe && !g_cfg.misc.auto_strafe_modes)
+			g_cfg.misc.auto_strafe_modes = 2u | 8u;
+		if (!g_cfg.visuals.eventlog.filter)
+			g_cfg.visuals.eventlog.filter = (g_cfg.visuals.eventlog.filter_console ? 1u : 0u) | (g_cfg.misc.remove_ads ? 2u : 0u);
+		if (g_cfg.misc.custom_bloom)
+			g_cfg.misc.world_modulation |= 8u;
+		if (g_cfg.misc.custom_fog)
+			g_cfg.misc.world_modulation |= 16u;
 
 		load_item_binds(json_obj, g_cfg.item_binds);
 		g_cfg.reset_binds();

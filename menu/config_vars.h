@@ -347,6 +347,7 @@ struct configs_t
 		{
 			bool enable{};
 			bool filter_console{};
+			unsigned int filter{};
 			unsigned int logs{};
 		} eventlog;
 
@@ -399,6 +400,7 @@ struct configs_t
 
 		bool auto_jump{};
 		bool auto_strafe{};
+		unsigned int auto_strafe_modes{};
 
 		bool fast_stop{};
 		bool slide_walk{};
@@ -464,6 +466,9 @@ struct configs_t
 		} sunset_angle;
 
 		bool pen_xhair{};
+		bool local_transparency{};
+		unsigned int local_transparency_objects{};
+		int local_transparency_amt{ 70 };
 		bool retrack_peek{};
 
 		c_float_color texture_reflect_clr = { 255, 255, 255, 255 };
@@ -517,6 +522,7 @@ struct configs_t
 
 		ImVec2 keybind_position{};
 		ImVec2 bomb_position{};
+				unsigned int watermark_segments{ 126 };
 		ImVec2 watermark_position{};
 		ImVec2 spectators_position{};
 

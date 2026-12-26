@@ -283,10 +283,10 @@ void c_menu::window_begin()
 	auto window_pos = this->get_window_pos();
 
 	// push rect for render
-	list->PushClipRect(window_pos, ImVec2(window_pos.x + 720, window_pos.y + 520));
+	list->PushClipRect(window_pos, ImVec2(window_pos.x + 620, window_pos.y + 520));
 
 	// push rect for window
-	ImGui::PushClipRect(window_pos, ImVec2(window_pos.x + 720, window_pos.y + 520), false);
+	ImGui::PushClipRect(window_pos, ImVec2(window_pos.x + 620, window_pos.y + 520), false);
 }
 
 void c_menu::window_end()
@@ -312,8 +312,8 @@ void c_menu::draw_ui_background()
     const float alpha = get_alpha();
     const float window_alpha = 255.f * alpha;
     const auto origin = get_window_pos();
-    const auto bounds_max = origin + ImVec2(720.f, 520.f);
-    const auto header_max = origin + ImVec2(720.f, 47.f);
+    const auto bounds_max = origin + ImVec2(620.f, 520.f);
+    const auto header_max = origin + ImVec2(620.f, 47.f);
 
     // Blur only the header back buffer. No filled rectangle is drawn over it,
     // so the blur reaches both side edges.
@@ -324,7 +324,7 @@ void c_menu::draw_ui_background()
     list->AddRectFilled(origin + ImVec2(0.f, 47.f), bounds_max,
         c_color(12, 15, 23, 230.f * alpha).as_imcolor(), 6.f, ImDrawCornerFlags_Bot);
 
-    list->AddLine(origin + ImVec2(0.f, 46.f), origin + ImVec2(720.f, 46.f),
+    list->AddLine(origin + ImVec2(0.f, 46.f), origin + ImVec2(620.f, 46.f),
         c_color(255, 255, 255, 12.75f * alpha).as_imcolor());
     list->AddRect(origin, bounds_max,
         c_color(100, 100, 100, 100.f * alpha).as_imcolor(), 6.f);
@@ -358,7 +358,7 @@ void c_menu::draw_tabs()
     {
         const auto title_size = font->CalcTextSizeA(title_font_size, FLT_MAX, 0.f, "airflow");
         const float title_width = 16.f + 8.f + title_size.x;
-        const float title_x = (720.f - title_width) * 0.5f;
+        const float title_x = (620.f - title_width) * 0.5f;
         if (logo_texture)
             list->AddImage(reinterpret_cast<void*>(logo_texture), origin + ImVec2(title_x, 7.f),
                 origin + ImVec2(title_x + 16.f, 23.f), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
@@ -375,7 +375,7 @@ void c_menu::draw_tabs()
         widths[i] = ImGui::CalcTextSize(tabs[i].c_str()).x + 34.f;
         raw_width += widths[i];
     }
-    const float available_width = 688.f - gap * (count - 1);
+    const float available_width = 588.f - gap * (count - 1);
     if (raw_width > available_width && raw_width > 0.f)
         for (auto& width : widths)
             width *= available_width / raw_width;
@@ -432,9 +432,124 @@ void c_menu::draw_tabs()
     ImGui::SetCursorPos(previous_cursor);
 }
 
+// 17 px stroke icons for the subtab rail, drawn with draw-list primitives
+// (the menu has no SVG renderer). kind: 0 enemy, 1 teammates, 2 local,
+// 3 weapons, 4 modulate, 5 camera, 6 movement, 7 events, 8 other,
+// 9 anti_aim, 10 defensive, 11 options.
+static void draw_subtab_icon(ImDrawList* list, const ImVec2& c, int kind, ImU32 col, float thick)
+{
+	auto line = [&](ImVec2 a, ImVec2 b) { list->AddLine(c + a, c + b, col, thick); };
+	auto circ = [&](ImVec2 o, float r) { list->AddCircle(c + o, r, col, 24, thick); };
+	auto arc = [&](ImVec2 o, float r, float a0, float a1) {
+		list->PathArcTo(c + o, r, a0, a1, 16);
+		list->PathStroke(col, 0.f, thick);
+	};
+	auto person = [&](float dx) {
+		circ(ImVec2(dx, -3.5f), 2.8f);
+		arc(ImVec2(dx, 0.5f), 5.2f, 0.70f, 2.45f); // shoulders
+	};
+	switch (kind)
+	{
+	case 0: // enemy: person + search
+		person(-2.f);
+		circ(ImVec2(4.2f, 2.8f), 3.1f);
+		line(ImVec2(6.4f, 5.0f), ImVec2(8.2f, 6.8f));
+		break;
+	case 1: // teammates: person + plus
+		person(-2.5f);
+		line(ImVec2(5.2f, 0.6f), ImVec2(5.2f, 7.4f));
+		line(ImVec2(1.8f, 4.0f), ImVec2(8.6f, 4.0f));
+		break;
+	case 2: // local: smiley
+		circ(ImVec2(0.f, 0.f), 7.6f);
+		list->AddCircleFilled(c + ImVec2(-2.8f, -2.2f), 1.15f, col);
+		list->AddCircleFilled(c + ImVec2(2.8f, -2.2f), 1.15f, col);
+		arc(ImVec2(0.f, 0.6f), 4.4f, 0.90f, 2.24f); // smile
+		break;
+	case 3: // weapons: filled rifle silhouette
+	{
+		const ImVec2 pts[] = {
+			ImVec2(-8.2f, 2.6f), ImVec2(-8.0f, -0.4f), ImVec2(-4.2f, -0.6f),
+			ImVec2(-3.4f, -3.4f), ImVec2(1.2f, -3.6f), ImVec2(2.2f, -1.2f),
+			ImVec2(5.4f, -1.4f), ImVec2(8.4f, -1.6f), ImVec2(8.4f, 0.6f),
+			ImVec2(3.4f, 0.8f), ImVec2(2.6f, 3.2f), ImVec2(0.6f, 3.2f),
+			ImVec2(0.2f, 1.0f), ImVec2(-2.6f, 1.2f), ImVec2(-3.4f, 4.4f),
+			ImVec2(-5.4f, 4.4f)
+		};
+		list->AddConvexPolyFilled(pts, IM_ARRAYSIZE(pts), col);
+	}
+	break;
+	case 4: // modulate: globe
+		circ(ImVec2(0.f, 0.f), 7.6f);
+		line(ImVec2(-7.6f, 0.f), ImVec2(7.6f, 0.f));
+		list->PathBezierCubicBezier(c + ImVec2(0.f, -7.6f), c + ImVec2(3.6f, -3.8f), c + ImVec2(3.6f, 3.8f), c + ImVec2(0.f, 7.6f), 16);
+		list->PathStroke(col, 0.f, thick);
+		list->PathBezierCubicBezier(c + ImVec2(0.f, -7.6f), c + ImVec2(-3.6f, -3.8f), c + ImVec2(-3.6f, 3.8f), c + ImVec2(0.f, 7.6f), 16);
+		list->PathStroke(col, 0.f, thick);
+		break;
+	case 5: // camera: video cam
+		list->AddRect(c + ImVec2(-7.6f, -3.8f), c + ImVec2(2.6f, 3.8f), col, 2.f, ImDrawCornerFlags_All, thick);
+		line(ImVec2(2.6f, -1.6f), ImVec2(8.0f, -4.2f));
+		line(ImVec2(8.0f, -4.2f), ImVec2(8.0f, 4.2f));
+		line(ImVec2(8.0f, 4.2f), ImVec2(2.6f, 1.6f));
+		break;
+	case 6: // movement: wind lines
+		for (int i = 0; i < 3; ++i)
+		{
+			const float y = -4.4f + 4.4f * static_cast<float>(i);
+			line(ImVec2(-7.6f, y), ImVec2(3.2f, y));
+			arc(ImVec2(3.2f, y), 1.9f, 2.8f, 5.6f);
+		}
+		break;
+	case 7: // events: calendar
+		list->AddRect(c + ImVec2(-6.8f, -5.4f), c + ImVec2(6.8f, 7.2f), col, 2.f, ImDrawCornerFlags_All, thick);
+		line(ImVec2(-6.8f, -1.8f), ImVec2(6.8f, -1.8f));
+		line(ImVec2(-3.8f, -7.8f), ImVec2(-3.8f, -3.8f));
+		line(ImVec2(3.8f, -7.8f), ImVec2(3.8f, -3.8f));
+		list->AddCircleFilled(c + ImVec2(-3.4f, 2.2f), 1.1f, col);
+		list->AddCircleFilled(c + ImVec2(0.f, 2.2f), 1.1f, col);
+		list->AddCircleFilled(c + ImVec2(3.4f, 2.2f), 1.1f, col);
+		break;
+	case 9: // anti_aim: crosshair + slash
+		circ(ImVec2(0.f, 0.f), 4.6f);
+		line(ImVec2(0.f, -7.8f), ImVec2(0.f, -5.8f));
+		line(ImVec2(0.f, 5.8f), ImVec2(0.f, 7.8f));
+		line(ImVec2(-7.8f, 0.f), ImVec2(-5.8f, 0.f));
+		line(ImVec2(5.8f, 0.f), ImVec2(7.8f, 0.f));
+		line(ImVec2(-6.4f, 6.4f), ImVec2(6.4f, -6.4f));
+		break;
+	case 10: // defensive: shield + check
+		list->PathLineTo(c + ImVec2(-5.6f, -6.6f));
+		list->PathLineTo(c + ImVec2(5.6f, -6.6f));
+		list->PathBezierCubicBezier(c + ImVec2(5.6f, -6.6f), c + ImVec2(6.2f, 0.4f), c + ImVec2(3.4f, 4.6f), c + ImVec2(0.f, 7.4f), 12);
+		list->PathBezierCubicBezier(c + ImVec2(0.f, 7.4f), c + ImVec2(-3.4f, 4.6f), c + ImVec2(-6.2f, 0.4f), c + ImVec2(-5.6f, -6.6f), 12);
+		list->PathStroke(col, 0.f, thick);
+		line(ImVec2(-2.8f, 0.2f), ImVec2(-0.8f, 2.4f));
+		line(ImVec2(-0.8f, 2.4f), ImVec2(3.2f, -2.6f));
+		break;
+	case 11: // options: sliders
+	{
+		const float ys[3] = { -4.6f, 0.f, 4.6f };
+		const float kx[3] = { 2.4f, -3.0f, 0.8f };
+		for (int i = 0; i < 3; ++i)
+		{
+			line(ImVec2(-7.4f, ys[i]), ImVec2(7.4f, ys[i]));
+			circ(ImVec2(kx[i], ys[i]), 2.0f);
+		}
+	}
+	break;
+	default: // other: four squares
+		list->AddRect(c + ImVec2(-7.2f, -7.2f), c + ImVec2(-1.2f, -1.2f), col, 1.5f, ImDrawCornerFlags_All, thick);
+		list->AddRect(c + ImVec2(1.2f, -7.2f), c + ImVec2(7.2f, -1.2f), col, 1.5f, ImDrawCornerFlags_All, thick);
+		list->AddRect(c + ImVec2(-7.2f, 1.2f), c + ImVec2(-1.2f, 7.2f), col, 1.5f, ImDrawCornerFlags_All, thick);
+		list->AddRect(c + ImVec2(1.2f, 1.2f), c + ImVec2(7.2f, 7.2f), col, 1.5f, ImDrawCornerFlags_All, thick);
+		break;
+	}
+}
+
 void c_menu::draw_sub_tabs(int& selector, const std::vector< std::string >& tabs)
 {
-	control_width = 255.f;
+	control_width = 254.f;
 	control_height = 48.f;
 	auto* list = get_draw_list();
 	if (!list || tabs.empty())
@@ -442,26 +557,38 @@ void c_menu::draw_sub_tabs(int& selector, const std::vector< std::string >& tabs
 
 	const auto origin = get_window_pos();
 	const float alpha = get_alpha();
+	const int count = static_cast<int>(tabs.size());
 
-	// Category sidebar used by the reference layout. The main tab navigation
-	// stays at the top; only these secondary categories occupy the left rail.
-	list->AddRectFilled(origin + ImVec2(16.f, 120.f), origin + ImVec2(158.f, 128.f + 34.f * static_cast<float>(tabs.size())),
-		c_color(217, 217, 217, 20.f * alpha).as_imcolor(), 4.f);
-	ImGui::SetCursorScreenPos(origin + ImVec2(20.f, 92.f));
-	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.62f * alpha));
-	ImGui::TextUnformatted("Category");
-	ImGui::PopStyleColor();
+	// 48 px icon rail at (16,92)-(64,...); the tab name is the tooltip only.
+	const float rail_h = 12.f + 40.f * static_cast<float>(count);
+	list->AddRectFilled(origin + ImVec2(16.f, 92.f), origin + ImVec2(64.f, 92.f + rail_h),
+		c_color(217, 217, 217, 20.f * alpha).as_imcolor(), 6.f);
+
+	auto icon_kind_for = [](const std::string& name) {
+		if (name == "Enemy") return 0;
+		if (name == "Teammates") return 1;
+		if (name == "Local") return 2;
+		if (name == "Weapons") return 3;
+		if (name == "Modulate") return 4;
+		if (name == "Camera") return 5;
+		if (name == "Movement") return 6;
+		if (name == "Events") return 7;
+		if (name == "Anti Aim") return 9;
+		if (name == "Defensive") return 10;
+		if (name == "Options") return 11;
+		return 8;
+	};
 
 	ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
 	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.f, 0.f, 0.f, 0.f));
 	ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.f, 0.f, 0.f, 0.f));
 	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, alpha));
 	const auto accent = g_cfg.misc.ui_color.base();
-	for (int i = 0; i < static_cast<int>(tabs.size()); ++i)
+	for (int i = 0; i < count; ++i)
 	{
 		auto& info = subtab_info[tabs[0]][i];
-		const auto tab_min = origin + ImVec2(22.f, 126.f + 34.f * i);
-		const auto tab_size = ImVec2(130.f, 30.f);
+		const auto tab_min = origin + ImVec2(22.f, 98.f + 40.f * i);
+		const auto tab_size = ImVec2(36.f, 36.f);
 		const auto tab_max = tab_min + tab_size;
 		ImGui::SetCursorScreenPos(tab_min);
 		const auto id = CXOR("##sub_tab_") + tabs[i];
@@ -480,15 +607,18 @@ void c_menu::draw_sub_tabs(int& selector, const std::vector< std::string >& tabs
 		else if (info.hovered)
 			list->AddRectFilled(tab_min, tab_max, c_color(217, 217, 217, 20.f * alpha).as_imcolor(), 4.f);
 
-		const float text_alpha = (selected ? 1.f : 0.58f + 0.42f * info.hovered_alpha) * alpha;
-		list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), tab_min + ImVec2(9.f, 7.f),
-			ImColor(255, 255, 255, static_cast<int>(255.f * text_alpha)), tabs[i].c_str());
+		if (info.hovered)
+			ImGui::SetTooltip("%s", tabs[i].c_str());
+
+		const float icon_alpha = (selected ? 1.f : 0.58f + 0.42f * info.hovered_alpha) * alpha;
+		draw_subtab_icon(list, tab_min + ImVec2(18.f, 18.f), icon_kind_for(tabs[i]),
+			ImColor(255, 255, 255, static_cast<int>(255.f * icon_alpha)), 1.4f);
 	}
 	ImGui::PopStyleColor(4);
 
-	// The caller creates a 528 px child here; its two 255 px columns plus
-	// the 18 px gap match the preview layout without overlapping the sidebar.
-	ImGui::SetCursorScreenPos(origin + ImVec2(176.f, 92.f));
+	// The caller creates a 526 px child here; its two 254 px columns plus
+	// the 18 px gap match the reference layout without overlapping the rail.
+	ImGui::SetCursorScreenPos(origin + ImVec2(78.f, 92.f));
 }
 
 std::vector< Snowflake::Snowflake > snow;

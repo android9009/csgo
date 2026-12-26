@@ -20,7 +20,6 @@ std::vector< std::string > visual_tabs = {
 	XOR("Local"),
 	XOR("Weapons"),
 	XOR("Modulate"),
-	XOR("Effects"),
 	XOR("Camera"),
 };
 
@@ -28,6 +27,12 @@ std::vector< std::string > misc_tabs = {
   XOR("Movement"),
   XOR("Events"),
   XOR("Other"),
+};
+
+std::vector< std::string > anti_hit_tabs = {
+	XOR("Anti Aim"),
+	XOR("Defensive"),
+	XOR("Options"),
 };
 
 #define begin_child( text )                                                                                                                                                                                                          \
@@ -617,6 +622,28 @@ static std::vector<skin_icon_rect> skin_icon_rects{};
 static std::map<std::string, int> skin_texture_cache{};
 static std::map<std::string, int> econ_texture_cache{};
 
+static int load_surface_texture_seh(const char* path)
+{
+	int result = -1;
+	__try
+	{
+		const int id = HACKS->surface->create_new_texture_id(false);
+		if (id > 0)
+		{
+			HACKS->surface->draw_set_texture_file(id, path, 1, false);
+			if (HACKS->surface->is_texture_id_valid(id))
+				result = id;
+			else
+				HACKS->surface->delete_texture_by_id(id);
+		}
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+		result = -1;
+	}
+	return result;
+}
+
 static int load_surface_texture(const std::string& path)
 {
 	if (!HACKS->surface)
@@ -626,16 +653,7 @@ static int load_surface_texture(const std::string& path)
 	if (found != skin_texture_cache.end())
 		return found->second;
 
-	int result = -1;
-	const int id = HACKS->surface->create_new_texture_id(false);
-	if (id > 0)
-	{
-		HACKS->surface->draw_set_texture_file(id, path.c_str(), 1, false);
-		if (HACKS->surface->is_texture_id_valid(id))
-			result = id;
-		else
-			HACKS->surface->delete_texture_by_id(id);
-	}
+	const int result = load_surface_texture_seh(path.c_str());
 
 	skin_texture_cache.emplace(path, result);
 	return result;
@@ -735,11 +753,17 @@ void flush_skin_icons()
 {
 	if (!skin_icon_rects.empty() && HACKS->surface)
 	{
-		HACKS->surface->draw_set_color(255, 255, 255, 255);
-		for (const auto& rect : skin_icon_rects)
+		__try
 		{
-			HACKS->surface->draw_set_texture(rect.texture_id);
-			HACKS->surface->draw_textured_rect(static_cast<int>(rect.x0), static_cast<int>(rect.y0), static_cast<int>(rect.x1), static_cast<int>(rect.y1));
+			HACKS->surface->draw_set_color(255, 255, 255, 255);
+			for (const auto& rect : skin_icon_rects)
+			{
+				HACKS->surface->draw_set_texture(rect.texture_id);
+				HACKS->surface->draw_textured_rect(static_cast<int>(rect.x0), static_cast<int>(rect.y0), static_cast<int>(rect.x1), static_cast<int>(rect.y1));
+			}
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER)
+		{
 		}
 	}
 	skin_icon_rects.clear();
@@ -819,10 +843,10 @@ const char* enemy_models[]
 const char* local_models[]
 {
 	xor_strs::chams_visible.c_str(),
+	xor_strs::chams_fake.c_str(),
 	xor_strs::chams_viewmodel.c_str(),
 	xor_strs::chams_wpn.c_str(),
 	xor_strs::chams_attachments.c_str(),
-	//xor_strs::chams_fake.c_str(),
 };
 
 const char* team_models[]
@@ -1087,7 +1111,7 @@ void c_menu::draw_ui_items()
 
 	auto list = get_draw_list();
 
-	ImRect window_bb = ImRect(window_pos + ImVec2(16, 92), window_pos + ImVec2(704, 510));
+	ImRect window_bb = ImRect(window_pos + ImVec2(16, 92), window_pos + ImVec2(604, 510));
 	ImGui::PushClipRect(window_bb.Min, window_bb.Max, false);
 
 	float old_alpha = get_alpha();
@@ -1108,7 +1132,7 @@ void c_menu::draw_ui_items()
 	create_animation(tab_alpha, g_cfg.misc.menu && tab_selector == prev_sel, 0.2f, skip_disable | lerp_animation);
 
 	alpha = tab_alpha;
-	control_width = 335.f;
+	control_width = 285.f;
 	control_height = 48.f;
 
 	auto render_warning_message = [&](const std::string& type, const std::string& type2)
@@ -1155,7 +1179,7 @@ void c_menu::draw_ui_items()
 		update_configs = false;
 
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-	ImGui::BeginChild(CXOR("##tab_child"), ImVec2(688.f, 418.f), false);
+	ImGui::BeginChild(CXOR("##tab_child"), ImVec2(588.f, 418.f), false);
 	ImGui::PopStyleVar();
 	ImGui::SetCursorScreenPos(window_pos + new_pos);
 	{
@@ -1164,7 +1188,7 @@ void c_menu::draw_ui_items()
 		case 0:
 		{
 			ImGui::Columns(2, 0, false);
-			ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+			ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 			{
 				auto& weapon = g_cfg.rage.weapon[g_cfg.rage.group_type];
 
@@ -1188,6 +1212,14 @@ void c_menu::draw_ui_items()
 					// Double tap owns the gear with the defensive mode and the speed
 					bind_checkbox(CXOR("rage_dt"), CXOR("Double tap"), &g_cfg.rage.double_tap, settings_double_tap);
 					bind_checkbox(CXOR("rage_hs"), CXOR("Hide shot"), &g_cfg.rage.hide_shots);
+
+					bind_checkbox(CXOR("Auto peek##rage"), CXOR("Auto peek"), &g_cfg.misc.auto_peek);
+					if (g_cfg.misc.auto_peek)
+					{
+						color_picker(CXOR("Start color##peek"), g_cfg.misc.autopeek_clr);
+						color_picker(CXOR("Move color##peek"), g_cfg.misc.autopeek_clr_back);
+						bind_checkbox(CXOR("Return on key release"), CXOR("Return on key release"), &g_cfg.misc.retrack_peek);
+					}
 				}
 				end_child;
 
@@ -1197,12 +1229,6 @@ void c_menu::draw_ui_items()
 
 					bind_combo(CXOR("extra_body"), CXOR("Body aim"), weapon.body_aim, aim_modes);
 					bind_combo(CXOR("extra_safe"), CXOR("Safe points"), weapon.safe_point, aim_modes);
-				}
-				end_child;
-
-				begin_child(CXOR("Ping spike"))
-				{
-					bind_slider(CXOR("spike_amt"), CXOR("Ping spike"), &g_cfg.rage.spike_amt, 0, (int)(HACKS->max_unlag * 1000.f), CXOR("%d%%"));
 				}
 				end_child;
 			}
@@ -1235,178 +1261,167 @@ void c_menu::draw_ui_items()
 						{ CXOR("Early"), CXOR("Between shots"), CXOR("Force accuracy"), CXOR("In air") });
 				}
 				end_child;
+
+				begin_child(CXOR("Ping spike"))
+				{
+					bind_slider(CXOR("spike_amt"), CXOR("Ping spike"), &g_cfg.rage.spike_amt, 0, (int)(HACKS->max_unlag * 1000.f), CXOR("%d%%"));
+				}
+				end_child;
 			}
 		}
 		break;
 	case 1:
 		{
-			// please turn off rage before configuring legit!
-		//	if (g_cfg.rage.enable)
-				render_warning_message(XOR("rage"), XOR("legit"));
-			/*else
+			render_warning_message("", XOR("legit"));
+		}
+		break;
+		case 2:
+		{
+			static int selectorAA = 0;
+			draw_sub_tabs(selectorAA, anti_hit_tabs);
+
+			static int prev_sub_selAA = 0;
+			if (selectorAA != prev_sub_selAA)
+			{
+				for (auto& a : item_animations)
+				{
+					a.second.reset();
+					subtab_alpha2 = 0.f;
+				}
+
+				prev_sub_selAA = selectorAA;
+			}
+
+			create_animation(subtab_alpha2, g_cfg.misc.menu && selectorAA == prev_sub_selAA, 0.2f, skip_disable | lerp_animation);
+			alpha = subtab_alpha2 * tab_alpha;
+
+			ImGui::SetCursorScreenPos(get_window_pos() + ImVec2(78.f, 92.f));
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
+			ImGui::BeginChild(CXOR("subtab_aa"), ImVec2(526.f, 418.f), false);
+			ImGui::PopStyleVar();
+			ImGui::SetCursorScreenPos(get_window_pos() + ImVec2(78.f, 92.f));
+			switch (selectorAA)
+			{
+			case 0:
 			{
 				ImGui::Columns(2, 0, false);
-				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 				{
-					begin_child(CXOR("Choose your weapon    "))
+					begin_child(CXOR("Main"))
 					{
-						bind_combo(CXOR("##legit_weapon_group"), CXOR(""), &g_cfg.legit.group_type, legit_weapon_configs, IM_ARRAYSIZE(legit_weapon_configs));
-					}
-					end_child;
+						bind_checkbox(CXOR("Enable##antiaim"), CXOR("Enable"), &g_cfg.antihit.enable);
+						bind_checkbox(CXOR("At targets##antiaim"), CXOR("At targets"), &g_cfg.antihit.at_targets);
 
-					begin_child(CXOR("General     "))
-					{
-						bind_checkbox(CXOR("Enable##legit_cfg"), CXOR("Enable"), &g_cfg.legit.enable);
+						bind_combo(CXOR("Pitch"), CXOR("Pitch"), &g_cfg.antihit.pitch, aa_pitch, IM_ARRAYSIZE(aa_pitch));
+						bind_combo(CXOR("Yaw"), CXOR("Yaw"), &g_cfg.antihit.yaw, aa_yaw, IM_ARRAYSIZE(aa_yaw));
+						bind_slider(CXOR("Yaw add"), CXOR("Yaw add"), &g_cfg.antihit.yaw_add, -180, 180);
 
-						bind_checkbox(CXOR("Aim##legit_cfg"), CXOR("Aim"), &g_cfg.legit.aim_key);
-						bind_checkbox(CXOR("Autowall##legit_cfg"), CXOR("Autowall"), &g_cfg.legit.autowall);
+						bind_combo(CXOR("Yaw jitter"), CXOR("Yaw jitter"), &g_cfg.antihit.jitter_mode, aa_jitter_yaw, IM_ARRAYSIZE(aa_jitter_yaw));
+						if (g_cfg.antihit.jitter_mode > 0)
+							bind_slider(CXOR("Range##jitter"), CXOR("Range"), &g_cfg.antihit.jitter_range, -180, 180);
 
-						auto dmg_str = g_cfg.legit.min_damage == 100 ? CXOR("HP") : g_cfg.legit.min_damage > 100 ? CXOR("HP + ") + std::to_string(g_cfg.legit.min_damage - 100) : CXOR("%dHP");
+						bind_checkbox(CXOR("Edge yaw##aa"), CXOR("Edge yaw"), &g_cfg.antihit.active_edge);
+						bind_checkbox(CXOR("Freestanding##aa"), CXOR("Freestanding"), &g_cfg.antihit.freestand);
 
-						bind_slider(CXOR("Min damage"), CXOR("Min damage"), &g_cfg.legit.min_damage, 1, 120, dmg_str.c_str());
-
-						bind_checkbox(CXOR("Disable on flash"), CXOR("Disable on flash"), &g_cfg.legit.flash_check);
-						bind_checkbox(CXOR("Disable on smoke"), CXOR("Disable on smoke"), &g_cfg.legit.smoke_check);
-					}
-					end_child;
-
-					begin_child(CXOR("RCS settings "))
-					{
-						auto& rcs_cfg = g_cfg.legit.rcs;
-						bind_checkbox(CXOR("Enable##legit_aimbot_rcs"), CXOR("Enable"), &rcs_cfg.enable);
-
-						bind_slider(CXOR("Amount##legit_aimbot_rcs"), CXOR("Amount"), &rcs_cfg.amount, 1, 100, CXOR("%d%%"));
+						bind_checkbox(CXOR("Manual left##aa"), CXOR("Manual left"), &g_cfg.antihit.manual_left);
+						bind_checkbox(CXOR("Manual right##aa"), CXOR("Manual right"), &g_cfg.antihit.manual_right);
+						bind_checkbox(CXOR("Manual back##aa"), CXOR("Manual back"), &g_cfg.antihit.manual_back);
 					}
 					end_child;
 				}
 				ImGui::NextColumn();
 				{
-					begin_child(CXOR("Weapon settings "))
+					begin_child(CXOR("Fake angle"))
 					{
-						auto& legit_cfg = g_cfg.legit.legit_weapon[g_cfg.legit.group_type];
-						bind_checkbox(CXOR("Enable##legit_aimbot"), CXOR("Enable"), &legit_cfg.enable);
-						bind_checkbox(CXOR("Draw FOV##legit_aimbot"), CXOR("Draw FOV"), &legit_cfg.fov_cicle);
-						color_picker(CXOR("FOV color##legit_aimbot"), legit_cfg.circle_color);
-						bind_checkbox(CXOR("Backtrack##legit_aimbot"), CXOR("Backtrack"), &legit_cfg.backtrack);
-						bind_checkbox(CXOR("Quick stop##legit_aimbot"), CXOR("Quick stop"), &legit_cfg.quick_stop);
+						bind_checkbox(CXOR("Enable##fake_angle"), CXOR("Enable"), &g_cfg.antihit.desync);
+						bind_checkbox(CXOR("Inverter##aa"), CXOR("Inverter"), &g_cfg.antihit.inverter);
+						#ifndef LEGACY
+						bind_combo(CXOR("Fake type"), CXOR("Fake type"), &g_cfg.antihit.desync_mode, aa_desync_type, IM_ARRAYSIZE(aa_desync_type));
+						bind_slider(CXOR("Left amount##desync"), CXOR("Left amount"), &g_cfg.antihit.desync_left, 0, 58, CXOR("%d"));
+						bind_slider(CXOR("Right amount##desync"), CXOR("Right amount"), &g_cfg.antihit.desync_right, 0, 58, CXOR("%d"));
+						#else
+						bind_slider(CXOR("LBY Delta##desync"), CXOR("LBY Delta"), &g_cfg.antihit.desync_left, 0, 180, CXOR("%d"));
+						#endif
+					}
+					end_child;
 
-						bind_multi_combo(CXOR("Hitboxes"), CXOR("Hitboxes"), legit_cfg.hitboxes, { XOR("Head"), XOR("Chest"), XOR("Stomach"), XOR("Pelvis") });
+						#ifndef LEGACY
+					begin_child(CXOR("Extended fake"))
+					{
+						bind_checkbox(CXOR("Enable##distortion"), CXOR("Enable"), &g_cfg.antihit.distortion);
+						bind_checkbox(CXOR("Force extend##aa"), CXOR("Force extend"), &g_cfg.antihit.force_extend);
 
-						bind_slider(CXOR("FOV"), CXOR("FOV"), &legit_cfg.fov, 1, 100);
-						bind_slider(CXOR("Smooth"), CXOR("Smooth"), &legit_cfg.smooth, 1, 100);
+						bind_slider(CXOR("Amount##body_lean"), CXOR("Amount"), &g_cfg.antihit.distortion_range, 0, 100, CXOR("%d%%"));
+						bind_slider(CXOR("Height##body_lean"), CXOR("Height"), &g_cfg.antihit.distortion_pitch, 0, 50);
+					}
+					end_child;
+						#endif
+				}
+			}
+			break;
+			case 1:
+			{
+				ImGui::Columns(2, 0, false);
+				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
+				{
+						#ifndef LEGACY
+					begin_child(CXOR("Defensive Anti-Aims"))
+					{
+						bind_checkbox(CXOR("Change pitch##antiaim"), CXOR("Change pitch"), &g_cfg.antihit.def_pitch);
+						bind_checkbox(CXOR("Change yaw##antiaim"), CXOR("Change yaw"), &g_cfg.antihit.def_yaw);
 
-						bind_slider(CXOR("Shot delay"), CXOR("Shot delay"), &legit_cfg.aim_delay, 0, 1000, CXOR("%d% ms"));
+						bind_combo(CXOR("Defensive type##antiaim"), CXOR("Defensive type"), &g_cfg.antihit.def_aa_mode, defensive_aa_mode, IM_ARRAYSIZE(defensive_aa_mode));
+					}
+					end_child;
+						#endif
+				}
+			}
+			break;
+			case 2:
+			{
+				ImGui::Columns(2, 0, false);
+				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
+				{
+					begin_child(CXOR("Fake lag"))
+					{
+						bind_checkbox(CXOR("Enable##fakelag"), CXOR("Enable"), &g_cfg.antihit.fakelag);
+
+						bind_multi_combo(CXOR("Conditions##fakelag"), CXOR("Conditions"), g_cfg.antihit.fakelag_conditions,
+							{
+							  XOR("Standing"),
+							  XOR("Moving"),
+							  XOR("Air"),
+							});
+
+						bind_slider(CXOR("Limit"), CXOR("Limit"), &g_cfg.antihit.fakelag_limit, 1, HACKS->max_choke ? HACKS->max_choke + 1 : 15, CXOR("%d ticks"));
+
+						bind_checkbox(CXOR("Fluctuate in air##fakelag"), CXOR("Fluctuate in air"), &g_cfg.antihit.fluctiate_in_air);
+					}
+					end_child;
+
+						#ifndef LEGACY
+					begin_child(CXOR("Enhancement"))
+					{
+						bind_checkbox(CXOR("Randomize yaw jitter"), CXOR("Randomize yaw jitter"), &g_cfg.antihit.random_jitter);
+						bind_checkbox(CXOR("Randomize fake jitter"), CXOR("Randomize fake jitter"), &g_cfg.antihit.random_dsy);
+						bind_checkbox(CXOR("Randomize fake amount"), CXOR("Randomize fake amount"), &g_cfg.antihit.random_amount);
+					}
+					end_child;
+						#endif
+				}
+				ImGui::NextColumn();
+				{
+					begin_child(CXOR("Movement"))
+					{
+						bind_checkbox(CXOR("Fake duck##aa"), CXOR("Fake duck"), &g_cfg.misc.fake_duck);
+						bind_checkbox(CXOR("Slow walk##aa"), CXOR("Slow walk"), &g_cfg.misc.slow_walk);
 					}
 					end_child;
 				}
-			}*/
-		}
-		break;
-		case 2:
-		{
-			ImGui::Columns(2, 0, false);
-			ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
-			{
-				begin_child(CXOR("Main"))
-				{
-					bind_checkbox(CXOR("Enable##antiaim"), CXOR("Enable"), &g_cfg.antihit.enable);
-#ifndef LEGACY
-					//bind_checkbox(CXOR("Silent on-shot##antiaim"), CXOR("Silent on-shot"), &g_cfg.antihit.silent_onshot);
-#endif
-					bind_checkbox(CXOR("At targets##antiaim"), CXOR("At targets"), &g_cfg.antihit.at_targets);
-
-					bind_combo(CXOR("Pitch"), CXOR("Pitch"), &g_cfg.antihit.pitch, aa_pitch, IM_ARRAYSIZE(aa_pitch));
-					bind_combo(CXOR("Yaw"), CXOR("Yaw"), &g_cfg.antihit.yaw, aa_yaw, IM_ARRAYSIZE(aa_yaw));
-					bind_slider(CXOR("Yaw add"), CXOR("Yaw add"), &g_cfg.antihit.yaw_add, -180, 180);
-
-					bind_combo(CXOR("Yaw jitter"), CXOR("Yaw jitter"), &g_cfg.antihit.jitter_mode, aa_jitter_yaw, IM_ARRAYSIZE(aa_jitter_yaw));
-					if (g_cfg.antihit.jitter_mode > 0)
-						bind_slider(CXOR("Range##jitter"), CXOR("Range"), &g_cfg.antihit.jitter_range, -180, 180);
-
-					bind_checkbox(CXOR("Edge yaw##aa"), CXOR("Edge yaw"), &g_cfg.antihit.active_edge);
-					bind_checkbox(CXOR("Freestanding##aa"), CXOR("Freestanding"), &g_cfg.antihit.freestand);
-
-					bind_checkbox(CXOR("Manual left##aa"), CXOR("Manual left"), &g_cfg.antihit.manual_left);
-					bind_checkbox(CXOR("Manual right##aa"), CXOR("Manual right"), &g_cfg.antihit.manual_right);
-					bind_checkbox(CXOR("Manual back##aa"), CXOR("Manual back"), &g_cfg.antihit.manual_back);
-				}
-				end_child;
-
-#ifndef LEGACY
-				begin_child(CXOR("Defensive Anti-Aims"))
-				{
-					bind_checkbox(CXOR("Change pitch##antiaim"), CXOR("Change pitch"), &g_cfg.antihit.def_pitch);
-					bind_checkbox(CXOR("Change yaw##antiaim"), CXOR("Change yaw"), &g_cfg.antihit.def_yaw);
-
-					bind_combo(CXOR("Defensive type##antiaim"), CXOR("Defensive type"), &g_cfg.antihit.def_aa_mode, defensive_aa_mode, IM_ARRAYSIZE(defensive_aa_mode));
-				}
-				end_child;
-#endif
 			}
-			ImGui::NextColumn();
-			{
-				begin_child(CXOR("Fake lag"))
-				{
-					bind_checkbox(CXOR("Enable##fakelag"), CXOR("Enable"), &g_cfg.antihit.fakelag);
-
-					bind_multi_combo(CXOR("Conditions##fakelag"), CXOR("Conditions"), g_cfg.antihit.fakelag_conditions,
-						{
-						  XOR("Standing"),
-						  XOR("Moving"),
-						  XOR("Air"),
-						});
-
-					bind_slider(CXOR("Limit"), CXOR("Limit"), &g_cfg.antihit.fakelag_limit, 1, HACKS->max_choke ? HACKS->max_choke + 1 : 15, CXOR("%d ticks"));
-
-					bind_checkbox(CXOR("Fluctuate in air##fakelag"), CXOR("Fluctuate in air"), &g_cfg.antihit.fluctiate_in_air);
-				}
-				end_child;
-
-#ifndef LEGACY
-				begin_child(CXOR("Enhancement"))
-				{
-				//	bind_checkbox(CXOR("Jitter move"), CXOR("Jitter move"), &g_cfg.antihit.jitter_move);
-					bind_checkbox(CXOR("Randomize yaw jitter"), CXOR("Randomize yaw jitter"), &g_cfg.antihit.random_jitter);
-					bind_checkbox(CXOR("Randomize fake jitter"), CXOR("Randomize fake jitter"), &g_cfg.antihit.random_dsy);
-					bind_checkbox(CXOR("Randomize fake amount"), CXOR("Randomize fake amount"), &g_cfg.antihit.random_amount);
-				}
-				end_child;
-#endif
-
-				begin_child(CXOR("Movement"))
-				{
-					bind_checkbox(CXOR("Fake duck##aa"), CXOR("Fake duck"), &g_cfg.misc.fake_duck);
-					bind_checkbox(CXOR("Slow walk##aa"), CXOR("Slow walk"), &g_cfg.misc.slow_walk);
-				}
-				end_child;
-
-				begin_child(CXOR("Fake angle"))
-				{
-					bind_checkbox(CXOR("Enable##fake_angle"), CXOR("Enable"), &g_cfg.antihit.desync);
-					bind_checkbox(CXOR("Inverter##aa"), CXOR("Inverter"), &g_cfg.antihit.inverter);
-#ifndef LEGACY
-					bind_combo(CXOR("Fake type"), CXOR("Fake type"), &g_cfg.antihit.desync_mode, aa_desync_type, IM_ARRAYSIZE(aa_desync_type));
-					bind_slider(CXOR("Left amount##desync"), CXOR("Left amount"), &g_cfg.antihit.desync_left, 0, 58, CXOR("%d"));
-					bind_slider(CXOR("Right amount##desync"), CXOR("Right amount"), &g_cfg.antihit.desync_right, 0, 58, CXOR("%d"));
-#else
-				//	bind_combo(CXOR("Breaker type"), CXOR("Breaker type"), &g_cfg.antihit.desync_mode, aa_desync_type, IM_ARRAYSIZE(aa_desync_type));
-					bind_slider(CXOR("LBY Delta##desync"), CXOR("LBY Delta"), &g_cfg.antihit.desync_left, 0, 180, CXOR("%d"));
-#endif
-				}
-				end_child;
-
-#ifndef LEGACY
-				begin_child(CXOR("Extended fake"))
-				{
-					bind_checkbox(CXOR("Enable##distortion"), CXOR("Enable"), &g_cfg.antihit.distortion);
-					bind_checkbox(CXOR("Force extend##aa"), CXOR("Force extend"), &g_cfg.antihit.force_extend);
-
-					bind_slider(CXOR("Amount##body_lean"), CXOR("Amount"), &g_cfg.antihit.distortion_range, 0, 100, CXOR("%d%%"));
-					bind_slider(CXOR("Height##body_lean"), CXOR("Height"), &g_cfg.antihit.distortion_pitch, 0, 50);
-				}
-				end_child;
-#endif
+			break;
 			}
+			ImGui::EndChild(false);
 		}
 		break;
 		case 3:
@@ -1431,22 +1446,29 @@ void c_menu::draw_ui_items()
 			create_animation(subtab_alpha, g_cfg.misc.menu && selector == prev_sub_sel, 0.2f, skip_disable | lerp_animation);
 			alpha = subtab_alpha * tab_alpha;
 
-			ImGui::SetCursorScreenPos(get_window_pos() + ImVec2(176.f, 92.f));
+			ImGui::SetCursorScreenPos(get_window_pos() + ImVec2(78.f, 92.f));
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-			ImGui::BeginChild(CXOR("subtab_vis"), ImVec2(528.f, 418.f), false);
+			ImGui::BeginChild(CXOR("subtab_vis"), ImVec2(526.f, 418.f), false);
 			ImGui::PopStyleVar();
-			ImGui::SetCursorScreenPos(get_window_pos() + ImVec2(176.f, 92.f));
+			ImGui::SetCursorScreenPos(get_window_pos() + ImVec2(78.f, 92.f));
 			switch (selector)
 			{
 			case 0:
 			{
 				ImGui::Columns(2, 0, false);
-				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 				{
 					begin_child("General ");
 					{
 						auto& enemy_esp = g_cfg.visuals.esp[esp_enemy];
 						bind_checkbox(CXOR("Enable##esp_enemy"), CXOR("Enable"), &enemy_esp.enable);
+					}
+					end_child;
+
+					begin_child(CXOR("Preview "));
+					{
+						auto& enemy_esp = g_cfg.visuals.esp[esp_enemy];
+						ESP_PREVIEW->draw_menu_preview(0);
 						bind_multi_combo(CXOR("Elements##esp_enemy"), CXOR("Elements"), enemy_esp.elements,
 							{
 							  XOR("Box"),
@@ -1461,7 +1483,6 @@ void c_menu::draw_ui_items()
 #if _DEBUG || ALPHA || BETA
 							  XOR("Resolver mode"),
 #endif
-							//  XOR("Skeleton"),
 							});
 
 						if (enemy_esp.elements & 1)
@@ -1482,11 +1503,12 @@ void c_menu::draw_ui_items()
 						if (enemy_esp.elements & 256)
 							color_picker(CXOR("Glow color##esp_enemy"), enemy_esp.colors.glow);
 
-						/*if (enemy_esp.elements & 512)
-							color_picker(CXOR("Skeleton color##esp_enemy"), enemy_esp.colors.skeleton);*/
 					}
 					end_child;
 
+				}
+				ImGui::NextColumn();
+				{
 					begin_child(CXOR("Chams  "));
 					{
 						static int chams_model = 0;
@@ -1514,14 +1536,7 @@ void c_menu::draw_ui_items()
 							input_text(CXOR("Sprite path"), enemy_config.chams_sprite, 128);
 					}
 					end_child;
-				}
-				ImGui::NextColumn();
-				{
-					begin_child(CXOR("Preview "));
-					{
-						ESP_PREVIEW->draw_menu_preview(0);
-					}
-					end_child;
+
 
 					auto& enemy_esp = g_cfg.visuals.esp[esp_enemy];
 
@@ -1533,6 +1548,21 @@ void c_menu::draw_ui_items()
 						color_picker(CXOR("Outline color##esp_enemy_arrow"), enemy_esp.colors.offscreen_arrow_outline);
 					}
 					end_child;
+
+					begin_child(CXOR("Bullet tracers"));
+					{
+						bool enemy_tracer_on = (g_cfg.misc.tracers & 1u) != 0;
+						bind_checkbox(CXOR("Bullet tracers##enemy"), CXOR("Bullet tracers"), &enemy_tracer_on);
+						g_cfg.misc.tracers = (g_cfg.misc.tracers & ~1u) | (enemy_tracer_on ? 1u : 0u);
+
+						if (enemy_tracer_on)
+						{
+							bind_combo(CXOR("Tracer type##enemy"), CXOR("Tracer type"), &g_cfg.misc.tracer_type, tracers, IM_ARRAYSIZE(tracers));
+							bind_slider(CXOR("Bullet size##enemy"), CXOR("Bullet size"), &g_cfg.misc.bullet_size, 0, 10);
+							color_picker(CXOR("Enemy tracer"), g_cfg.misc.trace_clr[0]);
+						}
+					}
+					end_child;
 				}
 			}
 			break;
@@ -1540,12 +1570,19 @@ void c_menu::draw_ui_items()
 			case 1:
 			{
 				ImGui::Columns(2, 0, false);
-				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 				{
 					begin_child("General ");
 					{
 						auto& team_esp = g_cfg.visuals.esp[esp_teammate];
 						bind_checkbox(CXOR("Enable##esp_teammate"), CXOR("Enable"), &team_esp.enable);
+					}
+					end_child;
+
+					begin_child(CXOR("Preview "));
+					{
+						auto& team_esp = g_cfg.visuals.esp[esp_teammate];
+						ESP_PREVIEW->draw_menu_preview(1);
 						bind_multi_combo(CXOR("Elements##esp_teammate"), CXOR("Elements"), team_esp.elements,
 							{
 							  XOR("Box"),
@@ -1560,7 +1597,6 @@ void c_menu::draw_ui_items()
 #if _DEBUG || ALPHA || BETA
 							  XOR("Resolver mode"),
 #endif
-							//  XOR("Skeleton"),
 							});
 
 						if (team_esp.elements & 1)
@@ -1581,11 +1617,12 @@ void c_menu::draw_ui_items()
 						if (team_esp.elements & 256)
 							color_picker(CXOR("Glow color##esp_teammate"), team_esp.colors.glow);
 
-						/*if (team_esp.elements & 512)
-							color_picker(CXOR("Skeleton color##esp_teammate"), team_esp.colors.skeleton);*/
 					}
 					end_child;
 
+				}
+				ImGui::NextColumn();
+				{
 					begin_child(CXOR("Chams  "));
 					{
 						static int chams_team_model = 0;
@@ -1609,14 +1646,7 @@ void c_menu::draw_ui_items()
 							input_text(CXOR("Sprite path##team"), team_config.chams_sprite, 128);
 					}
 					end_child;
-				}
-				ImGui::NextColumn();
-				{
-					begin_child(CXOR("Preview "));
-					{
-						ESP_PREVIEW->draw_menu_preview(1);
-					}
-					end_child;
+
 
 				}
 			}
@@ -1625,18 +1655,8 @@ void c_menu::draw_ui_items()
 			case 2:
 			{
 				ImGui::Columns(2, 0, false);
-				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 				{
-					begin_child(CXOR("General    "))
-					{
-						bind_checkbox(CXOR("Glow##local_player"), CXOR("Glow"), &g_cfg.visuals.local_glow);
-
-						if (g_cfg.visuals.local_glow)
-							color_picker(CXOR("Glow color##local_esp_glow"), g_cfg.visuals.local_glow_color);
-
-						bind_slider(CXOR("Attachments blend"), CXOR("Attachments blend"), &g_cfg.misc.attachments_amt, 0, 100, CXOR("%d%%"));
-					}
-					end_child;
 
 					begin_child(CXOR("Crosshair    "))
 					{
@@ -1648,15 +1668,21 @@ void c_menu::draw_ui_items()
 				}
 				ImGui::NextColumn();
 				{
+					static int chams_local_model = 0;
 					begin_child(CXOR("Chams    "))
 					{
-						static int chams_local_model = 0;
 
 						bind_combo(CXOR("Type##local"), CXOR("Type"), &chams_local_model, local_models, IM_ARRAYSIZE(local_models));
 
-						auto& local_config = g_cfg.visuals.chams[chams_local_model + 5];
+						static const int local_chams_slots[] = { c_local, c_fake, c_viewmodel, c_wpn, c_attachments };
+						auto& local_config = g_cfg.visuals.chams[local_chams_slots[std::clamp(chams_local_model, 0, 4)]];
 
 						bind_checkbox(CXOR("Enable##local"), CXOR("Enable"), &local_config.enable);
+
+						bind_checkbox(CXOR("Glow##local_player"), CXOR("Glow"), &g_cfg.visuals.local_glow);
+
+						if (g_cfg.visuals.local_glow)
+							color_picker(CXOR("Glow color##local_esp_glow"), g_cfg.visuals.local_glow_color);
 
 						bind_combo(CXOR("Material##local"), CXOR("Material"), &local_config.material, vis_chams_type, IM_ARRAYSIZE(vis_chams_type));
 						color_picker(CXOR("Material color##local"), local_config.main_color);
@@ -1669,6 +1695,37 @@ void c_menu::draw_ui_items()
 						if (local_config.material == 6)
 							input_text(CXOR("Sprite path"), local_config.chams_sprite, 128);
 					}
+
+						if (chams_local_model == 4)
+							bind_slider(CXOR("Attachments blend"), CXOR("Attachments blend"), &g_cfg.misc.attachments_amt, 0, 100, CXOR("%d%%"));
+					end_child;
+
+					begin_child(CXOR("Transparency"));
+					{
+						if (chams_local_model == 0)
+						{
+							bind_checkbox(CXOR("Local Player Transparency"), CXOR("Local Player Transparency"), &g_cfg.misc.local_transparency);
+							bind_multi_combo(CXOR("Transparent objects"), CXOR("Transparent objects"), g_cfg.misc.local_transparency_objects, { XOR("Teammates"), XOR("Scope"), XOR("Grenades") });
+
+							if (g_cfg.misc.local_transparency)
+								bind_slider(CXOR("Transparency"), CXOR("Transparency"), &g_cfg.misc.local_transparency_amt, 0, 100, CXOR("%d%%"));
+						}
+					}
+					end_child;
+
+					begin_child(CXOR("Bullet tracers"));
+					{
+						bool local_tracer_on = (g_cfg.misc.tracers & 4u) != 0;
+						bind_checkbox(CXOR("Bullet tracers##local"), CXOR("Bullet tracers"), &local_tracer_on);
+						g_cfg.misc.tracers = (g_cfg.misc.tracers & ~4u) | (local_tracer_on ? 4u : 0u);
+
+						if (local_tracer_on)
+						{
+							bind_combo(CXOR("Tracer type##local"), CXOR("Tracer type"), &g_cfg.misc.tracer_type, tracers, IM_ARRAYSIZE(tracers));
+							bind_slider(CXOR("Bullet size##local"), CXOR("Bullet size"), &g_cfg.misc.bullet_size, 0, 10);
+							color_picker(CXOR("Local tracer"), g_cfg.misc.trace_clr[2]);
+						}
+					}
 					end_child;
 				}
 			}
@@ -1676,7 +1733,7 @@ void c_menu::draw_ui_items()
 			case 3:
 			{
 				ImGui::Columns(2, 0, false);
-				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 				{
 					begin_child(CXOR("General     "))
 					{
@@ -1721,6 +1778,11 @@ void c_menu::draw_ui_items()
 						if (g_cfg.visuals.grenade_predict)
 							color_picker(CXOR("Prediction color"), g_cfg.visuals.predict_clr);
 
+					}
+					end_child;
+
+					begin_child(CXOR("Warnings"))
+					{
 						bind_checkbox(CXOR("Projectile warning"), CXOR("Projectile warning"), &g_cfg.visuals.grenade_warning);
 						bind_checkbox(CXOR("Warning line"), CXOR("Warning line"), &g_cfg.visuals.grenade_warning_line);
 						color_picker(CXOR("Warning color"), g_cfg.visuals.warning_clr);
@@ -1743,15 +1805,48 @@ void c_menu::draw_ui_items()
 			case 4:
 			{
 				ImGui::Columns(2, 0, false);
-				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 				{
 					begin_child(CXOR("Sky & props"))
 					{
 						bind_combo(CXOR("Skybox"), CXOR("Skybox"), &g_cfg.misc.skybox, skyboxes, IM_ARRAYSIZE(skyboxes));
+						bind_multi_combo(CXOR("Removals"), CXOR("Removals"), g_cfg.misc.removals,
+							{
+							XOR("Scope"),
+							XOR("Visual recoil"),
+							XOR("Post processing"),
+							XOR("Smoke"),
+							XOR("Flash"),
+							XOR("Fog"),
+							XOR("Shadows"),
+							});
 						if (g_cfg.misc.skybox == 23)
 							input_text(CXOR("Sky name"), g_cfg.misc.skybox_name, 128);
 
 						bind_slider(CXOR("Props alpha"), CXOR("Props alpha"), &g_cfg.misc.prop_alpha, 0, 100, CXOR("%d%%"));
+					}
+					end_child;
+
+					begin_child(CXOR("Bloom"))
+					{
+						if (g_cfg.misc.world_modulation & 8u)
+						{
+							bind_slider(CXOR("Bloom scale"), CXOR("Bloom scale"), &g_cfg.misc.bloom_scale, 0, 5);
+							bind_slider(CXOR("Exposure min"), CXOR("Exposure min"), &g_cfg.misc.exposure_min, 1, 10);
+							bind_slider(CXOR("Exposure max"), CXOR("Exposure max"), &g_cfg.misc.exposure_max, 1, 10);
+						}
+					}
+					end_child;
+
+					begin_child(CXOR("Fog"))
+					{
+						if (g_cfg.misc.world_modulation & 16u)
+						{
+							bind_slider(CXOR("Fog start"), CXOR("Fog start"), &g_cfg.misc.fog_start, 0, 10000);
+							color_picker(CXOR("Fog color"), g_cfg.misc.world_clr[fog], no_alpha_picker);
+							bind_slider(CXOR("Fog end"), CXOR("Fog end"), &g_cfg.misc.fog_end, 0, 10000);
+							bind_slider(CXOR("Density"), CXOR("Density"), &g_cfg.misc.fog_density, 0, 100, CXOR("%d%%"));
+						}
 					}
 					end_child;
 				}
@@ -1761,24 +1856,36 @@ void c_menu::draw_ui_items()
 					{
 						bind_multi_combo(CXOR("Modifiers"), CXOR("Modifiers"), g_cfg.misc.world_modulation,
 							{
-								XOR("Night mode"),
-								XOR("Sunset mode"),
-								XOR("Fullbright")
+							XOR("Night mode"),
+							XOR("Sunset mode"),
+							XOR("Fullbright"),
+							XOR("Bloom"),
+							XOR("Fog"),
 							});
 
-						if (g_cfg.misc.world_modulation & 1)
-						{
-							color_picker(CXOR("World color"), g_cfg.misc.world_clr[world], no_alpha_picker);
-							color_picker(CXOR("Props color"), g_cfg.misc.world_clr[props], no_alpha_picker);
-							color_picker(CXOR("Skybox color"), g_cfg.misc.world_clr[sky], no_alpha_picker);
-						}
+						// post_processing still reads the legacy bools
+						g_cfg.misc.custom_bloom = (g_cfg.misc.world_modulation & 8u) != 0;
+						g_cfg.misc.custom_fog = (g_cfg.misc.world_modulation & 16u) != 0;
 
-						if (g_cfg.misc.world_modulation & 2)
+						if (g_cfg.misc.world_modulation & 2u)
 						{
 							bind_slider(CXOR("Sun pitch"), CXOR("Sun pitch"), &g_cfg.misc.sunset_angle.x, -180, 180, CXOR("%d degrees"));
 							bind_slider(CXOR("Sun yaw"), CXOR("Sun yaw"), &g_cfg.misc.sunset_angle.y, -180, 180, CXOR("%d degrees"));
 							bind_slider(CXOR("Sun roll"), CXOR("Sun roll"), &g_cfg.misc.sunset_angle.z, -180, 180, CXOR("%d degrees"));
 						}
+					}
+					end_child;
+
+					begin_child(CXOR("Colors"))
+					{
+						if (g_cfg.misc.world_modulation & 1u)
+						{
+							color_picker(CXOR("World color"), g_cfg.misc.world_clr[world], no_alpha_picker);
+							color_picker(CXOR("Props color"), g_cfg.misc.world_clr[props], no_alpha_picker);
+							color_picker(CXOR("Skybox color"), g_cfg.misc.world_clr[sky], no_alpha_picker);
+						}
+						if (g_cfg.misc.world_modulation & 4u)
+							color_picker(CXOR("Fullbright color"), g_cfg.misc.world_clr[lights], no_alpha_picker);
 					}
 					end_child;
 				}
@@ -1787,62 +1894,13 @@ void c_menu::draw_ui_items()
 			case 5:
 			{
 				ImGui::Columns(2, 0, false);
-				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
-				{
-					begin_child(CXOR("Screen effects"))
-					{
-						bind_multi_combo(CXOR("Removals"), CXOR("Removals"), g_cfg.misc.removals,
-							{
-								XOR("Scope"),
-								XOR("Visual recoil"),
-								XOR("Post processing"),
-								XOR("Smoke"),
-								XOR("Flash"),
-								XOR("Fog"),
-								XOR("Shadows"),
-							});
-					}
-					end_child;
-
-					begin_child(CXOR("World bloom"))
-					{
-						bind_checkbox(CXOR("Customize bloom"), CXOR("Customize bloom"), &g_cfg.misc.custom_bloom);
-						if (g_cfg.misc.custom_bloom)
-						{
-							bind_slider(CXOR("Bloom scale"), CXOR("Bloom scale"), &g_cfg.misc.bloom_scale, 0, 5);
-							bind_slider(CXOR("Exposure min"), CXOR("Exposure min"), &g_cfg.misc.exposure_min, 1, 10);
-							bind_slider(CXOR("Exposure max"), CXOR("Exposure max"), &g_cfg.misc.exposure_max, 1, 10);
-						}
-					}
-					end_child;
-				}
-				ImGui::NextColumn();
-				{
-					begin_child(CXOR("World fog"))
-					{
-						bind_checkbox(CXOR("Customize fog"), CXOR("Customize fog"), &g_cfg.misc.custom_fog);
-						if (g_cfg.misc.custom_fog)
-						{
-							bind_slider(CXOR("Fog start"), CXOR("Fog start"), &g_cfg.misc.fog_start, 0, 10000);
-							bind_slider(CXOR("Fog end"), CXOR("Fog end"), &g_cfg.misc.fog_end, 0, 10000);
-							bind_slider(CXOR("Density"), CXOR("Density"), &g_cfg.misc.fog_density, 0, 100, CXOR("%d%%"));
-							color_picker(CXOR("Fog color"), g_cfg.misc.world_clr[fog], no_alpha_picker);
-						}
-					}
-					end_child;
-				}
-			}
-			break;
-			case 6:
-			{
-				ImGui::Columns(2, 0, false);
-				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 				{
 					begin_child(CXOR("World camera"))
 					{
 						bind_checkbox(CXOR("Thirdperson"), CXOR("Thirdperson"), &g_cfg.misc.thirdperson);
-						bind_slider(CXOR("Distance"), CXOR("Distance"), &g_cfg.misc.thirdperson_dist, 10, 300);
 						bind_checkbox(CXOR("While dead"), CXOR("While dead"), &g_cfg.misc.thirdperson_dead);
+						bind_slider(CXOR("Distance"), CXOR("Distance"), &g_cfg.misc.thirdperson_dist, 10, 300);
 					}
 					end_child;
 
@@ -1894,29 +1952,27 @@ void c_menu::draw_ui_items()
 			create_animation(subtab_alpha2, g_cfg.misc.menu && selector2 == prev_sub_sel2, 0.2f, skip_disable | lerp_animation);
 			alpha = subtab_alpha2 * tab_alpha;
 
-			ImGui::SetCursorScreenPos(get_window_pos() + ImVec2(176.f, 92.f));
+			ImGui::SetCursorScreenPos(get_window_pos() + ImVec2(78.f, 92.f));
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-			ImGui::BeginChild(CXOR("subtab_misc"), ImVec2(528.f, 418.f), false);
+			ImGui::BeginChild(CXOR("subtab_misc"), ImVec2(526.f, 418.f), false);
 			ImGui::PopStyleVar();
-			ImGui::SetCursorScreenPos(get_window_pos() + ImVec2(176.f, 92.f));
+			ImGui::SetCursorScreenPos(get_window_pos() + ImVec2(78.f, 92.f));
 			switch (selector2)
 			{
 			case 0:
 			{
 				ImGui::Columns(2, 0, false);
-				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 				{
 					begin_child(CXOR("Main"))
 					{
 						bind_checkbox(CXOR("Auto jump"), CXOR("Auto jump"), &g_cfg.misc.auto_jump);
 
-						bind_checkbox(CXOR("Auto strafe"), CXOR("Auto strafe"), &g_cfg.misc.auto_strafe);
+						bind_multi_combo(CXOR("Auto strafe"), CXOR("Auto strafe"), g_cfg.misc.auto_strafe_modes, { XOR("Viewmodel"), XOR("WASD"), XOR("Legit"), XOR("Stop on WASD release") });
+						g_cfg.misc.auto_strafe = g_cfg.misc.auto_strafe_modes != 0;
 						bind_slider(CXOR("Turn smooth"), CXOR("Turn smooth"), &g_cfg.misc.strafe_smooth, 0, 100, CXOR("%d%%"));
 
-						bind_checkbox(CXOR("Edge jump"), CXOR("Edge jump"), &g_cfg.misc.edge_jump);
 
-						bind_checkbox(CXOR("Fast stop"), CXOR("Fast stop"), &g_cfg.misc.fast_stop);
-						bind_checkbox(CXOR("Slide walk"), CXOR("Slide walk"), &g_cfg.misc.slide_walk);
 					}
 					end_child;
 				}
@@ -1924,10 +1980,8 @@ void c_menu::draw_ui_items()
 				{
 					begin_child(CXOR("Helpers"))
 					{
-						bind_checkbox(CXOR("Auto peek"), CXOR("Auto peek"), &g_cfg.misc.auto_peek);
-						color_picker(CXOR("Start color##peek"), g_cfg.misc.autopeek_clr);
-						color_picker(CXOR("Move color##peek"), g_cfg.misc.autopeek_clr_back);
-						bind_checkbox(CXOR("Return on key release"), CXOR("Return on key release"), &g_cfg.misc.retrack_peek);
+						bind_checkbox(CXOR("Edge jump"), CXOR("Edge jump"), &g_cfg.misc.edge_jump);
+						bind_checkbox(CXOR("Fast stop"), CXOR("Fast stop"), &g_cfg.misc.fast_stop);
 					}
 					end_child;
 				}
@@ -1936,7 +1990,7 @@ void c_menu::draw_ui_items()
 			case 1:
 			{
 				ImGui::Columns(2, 0, false);
-				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 				{
 					begin_child(CXOR("Tracers"))
 					{
@@ -1944,28 +1998,26 @@ void c_menu::draw_ui_items()
 						color_picker(CXOR("Server color"), g_cfg.misc.server_clr);
 						color_picker(CXOR("Client color"), g_cfg.misc.client_clr);
 						bind_slider(CXOR("Size"), CXOR("Size"), &g_cfg.misc.impact_size, 5, 15);				
-
-						bind_multi_combo(CXOR("Bullet tracers"), CXOR("Bullet tracers"), g_cfg.misc.tracers, { XOR("Enemy"), XOR("Team"), XOR("Local") });
-
-						bind_combo(CXOR("Tracer type"), CXOR("Tracer type"), &g_cfg.misc.tracer_type, tracers, IM_ARRAYSIZE(tracers));
-						bind_slider(CXOR("Bullet size"), CXOR("Bullet size"), &g_cfg.misc.bullet_size, 0, 10);
-
-						if (g_cfg.misc.tracers & 1)
-							color_picker(CXOR("Enemy tracer"), g_cfg.misc.trace_clr[0]);
-
-						if (g_cfg.misc.tracers & 2)
-							color_picker(CXOR("Team tracer"), g_cfg.misc.trace_clr[1]);
-
-						if (g_cfg.misc.tracers & 4)
-							color_picker(CXOR("Local tracer"), g_cfg.misc.trace_clr[2]);
 					}
 					end_child;
 
 					begin_child(CXOR("Event log"))
 					{
 						bind_checkbox(CXOR("Enable##eventlog"), CXOR("Enable"), &g_cfg.visuals.eventlog.enable);
-						bind_multi_combo(CXOR("Type##eventlog"), CXOR("Type"), g_cfg.visuals.eventlog.logs, { XOR("Hits"), XOR("Misses"), XOR("Debug"), XOR("Purchases"), XOR("Bomb plant") });
-						bind_checkbox(CXOR("Filter console##eventlog"), CXOR("Filter console"), &g_cfg.visuals.eventlog.filter_console);
+						bind_multi_combo(CXOR("Type##eventlog"), CXOR("Type"), g_cfg.visuals.eventlog.logs, { XOR("Hits"), XOR("Misses"), XOR("Debug"), XOR("Purchases"), XOR("Bomb plant"), XOR("Bomb plant") });
+						bind_multi_combo(CXOR("Filter##eventlog"), CXOR("Filter"), g_cfg.visuals.eventlog.filter, { XOR("Filter console"), XOR("Remove server ads") });
+						g_cfg.visuals.eventlog.filter_console = (g_cfg.visuals.eventlog.filter & 1u) != 0;
+						g_cfg.misc.remove_ads = (g_cfg.visuals.eventlog.filter & 2u) != 0;
+					}
+					end_child;
+
+					begin_child(CXOR("Hitsound"))
+					{
+						bind_combo(CXOR("Hitsound"), CXOR("Hitsound"), &g_cfg.misc.sound, hitsound, IM_ARRAYSIZE(hitsound));
+						bind_slider(CXOR("Volume"), CXOR("Volume"), &g_cfg.misc.sound_volume, 0, 100, CXOR("%d%%"));
+
+						if (g_cfg.misc.sound == 2)
+							input_text(CXOR("Sound name"), g_cfg.misc.sound_name, 128);
 					}
 					end_child;
 				}
@@ -1976,14 +2028,10 @@ void c_menu::draw_ui_items()
 						bind_multi_combo(CXOR("Hitmarker"), CXOR("Hitmarker"), g_cfg.misc.hitmarker, { XOR("On enemy"), XOR("On screen") });
 						color_picker(CXOR("Hitmarker color"), g_cfg.misc.hitmarker_clr);
 
-						bind_combo(CXOR("Hitsound"), CXOR("Hitsound"), &g_cfg.misc.sound, hitsound, IM_ARRAYSIZE(hitsound));
-						bind_slider(CXOR("Volume"), CXOR("Volume"), &g_cfg.misc.sound_volume, 0, 100, CXOR("%d%%"));
 
-						if (g_cfg.misc.sound == 2)
-							input_text(CXOR("Sound name"), g_cfg.misc.sound_name, 128);
-
-						bind_checkbox(CXOR("Damage indicator"), CXOR("Damage indicator"), &g_cfg.misc.damage);
-						color_picker(CXOR("Indicator color"), g_cfg.misc.damage_clr);
+						bind_checkbox(CXOR("Damage hitmarker"), CXOR("Damage hitmarker"), &g_cfg.misc.damage);
+						if (g_cfg.misc.damage)
+							color_picker(CXOR("Damage hitmarker color"), g_cfg.misc.damage_clr);
 					}
 					end_child;
 
@@ -2003,14 +2051,13 @@ void c_menu::draw_ui_items()
 			case 2:
 			{
 				ImGui::Columns(2, 0, false);
-				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 				{
 					begin_child(CXOR("Hud"))
 					{
 						bind_checkbox(CXOR("Force engine radar"), CXOR("Force engine radar"), &g_cfg.misc.force_radar);
 						bind_checkbox(CXOR("Preserve killfeed"), CXOR("Preserve killfeed"), &g_cfg.misc.preverse_killfeed);
 						bind_checkbox(CXOR("Unlock inventory"), CXOR("Unlock inventory"), &g_cfg.misc.unlock_inventory);
-						bind_checkbox(CXOR("Remove server ads"), CXOR("Remove server ads"), &g_cfg.misc.remove_ads);
 					}
 					end_child;
 
@@ -2036,9 +2083,6 @@ void c_menu::draw_ui_items()
 						bind_checkbox(CXOR("Unlock hidden cvars"), CXOR("Unlock hidden cvars"), &g_cfg.misc.unlock_hidden_cvars);
 						bind_checkbox(CXOR("Bypass sv_pure"), CXOR("Bypass sv_pure"), &g_cfg.misc.bypass_sv_pure);
 
-//#if ALPHA || _DEBUG
-//						bind_checkbox(CXOR("Force crash"), CXOR("Force crash"), &g_cfg.misc.force_crash);
-//#endif
 					}
 					end_child;
 				}
@@ -2052,7 +2096,7 @@ void c_menu::draw_ui_items()
 		case 5:
 		{
 			g_cfg.skins.group_type = std::clamp(g_cfg.skins.group_type, 0, weapon_cfg_max - 1);
-			control_width = 335.f;
+			control_width = 285.f;
 			control_height = 48.f;
 			ensure_skin_catalog();
 			const auto origin = get_window_pos();
@@ -2342,11 +2386,11 @@ void c_menu::draw_ui_items()
 				if (picker_mode == 1)
 				{
 					title(48.f, 98.f, CXOR("Select weapon"));
-					if (overlay_button("##skin_weapon_close", 676.f, 92.f, "x", 18.f))
+					if (overlay_button("##skin_weapon_close", 588.f, 92.f, "x", 18.f))
 						picker_mode = 0;
 
 					at(16.f, 128.f);
-					if (ImGui::BeginChild("##skin_weapon_grid", ImVec2(688.f, 372.f), false))
+					if (ImGui::BeginChild("##skin_weapon_grid", ImVec2(588.f, 372.f), false))
 					{
 						float gx = 0.f;
 						float gy = 0.f;
@@ -2364,7 +2408,7 @@ void c_menu::draw_ui_items()
 								picker_mode = 2;
 							}
 							gx += card_w + card_gap;
-							if (gx + card_w > 676.f)
+							if (gx + card_w > 588.f)
 							{
 								gx = 0.f;
 								gy += card_h + card_gap;
@@ -2384,7 +2428,7 @@ void c_menu::draw_ui_items()
 					if (overlay_button("##skin_pick_back", 16.f, 92.f, "<", 20.f))
 						picker_mode = 1;
 					title(48.f, 98.f, skin_weapon_configs[picker_group]);
-					if (overlay_button("##skin_pick_close", 676.f, 92.f, "x", 18.f))
+					if (overlay_button("##skin_pick_close", 588.f, 92.f, "x", 18.f))
 						picker_mode = 0;
 
 					if (picker_group == weapon_cfg_knife)
@@ -2403,7 +2447,7 @@ void c_menu::draw_ui_items()
 					input_text(CXOR("Search##skin_search"), cfg.skins_search, 256);
 
 					at(16.f, 180.f);
-					if (ImGui::BeginChild("##skin_paint_grid", ImVec2(688.f, 320.f), false))
+					if (ImGui::BeginChild("##skin_paint_grid", ImVec2(588.f, 320.f), false))
 					{
 						const int selected_paint = resolve_paint_id(cfg);
 						const std::string needle = cfg.skins_search;
@@ -2439,7 +2483,7 @@ void c_menu::draw_ui_items()
 								applied = true;
 							}
 							gx += card_w + card_gap;
-							if (gx + card_w > 676.f)
+							if (gx + card_w > 588.f)
 							{
 								gx = 0.f;
 								gy += card_h + card_gap;
@@ -2463,7 +2507,7 @@ void c_menu::draw_ui_items()
 				cfg_flags |= button_wait;
 
 			ImGui::Columns(2, 0, false);
-			ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+			ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 			{
 				begin_child(CXOR("General   "))
 				{

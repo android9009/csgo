@@ -195,6 +195,7 @@ public:
     c_cs_player_resource* player_resource{};
     c_model_cache* model_cache{};
     c_mem_alloc* memalloc{};
+    int memalloc_src{}; // 0 = none, 1 = CreateInterface, 2 = tier0 registry scan
     void* engine_sound{};
 
     c_cs_player* local{};

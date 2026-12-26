@@ -123,9 +123,9 @@ void c_menu::draw_binds()
 		imgui_blur::create_blur(list, window_pos, window_pos + ImVec2(keybinds_size.x, 32.f), c_color(255, 255, 255, window_alpha).as_imcolor(), 4.f, ImDrawCornerFlags_Top);
 
 		if (keyboard_texture)
-			list->AddImage((void*)keyboard_texture, ImVec2(window_pos.x + 51, window_pos.y + 9), ImVec2(window_pos.x + 67, window_pos.y + 25), ImVec2(0, 0), ImVec2(1, 1), c_color(255, 255, 255, window_alpha).as_imcolor());
+			list->AddImage((void*)keyboard_texture, ImVec2(window_pos.x + 10, window_pos.y + 9), ImVec2(window_pos.x + 26, window_pos.y + 25), ImVec2(0, 0), ImVec2(1, 1), c_color(255, 255, 255, window_alpha).as_imcolor());
 
-		list->AddText(ImVec2(window_pos.x + 75, window_pos.y + 8), c_color(255, 255, 255, window_alpha).as_imcolor(), CXOR("keybinds"));
+		list->AddText(ImVec2(window_pos.x + 34, window_pos.y + 8), c_color(255, 255, 255, window_alpha).as_imcolor(), CXOR("Hotkeys"));
 
 		list->AddLine(window_pos + ImVec2(0, 31.f), window_pos + ImVec2(keybinds_size.x, 31), c_color(255, 255, 255, 12.75f * alpha).as_imcolor());
 
@@ -153,18 +153,33 @@ void c_menu::draw_binds()
 
 		ImGui::SetCursorPos(ImVec2(16.f, 40.f + max_pos));
 
-		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, alpha * animation));
-		ImGui::Text(keybind.second.name.c_str());
-		ImGui::PopStyleColor();
+		const auto row_alpha = alpha * animation;
+		const auto row_pos = ImGui::GetWindowPos() + ImVec2(12.f, 40.f + max_pos);
+		const auto pill_col = ImColor(255, 255, 255, static_cast<int>(26.f * row_alpha));
 
-		auto bind_type = get_bind_type(keybind.second.type);
-		auto textsize = ImGui::CalcTextSize(bind_type.c_str()).x;
+		// value pill (28 px): numeric for latency binds, toggle icon otherwise
+		list->AddRectFilled(row_pos + ImVec2(0.f, 3.f), row_pos + ImVec2(28.f, 21.f), pill_col, 5.f);
 
-		ImGui::SameLine(ImGui::GetWindowSize().x - textsize - 15.f);
+		std::string name_lower = keybind.second.name;
+		for (auto& ch : name_lower)
+			ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
 
-		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.4f * alpha * animation));
-		ImGui::Text(bind_type.c_str());
-		ImGui::PopStyleColor();
+		if (name_lower.find(CXOR("latency")) != std::string::npos)
+		{
+			const auto val = tfm::format(CXOR("%d"), g_cfg.antihit.fakelag_limit);
+			const auto val_size = ImGui::CalcTextSize(val.c_str());
+			list->AddText(row_pos + ImVec2((28.f - val_size.x) * 0.5f, 5.f), ImColor(255, 255, 255, static_cast<int>(255.f * row_alpha)), val.c_str());
+		}
+		else
+		{
+			list->AddRect(row_pos + ImVec2(5.f, 8.f), row_pos + ImVec2(23.f, 16.f), ImColor(255, 255, 255, static_cast<int>(110.f * row_alpha)), 4.f, ImDrawCornerFlags_All, 1.f);
+			list->AddCircleFilled(row_pos + ImVec2(18.5f, 12.f), 2.6f, ImColor(255, 255, 255, static_cast<int>(230.f * row_alpha)));
+		}
+
+		// name pill
+		const auto name_size = ImGui::CalcTextSize(keybind.second.name.c_str());
+		list->AddRectFilled(row_pos + ImVec2(34.f, 3.f), row_pos + ImVec2(34.f + name_size.x + 12.f, 21.f), pill_col, 5.f);
+		list->AddText(row_pos + ImVec2(40.f, 5.f), ImColor(255, 255, 255, static_cast<int>(255.f * row_alpha)), keybind.second.name.c_str());
 
 		this->create_animation(keybind.second.alpha, keybind.second.type != -1, 0.6f, lerp_animation);
 		max_pos += 25.f * keybind.second.alpha;
@@ -616,7 +631,7 @@ void c_menu::draw_bomb_indicator()
 
 void c_menu::draw_watermark()
 {
-	if (!HACKS->cheat_init2 || !(g_cfg.misc.menu_indicators & 4))
+	if (!(g_cfg.misc.menu_indicators & 4))
 		return;
 
 #ifndef _DEBUG
@@ -640,12 +655,61 @@ void c_menu::draw_watermark()
 	auto ping = tfm::format(CXOR("%dms"), calculated_ping);
 
 	std::string current_username{};
+	std::string right_text{};
 
 	ImVec2 text_size{};
 	ImGui::PushFont(RENDER->fonts.main.get());
 	{
 		current_username = HACKS->cheat_info.user_name;
-		auto watermark_string = tfm::format(CXOR("%s %s"), this->prefix, tfm::format(CXOR("%s | %s  %s"), current_username, cur_time, ping));
+
+		// optional segments: 1 connect, 2 time, 4 ping, 8 server, 16 fps, 32 loss, 64 tick
+		const auto wm_segs = g_cfg.misc.watermark_segments;
+		auto wm_net = (HACKS->in_game && HACKS->engine) ? HACKS->engine->get_net_channel() : nullptr;
+		right_text = current_username;
+		auto add_wm_seg = [&](const std::string& seg) {
+			if (!seg.empty())
+			{
+				right_text += " | ";
+				right_text += seg;
+			}
+		};
+		if (wm_segs & 1u)
+		{
+			if (wm_net)
+			{
+				const auto connected = static_cast<int>(wm_net->get_time_connected());
+				add_wm_seg(tfm::format(CXOR("%d:%02d"), connected / 60, connected % 60));
+			}
+		}
+		if (wm_segs & 2u)
+			add_wm_seg(cur_time);
+		if (wm_segs & 4u)
+			add_wm_seg(ping);
+		if (wm_segs & 8u)
+		{
+			if (wm_net)
+			{
+				const auto* server_name = wm_net->get_name();
+				if (server_name && *server_name)
+					add_wm_seg(server_name);
+			}
+		}
+		if (wm_segs & 16u)
+		{
+			const auto ft = HACKS->global_vars ? HACKS->global_vars->frametime : 0.f;
+			add_wm_seg(tfm::format(CXOR("%d FPS"), ft > 0.f ? static_cast<int>(1.f / ft + 0.5f) : 0));
+		}
+		if (wm_segs & 32u)
+		{
+			const auto loss = wm_net ? wm_net->get_avg_loss(0) : 0.f;
+			add_wm_seg(tfm::format(CXOR("%d%%"), static_cast<int>(loss * 100.f + 0.5f)));
+		}
+		if (wm_segs & 64u)
+		{
+			const auto ipt = HACKS->global_vars ? HACKS->global_vars->interval_per_tick : 0.f;
+			add_wm_seg(tfm::format(CXOR("%d tick"), ipt > 0.f ? static_cast<int>(1.f / ipt + 0.5f) : 64));
+		}
+		auto watermark_string = tfm::format(CXOR("%s %s"), this->prefix, right_text);
 
 		text_size = ImGui::CalcTextSize(watermark_string.c_str());
 	}
@@ -726,12 +790,34 @@ void c_menu::draw_watermark()
 
 			auto avatar_end = ImVec2{ avatar_base.x + image_size.x + 6.f, left_side_end.y + 6.5f };
 
-			auto current_text = tfm::format(CXOR("%s | %s %s"), current_username, cur_time, ping);
+			auto current_text = right_text;
 			list->AddText(avatar_end, ImColor(255, 255, 255, 255), current_text.c_str());
 		}
 
 		// border
 		list->AddRect(base_window_pos, ImVec2(base_window_pos.x + window_size.x - 10.f, base_window_pos.y + window_size.y - 3.f), c_color(120, 120, 120, 100.f).as_imcolor(), 3.f);
+
+		if (ImGui::BeginPopupContextWindow(CXOR("##watermark_ctx"), ImGuiPopupFlags_MouseButtonRight))
+		{
+			auto wm_seg_toggle = [&](const char* label, unsigned bit) {
+				bool on = (g_cfg.misc.watermark_segments & bit) != 0;
+				if (ImGui::Checkbox(label, &on))
+				{
+				if (on)
+							g_cfg.misc.watermark_segments |= bit;
+				else
+							g_cfg.misc.watermark_segments &= ~bit;
+				}
+			};
+			wm_seg_toggle(CXOR("Connect"), 1u);
+			wm_seg_toggle(CXOR("Time"), 2u);
+			wm_seg_toggle(CXOR("Ping"), 4u);
+			wm_seg_toggle(CXOR("Server"), 8u);
+			wm_seg_toggle(CXOR("FPS"), 16u);
+			wm_seg_toggle(CXOR("Loss"), 32u);
+			wm_seg_toggle(CXOR("Tick"), 64u);
+			ImGui::EndPopup();
+		}
 
 		list->Flags &= ~(ImDrawListFlags_AntiAliasedFill | ImDrawListFlags_AntiAliasedLines);
 	}

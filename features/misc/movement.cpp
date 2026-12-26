@@ -43,7 +43,7 @@ void c_movement::auto_jump()
 
 void c_movement::auto_strafe()
 {
-	if (!g_cfg.misc.auto_strafe)
+	if (!g_cfg.misc.auto_strafe_modes)
 		return;
 
 	if (RAGEBOT->trigger_stop && (RAGEBOT->rage_config.quick_stop_options & in_air))
@@ -64,6 +64,13 @@ void c_movement::auto_strafe()
 	auto holding_d = HACKS->cmd->buttons.has(IN_MOVERIGHT);
 
 	auto pressing_move = holding_w || holding_a || holding_s || holding_d;
+
+	// multi modes: 1 viewmodel, 2 WASD, 4 legit, 8 stop on WASD release
+	const auto strafe_modes = g_cfg.misc.auto_strafe_modes;
+	if ((strafe_modes & 8u) && !pressing_move)
+		return;
+	if (!(strafe_modes & 2u))
+		pressing_move = false;
 
 	vec3_t velocity = HACKS->local->velocity();
 	velocity.z = 0.f;

@@ -457,6 +457,7 @@ void c_esp_preview::draw_menu_preview(int preview_target)
 			ImGui::Text(CXOR("mat:%d mem:%d cache:%d gv:%d rv:%d sr:%d mr:%d"),
 				(dbg_ifaces & 1) ? 1 : 0, (dbg_ifaces & 2) ? 1 : 0, (dbg_ifaces & 4) ? 1 : 0,
 				(dbg_ifaces & 8) ? 1 : 0, (dbg_ifaces & 16) ? 1 : 0, (dbg_ifaces & 32) ? 1 : 0, (dbg_ifaces & 64) ? 1 : 0);
+			ImGui::Text(CXOR("tier0:%d memsrc:%d"), HACKS->modules.tier0 ? 1 : 0, HACKS->memalloc_src);
 		ImGui::Text(CXOR("create   %06llX"), static_cast<unsigned long long>(dbg_create_rva));
 		ImGui::Text(CXOR("setmerged %06llX"), static_cast<unsigned long long>(dbg_setmerged_rva));
 		ImGui::Text(CXOR("setupbones %06llX"), static_cast<unsigned long long>(dbg_setupbones_rva));
