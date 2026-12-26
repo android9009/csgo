@@ -1609,6 +1609,8 @@
   [data-tab="visuals"] .esp-context .reference-combo .reference-control-label,
   [data-tab="visuals"] .esp-context .reference-color .reference-control-label { max-width: 78px; }
   .esp-context .reference-control { margin: 2px 0; }
+  [data-tab="visuals"] .esp-context .reference-text input { left: 94px; right: 8px; }
+  [data-tab="visuals"] .esp-context .reference-text .reference-control-label { max-width: 78px; }
   .esp-context-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-bottom: 1px solid rgb(255 255 255 / 5%); font-size: 11.5px; }
   .esp-context-row:last-child { border-bottom: 0; }
   .esp-context-label { color: rgb(255 255 255 / 55%); }
@@ -2582,6 +2584,16 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     return pv.flagOne[id] || { font: 'Small', case: 'Upper', color: null, anchor: 'right' };
   }
 
+  function espAttachContext(pv) {
+    if (!pv.context || pv.context.hidden || !pv.contextKey || !pv.els[pv.contextKey]) return;
+    const el = pv.els[pv.contextKey];
+    const w = el.offsetWidth || 0;
+    const centered = el.classList.contains('esp-name') || el.classList.contains('esp-weapon');
+    const x = parseFloat(el.style.left || '0') + (centered ? w / 2 : w) + 6;
+    pv.context.style.left = `${Math.max(0, x)}px`;
+    pv.context.style.top = `${Math.max(0, parseFloat(el.style.top || '0'))}px`;
+  }
+
   function layoutEsp(pv) {
     const W = pv.stage.clientWidth;
     if (!W) return;
@@ -2705,6 +2717,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
         el.style.left = `${sl.x}px`; el.style.top = `${sl.y}px`;
       }
     }
+    espAttachContext(pv);
   }
 
   function refreshEspPreview(pv) {
@@ -2732,10 +2745,11 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     pv.els.weapon.style.color = espColorFor(pv, 'weapon', 'Weapon color', '#ffffff');
     pv.els.weapon.style.fontSize = ({ Small: '9px', Normal: '10px', Large: '11.5px' })[pv.textSize.weapon || 'Normal'];
     pv.els.icon.style.color = espColorFor(pv, 'icon', 'Weapon color', '#ffffff');
-    for (const [id, , defColor] of ESP_FLAG_DEFS) {
+    for (const [id, defText, defColor] of ESP_FLAG_DEFS) {
       const el = pv.els[`flag:${id}`];
       if (!el) continue;
       const cfg = pv.flagOne[id] || (pv.flagOne[id] = { font: 'Small', case: 'Upper', color: null, anchor: 'right' });
+      el.textContent = cfg.text != null ? cfg.text : defText;
       el.style.display = on('Flags') && pv.flagsVis[id] ? '' : 'none';
       el.style.color = cfg.color || defColor;
       el.style.fontSize = ({ Small: '8px', Medium: '9px', Large: '10.5px' })[cfg.font];
@@ -2813,6 +2827,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const syncers = [];
     const cleanupSynth = () => {
       if (pv._ctxPoll) { clearInterval(pv._ctxPoll); pv._ctxPoll = null; }
+      pv.contextKey = null;
       synthKeys.forEach((k) => { controls.delete(k); delete state[k]; });
       synthKeys.length = 0;
       closeCombo();
@@ -2842,6 +2857,9 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const toggleRow = (label, onNow, onToggle) => {
       addSynth({ key: synthKey(label), label, type: 'check' }, Boolean(onNow), (v) => onToggle(Boolean(v)));
     };
+    const textRow = (label, current, onText) => {
+      addSynth({ key: synthKey(label), label, type: 'text' }, current, (v) => onText(String(v)));
+    };
     const cfgFor = { box: 'Box color', name: 'Name color', weapon: 'Weapon color', ammo: 'Ammo color', icon: 'Weapon color', health: 'Health color' };
     const writeCfgColor = (cfgLabel, hex, synthControl) => {
       const ctl = pv.colorCtl[cfgLabel];
@@ -2858,6 +2876,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       comboRow('Font', cfg.font, ['Small', 'Medium', 'Large'], (v) => { cfg.font = v; refreshEspPreview(pv); });
       comboRow('Letter Case', cfg.case, ['Upper', 'Lower', 'Title'], (v) => { cfg.case = v; refreshEspPreview(pv); });
       colorRow('Color', cfg.color || def[2], (hex) => { cfg.color = hex; refreshEspPreview(pv); });
+      textRow('Flag Style', cfg.text != null ? cfg.text : def[1], (v) => { cfg.text = v; refreshEspPreview(pv); });
     } else if (key === 'health') {
       comboRow('Options', pv.healthCfg.options, ['Background', 'Gradient', 'Solid'], (v) => { pv.healthCfg.options = v; refreshEspPreview(pv); });
       toggleRow('Number', pv.healthCfg.number, (v) => { pv.healthCfg.number = v; refreshEspPreview(pv); });
@@ -2875,8 +2894,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       }
     }
     menu.hidden = false;
-    menu.style.left = `${(pv.stage.clientWidth || pv.stage.offsetWidth || 0) + 8}px`;
-    menu.style.top = '0px';
+    pv.contextKey = key;
+    espAttachContext(pv);
     pv._ctxPoll = setInterval(() => {
       if (menu.hidden) { cleanupSynth(); return; }
       syncers.forEach((sn) => {
@@ -2985,14 +3004,15 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       if (!popup.hidden) buildEspChips(pv);
     });
     stage.addEventListener('pointerdown', (e) => {
-      pv.context.hidden = true;
+      const el = e.target.closest('.esp-el');
+      const key = el ? el.dataset.espEl : null;
+      if (!(e.button === 0 && key && pv.contextKey === key && !pv.context.hidden)) pv.context.hidden = true;
       pv.popup.hidden = true;
       if (e.button !== 0 || pv.activeDrag) return;
-      const el = e.target.closest('.esp-el');
       if (!el) return;
-      const key = el.dataset.espEl;
       if (!key || key === 'skeleton' || key === 'box') return;
       layoutEsp(pv);
+      if (pv.contextKey !== key || pv.context.hidden) openEspContext(pv, key, e);
       const rect0 = stage.getBoundingClientRect();
       const scale = rect0.width / stage.offsetWidth || 1;
       const toStage = (ev) => ({ x: (ev.clientX - rect0.left) / scale, y: (ev.clientY - rect0.top) / scale });
