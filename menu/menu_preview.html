@@ -2653,7 +2653,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const stackAnchorOf = (id) => (temp && temp.key === `flag:${id}`) ? temp.anchor : espFlagCfg(pv, id).anchor;
     const slots = new Map();
     for (const side of ['right', 'left', 'top', 'bottom']) {
-      let cx = b.x, cy = b.y + 1;
+      let cx = b.x, cy = b.y + 1, ry = 0;
       for (const [id] of ESP_FLAG_DEFS) {
         if (!flagVisible(id) || stackAnchorOf(id) !== side) continue;
         const el = pv.els[`flag:${id}`];
@@ -2661,8 +2661,13 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
         let x, y;
         if (side === 'right') { x = b.x + b.w + sideOff('right'); y = cy; cy += fh + 3; }
         else if (side === 'left') { x = b.x - sideOff('left') - fw; y = cy; cy += fh + 3; }
-        else if (side === 'top') { x = cx; y = b.y - sideOff('top') - fh; cx += fw + 5; }
-        else { x = cx; y = b.y + b.h + sideOff('bottom'); cx += fw + 5; }
+        else if (side === 'top') {
+          if (cx + fw > W - 4 && cx > b.x) { cx = b.x; ry += fh + 3; }
+          x = cx; y = b.y - sideOff('top') - fh - ry; cx += fw + 5;
+        } else {
+          if (cx + fw > W - 4 && cx > b.x) { cx = b.x; ry += fh + 3; }
+          x = cx; y = b.y + b.h + sideOff('bottom') + ry; cx += fw + 5;
+        }
         slots.set(id, { x, y, w: fw, h: fh });
       }
     }
