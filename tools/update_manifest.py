@@ -20,6 +20,7 @@ import sys
 # dots are drawn by the UI; the text stays plain so any client can render it.
 DEFAULT_NOTES = (
     "legitbot tab hidden and Direct Shot removed",
+    "\"Force Shot\" checkbox in the Ragebot tab: fires at maximum weapon accuracy even if Hit Chance is not met",
     "menu locked to 830x583 px, the resize grips are hidden",
     "\"Unlock menu layout\" checkbox and a blue Reset button in the gear settings",
     "shared ESP stealer: always on, reads the voice-channel shared ESP of other cheats and shows their dormant enemies",

@@ -17,6 +17,9 @@ namespace ragebot_controls
         constexpr uintptr_t LocalizationAddress = 0x41B969A0;
         constexpr uint32_t ForceHash = nl_menu::Hash("femboylose_ragebot_force_shot");
         constexpr uint32_t ForceTooltipHash = nl_menu::Hash("femboylose_ragebot_force_shot_desc");
+        // Field of View lives in the Ragebot tab's "Main" group, which is the
+        // only group that exists once instead of per weapon.
+        constexpr uint32_t FieldOfViewHash = 0xA0E1F43E;
         constexpr uint8_t ConstructorGuard[] = {0x55,0x89,0xE5,0x53,0x57};
         constexpr uint8_t DestructorGuard[] = {0x55,0x53,0x57,0x56,0x89,0xCE};
         constexpr uint8_t LocalizationGuard[] = {0x57,0x56,0x89,0xCE,0x51};
@@ -35,7 +38,7 @@ namespace ragebot_controls
         struct RootControls
         {
             nl_menu::Node* root = nullptr;
-            nl_controls::OwnedBool force[16];
+            nl_controls::OwnedBool force;
             RootControls* next = nullptr;
             bool complete = false;
         };
@@ -78,10 +81,23 @@ namespace ragebot_controls
                 auto* owned = *slot;
                 if (owned->root != root) continue;
                 *slot = owned->next;
-                for (auto& setting : owned->force) nl_controls::DestroyBool(setting);
+                nl_controls::DestroyBool(owned->force);
                 delete owned;
                 return;
             }
+        }
+        // One row, always visible: the Ragebot tab's "Main" group is found by
+        // its Field of View child instead of a fixed offset, so the same lookup
+        // works for every per-weapon layout of this build.
+        nl_menu::Node* FindMainGroup(nl_menu::Node* root)
+        {
+            const size_t count = nl_menu::ChildCount(root);
+            for (size_t i = 0; i < count; ++i)
+            {
+                nl_menu::Node* group = root->children_begin[i];
+                if (group && nl_menu::FindChild(group, FieldOfViewHash)) return group;
+            }
+            return nullptr;
         }
         bool RegisterUnlocked(nl_menu::Node* root)
         {
@@ -96,40 +112,13 @@ namespace ragebot_controls
                     static_cast<void*>(root), root ? root->vtable : 0);
                 return false;
             }
-            auto* bytes = reinterpret_cast<uint8_t*>(root);
-            auto* accuracy_group = reinterpret_cast<nl_menu::Node*>(bytes + 0x10C0);
-            if (accuracy_group->hash != 0x0B5C29D3)
+            auto* main_group = FindMainGroup(root);
+            if (!main_group || nl_menu::ChildCount(main_group) < 3)
             {
-                ragebot_diagnostics::Log("Controls registration root=%p rejected: Accuracy group hash=%08lX",
-                    static_cast<void*>(root), accuracy_group->hash);
+                ragebot_diagnostics::Log("Controls registration root=%p rejected: Main group=%p children=%zu",
+                    static_cast<void*>(root), static_cast<void*>(main_group),
+                    main_group ? nl_menu::ChildCount(main_group) : 0u);
                 return false;
-            }
-            nl_menu::Node* accuracy[16]{};
-            nl_menu::Node* hit_chance[16]{};
-            for (size_t i = 0; i < 16; ++i)
-            {
-                // Sidebar 412E55BB/412E561E: 16 Accuracy instances, 4B8
-                // bytes each. Constructor 412F1870 registers Auto Scope then
-                // Auto Stop (the shared localized label hash A5574D24).
-                accuracy[i] = reinterpret_cast<nl_menu::Node*>(bytes + 0x1188 + i * 0x4B8);
-                auto* auto_stop = reinterpret_cast<nl_menu::Node*>(reinterpret_cast<uint8_t*>(accuracy[i]) + 0x1B8);
-                const size_t count = nl_menu::ChildCount(accuracy[i]);
-                if (auto_stop->hash != 0xA5574D24 || count != 2
-                    || accuracy[i]->children_begin[0]->hash != 0xA2F679E4
-                    || accuracy[i]->children_begin[1] != auto_stop)
-                {
-                    ragebot_diagnostics::Log("Controls registration root=%p rejected: Accuracy context=%zu Auto Stop hash=%08lX children=%zu",
-                        static_cast<void*>(root), i, auto_stop->hash, count);
-                    return false;
-                }
-                auto* selection = reinterpret_cast<nl_menu::Node*>(bytes + 0x5DD0 + i * 0xA30);
-                hit_chance[i] = reinterpret_cast<nl_menu::Node*>(reinterpret_cast<uint8_t*>(selection) + 0x508);
-                if (hit_chance[i]->hash != 0xB64FF853 || !nl_menu::Contains(selection, hit_chance[i]))
-                {
-                    ragebot_diagnostics::Log("Controls registration root=%p rejected: Hit Chance context=%zu hash=%08lX children=%zu",
-                        static_cast<void*>(root), i, hit_chance[i]->hash, nl_menu::ChildCount(selection));
-                    return false;
-                }
             }
             auto* owned = new (std::nothrow) RootControls;
             if (!owned)
@@ -140,19 +129,16 @@ namespace ragebot_controls
             owned->root = root;
             owned->next = roots;
             roots = owned;
-            for (size_t i = 0; i < 16; ++i)
+            owned->force = nl_controls::CreateBool(main_group, ForceHash, ForceTooltipHash);
+            if (!owned->force)
             {
-                owned->force[i] = nl_controls::CreateBool(hit_chance[i], ForceHash, ForceTooltipHash);
-                if (!owned->force[i])
-                {
-                    ragebot_diagnostics::Log("Controls registration root=%p failed: Force Shot context=%zu",
-                        static_cast<void*>(root), i);
-                    ReleaseUnlocked(root);
-                    return false;
-                }
+                ragebot_diagnostics::Log("Controls registration root=%p failed: Force Shot row in Main group=%p",
+                    static_cast<void*>(root), static_cast<void*>(main_group));
+                ReleaseUnlocked(root);
+                return false;
             }
             owned->complete = true;
-            ragebot_diagnostics::Log("Controls registered root=%p: 16 Force Shot settings, published=%d",
+            ragebot_diagnostics::Log("Controls registered root=%p: Force Shot in Main group, published=%d",
                 static_cast<void*>(root), PublishedUnlocked() == owned);
             return true;
         }
@@ -230,12 +216,11 @@ namespace ragebot_controls
         ReleaseSRWLockShared(&detail::lifetime_lock);
         return ready;
     }
-    bool ForceShot(unsigned weapon_context)
+    bool ForceShot()
     {
-        if (weapon_context >= 16) return false;
         AcquireSRWLockShared(&detail::lifetime_lock);
         const auto* owned = detail::PublishedUnlocked();
-        const bool value = owned && nl_controls::Value(owned->force[weapon_context].value);
+        const bool value = owned && nl_controls::Value(owned->force.value);
         ReleaseSRWLockShared(&detail::lifetime_lock);
         return value;
     }

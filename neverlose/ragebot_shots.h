@@ -65,14 +65,6 @@ namespace ragebot_shots
             return std::isfinite(current) && std::isfinite(floor) && current >= 0.0f && floor >= 0.0f
                 && current <= floor + AccuracyTolerance;
         }
-        inline unsigned WeaponContext()
-        {
-            // This is exactly the context the target builder just consumed.
-            const auto root = *reinterpret_cast<const uintptr_t*>(0x424F639C);
-            if (!root) return 16;
-            const auto selection = *reinterpret_cast<const uintptr_t*>(root + 0x5D64);
-            return selection ? *reinterpret_cast<const unsigned*>(selection + 0x2CC) : 16;
-        }
         inline bool MaximumAccuracy()
         {
             const auto cache = *reinterpret_cast<const uintptr_t*>(0x424B040C);
@@ -97,8 +89,7 @@ namespace ragebot_shots
             if (!ready || !target) return;
             __try
             {
-                const unsigned context = WeaponContext();
-                const bool force = context < 16 && ragebot_controls::ForceShot(context);
+                const bool force = ragebot_controls::ForceShot();
                 Apply(target, force, force && MaximumAccuracy());
             }
             __except (EXCEPTION_EXECUTE_HANDLER) { }
