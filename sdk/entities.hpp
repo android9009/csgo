@@ -514,8 +514,6 @@ public:
 	NETVAR(client_side_animation, bool&, "DT_BaseAnimating", "m_bClientSideAnimation");
 	NETVAR(is_walking, bool&, "DT_CSPlayer", "m_bIsWalking");
 	NETVAR(is_scoped, bool&, "DT_CSPlayer", "m_bIsScoped");
-	NETVAR(flash_duration, float, "DT_CSPlayer", "m_flFlashDuration");
-	NETVAR(flash_max_alpha, float, "DT_CSPlayer", "m_flFlashMaxAlpha");
 	NETVAR(strafing, bool&, "DT_CSPlayer", "m_bStrafing");
 	NETVAR(no_interp_parity, bool&, "DT_BasePlayer", "m_ubEFNoInterpParity");
 	NETVAR_OFFSET(no_interp_parity_old, bool&, "DT_BasePlayer", "m_ubEFNoInterpParity", 1);
@@ -689,7 +687,6 @@ public:
 	NETVAR(account_id, int&, "DT_BaseAttributableItem", "m_iAccountID");
 	NETVAR(zoom_level, int, "DT_WeaponCSBaseGun", "m_zoomLevel");
 	NETVAR(clip1, int, "DT_BaseCombatWeapon", "m_iClip1");
-	NETVAR(in_reload, bool, "DT_BaseCombatWeapon", "m_bInReload");
 
 	NETVAR_PTR(custom_name, char, "DT_BaseAttributableItem", "m_szCustomName");
 
