@@ -32,9 +32,15 @@ bash build-linux.sh            # результат: build/bin/skeet.dll + skeet
 python3 tools/check_pe.py build/bin/skeet.dll
 ```
 
-Сборка инкрементальная: повторный запуск пересобирает только изменённые
-translation unit (по dep-файлам `-MMD`) и пропускает линковку, если ничего
-не менялось; `CLEAN=1` — полная пересборка. Подробнее — в `skeet/BUILD-LINUX.md`.
+Сборка полная, как в старой ветке: скрипт заново создаёт `build/`,
+компилирует все translation unit и линкует DLL. Лоадер собирается тем же Zig:
+
+```sh
+ZIG="$PWD/.toolchain/zig-install/zig" \
+  bash injector/build-linux.sh build/bin/skeet-loader.exe
+```
+
+Подробнее — в `skeet/BUILD-LINUX.md`.
 
 Windows:
 
