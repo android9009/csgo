@@ -1515,6 +1515,53 @@
   .airflow-combo.open .combo-arrow { transform: rotate(45deg); }
   @keyframes combo-pop { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 
+  /* Visuals layout pass (preview-only, scoped to [data-tab="visuals"]):
+     controls compressed (check 36->30, combo 52->44, color 52->38,
+     text 52->40, slider 60->50 with input pulled up), groups tighter.
+     Color-only groups (tagged vg-colors in renderGroup; the ESP Colors
+     groups are split out at runtime in buildPanel) flow into a 2-column
+     grid so each color row no longer eats the full column width;
+     short-label check-only groups (vg-checks) grid the same way.
+     C++ transfer: same per-type heights in the visuals child window and
+     2-wide color rows in the ESP groupboxes. */
+  [data-tab="visuals"] .reference-columns { column-gap: 14px; }
+  [data-tab="visuals"] .reference-group { margin-bottom: 7px; }
+  [data-tab="visuals"] .reference-group-title { margin-bottom: 2px; }
+  [data-tab="visuals"] .reference-check { height: 30px; }
+  [data-tab="visuals"] .reference-check::before { height: 26px; }
+  [data-tab="visuals"] .reference-check .reference-control-label { top: 5px; }
+  [data-tab="visuals"] .reference-toggle { top: 6px; }
+  [data-tab="visuals"] .reference-combo { height: 44px; }
+  [data-tab="visuals"] .reference-combo::before { height: 40px; }
+  [data-tab="visuals"] .reference-combo .reference-control-label { top: 12px; }
+  [data-tab="visuals"] .reference-combo-preview { top: 5px; }
+  [data-tab="visuals"] .reference-combo-arrow { top: 13px; }
+  [data-tab="visuals"] .reference-slider { height: 50px; }
+  [data-tab="visuals"] .reference-slider::before { height: 46px; }
+  [data-tab="visuals"] .reference-slider-label,
+  [data-tab="visuals"] .reference-slider-value { top: 7px; }
+  [data-tab="visuals"] .reference-slider input[type="range"] { top: 22px; }
+  [data-tab="visuals"] .reference-color { height: 38px; }
+  [data-tab="visuals"] .reference-color::before { height: 34px; }
+  [data-tab="visuals"] .reference-color .reference-control-label { top: 9px; }
+  [data-tab="visuals"] .reference-color-swatch,
+  [data-tab="visuals"] .reference-color-input { top: 9px; }
+  [data-tab="visuals"] .reference-text { height: 40px; }
+  [data-tab="visuals"] .reference-text::before { height: 36px; }
+  [data-tab="visuals"] .reference-text .reference-control-label { top: 10px; }
+  [data-tab="visuals"] .reference-text input[type="text"] { top: 6px; }
+  [data-tab="visuals"] .vg-colors,
+  [data-tab="visuals"] .vg-checks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 8px;
+  }
+  [data-tab="visuals"] .vg-colors .reference-group-title,
+  [data-tab="visuals"] .vg-checks .reference-group-title { grid-column: 1 / -1; margin-bottom: 0; }
+  [data-tab="visuals"] .vg-colors .reference-control-label { font-size: 11px; max-width: 78px; }
+  [data-tab="visuals"] .vg-colors .reference-color-swatch,
+  [data-tab="visuals"] .vg-colors .reference-color-input { width: 28px; right: 10px; }
+
   /* Top tabs stretched: equal segments across the full inner width
      (8px side margins, close to the edges but not touching) and tall,
      filling the header strip below the separator (47..80 band).
@@ -2071,7 +2118,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     comboPopup.style.maxHeight = '200px';
     const height = comboPopup.offsetHeight;
     let x = previewBounds ? previewBounds.x : bounds.x + 126;
-    let y = bounds.y + 40;
+    let y = bounds.y + bounds.height - 12;
     if (y + height > stageLayout.height - 4) y = bounds.y - height - 4;
     x = clamp(x, 4, Math.max(4, stageLayout.width - width - 4));
     y = clamp(y, 4, Math.max(4, stageLayout.height - height - 4));
@@ -2444,6 +2491,10 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
 
   function renderGroup(group, tab, sub) {
     const element = make('section', 'reference-group');
+    if (tab && tab.id === 'visuals' && group.controls.length) {
+      if (group.controls.every((c) => c.type === 'color')) element.classList.add('vg-colors');
+      if (group.controls.every((c) => c.type === 'check' && c.label.length <= 13)) element.classList.add('vg-checks');
+    }
     const title = make('h3', 'reference-group-title');
     element.appendChild(title);
     groupElements.push({ group, titleElement: title, tab, sub });
@@ -2502,6 +2553,46 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
   };
 
 function buildPanel(tab) {
+    if (tab.id === 'visuals' && tab.subtabs && !tab._vLayout) {
+      // Preview-only regroup: ESP colors get their own 2-col group,
+      // Weapons predictions split, small order fixes (see polish CSS).
+      tab._vLayout = true;
+      for (const sub of tab.subtabs) {
+        sub.columns = sub.columns.map((column) => {
+          const next = [];
+          for (const group of column) {
+            let controls = group.controls;
+            if (group.title === 'General' && sub.id === 'local') group.title = 'Glow';
+            if (group.title === 'Predictions') {
+              const cut = controls.findIndex((c) => c.label === 'Projectile warning');
+              if (cut > 0) {
+                next.push({ title: 'Predictions', controls: controls.slice(0, cut) });
+                next.push({ title: 'Warnings', controls: controls.slice(cut) });
+                continue;
+              }
+            }
+            if (group.title === 'World fog') {
+              const colorAt = controls.findIndex((c) => c.type === 'color');
+              if (colorAt > 0) { controls = controls.slice(); const [fog] = controls.splice(colorAt, 1); controls.splice(1, 0, fog); }
+            }
+            if (group.title === 'World camera') {
+              controls = controls.slice();
+              const deadAt = controls.findIndex((c) => c.label === 'While dead');
+              const distAt = controls.findIndex((c) => c.label === 'Distance');
+              if (deadAt > -1 && distAt > -1 && deadAt > distAt) { const [dead] = controls.splice(deadAt, 1); controls.splice(distAt, 0, dead); }
+            }
+            const colors = controls.filter((c) => c.type === 'color');
+            if (colors.length >= 3 && (group.title === 'General' || group.title === 'World modulation')) {
+              next.push({ ...group, controls: controls.filter((c) => c.type !== 'color') });
+              next.push({ title: 'Colors', controls: colors });
+            } else {
+              next.push({ ...group, controls });
+            }
+          }
+          return next;
+        });
+      }
+    }
     const panel = make('section', 'reference-panel');
     panel.id = `reference-panel-${tab.id}`;
     panel.dataset.tab = tab.id;
