@@ -1,5 +1,8 @@
 # Changelog
 
+- Оверлей: обновлены паттерны возврата и ссылки `gameoverlayrenderer.dll`; в сохранённом образе VM патчатся два виртуальных вызова (`0x741A7`, `0x741BC`) после проверки обоих байтов команд. Старые и уже исправленные слоты поддерживаются идемпотентно.
+- Инжектор: лоадер теперь скачивает DLL из ветки `arena/5dad7fc2-csgo`. GitHub Actions собирает и публикует обе Windows x86-цели: `skeet.dll` и `skeet-loader.exe`.
+
 - Fixed the original Skeet bug with Cyrillic characters in ESP/SPECTATORS (�).
 - Small DT/OSAA quality-of-life change.
 - Possible fix for the Lua system; needs testing.

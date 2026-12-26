@@ -1,4 +1,5 @@
 #include "skeet/engine/preserved_initialization.hpp"
+#include "skeet/engine/overlay_call_slots.hpp"
 #include <array>
 #include <cstring>
 #include <stdexcept>
@@ -41,6 +42,11 @@ PreservedInitialization::PreservedInitialization(
     require_entry(*image_, 0x43493903,
                   std::array<unsigned char, 7>{0xcc, 4, 0, 0x51, 0xcc, 0x10, 0});
     require_entry(*image_, 0x43484f06, std::array<unsigned char, 5>{0xe9, 0x73, 0x8c, 0x0c, 0});
+    // The retained image is the VM image used by the original loader. Patch
+    // only its two overlay-object calls; all validation happens before writes.
+    if (!patch_overlay_call_slots(image_->data(), image_->size()))
+        throw std::invalid_argument(
+            "Preserved initialization overlay call slots do not match the supported VM image");
 }
 
 std::uintptr_t PreservedInitialization::operand(std::uint32_t address) {

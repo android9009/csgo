@@ -1,4 +1,4 @@
-# Rebuild the Windows x86 client DLL from source on GitHub-hosted runners.
+# Rebuild the Windows x86 client DLL and injector from source on GitHub-hosted runners.
 #
 # The native pipeline (build.ps1 + CMake + LLVM-MinGW) is Windows-only, so this
 # workflow drives build-linux.sh, which compiles the same translation-unit list
@@ -8,13 +8,13 @@
 # export directory, so a host executable or a DLL without the startup
 # interface cannot pass.
 #
-# Every run publishes a `skeet-windows-x86` artifact (DLL, PDB, SHA-256).
-# A manual run with the `publish_binaries` input additionally replaces
-# skeet/binaries/skeet.dll on that branch — the path the loader downloads from
-# raw GitHub — and commits it with `[skip ci]`, so the binary-only commit does
-# not trigger another build. Ordinary pushes never touch the committed binary:
-# shipping a rebuilt image stays an explicit decision.
-name: Build skeet.dll (Windows x86)
+# Every run publishes a `skeet-windows-x86` artifact (DLL, loader, PDB and
+# SHA-256 files). A manual run with the `publish_binaries` input additionally
+# replaces skeet/binaries/skeet.dll and skeet-loader.exe on that branch — the
+# paths used by the loader — and commits them with `[skip ci]`, so the
+# binary-only commit does not trigger another build. Ordinary pushes never
+# touch the committed binaries: shipping rebuilt images stays an explicit decision.
+name: Build skeet.dll and injector (Windows x86)
 
 on:
   # Скит собирается ТОЛЬКО при правках в skeet/** — раньше paths-ignore
@@ -28,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_binaries:
-        description: Replace skeet/binaries/skeet.dll on this branch with the built image
+        description: Replace the committed skeet.dll and skeet-loader.exe with the built images
         type: boolean
         default: false
 
@@ -51,6 +51,13 @@ jobs:
           restore-keys: |
             zig-0.14.1-
 
+      - name: Test overlay call slots
+        working-directory: skeet
+        run: |
+          mkdir -p build
+          c++ -std=c++20 -Iinclude tools/tests/overlay_call_slots.cpp -o build/overlay-call-slots-test
+          build/overlay-call-slots-test
+
       - name: Build
         working-directory: skeet
         run: bash build-linux.sh
@@ -59,11 +66,37 @@ jobs:
         working-directory: skeet
         run: python3 tools/check_pe.py build/bin/skeet.dll
 
-      - name: Record checksum
+      - name: Record DLL checksum
         working-directory: skeet
         run: |
           sha256sum build/bin/skeet.dll > build/bin/skeet.dll.sha256
           cat build/bin/skeet.dll.sha256
+
+      - name: Build injector
+        working-directory: skeet
+        run: bash injector/build-linux.sh build/bin/skeet-loader.exe
+
+      - name: Verify injector PE32 i386 image
+        working-directory: skeet
+        run: |
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          path = Path('build/bin/skeet-loader.exe')
+          data = path.read_bytes()
+          assert data[:2] == b'MZ' and len(data) >= 64
+          pe = struct.unpack_from('<I', data, 0x3C)[0]
+          assert data[pe:pe + 4] == bytes((0x50, 0x45, 0, 0))
+          assert struct.unpack_from('<H', data, pe + 4)[0] == 0x14C
+          assert struct.unpack_from('<H', data, pe + 24)[0] == 0x10B
+          print(f'OK  PE32 i386 injector, {len(data):,} bytes')
+          PY
+
+      - name: Record injector checksum
+        working-directory: skeet
+        run: |
+          sha256sum build/bin/skeet-loader.exe > build/bin/skeet-loader.exe.sha256
+          cat build/bin/skeet-loader.exe.sha256
 
       - uses: actions/upload-artifact@v4
         with:
@@ -72,10 +105,12 @@ jobs:
             skeet/build/bin/skeet.dll
             skeet/build/bin/skeet.dll.sha256
             skeet/build/bin/skeet.pdb
+            skeet/build/bin/skeet-loader.exe
+            skeet/build/bin/skeet-loader.exe.sha256
           if-no-files-found: error
 
   publish:
-    name: Publish DLL into the branch
+    name: Publish DLL and injector into the branch
     needs: build
     if: github.event_name == 'workflow_dispatch' && inputs.publish_binaries
     runs-on: ubuntu-latest
@@ -91,7 +126,7 @@ jobs:
           name: skeet-windows-x86
           path: dist
 
-      - name: Replace the committed DLL
+      - name: Replace the committed DLL and injector
         shell: bash
         run: |
           set -euo pipefail
@@ -101,10 +136,13 @@ jobs:
           git rebase --quiet "origin/$GITHUB_REF_NAME"
           install -m 0644 dist/skeet.dll skeet/binaries/skeet.dll
           install -m 0644 dist/skeet.dll.sha256 skeet/binaries/skeet.dll.sha256
+          install -m 0644 dist/skeet-loader.exe skeet/binaries/skeet-loader.exe
+          install -m 0644 dist/skeet-loader.exe.sha256 skeet/binaries/skeet-loader.exe.sha256
           git add skeet/binaries/skeet.dll skeet/binaries/skeet.dll.sha256
+          git add skeet/binaries/skeet-loader.exe skeet/binaries/skeet-loader.exe.sha256
           if git diff --cached --quiet; then
-            echo "Committed binary is already up to date"
+            echo "Committed binaries are already up to date"
             exit 0
           fi
-          git commit -q -m "Build: skeet.dll ${{ github.sha }} [skip ci]"
+          git commit -q -m "Build: skeet.dll and loader ${{ github.sha }} [skip ci]"
           git push origin "HEAD:$GITHUB_REF_NAME"
