@@ -1446,7 +1446,10 @@
      top-rounded r4 + 1px white@5% separator, text left-aligned at the bg
      edge; the chevron arrow never rotates (same two 1.5px lines, vertex
      at (w-20, 26)); popup square (PopupRounding 0), no shadow, bg
-     rgb(18,18,18)@70% (PopupBg), border rgb(36,41,48)@60%, padding
+     rgb(18,18,18) OPAQUE (SetNextWindowBgAlpha REPLACES the window
+     alpha channel in Begin - imgui.cpp:5302 - and mod.alpha settles
+     at ~1, so the cheat popup is solid, not PopupBg's 0.70),
+     border rgb(36,41,48)@60%, padding
      8px 7px (WindowPadding (7,8)), grows downward from clamped height
      (max 200px); rows carry NO fill - selectable() only brightens text
      58% -> 100% (hover/selected), multi has NO checkmark; scrollbar 10px
@@ -1469,25 +1472,25 @@
     padding: 8px 7px;
     border: 1px solid rgb(36 41 48 / 60%);
     border-radius: 0;
-    background: rgb(18 18 18 / 70%);
+    background: rgb(18 18 18);
     box-shadow: none;
     animation: combo-grow .18s ease-out;
     scrollbar-width: auto;
     scrollbar-color: rgb(128 128 128) rgb(18 18 18);
   }
-  @keyframes combo-grow { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes combo-grow { from { opacity: 0; clip-path: inset(0 0 100% 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
   .reference-combo-popup::-webkit-scrollbar { width: 10px; }
   .reference-combo-popup::-webkit-scrollbar-track { background: rgb(18 18 18); }
   .reference-combo-popup::-webkit-scrollbar-thumb { background: rgb(128 128 128); border-radius: 0; }
   .reference-combo-popup::-webkit-scrollbar-thumb:hover { background: rgb(128 128 128); }
-  .reference-combo-popup .reference-combo-option { min-height: 16px; padding: 2px 0; }
+  .reference-combo-popup .reference-combo-option { min-height: 16px; padding: 1px 0; }
   .reference-combo-popup .reference-combo-option:hover { background: transparent; color: #fff; }
   .reference-combo-popup .reference-option-check { display: none; }
   .airflow-combo-list {
     padding: 8px 7px;
     border: 1px solid rgb(36 41 48 / 60%);
     border-radius: 0;
-    background: rgb(18 18 18 / 70%);
+    background: rgb(18 18 18);
     box-shadow: none;
     scrollbar-width: auto;
     scrollbar-color: rgb(128 128 128) rgb(18 18 18);
@@ -2045,7 +2048,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const bounds = geometry(openCombo.trigger);
     const preview = openCombo.element.querySelector('.reference-combo-preview');
     const previewBounds = preview ? geometry(preview) : null;
-    const width = Math.max(123, Math.round(previewBounds?.width || 123));
+    const width = Math.max(123, preview ? preview.offsetWidth : 123);
     comboPopup.style.width = `${width}px`;
     comboPopup.style.maxHeight = '200px';
     const height = comboPopup.offsetHeight;
