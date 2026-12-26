@@ -1608,7 +1608,7 @@
   .esp-chip { padding: 3px 8px; border: 0; border-radius: 4px; background: rgb(255 255 255 / 8%); color: rgb(255 255 255 / 55%); font: 600 11px "AirflowPreview", "Segoe UI", Arial, sans-serif; cursor: pointer; }
   .esp-chip:hover { color: #fff; }
   .esp-chip.on { background: var(--accent); color: #14161c; }
-  .esp-context { position: absolute; width: 158px; z-index: 50; padding: 4px 0; border: 1px solid rgb(255 255 255 / 10%); border-radius: 6px; background: rgb(26 27 31 / 98%); box-shadow: 0 10px 24px rgb(0 0 0 / 55%); color: #fff; }
+  .esp-context { position: absolute; width: 158px; user-select: none; -webkit-user-select: none; z-index: 50; padding: 4px 0; border: 1px solid rgb(255 255 255 / 10%); border-radius: 6px; background: rgb(26 27 31 / 98%); box-shadow: 0 10px 24px rgb(0 0 0 / 55%); color: #fff; }
   .esp-context-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-bottom: 1px solid rgb(255 255 255 / 5%); font-size: 11.5px; }
   .esp-context-row:last-child { border-bottom: 0; }
   .esp-context-label { color: rgb(255 255 255 / 55%); }
@@ -2832,7 +2832,6 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       const ctl = pv.colorCtl[cfgLabel];
       if (ctl) { state[ctl.key] = hex; onControlChanged(ctl.key); }
     };
-    const capSide = (sv) => sv[0].toUpperCase() + sv.slice(1);
     const flagId = key.startsWith('flag:') ? key.slice(5) : null;
     if (flagId) {
       const cfg = pv.flagOne[flagId] || (pv.flagOne[flagId] = { font: 'Small', case: 'Upper', color: null, anchor: 'right' });
@@ -2840,15 +2839,10 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       cycle('Font', cfg.font, ['Small', 'Medium', 'Large'], (v) => { cfg.font = v; refreshEspPreview(pv); });
       cycle('Letter Case', cfg.case, ['Upper', 'Lower', 'Title'], (v) => { cfg.case = v; refreshEspPreview(pv); });
       colorRow('Color', cfg.color || def[2], (hex) => { cfg.color = hex; refreshEspPreview(pv); });
-      cycle('Side', capSide(cfg.anchor), ['Right', 'Left', 'Top', 'Bottom'], (v) => { cfg.anchor = v.toLowerCase(); refreshEspPreview(pv); });
     } else if (key === 'health') {
       cycle('Options', pv.healthCfg.options, ['Background', 'Gradient', 'Solid'], (v) => { pv.healthCfg.options = v; refreshEspPreview(pv); });
       toggleRow('Number', pv.healthCfg.number, (v) => { pv.healthCfg.number = v; refreshEspPreview(pv); });
       colorRow('Color', espColorFor(pv, 'health', 'Health color', '#b1ff9b'), (hex) => { writeCfgColor('Health color', hex); });
-      cycle('Side', capSide(pv.barOne.health.anchor), ['Right', 'Left', 'Top', 'Bottom'], (v) => { pv.barOne.health.anchor = v.toLowerCase(); refreshEspPreview(pv); });
-    } else if (key === 'ammo') {
-      colorRow('Color', espColorFor(pv, 'ammo', 'Ammo color', '#508cc8'), (hex) => { writeCfgColor('Ammo color', hex); });
-      cycle('Side', capSide(pv.barOne.ammo.anchor), ['Right', 'Left', 'Top', 'Bottom'], (v) => { pv.barOne.ammo.anchor = v.toLowerCase(); refreshEspPreview(pv); });
     } else {
       const label = cfgFor[key];
       const current = key === 'oof'
@@ -2871,7 +2865,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     let x, y;
     if (elRect && elRect.width) {
       x = (elRect.right - rootRect.left) / scale + 6;
-      y = (elRect.bottom - rootRect.top) / scale - 10;
+      y = (elRect.top - rootRect.top) / scale;
     } else {
       x = (evt.clientX - rootRect.left) / scale + 8;
       y = (evt.clientY - rootRect.top) / scale + 6;
@@ -2991,6 +2985,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       if (!popup.hidden) buildEspChips(pv);
     });
     stage.addEventListener('pointerdown', (e) => {
+      pv.context.hidden = true;
+      pv.popup.hidden = true;
       if (e.button !== 0 || pv.activeDrag) return;
       const handle = e.target.closest('.esp-resize-handle');
       const el = e.target.closest('.esp-el');
