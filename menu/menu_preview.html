@@ -2703,41 +2703,24 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const ammoBottom = barVisible('ammo') && barAnchorOf('ammo') === 'bottom';
     const centralVisible = (k) => pv.els[k] && pv.els[k].style.display !== 'none';
     const slotOf = (k) => (pv.slot && pv.slot[k]) || (k === 'name' ? 'top' : 'bottom');
-    const weaponCenterX = () => centralVisible('icon') ? W / 2 + 21 : W / 2;
-    const baseY = {};
     {
       let edge = b.y - 5;
-      const rowH = { name: 13, weapon: 12 };
-      for (const k of ['name', 'weapon']) {
-        if (slotOf(k) !== 'top') continue;
+      const rowH = { name: 13, weapon: 12, icon: 11 };
+      for (const k of ['name', 'weapon', 'icon']) {
+        if (slotOf(k) !== 'top' || !centralVisible(k)) continue;
         const y = edge - rowH[k];
-        baseY[k] = y;
-        if (centralVisible(k)) pos(k, k === 'weapon' ? weaponCenterX() : W / 2, y);
+        pos(k, k === 'icon' ? W / 2 - 18 : W / 2, y);
         edge = y - 2;
       }
     }
     {
       let y = b.y + b.h + 5 + (ammoBottom ? 12 : 4);
-      const pitch = { name: 14, weapon: 12 };
-      for (const k of ['name', 'weapon']) {
-        if (slotOf(k) !== 'bottom') continue;
-        baseY[k] = y;
-        if (centralVisible(k)) pos(k, k === 'weapon' ? weaponCenterX() : W / 2, y);
+      const pitch = { name: 14, weapon: 12, icon: 12 };
+      for (const k of ['name', 'weapon', 'icon']) {
+        if (slotOf(k) !== 'bottom' || !centralVisible(k)) continue;
+        pos(k, k === 'icon' ? W / 2 - 18 : W / 2, y);
         y += pitch[k];
       }
-    }
-    if (centralVisible('icon') && baseY.weapon != null) {
-      const wEl = pv.els.weapon;
-      let iconX, iconY;
-      if (centralVisible('weapon')) {
-        const textW = wEl.offsetWidth || ((wEl.textContent || '').length * 6) || 30;
-        iconX = parseFloat(wEl.style.left || '0') - textW / 2 - 42;
-        iconY = parseFloat(wEl.style.top || '0') + 1;
-      } else {
-        iconX = W / 2 - 18;
-        iconY = baseY.weapon + 1;
-      }
-      pos('icon', iconX, iconY);
     }
     const sideOff = (side) => {
       let sm = 0, n = 0;
@@ -3130,7 +3113,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
             const b = espBoxRect(pv);
             const hgt = el.offsetHeight || (key === 'icon' ? 11 : 12);
             const centerY = parseFloat(el.style.top || '0') + hgt / 2;
-            pv.slot[key === 'icon' ? 'weapon' : key] = centerY < b.y + b.h / 2 ? 'top' : 'bottom';
+            pv.slot[key] = centerY < b.y + b.h / 2 ? 'top' : 'bottom';
           }
           pv.drag[key] = { x: 0, y: 0 };
         }
