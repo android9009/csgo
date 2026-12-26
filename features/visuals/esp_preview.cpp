@@ -442,7 +442,7 @@ void c_esp_preview::draw_menu_preview(int preview_target)
 		dl->AddRectFilled(
 			ImVec2(bar_x + 1.f, fill_y),
 			ImVec2(bar_x + bar_w - 1.f, box_max.y - 1.f),
-			IM_COL32(fill_col.r(), fill_col.g(), fill_col.b(), IM_COL32_GET_A(to_im_col(esp_cfg.colors.health))));
+			IM_COL32(fill_col.r(), fill_col.g(), fill_col.b(), health_col.a()));
 
 		char health_buf[8]{};
 		std::snprintf(health_buf, sizeof(health_buf), "%d", static_cast<int>(fake_health));

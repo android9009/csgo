@@ -495,7 +495,7 @@ public:
     VFUNC(pop_view(void* ctx, void* frustum), void(__thiscall*)(decltype(this), void*, void*), 45, ctx, frustum);
 
     VFUNC(get_matrices_for_view(const void* view_setup, void* world_to_view, void* view_to_projection, void* world_to_projection, void* world_to_pixels),
-        void(__thiscall*)(decltype(this), const void*, void*, void*, void*), 56, view_setup, world_to_view, view_to_projection, world_to_projection, world_to_pixels);
+        void(__thiscall*)(decltype(this), const void*, void*, void*, void*, void*), 56, view_setup, world_to_view, view_to_projection, world_to_projection, world_to_pixels);
 };
 
 class c_view_render
