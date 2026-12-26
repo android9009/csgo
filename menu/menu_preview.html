@@ -1444,15 +1444,15 @@
      label white@50% at (+12,+16); preview text white, its right edge 36px
      from the frame right when closed; open -> the cheat's plate fill
      c_color(5,5,5, alpha*mod.alpha) has alpha ~(uint8)1.0 = 1/255, i.e.
-     effectively TRANSPARENT (missing *255 in begin_combo - the frame bg
-     shows through, no black plate); while open the frame takes the
-     hover tone rgb(255,255,255)@20% (217+38, alpha 50/255) so the plate
-     area reads gray like the cheat under the mouse; separator 1px
-     white@5% remains;
-     preview text starts at frame+133 (Max.x - bg_size.x), i.e. plate+7,
+     effectively TRANSPARENT (missing *255 in begin_combo); the plate
+     here uses the intended rgb(5,5,5) so the Select box stands out on
+     the frame, which while open takes the hover tone
+     rgb(255,255,255)@20% (217+38, alpha 50/255); separator 1px white@5%
+     remains; preview text starts at frame+133 (Max.x - bg_size.x),
+     i.e. plate+7,
      aligned with the option text column; the chevron arrow never
      rotates (same two 1.5px lines, vertex
-     at (w-20, 26)); popup square (PopupRounding 0), no shadow, bg
+     at (w-20, 26)); popup square (PopupRounding 0), soft shadow, bg
      rgb(18,18,18) OPAQUE (SetNextWindowBgAlpha REPLACES the window
      alpha channel in Begin - imgui.cpp:5302 - and mod.alpha settles
      at ~1, so the cheat popup is solid, not PopupBg's 0.70),
@@ -1468,7 +1468,7 @@
   .reference-combo:focus-visible { outline: none; }
   .reference-combo-preview { right: 7px; padding-right: 29px; transition: background .15s ease, padding .15s ease; }
   .reference-combo.open .reference-combo-preview {
-    background: transparent;
+    background: rgb(5 5 5);
     border-radius: 4px 4px 0 0;
     box-shadow: inset 0 -1px 0 rgb(255 255 255 / 5%);
     text-align: left;
@@ -1479,10 +1479,10 @@
   .reference-combo-popup {
     box-sizing: border-box;
     padding: 8px 7px;
-    border: 1px solid rgb(36 41 48 / 60%);
+    border: 1px solid rgb(36 41 48);
     border-radius: 0;
     background: rgb(18 18 18);
-    box-shadow: none;
+    box-shadow: 0 8px 22px rgb(0 0 0 / 50%);
     animation: combo-grow .18s ease-out;
     scrollbar-width: auto;
     scrollbar-color: rgb(128 128 128) rgb(18 18 18);
@@ -1498,10 +1498,10 @@
   .airflow-combo-list {
     box-sizing: border-box;
     padding: 8px 7px;
-    border: 1px solid rgb(36 41 48 / 60%);
+    border: 1px solid rgb(36 41 48);
     border-radius: 0;
     background: rgb(18 18 18);
-    box-shadow: none;
+    box-shadow: 0 8px 22px rgb(0 0 0 / 50%);
     scrollbar-width: auto;
     scrollbar-color: rgb(128 128 128) rgb(18 18 18);
   }
@@ -1509,7 +1509,7 @@
   .airflow-combo-list::-webkit-scrollbar-track { background: rgb(18 18 18); }
   .airflow-combo-list::-webkit-scrollbar-thumb { background: rgb(128 128 128); border-radius: 0; }
   .airflow-combo-option:hover { background: transparent; color: #fff; }
-  .airflow-combo.open .airflow-combo-preview { background: transparent; box-shadow: inset 0 -1px 0 rgb(255 255 255 / 5%); }
+  .airflow-combo.open .airflow-combo-preview { background: rgb(5 5 5); box-shadow: inset 0 -1px 0 rgb(255 255 255 / 5%); }
   .airflow-combo.open .airflow-combo-trigger { background: rgb(255 255 255 / 20%); }
   .combo-arrow { top: 11px; }
   .airflow-combo.open .combo-arrow { transform: rotate(45deg); }
