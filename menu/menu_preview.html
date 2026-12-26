@@ -1619,14 +1619,28 @@
   [data-tab="visuals"] .esp-context .reference-combo .reference-control-label,
   [data-tab="visuals"] .esp-context .reference-color .reference-control-label { max-width: 108px; }
   .esp-context .reference-control { margin: 2px 0; }
-  .reference-gear { position: absolute; width: 15px; height: 16px; cursor: pointer; z-index: 3; color: rgb(150 150 150); }
+  .reference-gear { position: absolute; width: 16px; height: 16px; cursor: pointer; z-index: 3; color: rgb(150 150 150); }
   .reference-gear:hover { color: #f5f5f5; }
   .reference-gear.check { right: 48px; top: 9px; }
   .reference-gear.combo { left: 107px; top: 16px; }
-  .reference-gear svg { display: block; width: 15px; height: 16px; }
-  .rage-flyout { position: absolute; width: 210px; padding: 8px 9px; border: 1px solid rgb(255 255 255 / 13%); border-radius: 6px; background: rgb(16 16 18 / 99%); box-shadow: 0 10px 24px rgb(0 0 0 / 55%); z-index: 80; color: #fff; }
-  .rage-flyout .reference-control { margin: 3px 0; }
-  .rage-flyout-label { color: rgb(255 255 255 / 50%); font-size: 12px; font-weight: 600; padding: 2px 0 4px; }
+  .reference-gear svg { display: block; width: 16px; height: 16px; }
+  .rage-flyout { position: absolute; width: 182px; padding: 7px; border: 1px solid rgb(255 255 255 / 12%); border-radius: 7px; background: rgb(17 17 20 / 98%); box-shadow: 0 8px 20px rgb(0 0 0 / 50%); z-index: 80; color: #fff; animation: combo-pop .12s ease; }
+  .rage-flyout .reference-control { margin: 2px 0; }
+  .rage-flyout .reference-slider { height: 36px; }
+  .rage-flyout .reference-slider::before { height: 32px; }
+  .rage-flyout .reference-slider-label,
+  .rage-flyout .reference-slider-value { top: 4px; font-size: 11px; }
+  .rage-flyout .reference-slider input[type="range"] { top: 18px; }
+  .rage-flyout .reference-check { height: 27px; }
+  .rage-flyout .reference-check::before { height: 23px; }
+  .rage-flyout .reference-check .reference-control-label { top: 4px; font-size: 11.5px; }
+  .rage-flyout .reference-toggle { top: 5px; }
+  .rage-flyout .reference-combo { height: 38px; }
+  .rage-flyout .reference-combo::before { height: 34px; }
+  .rage-flyout .reference-combo .reference-control-label { top: 10px; font-size: 11.5px; }
+  .rage-flyout .reference-combo-preview { top: 4px; height: 26px; font-size: 11px; }
+  .rage-flyout .reference-combo-arrow { top: 11px; }
+  .rage-flyout-label { color: rgb(255 255 255 / 50%); font-size: 11px; font-weight: 600; padding: 1px 1px 3px; }
   .rage-flyout-option { display: flex; align-items: center; width: 100%; min-height: 24px; padding: 3px 6px; border: 0; border-radius: 4px; background: transparent; color: rgb(255 255 255 / 58%); font-size: 11px; text-align: left; cursor: pointer; }
   .rage-flyout-option:hover { background: rgb(217 217 217 / 8%); color: #fff; }
   .rage-flyout-option.selected { background: rgb(217 217 217 / 12%); color: #fff; }
@@ -3204,14 +3218,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
   function makeRageGear(settingsId, kind) {
     const gear = make('span', `reference-gear ${kind}`);
     gear.dataset.settings = settingsId;
-    let lines = '';
-    for (let i = 0; i < 8; i++) {
-      const a = (Math.PI / 4) * i;
-      const x1 = 7.5 + Math.cos(a) * 3.2, y1 = 8 + Math.sin(a) * 3.2;
-      const x2 = 7.5 + Math.cos(a) * 5.6, y2 = 8 + Math.sin(a) * 5.6;
-      lines += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
-    }
-    gear.innerHTML = `<svg viewBox="0 0 15 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">${lines}<circle cx="7.5" cy="8" r="3.2"/></svg>`;
+    // Skeet gear glyph: Tabler settings cog (skeet/assets/category-icons/settings.svg)
+    gear.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.572 -1.065c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/></svg>`;
     gear.addEventListener('click', (e) => {
       e.stopPropagation();
       toggleRageFlyout(settingsId, gear);
