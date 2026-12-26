@@ -2258,7 +2258,7 @@ void c_menu::draw_ui_items()
 							}
 						}
 					}
-					ImGui::EndChild();
+					ImGui::EndChild(false);
 				}
 				else
 				{
@@ -2333,7 +2333,7 @@ void c_menu::draw_ui_items()
 							}
 						}
 					}
-					ImGui::EndChild();
+					ImGui::EndChild(false);
 				}
 			}
 		}
