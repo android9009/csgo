@@ -1560,12 +1560,9 @@
   [data-tab="visuals"] .vg-colors .reference-control-label { font-size: 11px; max-width: 78px; }
   [data-tab="visuals"] .vg-colors .reference-color-swatch,
   [data-tab="visuals"] .vg-colors .reference-color-input { width: 28px; right: 10px; }
-  /* Weapons General colors in one row (esp37): Box/Name/Ammo pickers side
-     by side in a flex line built by renderGroup; labels shortened there. */
-  [data-tab="visuals"] .reference-color-line { display: flex; gap: 6px; }
-  [data-tab="visuals"] .reference-color-line .reference-color { flex: 1 1 0; min-width: 0; }
-  [data-tab="visuals"] .reference-color-line .reference-control-label { left: 8px; top: 10px; font-size: 11px; max-width: calc(100% - 42px); }
-  [data-tab="visuals"] .reference-color-line .reference-color-swatch { width: 26px; height: 15px; right: 8px; top: 10px; }
+  /* Weapons Colors: single top-to-bottom column (esp38) -- excluded from
+     the vg-colors 2-column grid in renderGroup, so the color rows just
+     stack in the block group: Box, Name, Ammo. */
 
   /* Interactive ESP preview (Visuals Enemy/Teammates, preview-only,
      fatality-preview style): agent cutout + draggable ESP elements,
@@ -3298,23 +3295,9 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const title = make('h3', 'reference-group-title');
     element.appendChild(title);
     groupElements.push({ group, titleElement: title, tab, sub });
-    const weaponsColorLine = !!(sub && sub.id === 'weapons' && (group.title === 'General' || group.title === 'Colors'));
-    let colorLine = null;
     for (const control of group.controls) {
       const controlElement = renderControl(control);
-      if (!controlElement) continue;
-      if (weaponsColorLine && control.type === 'color') {
-        if (!colorLine) {
-          colorLine = make('div', 'reference-color-line');
-          element.appendChild(colorLine);
-        }
-        const lbl = controlElement.querySelector('.reference-control-label');
-        if (lbl) lbl.textContent = lbl.textContent.replace(/\s+color$/i, '');
-        colorLine.appendChild(controlElement);
-      } else {
-        colorLine = null;
-        element.appendChild(controlElement);
-      }
+      if (controlElement) element.appendChild(controlElement);
     }
     return element;
   }
