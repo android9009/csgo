@@ -35,7 +35,8 @@ static c_mem_alloc* find_memalloc_via_registry(HMODULE tier0)
 				if (*reinterpret_cast<const std::uintptr_t*>(base + i) != wanted_ptr)
 					continue;
 
-				auto* create_fn = *reinterpret_cast<void* (**)(const char*, int)>(base + i - 4);
+				const auto fn_value = *reinterpret_cast<const std::uintptr_t*>(base + i - 4);
+				auto* create_fn = reinterpret_cast<void* (*)(const char*, int)>(fn_value);
 				if (!create_fn)
 					continue;
 
