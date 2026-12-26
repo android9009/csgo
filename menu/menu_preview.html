@@ -1914,6 +1914,7 @@
         const scale = stage.getBoundingClientRect().width / stageLayout.width || 1;
         menuDrag = { sx: e.clientX, sy: e.clientY, ox: menuEl.offsetLeft, oy: menuEl.offsetTop, scale };
         menuEl.classList.add('menu-dragging');
+        window.dispatchEvent(new CustomEvent('preview-dragstart'));
         e.preventDefault();
       });
       window.addEventListener('pointermove', (e) => {
@@ -1934,6 +1935,7 @@
       hudHandle.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         if (e.target.closest('button, a, input, select, textarea')) return;
+        window.dispatchEvent(new CustomEvent('preview-dragstart'));
         const scale = stage.getBoundingClientRect().width / stageLayout.width || 1;
         const base = hudPos.get(hudEl) || { x: 0, y: 0 };
         const drag = { sx: e.clientX, sy: e.clientY, bx: base.x, by: base.y, scale, cx: undefined, cy: undefined };
@@ -3683,6 +3685,7 @@ function buildPanel(tab) {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') { closeCombo(); closeMenuPicker(); }
   });
+  window.addEventListener('preview-dragstart', () => { closeCombo(); closeMenuPicker(); closeRageFlyout(); });
   document.addEventListener('scroll', (event) => {
     if (root.contains(event.target)) { closeCombo(); closeMenuPicker(); }
   }, true);
@@ -3810,19 +3813,12 @@ function buildPanel(tab) {
       }
 
       function positionContext(name) {
-        const bounds = elementGeometry(widgets[name]);
-        if (name === 'hotkeys') {
-          // The Hotkeys widget has a fixed outer width, but its visible header
-          // and bind pills can be narrower. Anchor the popup to that visible
-          // content instead of leaving a large empty gap on the right.
-          const header = elementGeometry(widgets.hotkeys.querySelector('.widget-header'));
-          let visibleRight = header.x + header.width;
-          widgets.hotkeys.querySelectorAll('.nl-hotkey-row .nl-pill').forEach((pill) => {
-            const pillBounds = elementGeometry(pill);
-            visibleRight = Math.max(visibleRight, pillBounds.x + pillBounds.width);
-          });
-          bounds.width = Math.max(0, visibleRight - bounds.x);
-        }
+        // Anchor to the widget header (its topmost part): the popup sits
+        // right next to the header -- right side first, then left/below/
+        // above -- even when that overlaps a bit of the widget text below
+        // the header, instead of floating past the widest row.
+        const anchorEl = widgets[name].querySelector('.widget-header') || widgets[name];
+        const bounds = elementGeometry(anchorEl);
         const width = context.offsetWidth;
         const height = context.offsetHeight;
         const gap = ANCHOR_GAP;
@@ -3847,10 +3843,15 @@ function buildPanel(tab) {
           candidate.x + width <= stageLayout.width + STAGE_TOLERANCE &&
           candidate.y + height <= stageLayout.height + STAGE_TOLERANCE
         );
-        const choices = insideStage.length ? insideStage : candidates;
-        choices.sort((a, b) => a.menuOverlap - b.menuOverlap || a.distance - b.distance);
-        context.style.left = `${choices[0].x}px`;
-        context.style.top = `${choices[0].y}px`;
+        let chosen;
+        if (insideStage.length) {
+          chosen = insideStage[0];
+        } else {
+          candidates.sort((a, b) => a.menuOverlap - b.menuOverlap || a.distance - b.distance);
+          chosen = candidates[0];
+        }
+        context.style.left = `${chosen.x}px`;
+        context.style.top = `${chosen.y}px`;
       }
 
       function clamp(value, min = 0, max = 1) {
@@ -4371,6 +4372,7 @@ function buildPanel(tab) {
         else closeMenu();
       });
       window.addEventListener('resize', closeMenu);
+      window.addEventListener('preview-dragstart', closeMenu);
       applyAll();
       if (document.fonts?.ready) {
         // Webfont metrics can change the single-row width once it has loaded.
