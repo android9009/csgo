@@ -2328,7 +2328,14 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       meta.element.hidden = !visible;
       if (!visible && openCombo && openCombo.control === meta.control) closeCombo();
     });
-    let bloomFogAnyVisible = false;
+    let bloomEligible = false, fogEligible = false;
+    for (const gm of groupElements) {
+      if (!gm.sub || gm.sub.id !== 'modulate') continue;
+      if (gm.group.title !== 'Bloom' && gm.group.title !== 'Fog') continue;
+      const anyVis = (gm.group.controls || []).some((c) => { const cm = controls.get(c.key); return cm && cm.element && !cm.element.hidden; });
+      if (gm.group.title === 'Bloom') bloomEligible = anyVis; else fogEligible = anyVis;
+    }
+    const bloomFogBoth = bloomEligible && fogEligible;
     groupElements.forEach((meta) => {
       const el = meta.titleElement.parentElement;
       if (!el) return;
@@ -2346,16 +2353,17 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
         if (!cm.element.hidden) { anyVisible = true; break; }
       }
       let groupHidden = anyRegistered && !anyVisible;
-      // Modulate Bloom/Fog tabs (esp44): only the picked panel shows.
+      // Modulate Bloom/Fog tabs (esp44/46): the picked panel shows only
+      // while BOTH bits are on; with a single bit on, its panel always
+      // shows and the tab bar stays hidden.
       if (meta.sub && meta.sub.id === 'modulate' && (meta.group.title === 'Bloom' || meta.group.title === 'Fog')) {
-        if (anyVisible) bloomFogAnyVisible = true;
         const wanted = meta.group.title === 'Bloom' ? 'bloom' : 'fog';
-        if (modulatePanelTab !== wanted) groupHidden = true;
+        if (bloomFogBoth && modulatePanelTab !== wanted) groupHidden = true;
       }
       el.hidden = groupHidden;
     });
     const bfTabs = document.querySelector('.bloomfog-tabs');
-    if (bfTabs) bfTabs.hidden = !bloomFogAnyVisible;
+    if (bfTabs) bfTabs.hidden = !bloomFogBoth;
   }
 
   function onControlChanged(key) {
