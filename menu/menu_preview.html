@@ -1438,6 +1438,67 @@
   }
   .reference-combo-popup .reference-combo-option { padding: 3px 4px; }
   .reference-combo-popup .reference-combo-option.selected { background: transparent; box-shadow: none; }
+
+  /* Combo/multi visual 1:1 with combobox.cpp (begin_combo/selectable):
+     frame rgb(217,217,217)@20/255 r4, hover -> rgb(255,255,255)@50/255;
+     label white@50% at (+12,+16); preview text white, its right edge 36px
+     from the frame right when closed; open -> preview bg rgb(5,5,5)
+     top-rounded r4 + 1px white@5% separator, text left-aligned at the bg
+     edge; the chevron arrow never rotates (same two 1.5px lines, vertex
+     at (w-20, 26)); popup square (PopupRounding 0), no shadow, bg
+     rgb(18,18,18)@70% (PopupBg), border rgb(36,41,48)@60%, padding
+     8px 7px (WindowPadding (7,8)), grows downward from clamped height
+     (max 200px); rows carry NO fill - selectable() only brightens text
+     58% -> 100% (hover/selected), multi has NO checkmark; scrollbar 10px
+     square, grab rgb(128,128,128) on rgb(18,18,18). Same tokens applied
+     to the widget-panel combos below. */
+  .reference-combo:hover::before { background: rgb(255 255 255 / 20%); }
+  .reference-combo .reference-control-label { color: rgb(255 255 255 / 50%); }
+  .reference-combo:focus-visible { outline: none; }
+  .reference-combo-preview { right: 7px; padding-right: 29px; transition: background .15s ease, padding .15s ease; }
+  .reference-combo.open .reference-combo-preview {
+    background: rgb(5 5 5);
+    border-radius: 4px 4px 0 0;
+    box-shadow: inset 0 -1px 0 rgb(255 255 255 / 5%);
+    text-align: left;
+    padding-left: 0;
+  }
+  .reference-combo-arrow { top: 17px; }
+  .reference-combo.open .reference-combo-arrow { transform: rotate(45deg); }
+  .reference-combo-popup {
+    padding: 8px 7px;
+    border: 1px solid rgb(36 41 48 / 60%);
+    border-radius: 0;
+    background: rgb(18 18 18 / 70%);
+    box-shadow: none;
+    animation: combo-grow .18s ease-out;
+    scrollbar-width: auto;
+    scrollbar-color: rgb(128 128 128) rgb(18 18 18);
+  }
+  @keyframes combo-grow { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+  .reference-combo-popup::-webkit-scrollbar { width: 10px; }
+  .reference-combo-popup::-webkit-scrollbar-track { background: rgb(18 18 18); }
+  .reference-combo-popup::-webkit-scrollbar-thumb { background: rgb(128 128 128); border-radius: 0; }
+  .reference-combo-popup::-webkit-scrollbar-thumb:hover { background: rgb(128 128 128); }
+  .reference-combo-popup .reference-combo-option { min-height: 16px; padding: 2px 0; }
+  .reference-combo-popup .reference-combo-option:hover { background: transparent; color: #fff; }
+  .reference-combo-popup .reference-option-check { display: none; }
+  .airflow-combo-list {
+    padding: 8px 7px;
+    border: 1px solid rgb(36 41 48 / 60%);
+    border-radius: 0;
+    background: rgb(18 18 18 / 70%);
+    box-shadow: none;
+    scrollbar-width: auto;
+    scrollbar-color: rgb(128 128 128) rgb(18 18 18);
+  }
+  .airflow-combo-list::-webkit-scrollbar { width: 10px; }
+  .airflow-combo-list::-webkit-scrollbar-track { background: rgb(18 18 18); }
+  .airflow-combo-list::-webkit-scrollbar-thumb { background: rgb(128 128 128); border-radius: 0; }
+  .airflow-combo-option:hover { background: transparent; color: #fff; }
+  .airflow-combo.open .airflow-combo-preview { background: rgb(5 5 5); box-shadow: inset 0 -1px 0 rgb(255 255 255 / 5%); }
+  .combo-arrow { top: 11px; }
+  .airflow-combo.open .combo-arrow { transform: rotate(45deg); }
   @keyframes combo-pop { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 
   /* Top tabs stretched: equal segments across the full inner width
