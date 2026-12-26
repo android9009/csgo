@@ -1455,14 +1455,18 @@
      framed hue/alpha bars, and explicit Copy/Paste placement for the menu
      picker (base CSS positions them by #picker-copy/#picker-paste ids,
      which the second picker instance cannot reuse, so they overlapped). */
+  /* SV cursor exactly like colorpicker.cpp: filled white circle r3 with a
+     1px black outline r4 (AddCircleFilled + AddCircle) -- a small white dot,
+     not a big ring. The previous ring + 18% black bg + heavy halo read as a
+     dark blob on the bright palette corners. Bar arrows back to the base
+     5px triangles with a softer shadow (cheat triangles are even smaller). */
   .airflow-picker .picker-sv-marker {
-    width: 14px; height: 14px; border-width: 2px;
-    background: rgb(0 0 0 / 18%);
-    box-shadow: 0 0 0 1px rgb(0 0 0 / 55%), 0 1px 4px rgb(0 0 0 / 35%);
+    width: 9px; height: 9px;
+    border: 1px solid rgb(0 0 0 / 90%);
+    background: #fff;
+    box-shadow: none;
   }
-  .airflow-picker .picker-arrow-left { border-top-width: 4px; border-bottom-width: 4px; border-left-width: 6px; }
-  .airflow-picker .picker-arrow-right { border-top-width: 4px; border-bottom-width: 4px; border-right-width: 6px; }
-  .airflow-picker .picker-bar-arrow { filter: drop-shadow(0 0 1px rgb(0 0 0 / 75%)); }
+  .airflow-picker .picker-bar-arrow { filter: drop-shadow(0 0 1px rgb(0 0 0 / 45%)); }
   .airflow-picker .picker-hue, .airflow-picker .picker-alpha {
     border-radius: 2px;
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%), 0 0 0 1px rgb(0 0 0 / 45%);
