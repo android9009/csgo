@@ -1378,6 +1378,38 @@
     box-shadow: none;
   }
   .widget-header { letter-spacing: .04em; }
+  /* Icon-rail categories + narrower shell (720 -> 620px).
+     C++ transfer map:
+       sidebar rect (16,120)-(158,...) 142px -> rail (16,92)-(64,...) 48px,
+         no "Category" label; buttons 130x30 text -> 36x36 centered 17px icon,
+         accent inset bar kept, name becomes tooltip only.
+       subtab child x176 w528 -> x78 w~526 (content keeps 2x255 cols + 18 gap).
+       painted window 720x520 -> 620x520; non-subtab child 688 -> 588,
+         control_width 335 -> 285 (2 cols + 18 gap). */
+  .menu { width: 620px; left: calc(var(--stage-pad, 0px) + 50px); }
+  .reference-panel.has-subtabs { grid-template-columns: 48px minmax(0, 1fr); column-gap: 14px; }
+  .reference-sidebar { overflow: visible; }
+  .reference-sidebar-title { display: none; }
+  .reference-subtabs { align-items: center; padding: 6px; gap: 4px; }
+  .reference-subtab {
+    position: relative; width: 36px; height: 36px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .reference-subtab svg { width: 17px; height: 17px; flex: none; }
+  .reference-subtab::after {
+    content: attr(data-label);
+    position: absolute; left: calc(100% + 10px); top: 50%;
+    transform: translateY(-50%) translateX(-3px);
+    padding: 4px 8px; border: 1px solid rgb(168 168 255 / 35%); border-radius: 6px;
+    background: rgb(13 17 26 / 96%); color: #e8eefc;
+    font-size: 11px; line-height: 1; white-space: nowrap;
+    opacity: 0; pointer-events: none; z-index: 30;
+    transition: opacity .15s ease, transform .15s ease;
+  }
+  .reference-subtab:hover::after, .reference-subtab:focus-visible::after {
+    opacity: 1; transform: translateY(-50%) translateX(0);
+  }
+
 </style>
 </head>
 <body>
@@ -2043,7 +2075,23 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     });
   }
 
-  function buildPanel(tab) {
+  
+  // Category (subtab) icons: the sidebar is icon-only after the width pass;
+  // the text name remains as tooltip (title + data-label) and aria-label.
+  const subtabIcon = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+  const SUBTAB_ICONS = {
+    enemy: subtabIcon('<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>'),
+    local: subtabIcon('<circle cx="12" cy="8" r="3.6"/><path d="M5 20.2c1.1-3.3 3.8-4.9 7-4.9s5.9 1.6 7 4.9"/>'),
+    weapons: subtabIcon('<path d="M12 3c2.1 2.6 3.1 4.8 3.1 7.2V19a1.8 1.8 0 0 1-1.8 1.8h-2.6A1.8 1.8 0 0 1 8.9 19v-8.8C8.9 7.8 9.9 5.6 12 3z"/><path d="M8.9 14.5h6.2"/>'),
+    modulate: subtabIcon('<path d="M12 3.2c3.4 4.1 5.9 7.1 5.9 10.3a5.9 5.9 0 1 1-11.8 0c0-3.2 2.5-6.2 5.9-10.3z"/>'),
+    effects: subtabIcon('<path d="M11 3.5l1.6 4.4 4.4 1.6-4.4 1.6L11 15.5l-1.6-4.4-4.4-1.6 4.4-1.6z"/><path d="M18.6 14.8l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>'),
+    camera: subtabIcon('<rect x="3" y="7" width="12.5" height="10" rx="2"/><path d="M15.5 10.8L21 8v8l-5.5-2.8"/>'),
+    movement: subtabIcon('<path d="M3 8h9.4a2.4 2.4 0 1 0-2.3-3.1"/><path d="M2.5 12.2h13.3a2.4 2.4 0 1 1-2.3 3.1"/><path d="M3.5 16.4h5.8"/>'),
+    events: subtabIcon('<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+    other: subtabIcon('<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>')
+  };
+
+function buildPanel(tab) {
     const panel = make('section', 'reference-panel');
     panel.id = `reference-panel-${tab.id}`;
     panel.dataset.tab = tab.id;
@@ -2063,9 +2111,14 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       nav.setAttribute('role', 'tablist');
       nav.setAttribute('aria-label', `${tab.name} sections`);
       tab.subtabs.forEach((sub, index) => {
-        const button = make('button', `reference-subtab${index === 0 ? ' selected' : ''}`, sub.name);
+        const button = make('button', `reference-subtab${index === 0 ? ' selected' : ''}`);
         button.type = 'button';
         button.dataset.subtab = sub.id;
+        button.dataset.label = sub.name;
+        button.title = sub.name;
+        button.setAttribute('aria-label', sub.name);
+        if (SUBTAB_ICONS[sub.id]) button.innerHTML = SUBTAB_ICONS[sub.id];
+        else button.textContent = sub.name;
         button.setAttribute('role', 'tab');
         button.setAttribute('aria-selected', String(index === 0));
         button.addEventListener('click', () => selectSubtab(tab.id, sub.id));
