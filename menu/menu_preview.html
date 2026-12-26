@@ -1231,6 +1231,141 @@
       background-position: 0 0, 0 4px, 4px -4px, -4px 0;
     }
   </style>
+<style id="airflow-menu-polish">
+  /* ============================================================
+     airflow menu polish — 1:1 layout/data preserved, paint-only.
+     C++ transfer tokens (next step):
+       --accent          -> g_cfg.misc.ui_color (ImGuiCol accent / tab selected)
+       --menu-bg         -> window background (12,15,23)
+       --header-bg       -> header rect (27,32,45)
+       --group-title     -> group title text rgb(255 255 255 / 62% -> 72%)
+       --control-bg      -> child control bg rgb(217 217 217 / 8%)
+       --control-border  -> inset ring rgb(255 255 255 / 5%)
+       --tab-selected-bg -> accent alpha 18% + accent border 65%
+     ============================================================ */
+  :root {
+    --accent-strong: #a8a8ff;
+    --accent-soft: rgb(168 168 255 / 55%);
+    --accent-ghost: rgb(168 168 255 / 16%);
+    --control-ring: inset 0 0 0 1px rgb(255 255 255 / 5%);
+    --control-ring-hover: inset 0 0 0 1px rgb(255 255 255 / 10%);
+  }
+
+  ::selection { background: rgb(168 168 255 / 45%); color: #fff; }
+
+  body {
+    background:
+      radial-gradient(900px 480px at 50% -8%, rgb(168 168 255 / 14%), transparent 62%),
+      radial-gradient(700px 420px at 85% 108%, rgb(86 140 255 / 10%), transparent 60%),
+      linear-gradient(rgb(255 255 255 / 2.2%) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 2.2%) 1px, transparent 1px),
+      #171b23;
+    background-size: auto, auto, 44px 44px, 44px 44px, auto;
+  }
+
+  .menu {
+    border-color: rgb(130 145 175 / 38%);
+    border-radius: 10px;
+    background: linear-gradient(180deg, rgb(16 20 30 / 98%), rgb(10 13 20 / 97%));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 6%),
+      0 0 0 1px rgb(0 0 0 / 35%),
+      0 24px 48px rgb(0 0 0 / 45%),
+      0 0 44px rgb(168 168 255 / 8%);
+  }
+
+  .header { border-radius: 10px 10px 0 0; }
+  .header::before, .header::after { border-radius: 10px 10px 0 0; }
+  .header-separator { background: linear-gradient(90deg, transparent, rgb(168 168 255 / 35%), rgb(100 115 145 / 35%), transparent); }
+
+  .brand-name { letter-spacing: .05em; text-shadow: 0 1px 10px rgb(168 168 255 / 25%); }
+
+  .tab {
+    transition: background .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease;
+  }
+  .tab:hover { color: #e8eefc; border-color: rgb(140 155 185 / 45%); }
+  .tab.selected {
+    background: linear-gradient(180deg, rgb(168 168 255 / 26%), rgb(168 168 255 / 12%));
+    border-color: rgb(168 168 255 / 72%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 0 14px rgb(168 168 255 / 16%);
+    color: #f6f9ff;
+  }
+  .tab.selected img { filter: drop-shadow(0 0 4px rgb(168 168 255 / 55%)); }
+
+  .reference-group-title {
+    color: rgb(255 255 255 / 74%);
+    font-weight: 600;
+    letter-spacing: .025em;
+  }
+
+  .reference-check::before, .reference-combo::before, .reference-slider::before,
+  .reference-color::before, .reference-text::before, .reference-button::before {
+    box-shadow: var(--control-ring);
+    transition: background .15s ease, box-shadow .15s ease;
+  }
+  .reference-control:hover::before { box-shadow: var(--control-ring-hover); background: rgb(217 217 217 / 11%); }
+  .reference-button { transition: background .15s ease, box-shadow .15s ease; }
+  .reference-button:not(:disabled):hover { box-shadow: var(--control-ring-hover), 0 0 12px var(--accent-ghost); }
+
+  .reference-toggle { transition: background .18s ease, box-shadow .18s ease; }
+  .reference-check[aria-checked="true"] .reference-toggle {
+    background: rgb(168 168 255 / 62%);
+    box-shadow: 0 0 10px rgb(168 168 255 / 35%);
+  }
+  .reference-check[aria-checked="true"] .reference-toggle-knob { background: #fff; }
+
+  .reference-slider input[type="range"]::-webkit-slider-thumb {
+    border-color: #2b2f3a;
+    box-shadow: 0 1px 6px rgb(0 0 0 / 55%), 0 0 0 1px rgb(255 255 255 / 18%);
+    transition: box-shadow .15s ease, transform .15s ease;
+  }
+  .reference-slider input[type="range"]:hover::-webkit-slider-thumb,
+  .reference-slider input[type="range"]:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 1px 6px rgb(0 0 0 / 55%), 0 0 0 1px rgb(255 255 255 / 25%), 0 0 10px rgb(168 168 255 / 45%);
+  }
+  .reference-slider input[type="range"]::-moz-range-thumb {
+    border-color: #2b2f3a;
+    box-shadow: 0 1px 6px rgb(0 0 0 / 55%), 0 0 0 1px rgb(255 255 255 / 18%);
+  }
+
+  .reference-combo-preview { color: rgb(240 244 252 / 88%); }
+  .reference-color-swatch { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 16%), 0 1px 4px rgb(0 0 0 / 40%); }
+
+  .reference-subtab { transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
+  .reference-subtab:hover { color: #e8eefc; background: rgb(255 255 255 / 5%); }
+  .reference-subtab.selected {
+    background: linear-gradient(90deg, rgb(168 168 255 / 24%), rgb(168 168 255 / 10%));
+    box-shadow: inset 2px 0 var(--accent), inset 0 0 0 1px rgb(168 168 255 / 22%);
+    color: #fff;
+  }
+
+  .reference-list-option, .reference-combo-option { transition: background .13s ease, color .13s ease; }
+  .reference-list-option.selected, .reference-combo-option.selected {
+    background: rgb(168 168 255 / 20%);
+    box-shadow: inset 0 0 0 1px rgb(168 168 255 / 28%);
+  }
+
+  .reference-columns::-webkit-scrollbar-thumb,
+  .reference-list::-webkit-scrollbar-thumb,
+  .reference-combo-popup::-webkit-scrollbar-thumb {
+    background: rgb(168 168 255 / 32%);
+    border-radius: 4px;
+  }
+  .reference-columns::-webkit-scrollbar-thumb:hover,
+  .reference-list::-webkit-scrollbar-thumb:hover,
+  .reference-combo-popup::-webkit-scrollbar-thumb:hover { background: rgb(168 168 255 / 52%); }
+
+  .tab:focus-visible, .reference-subtab:focus-visible, .reference-control:focus-visible {
+    outline: 1px solid rgb(168 168 255 / 80%);
+    outline-offset: 1px;
+  }
+
+  .widget-panel, .watermark-widget, .bomb-widget {
+    border-radius: 8px;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 6%), 0 12px 26px rgb(0 0 0 / 38%);
+  }
+  .widget-header { letter-spacing: .04em; }
+</style>
 </head>
 <body>
   <div class="stage-viewport" id="stage-viewport">
