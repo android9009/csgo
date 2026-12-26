@@ -3017,10 +3017,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
           } else if (isBar) pv.barOne[key].anchor = pv.tempAnchor.anchor;
         }
         pv.tempAnchor = null; pv.dragPoint = null; pv.activeDrag = null;
-        if ((key === 'name' || key === 'weapon' || key === 'icon') && pv.drag[key]) {
-          if (Math.abs(pv.drag[key].x) <= 28) pv.drag[key].x = 0;
-          if (Math.abs(pv.drag[key].y) <= 28) pv.drag[key].y = 0;
-        }
+        if (key === 'name' || key === 'weapon' || key === 'icon') pv.drag[key] = { x: 0, y: 0 };
         el.classList.remove('dragging');
         layoutEsp(pv);
       };
