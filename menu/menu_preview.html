@@ -1489,6 +1489,14 @@
     *, *::before, *::after { forced-color-adjust: none; }
   }
 
+  /* Watermark/Hotkeys outlines: barely visible and FIXED. The widget color
+     picker drives --widget-text/--widget-border (applyColor), which used to
+     repaint these borders with the picked color; pin them to a faint fixed
+     white ring so the picker can no longer change them. Text/fill colors
+     keep following the picker as before. */
+  .watermark-widget { border-color: rgb(255 255 255 / 9%) !important; }
+  .hotkeys-widget .widget-header { border-color: rgb(255 255 255 / 9%) !important; }
+
 </style>
 </head>
 <body>
