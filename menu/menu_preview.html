@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
   <title>airflow — menu preview</title>
   <style>
     @font-face {
@@ -1477,6 +1478,16 @@
   }
   .menu-color-picker .menu-picker-copy { left: 11px; }
   .menu-color-picker .menu-picker-paste { left: 92px; }
+
+  /* This page is dark by design: declare the scheme so browsers with
+     forced/auto dark themes do not invert pure-white elements (picker
+     cursor dot, checked toggle knobs, bar arrows) to black while leaving
+     text white. The forced-colors guard covers the same effect under
+     Windows high-contrast forced colors. */
+  :root { color-scheme: dark; }
+  @media (forced-colors: active) {
+    *, *::before, *::after { forced-color-adjust: none; }
+  }
 
 </style>
 </head>
