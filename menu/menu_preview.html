@@ -1442,9 +1442,13 @@
   /* Combo/multi visual 1:1 with combobox.cpp (begin_combo/selectable):
      frame rgb(217,217,217)@20/255 r4, hover -> rgb(255,255,255)@50/255;
      label white@50% at (+12,+16); preview text white, its right edge 36px
-     from the frame right when closed; open -> preview bg rgb(5,5,5)
-     top-rounded r4 + 1px white@5% separator, text left-aligned at the bg
-     edge; the chevron arrow never rotates (same two 1.5px lines, vertex
+     from the frame right when closed; open -> the cheat's plate fill
+     c_color(5,5,5, alpha*mod.alpha) has alpha ~(uint8)1.0 = 1/255, i.e.
+     effectively TRANSPARENT (missing *255 in begin_combo - the frame bg
+     shows through, no black plate); separator 1px white@5% remains;
+     preview text starts at frame+133 (Max.x - bg_size.x), i.e. plate+7,
+     aligned with the option text column; the chevron arrow never
+     rotates (same two 1.5px lines, vertex
      at (w-20, 26)); popup square (PopupRounding 0), no shadow, bg
      rgb(18,18,18) OPAQUE (SetNextWindowBgAlpha REPLACES the window
      alpha channel in Begin - imgui.cpp:5302 - and mod.alpha settles
@@ -1460,15 +1464,16 @@
   .reference-combo:focus-visible { outline: none; }
   .reference-combo-preview { right: 7px; padding-right: 29px; transition: background .15s ease, padding .15s ease; }
   .reference-combo.open .reference-combo-preview {
-    background: rgb(5 5 5);
+    background: transparent;
     border-radius: 4px 4px 0 0;
     box-shadow: inset 0 -1px 0 rgb(255 255 255 / 5%);
     text-align: left;
-    padding-left: 0;
+    padding-left: 7px;
   }
   .reference-combo-arrow { top: 17px; }
   .reference-combo.open .reference-combo-arrow { transform: rotate(45deg); }
   .reference-combo-popup {
+    box-sizing: border-box;
     padding: 8px 7px;
     border: 1px solid rgb(36 41 48 / 60%);
     border-radius: 0;
@@ -1487,6 +1492,7 @@
   .reference-combo-popup .reference-combo-option:hover { background: transparent; color: #fff; }
   .reference-combo-popup .reference-option-check { display: none; }
   .airflow-combo-list {
+    box-sizing: border-box;
     padding: 8px 7px;
     border: 1px solid rgb(36 41 48 / 60%);
     border-radius: 0;
@@ -1499,7 +1505,7 @@
   .airflow-combo-list::-webkit-scrollbar-track { background: rgb(18 18 18); }
   .airflow-combo-list::-webkit-scrollbar-thumb { background: rgb(128 128 128); border-radius: 0; }
   .airflow-combo-option:hover { background: transparent; color: #fff; }
-  .airflow-combo.open .airflow-combo-preview { background: rgb(5 5 5); box-shadow: inset 0 -1px 0 rgb(255 255 255 / 5%); }
+  .airflow-combo.open .airflow-combo-preview { background: transparent; box-shadow: inset 0 -1px 0 rgb(255 255 255 / 5%); }
   .combo-arrow { top: 11px; }
   .airflow-combo.open .combo-arrow { transform: rotate(45deg); }
   @keyframes combo-pop { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
@@ -2050,6 +2056,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const previewBounds = preview ? geometry(preview) : null;
     const width = Math.max(123, preview ? preview.offsetWidth : 123);
     comboPopup.style.width = `${width}px`;
+    const overflow = comboPopup.offsetWidth - width;
+    if (overflow > 0) comboPopup.style.width = `${Math.max(0, width - overflow)}px`;
     comboPopup.style.maxHeight = '200px';
     const height = comboPopup.offsetHeight;
     let x = previewBounds ? previewBounds.x : bounds.x + 126;
