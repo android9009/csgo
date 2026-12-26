@@ -2538,7 +2538,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
   ];
   const ESP_RIFLE = '<svg viewBox="0 0 512 150" fill="currentColor" aria-hidden="true"><rect x="330" y="66" width="162" height="9"/><rect x="484" y="60" width="20" height="20"/><path d="M148 56h188l12 14v24H148z"/><rect x="204" y="32" width="94" height="17"/><rect x="220" y="49" width="9" height="10"/><rect x="268" y="49" width="9" height="10"/><rect x="298" y="48" width="22" height="13"/><path d="M230 94h32l8 32-11 4-9-28h-14z"/><path d="M166 94h22l-5 28-17 2z"/><path d="M14 48h136l-4 46H58L38 110H14z"/></svg>';
   const ESP_GEAR = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/></svg>';
-  const ESP_SKELETON = '<svg viewBox="0 0 109 206" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M54 36 L54 62 M54 62 L54 107 M41 55 L68 55 M41 55 L32 88 L39 109 M68 55 L77 88 L74 114 M54 107 L45 153 L39 200 M54 107 L64 158 L70 200"/></g></svg>';
+  const ESP_SKELETON = '<svg viewBox="0 0 109 206" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M54 51 L54 118 M25 57 L84 57 M25 57 L16 94 L13 106 M84 57 L93 94 L96 108 M44 118 L65 118 M44 118 L35 160 L31 180 M65 118 L74 160 L79 181"/></g></svg>';
 
   function espBitOn(pv, label) {
     const idx = pv.bitIndex[label];
@@ -2639,8 +2639,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     placeBar('ammo');
     const ammoBottom = barVisible('ammo') && barAnchorOf('ammo') === 'bottom';
     const wy = b.y + b.h + 5 + (ammoBottom ? 12 : 4);
-    pos('weapon', W / 2, wy);
-    pos('icon', W / 2 - (36 + 6 + ((pv.els.weapon && pv.els.weapon.offsetWidth) || 30)) / 2, wy - 2);
+    pos('weapon', W / 2 + 21, wy);
+    pos('icon', W / 2 - (42 + ((pv.els.weapon && pv.els.weapon.offsetWidth) || 30)) / 2, wy - 2);
     const sideOff = (side) => {
       let sm = 0, n = 0;
       for (const k of ['health', 'ammo']) {
