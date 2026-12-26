@@ -1624,6 +1624,7 @@
   .reference-gear.check { right: 48px; top: 50%; transform: translateY(-50%); }
   .reference-gear.combo { right: 135px; top: 50%; transform: translateY(-50%); }
   .reference-gear svg { display: block; width: 16px; height: 16px; }
+  .flyout-backdrop { position: absolute; inset: 0; z-index: 70; background: transparent; }
   .rage-flyout { position: absolute; width: 196px; padding: 8px; border: 1px solid rgb(255 255 255 / 12%); border-radius: 7px; background: rgb(17 17 20 / 98%); box-shadow: 0 8px 20px rgb(0 0 0 / 50%); z-index: 80; color: #fff; animation: combo-pop .12s ease; }
   .rage-flyout .reference-control { margin: 3px 0; }
   .rage-flyout .reference-slider { height: 40px; }
@@ -3212,6 +3213,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     camera_scope: { zoom_fov: 100, skip_second_zoom: false }
   };
   let rageFlyout = null;
+  let flyoutBackdrop = null; // modal layer under the gear flyout (esp52)
   let rageFlyoutId = null;
   let rageFlyoutPoll = null;
   let rageFlyoutSynthKeys = [];
@@ -3233,6 +3235,11 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
   }
   function ensureRageFlyout() {
     if (rageFlyout) return rageFlyout;
+    if (!flyoutBackdrop) {
+      flyoutBackdrop = make('div', 'flyout-backdrop');
+      flyoutBackdrop.hidden = true;
+      stage.appendChild(flyoutBackdrop);
+    }
     rageFlyout = make('div', 'rage-flyout');
     rageFlyout.hidden = true;
     stage.appendChild(rageFlyout);
@@ -3241,6 +3248,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
   function closeRageFlyout() {
     if (!rageFlyout) return;
     rageFlyout.hidden = true;
+    if (flyoutBackdrop) flyoutBackdrop.hidden = true;
     rageFlyoutId = null;
     cleanupRageFlyoutSynth();
   }
@@ -3254,6 +3262,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     closeCombo();
     closeMenuPicker();
     rageFlyout.replaceChildren();
+    if (flyoutBackdrop) flyoutBackdrop.hidden = false;
     rageFlyoutId = id;
     const st = RAGE_FLYOUT_STATE[id] || CAMERA_FLYOUT_STATE[id];
     const syncers = [];
