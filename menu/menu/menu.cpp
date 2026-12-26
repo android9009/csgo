@@ -482,10 +482,8 @@ static void draw_subtab_icon(ImDrawList* list, const ImVec2& c, int kind, ImU32 
 	case 4: // modulate: globe
 		circ(ImVec2(0.f, 0.f), 7.6f);
 		line(ImVec2(-7.6f, 0.f), ImVec2(7.6f, 0.f));
-		list->PathBezierCubicBezier(c + ImVec2(0.f, -7.6f), c + ImVec2(3.6f, -3.8f), c + ImVec2(3.6f, 3.8f), c + ImVec2(0.f, 7.6f), 16);
-		list->PathStroke(col, 0.f, thick);
-		list->PathBezierCubicBezier(c + ImVec2(0.f, -7.6f), c + ImVec2(-3.6f, -3.8f), c + ImVec2(-3.6f, 3.8f), c + ImVec2(0.f, 7.6f), 16);
-		list->PathStroke(col, 0.f, thick);
+		list->AddBezierCurve(c + ImVec2(0.f, -7.6f), c + ImVec2(3.6f, -3.8f), c + ImVec2(3.6f, 3.8f), c + ImVec2(0.f, 7.6f), col, thick, 16);
+		list->AddBezierCurve(c + ImVec2(0.f, -7.6f), c + ImVec2(-3.6f, -3.8f), c + ImVec2(-3.6f, 3.8f), c + ImVec2(0.f, 7.6f), col, thick, 16);
 		break;
 	case 5: // camera: video cam
 		list->AddRect(c + ImVec2(-7.6f, -3.8f), c + ImVec2(2.6f, 3.8f), col, 2.f, ImDrawCornerFlags_All, thick);
@@ -521,8 +519,8 @@ static void draw_subtab_icon(ImDrawList* list, const ImVec2& c, int kind, ImU32 
 	case 10: // defensive: shield + check
 		list->PathLineTo(c + ImVec2(-5.6f, -6.6f));
 		list->PathLineTo(c + ImVec2(5.6f, -6.6f));
-		list->PathBezierCubicBezier(c + ImVec2(5.6f, -6.6f), c + ImVec2(6.2f, 0.4f), c + ImVec2(3.4f, 4.6f), c + ImVec2(0.f, 7.4f), 12);
-		list->PathBezierCubicBezier(c + ImVec2(0.f, 7.4f), c + ImVec2(-3.4f, 4.6f), c + ImVec2(-6.2f, 0.4f), c + ImVec2(-5.6f, -6.6f), 12);
+		list->PathBezierCurveTo(c + ImVec2(6.2f, 0.4f), c + ImVec2(3.4f, 4.6f), c + ImVec2(0.f, 7.4f), 12);
+		list->PathBezierCurveTo(c + ImVec2(-3.4f, 4.6f), c + ImVec2(-6.2f, 0.4f), c + ImVec2(-5.6f, -6.6f), 12);
 		list->PathStroke(col, 0.f, thick);
 		line(ImVec2(-2.8f, 0.2f), ImVec2(-0.8f, 2.4f));
 		line(ImVec2(-0.8f, 2.4f), ImVec2(3.2f, -2.6f));
