@@ -1625,7 +1625,7 @@
   .reference-gear.combo { right: 135px; top: 50%; transform: translateY(-50%); }
   .reference-gear svg { display: block; width: 16px; height: 16px; }
   .flyout-backdrop { position: absolute; inset: 0; z-index: 70; background: transparent; }
-  .rage-flyout { position: absolute; width: 196px; padding: 8px; border: 1px solid rgb(255 255 255 / 12%); border-radius: 7px; background: rgb(17 17 20 / 98%); box-shadow: 0 8px 20px rgb(0 0 0 / 50%); z-index: 80; color: #fff; animation: combo-pop .12s ease; }
+  .rage-flyout { position: absolute; width: 220px; padding: 8px; border: 1px solid rgb(255 255 255 / 12%); border-radius: 7px; background: rgb(17 17 20 / 98%); box-shadow: 0 8px 20px rgb(0 0 0 / 50%); z-index: 80; color: #fff; animation: combo-pop .12s ease; }
   .rage-flyout .reference-control { margin: 3px 0; }
   .rage-flyout .reference-slider { height: 46px; }
   .rage-flyout .reference-slider::before { height: 42px; }
@@ -3317,13 +3317,22 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     }
     rageFlyout.hidden = false;
     const bounds = geometry(gearEl);
-    const w = rageFlyout.offsetWidth || 210;
+    const w = rageFlyout.offsetWidth || 220;
     const h = rageFlyout.offsetHeight || 0;
+    // Clamp inside the menu window itself (not the whole stage): flyouts
+    // must never climb out of the menu above it. If there is no room below
+    // within the menu, flip above the gear when that fits inside the menu,
+    // otherwise slide up inside the menu using the space below the gear.
+    const menuEl = stage.querySelector('.menu');
+    const mb = menuEl ? geometry(menuEl) : { x: 0, y: 0, width: stageLayout.width, height: stageLayout.height };
     let x = bounds.x;
     let y = bounds.y + 22;
-    if (h && y + h > stageLayout.height - 4) y = bounds.y - h - 8;
-    x = clamp(x, 4, Math.max(4, stageLayout.width - w - 4));
-    y = clamp(y, 4, Math.max(4, Math.max(4, stageLayout.height - h - 4)));
+    if (h && y + h > mb.y + mb.height - 4) {
+      const aboveY = bounds.y - h - 8;
+      y = aboveY >= mb.y + 4 ? aboveY : mb.y + mb.height - h - 4;
+    }
+    x = clamp(x, mb.x + 4, Math.max(mb.x + 4, mb.x + mb.width - w - 4));
+    y = clamp(y, mb.y + 4, Math.max(mb.y + 4, mb.y + mb.height - h - 4));
     rageFlyout.style.left = `${x}px`;
     rageFlyout.style.top = `${y}px`;
     rageFlyoutPoll = setInterval(() => {
