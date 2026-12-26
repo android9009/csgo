@@ -1586,7 +1586,7 @@
   .esp-icon { width: 16px; color: #fff; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 80%)); }
   .esp-icon svg { width: 100%; height: auto; display: block; }
   .esp-flags { font-weight: 700; white-space: nowrap; text-shadow: 0 1px 1px rgb(0 0 0 / 85%); }
-  .esp-flag-line { display: block; }
+  .esp-flag-line { display: block; font-weight: 700; white-space: nowrap; text-shadow: 0 1px 1px rgb(0 0 0 / 85%); }
   .esp-oof { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid #ffb84d; filter: drop-shadow(0 0 3px rgb(0 0 0 / 70%)); }
   .esp-manage-row { display: flex; justify-content: center; padding: 6px 0 1px; }
   .esp-manage-btn { display: flex; align-items: center; gap: 6px; padding: 4px 9px; border: 0; border-radius: 4px; background: transparent; color: rgb(255 255 255 / 75%); font: 600 12px "AirflowPreview", "Segoe UI", Arial, sans-serif; cursor: pointer; }
@@ -2528,15 +2528,11 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
   const espPreviews = new Map();
   const ESP_BOX_W = 109, ESP_BOX_H = 206, ESP_BOX_Y = 32;
   const ESP_PALETTE = ['#ffffff', '#ff4d4d', '#7dff5a', '#4da3ff', '#ffd84d', '#c77dff', '#4dffe0'];
-  const ESP_FLAG_BASE = [
-    ['HK', '#ffffff', 'armor'], ['PIN', '#ff4d4d', 'pin'], ['HIT', '#ffffff', 'hit'],
-    ['ZOOM', '#ffffff', 'zoom'], ['RELOAD', '#ffffff', 'reload'], ['DEF', '#ff4d4d', 'defuse'],
-    ['C4', '#ff4d4d', 'bomb']
+  const ESP_FLAG_DEFS = [
+    ['armor', 'HK', '#ffffff'], ['pin', 'PIN', '#ff4d4d'], ['hit', 'HIT', '#ffffff'],
+    ['zoom', 'ZOOM', '#ffffff'], ['reload', 'RELOAD', '#ffffff'], ['defuse', 'DEF', '#ff4d4d'],
+    ['bomb', 'C4', '#ff4d4d'], ['fd', 'FD', '#ffffff']
   ];
-  const ESP_FLAG_STYLE = {
-    FD: ['FD', '#ffffff', 'fd'], Reload: ['RELOAD', '#ffffff', 'reload'],
-    LC: ['LC', '#7dff5a', 'lc'], XP: ['XP', '#4da3ff', 'xp']
-  };
   const ESP_PISTOL = '<svg viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M79.238 115.768l-28.51 67.863h406.15l-.273-67.862h-263.83v55.605h-15v-55.605h-16.68v55.605H146.1v-55.605h-17.434v55.605h-15v-55.605H79.238zm387.834 15.96v40.66h18.688v-40.66h-18.688zM56.768 198.63l20.566 32.015L28.894 406.5l101.68 7.174 21.54-97.996h115.74l14.664-80.252 174.55-3.873-.13-32.922H56.767zM263.44 235.85l-11.17 61.142h-96.05l12.98-59.05 12.53-.278-2.224 35.5 14.262 13.576 1.003-33.65 24.69-16.264 43.98-.976z"/></svg>';
   const ESP_GEAR = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/></svg>';
   const ESP_SKELETON = '<svg viewBox="0 0 109 206" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="54" cy="21" r="9"/><path d="M54 36 L54 62 M54 62 L54 107 M41 55 L68 55 M41 55 L32 88 L39 109 M68 55 L77 88 L74 114 M54 107 L45 153 L39 200 M54 107 L64 158 L70 200"/></g></svg>';
@@ -2569,7 +2565,12 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     pv.els.ammo.style.width = `${ESP_BOX_W}px`;
     pos('weapon', W / 2, ESP_BOX_Y + ESP_BOX_H + 5 + (espBitOn(pv, 'Ammo') ? 12 : 4));
     pos('icon', bx - 21, ESP_BOX_Y + 2);
-    pos('flags', bx + ESP_BOX_W + 6, ESP_BOX_Y + 1);
+    let flagIdx = 0;
+    for (const [id] of ESP_FLAG_DEFS) {
+      const el = pv.els[`flag:${id}`];
+      pos(`flag:${id}`, bx + ESP_BOX_W + 6, ESP_BOX_Y + 1 + flagIdx * 14);
+      if (el && el.style.display !== 'none') flagIdx++;
+    }
     pos('oof', bx + ESP_BOX_W + 7, ESP_BOX_Y + ESP_BOX_H / 2 - 5);
   }
 
@@ -2584,7 +2585,6 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     show('ammo', on('Ammo'));
     show('weapon', on('Weapon'));
     show('icon', on('Icon'));
-    show('flags', on('Flags'));
     show('oof', on('OOF Arrow'));
     pv.els.skeleton.style.display = enabled && pv.skeleton ? '' : 'none';
     pv.els.box.style.borderColor = espColorFor(pv, 'box', 'Box color', '#ffffff');
@@ -2601,16 +2601,15 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     pv.els.weapon.style.fontSize = ({ Small: '9px', Normal: '10px', Large: '11.5px' })[pv.textSize.weapon || 'Normal'];
     pv.els.icon.style.color = espColorFor(pv, 'icon', 'Weapon color', '#ffffff');
     pv.els.oof.style.borderLeftColor = pv.overrides.oof || (pv.oofCtl ? state[pv.oofCtl.key] : '#ffb84d');
-    const styleDef = ESP_FLAG_STYLE[pv.flagCfg.style];
-    const defs = ESP_FLAG_BASE.filter(([, , vis]) => pv.flagsVis[vis] && !(pv.flagCfg.style === 'Reload' && vis === 'reload'));
-    if (styleDef && pv.flagsVis[styleDef[2]]) defs.push(styleDef);
-    pv.els.flags.replaceChildren(...defs.map(([txt, defColor]) => {
-      const s = make('span', 'esp-flag-line', txt);
-      s.style.color = pv.flagCfg.color || defColor;
-      return s;
-    }));
-    pv.els.flags.style.fontSize = ({ Small: '8px', Medium: '9px', Large: '10.5px' })[pv.flagCfg.font];
-    pv.els.flags.style.textTransform = ({ Upper: 'uppercase', Lower: 'lowercase', Title: 'capitalize' })[pv.flagCfg.case];
+    for (const [id, , defColor] of ESP_FLAG_DEFS) {
+      const el = pv.els[`flag:${id}`];
+      if (!el) continue;
+      const cfg = pv.flagOne[id] || (pv.flagOne[id] = { font: 'Small', case: 'Upper', color: null });
+      el.style.display = on('Flags') && pv.flagsVis[id] ? '' : 'none';
+      el.style.color = cfg.color || defColor;
+      el.style.fontSize = ({ Small: '8px', Medium: '9px', Large: '10.5px' })[cfg.font];
+      el.style.textTransform = ({ Upper: 'uppercase', Lower: 'lowercase', Title: 'capitalize' })[cfg.case];
+    }
     layoutEsp(pv);
     if (!pv.popup.hidden) buildEspChips(pv);
   }
@@ -2722,11 +2721,13 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       const ctl = pv.colorCtl[cfgLabel];
       if (ctl) { state[ctl.key] = hex; onControlChanged(ctl.key); }
     };
-    if (key === 'flags') {
-      cycle('Font', pv.flagCfg.font, ['Small', 'Medium', 'Large'], (v) => { pv.flagCfg.font = v; refreshEspPreview(pv); });
-      cycle('Letter Case', pv.flagCfg.case, ['Upper', 'Lower', 'Title'], (v) => { pv.flagCfg.case = v; refreshEspPreview(pv); });
-      colorRow('Color', pv.flagCfg.color || '#ffffff', (hex) => { pv.flagCfg.color = hex; refreshEspPreview(pv); });
-      cycle('Flag Style', pv.flagCfg.style, ['FD', 'Reload', 'LC', 'XP'], (v) => { pv.flagCfg.style = v; refreshEspPreview(pv); });
+    const flagId = key.startsWith('flag:') ? key.slice(5) : null;
+    if (flagId) {
+      const cfg = pv.flagOne[flagId] || (pv.flagOne[flagId] = { font: 'Small', case: 'Upper', color: null });
+      const def = ESP_FLAG_DEFS.find((d) => d[0] === flagId);
+      cycle('Font', cfg.font, ['Small', 'Medium', 'Large'], (v) => { cfg.font = v; refreshEspPreview(pv); });
+      cycle('Letter Case', cfg.case, ['Upper', 'Lower', 'Title'], (v) => { cfg.case = v; refreshEspPreview(pv); });
+      colorRow('Color', cfg.color || def[2], (hex) => { cfg.color = hex; refreshEspPreview(pv); });
     } else if (key === 'health') {
       cycle('Options', pv.healthCfg.options, ['Background', 'Gradient', 'Solid'], (v) => { pv.healthCfg.options = v; refreshEspPreview(pv); });
       toggleRow('Number', pv.healthCfg.number, (v) => { pv.healthCfg.number = v; refreshEspPreview(pv); });
@@ -2777,7 +2778,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const pv = {
       subId, els: {}, drag: {}, overrides: {}, textSize: {}, skeleton: true,
       flagsVis: { armor: true, hit: true, zoom: true, reload: true, bomb: true, defuse: true, pin: true, fd: true, lc: true, xp: true },
-      flagCfg: { font: 'Small', case: 'Upper', color: null, style: 'FD' },
+      flagOne: {},
       healthCfg: { options: 'Background', number: true },
       bitIndex: {}, colorCtl: {}, colorKeys: new Set(),
       elementsKey: elementsControl ? elementsControl.key : null,
@@ -2803,7 +2804,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const stage = make('div', 'esp-stage');
     pv.stage = stage;
     const img = make('img', 'esp-agent');
-    img.src = 'menu/esp-agent.png';
+    img.src = 'menu/esp-agent-csgo.png';
     img.alt = '';
     img.draggable = false;
     stage.appendChild(img);
@@ -2831,7 +2832,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     pv.els.ammoFill = ammoFill;
     const weaponEl = mkEl('weapon', 'esp-weapon'); weaponEl.textContent = 'SSG08';
     const iconEl = mkEl('icon', 'esp-icon'); iconEl.innerHTML = ESP_PISTOL;
-    mkEl('flags', 'esp-flags');
+    for (const [id, text] of ESP_FLAG_DEFS) mkEl(`flag:${id}`, 'esp-flag-line').textContent = text;
     mkEl('oof', 'esp-oof');
     root.appendChild(stage);
     const manageRow = make('div', 'esp-manage-row');
@@ -2923,7 +2924,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const element = make('section', 'reference-group');
     if (tab && tab.id === 'visuals' && group.controls.length) {
       if (group.controls.every((c) => c.type === 'color')) element.classList.add('vg-colors');
-      if (group.controls.every((c) => c.type === 'check' && c.label.length <= 13)) element.classList.add('vg-checks');
+      if (group.controls.length >= 2 && group.controls.every((c) => c.type === 'check' && c.label.length <= 13)) element.classList.add('vg-checks');
     }
     const title = make('h3', 'reference-group-title');
     element.appendChild(title);
