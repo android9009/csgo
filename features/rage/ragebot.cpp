@@ -1376,7 +1376,7 @@ bool hitchance(vec3_t eye_pos, rage_player_t& rage, const rage_point_t& point, a
 	// multiplier for this point. Airflow keeps its 256 seeds (skeet uses 32).
 	std::vector<skeet_port::capsule_t> hitchance_capsules{};
 	std::vector<int> hitchance_capsule_hitgroups{};
-	auto intended_hitgroup = HITGROUP_GENERIC;
+	auto intended_hitgroup = static_cast<int>(HITGROUP_GENERIC);
 	auto minimum_multiplier = 0.f;
 	const auto use_skeet_hitchance = [&]() {
 		auto* model = rage.player->get_model();
@@ -1454,7 +1454,7 @@ bool hitchance(vec3_t eye_pos, rage_player_t& rage, const rage_point_t& point, a
 		if (use_skeet_hitchance)
 		{
 			auto nearest_t = 1.f;
-			auto nearest_group = HITGROUP_GENERIC;
+			auto nearest_group = static_cast<int>(HITGROUP_GENERIC);
 			auto nearest_found = false;
 
 			for (size_t c = 0; c < hitchance_capsules.size(); ++c)
