@@ -121,3 +121,11 @@ build/                  objects, dll, pdb          (.gitignore'd)
   `ntdll`, `SHELL32`, `ole32`, `ADVAPI32`, `KERNEL32`, `api-ms-win-crt-*`
 * **not** verified: runtime behaviour against a live CS:GO client — this
   environment is Linux-only and cannot launch the game.
+
+## GitHub Actions artifacts
+
+The repository workflow runs the same x86 cross-build and also compiles
+`injector/build-linux.sh`. Its `skeet-windows-x86` artifact contains
+`skeet.dll`, `skeet.pdb`, `skeet-loader.exe` and SHA-256 files for both
+executables. A manual `publish_binaries` run can replace the committed files
+in `skeet/binaries/`; ordinary pushes only produce the artifact.
