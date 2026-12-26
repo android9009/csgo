@@ -1,6 +1,5 @@
 #include "skeet/hud/feature_indicators.hpp"
 #include "skeet/color_picker.hpp"
-#include "skeet/network/double_tap_readiness.hpp"
 #include "skeet/engine/interface_call.hpp"
 #include <immintrin.h>
 #include <cstring>
@@ -99,6 +98,7 @@ void draw_tick_shift_indicators(ui::RenderQueue& queue, script::Bridge& scripts,
                              const IntegerConfig& feature_indicators, void* local,
                              const TickShiftIndicatorBindings& bindings, float frame_time,
                              std::int32_t& cursor, const esp::IndicatorLayout& layout) {
+    state.timer_124 = maximum_number(0.0f, state.timer_124 - frame_time);
     shared_timer = maximum_number(0.0f, shared_timer - frame_time);
     if (!state.mode)
         return;
@@ -118,7 +118,7 @@ void draw_tick_shift_indicators(ui::RenderQueue& queue, script::Bridge& scripts,
         auto* weapon = engine::invoke<void*>(bindings.entity_list, 4, handle);
         if (!weapon || !(mask & 8))
             return;
-        bool unavailable = !network::full_double_tap_shift_available(state, 0);
+        bool unavailable = state.available < state.limit;
         if (!unavailable) {
             std::uint16_t definition;
             std::memcpy(&definition, static_cast<std::byte*>(weapon) + bindings.weapon_definition,

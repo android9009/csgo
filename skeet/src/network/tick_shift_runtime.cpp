@@ -1,8 +1,5 @@
 #include "skeet/network/tick_shift_runtime.hpp"
 #include "skeet/network/tick_shift_controls.hpp"
-#include "skeet/network/double_tap_budget.hpp"
-#include "skeet/network/double_tap_readiness.hpp"
-#include "skeet/network/defensive_scan_trigger.hpp"
 #include "skeet/network/tick_shift_observers.hpp"
 #include "skeet/client/entity_command_owner.hpp"
 #include "skeet/client/prediction_history_owner.hpp"
@@ -67,13 +64,6 @@ bool shot_window(const TickShiftState& state, const TickShiftRuntimeBindings& bi
     const auto now = time_ticks(*bindings.current_time, *bindings.tick_interval);
     return add(now, 2) <= state.shot_tick && sub(state.shot_tick, now) < 16;
 }
-// DT-specific early flushing is disabled while charging. Real commands in
-// that interval should follow the ordinary fake-lag path instead.
-bool double_tap_ready(const TickShiftState& state,
-                      const TickShiftRuntimeSettings& settings) noexcept {
-    return tick_shift_double_tap_setting(settings) == 1 &&
-           state.limit > 0 && state.available >= state.limit;
-}
 void flush(TickShiftRuntimeState& runtime, const client::Command& command,
            std::uint32_t& flags) noexcept {
     runtime.network.flags &= ~0x12U;
@@ -90,6 +80,8 @@ void select_mode(TickShiftState& state, void* player, const TickShiftRuntimeSett
     const auto budget = network_command_budget(rules != nullptr, rule0, rule1, rule_mode,
                                                settings.configured_budget_43469274);
     state.mode = 0;
+    // Retain the independent defensive-peek state; the native DT budget and
+    // readiness below intentionally use the original Skeet calculations.
     state.flags &= ~tick_shift_defensive_flag;
     state.budget = budget;
     state.minimum = sub(budget, 1);
@@ -114,19 +106,14 @@ void select_mode(TickShiftState& state, void* player, const TickShiftRuntimeSett
         state.mode = 2;
     else
         return;
-    if (state.mode == 1) {
-        const auto allocation = allocate_double_tap_budget(state.budget, tick_shift_fake_lag_setting(settings));
-        state.minimum = allocation.fake_lag;
-        state.limit = allocation.charge;
-    } else {
-        state.minimum = (std::max)(1, tick_shift_fake_lag_setting(settings));
-        state.limit = std::clamp(sub(sub(state.budget, tick_shift_fake_lag_setting(settings)), 1), 1, 15);
-    }
+    state.minimum = (std::max)(1, tick_shift_fake_lag_setting(settings));
+    state.limit = std::clamp(sub(sub(state.budget, tick_shift_fake_lag_setting(settings)), 1), 1, 15);
     if (state.mode == 2)
         state.flags &= ~1U;
+    // These flags are consumed by the separate defensive-peek/rage code, not
+    // by the restored native double-tap state machine.
     if (state.mode == 1 && tick_shift_double_tap_setting(settings) == 1)
         state.flags |= tick_shift_defensive_flag;
-    // Лаг-пик включается только когда rage видит реальный размен.
     if (rage::rage_peek())
         state.flags |= tick_shift_peek_flag;
     else
@@ -267,7 +254,8 @@ void process_tick_shift_runtime(TickShiftRuntimeState& runtime, client::CommandF
         const float magnitude =
             (move.forward_move * move.forward_move + move.side_move * move.side_move) +
             move.up_move * move.up_move;
-        if (state.mode == 1 && double_tap_ready(state, settings) &&
+        if (state.mode == 1 && state.available >= state.limit &&
+            tick_shift_double_tap_setting(settings) == 1 &&
             (classified_weapon(bindings, weapon) || frame.weapon_kind_124 == 9 ||
              frame.weapon_kind_124 == 0) &&
             frame.weapon_id_d8 != 64 && !previous_low_health && health_steps < 6 &&
@@ -292,7 +280,7 @@ void process_tick_shift_runtime(TickShiftRuntimeState& runtime, client::CommandF
                     (fire.secondary_ready && (command.movement.buttons & 0x800U) &&
                      (frame.weapon_id_d8 == 64 || frame.weapon_kind_124 == 0))) {
                     if (!(frame.flags & 0x100000U) && frame.weapon_id_d8 != 31 &&
-                        full_double_tap_shift_available(state, *bindings.choked_commands)) {
+                        state.available >= state.limit) {
                         state.shot_command =
                             sub(add(frame.command_number_ac,
                                     available_commands(state, *bindings.choked_commands)),
@@ -309,15 +297,12 @@ void process_tick_shift_runtime(TickShiftRuntimeState& runtime, client::CommandF
                             flags = (flags & ~0x200U) | 0x400U;
                         }
                     }
-                    // An ordinary shot during a partial recharge must not
-                    // restart the post-shift cooldown on every attack.
-                    if (full_double_tap_shift_available(state, *bindings.choked_commands))
-                        state.timer_124 = 3.0f * *bindings.tick_interval;
+                    state.timer_124 = 0.5f;
                 }
             }
-            // Only apply this DT-specific flush after the charge is complete.
-            if (double_tap_ready(state, settings) && frame.weapon_id_d8 != 64 &&
-                (state.flags & 8U) && (flags & 0x20000U) && shot_window(state, bindings)) {
+            if (state.available >= state.limit && tick_shift_double_tap_setting(settings) == 1 &&
+                frame.weapon_id_d8 != 64 && (state.flags & 8U) && (flags & 0x20000U) &&
+                shot_window(state, bindings)) {
                 state.flags &= ~1U;
                 force_send(flags);
             }
@@ -332,16 +317,6 @@ void process_tick_shift_runtime(TickShiftRuntimeState& runtime, client::CommandF
             if (!(frame.flags & 0x20000000U) &&
                 runtime.last_flush_command_134 < *bindings.command_ack)
                 flush(runtime, command, flags);
-        }
-        // A successful Rage scan can arm the existing generated-command shift
-        // even without a shot. Leave ordinary/automatic shots on their native
-        // path, and require a full charge and usable acknowledged history.
-        if (defensive_scan_trigger(state, pending, *bindings.choked_commands,
-                                   command.movement.buttons, frame.flags,
-                                   frame.weapon_id_d8, frame.weapon_kind_124)) {
-            state.flags |= 8U;
-            send_packet = 1;
-            force_send(flags);
         }
         if (frame.flags & 0x20000000U)
             state.flags = (state.flags & ~0x13U) | 8U;

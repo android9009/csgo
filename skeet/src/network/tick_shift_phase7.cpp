@@ -374,13 +374,7 @@ void process_tick_shift_phase7(TickShiftRuntimeState& runtime, TickShiftPhaseSta
     }
     bindings.attack_mask = UINT32_MAX;
     notify_tick_shift_generated_observers(bindings.generated_observers, player, number, count);
-    if (state.mode == 1) {
-        // DT-выстрел тратил всю зарядку: остаток неполного сдвига нельзя
-        // переносить, иначе следующий двойной выстрел готов почти сразу.
-        state.available = 0;
-    } else {
-        state.available = state.mode ? (std::max)(subtract(state.available, count), 0) : 0;
-    }
+    state.available = state.mode ? (std::max)(subtract(state.available, count), 0) : 0;
     if (auto* const history = live.prediction_history_owner)
         history->state.prediction_stamp = *live.history_stamp_4346a334;
     bindings.next_generated_command = add(number, 1);

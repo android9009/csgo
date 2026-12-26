@@ -1,6 +1,6 @@
 from pathlib import Path
 r = Path(__file__).resolve().parents[2]
-read = lambda p: (r/p).read_text()
+read = lambda p: (r / p).read_text()
 scan = read('src/rage/scanning.cpp')
 rage = read('src/rage/command_owner.cpp')
 runtime = read('src/network/tick_shift_runtime.cpp')
@@ -10,10 +10,10 @@ assert scan.index('trace_ballistic_bullet(') < scan.index('publish_rage_peek(tru
 assert 'bullet.trace.end == projected.position' in scan
 assert rage.index('publish_rage_peek(false)') < rage.index('prepare_rage_command(')
 assert 'publish_rage_peek(peek_candidate)' not in rage
-arm = runtime.index('// A successful Rage scan can arm')
-block = runtime[arm:runtime.index('if (frame.flags & 0x20000000U)', arm)]
-for gate in ('defensive_scan_trigger(', 'state.flags |= 8U', 'send_packet = 1'):
-    assert gate in block, gate
-assert '(state.flags & 9U) != 9U' in phase7
+# Defensive-peek bookkeeping is independent; it must not reintroduce the
+# experimental scan-driven DT trigger or alter the native charge accounting.
+assert 'defensive_scan_trigger(' not in runtime
+assert 'state.available >= state.limit' in runtime
+assert 'state.available = state.mode ? (std::max)(subtract(state.available, count), 0) : 0;' in phase7
 assert master.index('frame_phase(4,') < master.index('frame_phase(5,') < master.index('frame_phase(7,')
-print('Existing scan trace signals defensive shift before admission; phase 7 consumes it')
+print('Defensive-peek bookkeeping remains separate from the original DT state machine')

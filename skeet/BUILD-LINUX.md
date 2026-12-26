@@ -44,10 +44,20 @@ the menu run after the loader lock is released, exactly as upstream.
 bash build-linux.sh          # run from this directory
 ```
 
-The build is a full rebuild, matching the older Skeet branch: the script
-removes `build/`, compiles every translation unit in
-`cmake/client-sources.cmake`, rebuilds LuaJIT and links the DLL. `JOBS=N`
-controls parallel compilation (the default is the number of CPUs).
+The build is **incremental**: `build/obj/`, the LuaJIT archive and the DLL
+survive between runs. Only translation units whose source or recorded header
+dependencies (`-MMD` depfiles) are stale are recompiled, and an unchanged DLL
+is not relinked:
+
+```sh
+bash build-linux.sh          # e.g. "1 of 906 translation units need compiling"
+```
+
+Objects from the older full-build driver are adopted without recompiling them:
+the script generates their missing depfiles with the preprocessor (`-E`).
+Compiler/flag changes invalidate the cache; editing only the build driver does
+not. `CLEAN=1 bash build-linux.sh` explicitly wipes objects and LuaJIT for a
+full rebuild. `JOBS=N` controls parallel work (the default is the CPU count).
 
 Everything heavy lands outside git:
 

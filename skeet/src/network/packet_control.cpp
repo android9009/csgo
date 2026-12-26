@@ -1,5 +1,3 @@
-#include "skeet/network/double_tap_budget.hpp"
-#include "skeet/network/double_tap_readiness.hpp"
 #include "skeet/network/packet_control.hpp"
 #include <algorithm>
 #include <bit>
@@ -270,14 +268,8 @@ void select_tick_shift_mode(TickShiftState& state, std::int32_t budget,
         state.mode = 2;
     else
         return;
-    if (state.mode == 1) {
-        const auto allocation = allocate_double_tap_budget(budget, state.fake_lag_limit);
-        state.minimum = allocation.fake_lag;
-        state.limit = allocation.charge;
-    } else {
-        state.minimum = std::max(1, state.fake_lag_limit);
-        state.limit = std::clamp(sub(sub(budget, state.fake_lag_limit), 1), 1, 15);
-    }
+    state.minimum = std::max(1, state.fake_lag_limit);
+    state.limit = std::clamp(sub(sub(budget, state.fake_lag_limit), 1), 1, 15);
     if (state.mode == 2)
         state.flags &= ~1U;
 }
@@ -285,28 +277,12 @@ std::int32_t cap_fake_lag_commands(const FakeLagState& state, std::int32_t limit
     return std::min(state.configured_cap, limit);
 }
 std::int32_t cap_tick_shift_commands(const TickShiftState& state, std::int32_t limit) noexcept {
-    // Defensive + полный заряд + идёт размен: отдаём чок лаг-пику — враг видит
-    // нас пачками тиков, а мы в любой момент стреляем сдвигом. Но не больше,
-    // чем остаётся после резерва под сам сдвиг (budget - limit - 1), иначе на
-    // выстрел не хватит бюджета команд.
-    if (state.mode == 1 && (state.flags & tick_shift_defensive_flag) != 0 &&
-        (state.flags & tick_shift_peek_flag) != 0 && state.available >= state.limit) {
-        const auto reserve = std::max(1, sub(sub(state.budget, state.limit), 1));
-        return std::max(1, std::min(limit, reserve));
-    }
-    // During DT recharge, real packet cycles use the normal fake-lag limit.
-    // Phase 1 inserts charge commands only at unchoked packet boundaries.
-    if (state.mode == 1 && state.available < state.limit)
-        return limit;
-    // A fully charged exploit retains its command reservation.
     return state.mode != 0 || state.available > 0 ? std::min(state.minimum, limit) : limit;
 }
 void update_tick_shift_command(TickShiftState& state, TickShiftFrame& frame, TickShiftCommand& command,
                             const TickShiftTiming& timing, std::uint32_t& flags) noexcept {
     frame.choke_end = add(add(timing.choked, state.available), 1);
-    frame.tick_shift_mode = state.mode == 1
-        ? (full_double_tap_shift_available(state, timing.choked) ? 1 : 0)
-        : (state.available < state.limit ? 0 : state.mode);
+    frame.tick_shift_mode = state.available < state.limit ? 0 : state.mode;
     frame.next_tick = frame.tick_base;
     frame.saved_tick_base = frame.tick_base;
     frame.flags = (frame.flags & ~0x40000000U) | ((state.flags << 25) & 0x40000000U);

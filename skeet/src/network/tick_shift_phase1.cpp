@@ -1,7 +1,5 @@
 #include "skeet/network/tick_shift_phase1.hpp"
 #include "skeet/network/tick_shift_controls.hpp"
-#include "skeet/network/double_tap_budget.hpp"
-#include "skeet/network/recharge_attack_window.hpp"
 #include "skeet/engine/interface_call.hpp"
 #include "skeet/misc/grenade_owner.hpp"
 #include "skeet/rage/peek_state.hpp"
@@ -42,6 +40,8 @@ void select_mode(TickShiftState& state, void* player, const TickShiftRuntimeSett
     state.budget = network_command_budget(rules != nullptr, rule0, rule1, rule_mode,
                                           settings.configured_budget_43469274);
     state.mode = 0;
+    // Retain the independent defensive-peek state; the native DT budget and
+    // readiness below intentionally use the original Skeet calculations.
     state.flags &= ~tick_shift_defensive_flag;
     state.minimum = sub(state.budget, 1);
     if (!engine::invoke<bool>(bindings.engine_client, 26) || !bindings.checksum || state.budget < 7)
@@ -65,21 +65,14 @@ void select_mode(TickShiftState& state, void* player, const TickShiftRuntimeSett
         state.mode = 2;
     else
         return;
-    if (state.mode == 1) {
-        const auto allocation = allocate_double_tap_budget(state.budget, tick_shift_fake_lag_setting(settings));
-        state.minimum = allocation.fake_lag;
-        state.limit = allocation.charge;
-    } else {
-        state.minimum = (std::max)(1, tick_shift_fake_lag_setting(settings));
-        state.limit = std::clamp(sub(sub(state.budget, tick_shift_fake_lag_setting(settings)), 1), 1, 15);
-    }
+    state.minimum = (std::max)(1, tick_shift_fake_lag_setting(settings));
+    state.limit = std::clamp(sub(sub(state.budget, tick_shift_fake_lag_setting(settings)), 1), 1, 15);
     if (state.mode == 2)
         state.flags &= ~1U;
-    // Defensive-даблтап держит лаг-пик (см. cap_tick_shift_commands).
-    // Offensive — только сдвиг тикбейза, без лишнего фейклага.
+    // These flags are consumed by the separate defensive-peek/rage code, not
+    // by the restored native double-tap state machine.
     if (state.mode == 1 && tick_shift_double_tap_setting(settings) == 1)
         state.flags |= tick_shift_defensive_flag;
-    // Лаг-пик включается только когда rage видит реальный размен.
     if (rage::rage_peek())
         state.flags |= tick_shift_peek_flag;
     else
@@ -116,9 +109,6 @@ void process_tick_shift_phase1(TickShiftRuntimeState& runtime, TickShiftPhaseSta
                             const TickShiftRuntimeBindings& native,
                             const TickShiftPhase1Bindings& bindings, std::uint32_t& command_flags) {
     auto& state = runtime.network;
-    // Пауза перезарядки должна тикать по тикам команды, а не только по кадрам
-    // HUD: иначе при выключенных индикаторах она не спадает вовсе.
-    state.timer_124 = (std::max)(0.0f, state.timer_124 - *native.tick_interval);
     if (*native.choked_commands == 0)
         state.flags = (state.flags & ~0x54U) | ((state.flags & 2U) << 1) | 3U;
     command_flags &= ~0x800U;
@@ -161,6 +151,10 @@ void process_tick_shift_phase1(TickShiftRuntimeState& runtime, TickShiftPhaseSta
     }
     if (tick_shift_phase1_record_pending(bindings, *native.tick_interval))
         return;
+    // The working 433AC04B..433AC067 path retains the hotkey query, then
+    // continues at 433AC16D without the command-flag or target veto.
+    if (bindings.rage.enabled.value)
+        (void)hotkey_active(bindings.rage.activation.value.binding, tick_shift_control_keys(settings));
     if (state.timer_124 > 0.0f)
         return;
     const auto acknowledged = *native.command_ack;
@@ -185,10 +179,6 @@ void process_tick_shift_phase1(TickShiftRuntimeState& runtime, TickShiftPhaseSta
         return;
     // Working 433AC224 -> 434230A7 preserves weapon changes as real commands.
     if (command.weapon_select != 0)
-        return;
-    // Заряд добавляется по чередованию пакетных циклов, без проверки
-    // интервала/готовности оружия к выстрелу.
-    if (recharge_attack_window(state.mode == 1, phases.recharge_charge_next))
         return;
     command.tick = 0x7F7FFFFF;
     state.available = add(state.available, 1);
