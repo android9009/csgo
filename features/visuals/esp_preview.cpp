@@ -126,7 +126,7 @@ bool c_esp_preview::resolve_functions()
 	if (!create_found.pointer)
 		return false;
 
-	const auto create_addr = reinterpret_cast<std::uintptr_t>(create_found.pointer);
+	const auto create_addr = create_found.pointer;
 	fn_create_model = reinterpret_cast<void*>(create_addr);
 	dbg_create_rva = create_addr - client_base;
 
@@ -141,13 +141,13 @@ bool c_esp_preview::resolve_functions()
 	auto setup_addr = std::uintptr_t{};
 	const auto setup_found = memory::get_pattern(HACKS->modules.client, CXOR("55 8B EC 83 EC 14 83 3D ? ? ? ? ? 53"));
 	if (setup_found.pointer)
-		setup_addr = reinterpret_cast<std::uintptr_t>(setup_found.pointer);
+		setup_addr = setup_found.pointer;
 	else
 	{
 		const auto call_found = memory::get_pattern(HACKS->modules.client, CXOR("E8 ? ? ? ? 85 FF 74 22"));
 		if (call_found.pointer)
 		{
-			const auto call_addr = reinterpret_cast<std::uintptr_t>(call_found.pointer);
+			const auto call_addr = call_found.pointer;
 			const auto rel = *reinterpret_cast<int*>(call_addr + 1);
 			setup_addr = call_addr + 5 + static_cast<std::uintptr_t>(rel);
 		}
@@ -167,7 +167,7 @@ bool c_esp_preview::resolve_functions()
 	return true;
 }
 
-
+void c_esp_preview::paint()
 {
 	paint_target = target;
 	target = -1; // consumed; the menu re-sets it every frame
