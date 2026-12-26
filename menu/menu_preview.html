@@ -2639,8 +2639,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     placeBar('ammo');
     const ammoBottom = barVisible('ammo') && barAnchorOf('ammo') === 'bottom';
     const wy = b.y + b.h + 5 + (ammoBottom ? 12 : 4);
-    pos('weapon', W / 2 + 21, wy);
-    pos('icon', W / 2 - (42 + ((pv.els.weapon && pv.els.weapon.offsetWidth) || 30)) / 2, wy - 2);
+    pos('weapon', W / 2, wy);
+    pos('icon', W / 2 - 18, wy + 12);
     const sideOff = (side) => {
       let sm = 0, n = 0;
       for (const k of ['health', 'ammo']) {
@@ -3002,7 +3002,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
           pv.dragPoint = { x: pt.x - grabDX, y: pt.y - grabDY };
         } else {
           pv.drag[key] = { x: d0.x + (pt.x - start.x), y: d0.y + (pt.y - start.y) };
-          if ((key === 'name' || key === 'weapon') && Math.abs(pv.drag[key].x) < 10) pv.drag[key].x = 0;
+          if ((key === 'name' || key === 'weapon' || key === 'icon') && Math.abs(pv.drag[key].x) < 10) pv.drag[key].x = 0;
         }
         layoutEsp(pv);
       };
