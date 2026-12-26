@@ -1364,6 +1364,19 @@
     border-radius: 8px;
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 6%), 0 12px 26px rgb(0 0 0 / 38%);
   }
+
+  /* Hotkeys/Spectators are floating pill stacks in the native widget:
+     the container must not paint a solid rectangle behind the rows
+     (the old .widget-panel background showed as a colored block in
+     the empty space under/right of the pills). */
+  .hotkeys-widget, .spectators-widget {
+    height: auto;
+    padding-bottom: 0;
+    overflow: visible;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
   .widget-header { letter-spacing: .04em; }
 </style>
 </head>
