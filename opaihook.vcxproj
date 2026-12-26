@@ -506,6 +506,7 @@
     <ClInclude Include="features\visuals\post_processing.hpp" />
     <ClInclude Include="features\rage\predfix.hpp" />
     <ClInclude Include="features\rage\ragebot.hpp" />
+    <ClInclude Include="features\rage\skeet_hitscan.hpp" />
     <ClInclude Include="features\misc\remove_projectiles.hpp" />
     <ClInclude Include="utils\render.hpp" />
     <ClInclude Include="features\rage\resolver.hpp" />

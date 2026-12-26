@@ -121,6 +121,9 @@ struct rage_point_t
 	int hitbox = 0;
 	int damage = -1;
 	int safety = 0;
+	// ported from skeet safe-point generation (rage_safe_points.cpp):
+	// point stays inside the hitbox under left/right/zero poses.
+	bool skeet_safe = false;
 	rage_aim_matrix_t aim_matrix = rage_matrix_resolved;
 
 	float accuracy = 0.f;
@@ -138,6 +141,7 @@ struct rage_point_t
 		hitbox = 0;
 		damage = 0;
 		safety = 0;
+		skeet_safe = false;
 		aim_matrix = rage_matrix_resolved;
 
 		accuracy = 0.f;

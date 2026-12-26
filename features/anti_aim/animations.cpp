@@ -1,4 +1,5 @@
 #include "globals.hpp"
+#include <cmath>
 #include "server_bones.hpp"
 #include "animations.hpp"
 #include "lagcomp.hpp"
@@ -100,6 +101,23 @@ void fix_velocity(anim_record_t* record, anim_record_t* previous, c_cs_player* p
 			record->fakewalking = true;
 			record->velocity.reset();
 		}
+	}
+
+	// skeet lagcomp/velocity_validation.cpp: a NaN or overspeed velocity
+	// component must never reach the animstate. Clamp every component to
+	// sv_maxvelocity (0 = unset in the encoded convar, fall back to 3000).
+	{
+		auto max_velocity = HACKS->convars.sv_maxvelocity ? HACKS->convars.sv_maxvelocity->get_float() : 0.f;
+		if (!(max_velocity > 0.f) || !std::isfinite(max_velocity))
+			max_velocity = 3000.f;
+
+		const auto clamp_component = [max_velocity](float value) {
+			return std::isfinite(value) ? std::clamp(value, -max_velocity, max_velocity) : 0.f;
+		};
+
+		record->velocity.x = clamp_component(record->velocity.x);
+		record->velocity.y = clamp_component(record->velocity.y);
+		record->velocity.z = clamp_component(record->velocity.z);
 	}
 }
 

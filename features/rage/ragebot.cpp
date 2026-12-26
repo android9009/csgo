@@ -12,6 +12,7 @@
 #include "penetration.hpp"
 #include "resolver.hpp"
 #include "ragebot.hpp"
+#include "skeet_hitscan.hpp"
 
 namespace
 {
@@ -701,6 +702,83 @@ multipoints_t c_ragebot::get_points(c_cs_player* player, int hitbox, matrix3x4_t
 
 		for (auto& p : points)
 			math::vector_transform(p.first, matrix[bbox->bone], p.first);
+
+		// skeet rage_points.cpp capsule_points: eye-relative support points
+		// on the world capsule (upper/side/-side), plus the leg axis point
+		// and stomach side points. Airflow's local-space multipoints above
+		// are kept; these are appended and scaled by the skeet dynamic
+		// spread-cone rule (rage_point_scaling.cpp).
+		if (allow_multipoint && !points.empty() && local_anims)
+		{
+			vec3_t cap_first{}, cap_second{};
+			math::vector_transform(bbox->min, matrix[bbox->bone], cap_first);
+			math::vector_transform(bbox->max, matrix[bbox->bone], cap_second);
+
+			const skeet_port::capsule_t capsule{ cap_first, cap_second, bbox->radius };
+			const auto center_world = skeet_port::capsule_midpoint(capsule);
+			const auto eye_pos = local_anims->eye_pos;
+			const auto to_center = center_world - eye_pos;
+
+			if (to_center.length() > 0.001f)
+			{
+				const auto basis = skeet_port::basis_from_axis(skeet_port::normalize_skeet(to_center, to_center.length()));
+				std::vector<vec3_t> extra;
+
+				if (bbox->group == HITGROUP_LEFTLEG || bbox->group == HITGROUP_RIGHTLEG)
+				{
+					const auto axis_delta = cap_second - cap_first;
+					const auto axis = skeet_port::normalize_skeet(axis_delta, axis_delta.length());
+					extra.emplace_back(cap_second + axis * bbox->radius);
+				}
+				else if (bbox->group == HITGROUP_STOMACH)
+				{
+					extra.emplace_back(skeet_port::support_point(capsule, basis.side, true));
+					extra.emplace_back(skeet_port::support_point(capsule, basis.side * -1.f, true));
+				}
+				else
+				{
+					vec3_t chest_first{}, chest_second{};
+					auto* chest_box = set->hitbox(HITBOX_CHEST);
+					bool has_chest = false;
+					if (chest_box && chest_box->radius > 0.f)
+					{
+						math::vector_transform(chest_box->min, matrix[chest_box->bone], chest_first);
+						math::vector_transform(chest_box->max, matrix[chest_box->bone], chest_second);
+						has_chest = true;
+					}
+
+					const vec3_t directions[3]{ basis.upper, basis.side, basis.side * -1.f };
+					for (auto direction : directions)
+					{
+						auto support = skeet_port::support_point(capsule, direction);
+
+						// skeet: a head multipoint obstructed by the chest is
+						// rotated halfway toward the upper support direction.
+						if (bbox->group == HITGROUP_HEAD && has_chest
+							&& math::segment_to_segment(eye_pos, support, chest_first, chest_second) < chest_box->radius)
+						{
+							const auto sum = direction + basis.upper;
+							direction = skeet_port::normalize_skeet(sum, sum.length());
+							support = skeet_port::support_point(capsule, direction);
+						}
+
+						extra.emplace_back(support);
+					}
+				}
+
+				auto predicted_info = ENGINE_PREDICTION->get_networked_vars(HACKS->cmd->command_number);
+				const auto spread_total = predicted_info ? predicted_info->spread + predicted_info->inaccuracy : 0.f;
+				const auto accuracy = rage_config.hitchance > 0 ? std::clamp(rage_config.hitchance * 0.01f, 0.05f, 1.f) : 1.f;
+				const auto max_scale = hitbox == HITBOX_HEAD
+					? (rage_config.head_point != -1 ? rage_config.head_point * 0.01f : dynamic_scale)
+					: (rage_config.body_point != -1 ? rage_config.body_point * 0.01f : dynamic_scale);
+
+				skeet_port::scale_points_dynamic(extra, center_world, eye_pos, spread_total, accuracy, std::clamp(max_scale, 0.05f, 1.f));
+
+				for (auto& pos : extra)
+					points.emplace_back(pos, false);
+			}
+		}
 	}
 
 	return points;
@@ -863,6 +941,64 @@ void c_ragebot::prepare_players_for_scan()
 	});
 }
 
+vec3_t adjust_primary_aim_point(c_cs_player* player, int hitbox, matrix3x4_t* matrix, const vec3_t& eye_pos, const vec3_t& center)
+{
+	// skeet append_rage_regular_hitbox_points: the primary point is moved
+	// when the chest would obstruct the lowered head center, and the
+	// stomach primary sits halfway toward the pelvis midpoint.
+	auto* model = player->get_model();
+	if (!model)
+		return center;
+
+	auto* studio_model = HACKS->model_info->get_studio_model(model);
+	if (!studio_model)
+		return center;
+
+	auto* hitbox_set = studio_model->hitbox_set(player->hitbox_set());
+	if (!hitbox_set)
+		return center;
+
+	if (hitbox == HITBOX_HEAD)
+	{
+		auto* box = hitbox_set->hitbox(hitbox);
+		auto* chest_box = hitbox_set->hitbox(HITBOX_CHEST);
+		if (!box || !chest_box || box->radius <= 0.f || chest_box->radius <= 0.f)
+			return center;
+
+		auto lowered = center;
+		lowered.z -= 1.f;
+
+		vec3_t chest_first{}, chest_second{};
+		math::vector_transform(chest_box->min, matrix[chest_box->bone], chest_first);
+		math::vector_transform(chest_box->max, matrix[chest_box->bone], chest_second);
+
+		if (math::segment_to_segment(eye_pos, lowered, chest_first, chest_second) >= chest_box->radius)
+			return center;
+
+		skeet_port::capsule_t cap{};
+		math::vector_transform(box->min, matrix[box->bone], cap.first);
+		math::vector_transform(box->max, matrix[box->bone], cap.second);
+		cap.radius = box->radius;
+
+		return skeet_port::interpolate(center, skeet_port::support_point(cap, vec3_t{ 0.f, 0.f, 1.f }, true), 0.6f);
+	}
+
+	if (hitbox == HITBOX_STOMACH)
+	{
+		auto* pelvis_box = hitbox_set->hitbox(HITBOX_PELVIS);
+		if (!pelvis_box)
+			return center;
+
+		vec3_t pelvis_first{}, pelvis_second{};
+		math::vector_transform(pelvis_box->min, matrix[pelvis_box->bone], pelvis_first);
+		math::vector_transform(pelvis_box->max, matrix[pelvis_box->bone], pelvis_second);
+
+		return skeet_port::interpolate(center, (pelvis_first + pelvis_second) * 0.5f, 0.5f);
+	}
+
+	return center;
+}
+
 std::vector<rage_point_t> get_hitbox_points(int damage, std::vector<int>& hitboxes, vec3_t& eye_pos, vec3_t& predicted_eye_pos, rage_player_t* rage, anim_record_t* record, rage_aim_matrix_t matrix_type, bool predicted = false)
 {
 	if (hitboxes.empty())
@@ -880,6 +1016,7 @@ std::vector<rage_point_t> get_hitbox_points(int damage, std::vector<int>& hitbox
 	for (auto& hitbox : hitboxes)
 	{
 		auto aim_point = rage->player->get_hitbox_position(hitbox, matrix_to_aim);
+		aim_point = adjust_primary_aim_point(rage->player, hitbox, matrix_to_aim, start_eye_pos, aim_point);
 		auto bullet = penetration::simulate(HACKS->local, rage->player, start_eye_pos, aim_point);
 
 		if (bullet.damage < damage
@@ -1021,7 +1158,12 @@ void pre_cache_centers(int damage, std::vector<int>& hitboxes, vec3_t& predicted
 
 		// A shift is a selection penalty, not proof that the server cannot rewind
 		// to this record. The actual time/LC checks still have to accept it.
+		// skeet record_validity: non-finite sim/origin/velocity/duck values
+		// are never shootable, regardless of the tick window check below.
 		if (record.filled && !record.dormant
+			&& std::isfinite(record.sim_time) && std::isfinite(record.duck_amt)
+			&& std::isfinite(record.origin.x) && std::isfinite(record.origin.y) && std::isfinite(record.origin.z)
+			&& std::isfinite(record.velocity.x) && std::isfinite(record.velocity.y) && std::isfinite(record.velocity.z)
 			&& LAGCOMP->is_tick_valid(record.break_lc, record.sim_time))
 		{
 			history_to_valid[history_index] = static_cast<int>(valid_records.size());
@@ -1228,6 +1370,54 @@ bool hitchance(vec3_t eye_pos, rage_player_t& rage, const rage_point_t& point, a
 	const auto revolver_secondary = weapon_index == WEAPON_REVOLVER && HACKS->cmd->buttons.has(IN_ATTACK2);
 	const auto required_hits = std::max(1, static_cast<int>(std::ceil(std::clamp(chance, 0.f, 1.f) * MAX_SEEDS)));
 
+	// skeet rage_hitchance.cpp: classify each seed by the nearest capsule
+	// on its ray. A seed counts when the nearest hitgroup matches the aimed
+	// hitgroup, or its hitgroup multiplier alone clears the minimum-damage
+	// multiplier for this point. Airflow keeps its 256 seeds (skeet uses 32).
+	std::vector<skeet_port::capsule_t> hitchance_capsules{};
+	std::vector<int> hitchance_capsule_hitgroups{};
+	auto intended_hitgroup = HITGROUP_GENERIC;
+	auto minimum_multiplier = 0.f;
+	const auto use_skeet_hitchance = [&]() {
+		auto* model = rage.player->get_model();
+		if (!model)
+			return false;
+
+		auto* studio_model = HACKS->model_info->get_studio_model(model);
+		if (!studio_model)
+			return false;
+
+		auto* hitbox_set = studio_model->hitbox_set(rage.player->hitbox_set());
+		if (!hitbox_set)
+			return false;
+
+		auto* intended_box = hitbox_set->hitbox(point.hitbox);
+		if (!intended_box || intended_box->radius <= 0.f)
+			return false;
+
+		intended_hitgroup = intended_box->group;
+
+		for (int i = 0; i < hitbox_set->num_hitboxes; ++i)
+		{
+			auto* box = hitbox_set->hitbox(i);
+			if (!box || box->radius <= 0.f)
+				continue;
+
+			skeet_port::capsule_t cap{};
+			math::vector_transform(box->min, current_bones[box->bone], cap.first);
+			math::vector_transform(box->max, current_bones[box->bone], cap.second);
+			cap.radius = box->radius;
+
+			hitchance_capsules.emplace_back(cap);
+			hitchance_capsule_hitgroups.emplace_back(box->group);
+		}
+
+		minimum_multiplier = skeet_port::minimum_multiplier(RAGEBOT->get_min_damage(rage.player),
+			rage.player->health(), point.damage, intended_hitgroup, HACKS->weapon->is_taser());
+
+		return !hitchance_capsules.empty();
+	}();
+
 	auto current = 0;
 	auto passed = false;
 	for (auto i = 0; i < MAX_SEEDS; i++)
@@ -1260,7 +1450,33 @@ bool hitchance(vec3_t eye_pos, rage_player_t& rage, const rage_point_t& point, a
 		const auto direction = (forward + right * spread_x + up * spread_y).normalized();
 		const auto end = start + direction * HACKS->weapon_info->range;
 
-		if (can_hit_hitbox(start, end, &rage, point.hitbox, current_bones, record))
+		auto seed_hit = false;
+		if (use_skeet_hitchance)
+		{
+			auto nearest_t = 1.f;
+			auto nearest_group = HITGROUP_GENERIC;
+			auto nearest_found = false;
+
+			for (size_t c = 0; c < hitchance_capsules.size(); ++c)
+			{
+				float fraction = 0.f;
+				const auto dist = skeet_port::closest_ray_capsule(start, end, hitchance_capsules[c], fraction);
+				if (dist < hitchance_capsules[c].radius && fraction < nearest_t)
+				{
+					nearest_t = fraction;
+					nearest_group = hitchance_capsule_hitgroups[c];
+					nearest_found = true;
+				}
+			}
+
+			if (nearest_found)
+				seed_hit = nearest_group == intended_hitgroup
+					|| skeet_port::hitgroup_multiplier(nearest_group) >= minimum_multiplier;
+		}
+		else
+			seed_hit = can_hit_hitbox(start, end, &rage, point.hitbox, current_bones, record);
+
+		if (seed_hit)
 			++current;
 
 		const auto sampled = i + 1;
@@ -1338,6 +1554,144 @@ void collect_damage_from_multipoints(int damage, vec3_t& predicted_eye_pos, rage
 #endif
 		append_unique_multipoint(rage, point);
 	}
+
+#ifndef LEGACY
+	// skeet rage_safe_points.cpp + rage_head_points.cpp: points that stay
+	// inside the hitbox under every alternative pose (left/right/zero).
+	// Bounded support extremes across the three hypothesis capsules give
+	// the average (safe center) and scaled bound points; for the head, if
+	// a bound is obstructed by the chest under any hypothesis, extreme
+	// support points are searched over 15 angles (6 deg steps) on both
+	// lateral axes. Gated on the existing Safe points weapon setting.
+	if (RAGEBOT->rage_config.safe_point != aim_off && record)
+	{
+		auto* model = rage->player->get_model();
+		auto* hdr = model ? HACKS->model_info->get_studio_model(model) : nullptr;
+		auto* hitbox_set = hdr ? hdr->hitbox_set(rage->player->hitbox_set()) : nullptr;
+		auto* bbox = hitbox_set ? hitbox_set->hitbox(points.hitbox) : nullptr;
+
+		if (bbox && bbox->radius > 0.f)
+		{
+			auto make_capsule = [&](matrix3x4_t* m) {
+				skeet_port::capsule_t cap{};
+				math::vector_transform(bbox->min, m[bbox->bone], cap.first);
+				math::vector_transform(bbox->max, m[bbox->bone], cap.second);
+				cap.radius = bbox->radius;
+				return cap;
+			};
+
+			const std::array<skeet_port::capsule_t, 3> hypotheses{
+				make_capsule(record->matrix_left.matrix),
+				make_capsule(record->matrix_right.matrix),
+				make_capsule(record->matrix_zero.matrix),
+			};
+			const auto primary = make_capsule(matrix_to_aim);
+			const auto center = skeet_port::capsule_midpoint(primary);
+
+			vec3_t lower{}, upper{};
+			if (skeet_port::build_safe_bounds(start_eye_pos, center, hypotheses, lower, upper))
+			{
+				std::vector<vec3_t> candidates;
+				const auto average = (lower + upper) * 0.5f;
+				candidates.emplace_back(average);
+
+				const auto allow_multipoint = (RAGEBOT->rage_config.multipoint & get_multipoint_flag(points.hitbox)) != 0;
+				if (allow_multipoint)
+				{
+					std::vector<vec3_t> bound_points{ lower, upper };
+
+					auto predicted_info = ENGINE_PREDICTION->get_networked_vars(HACKS->cmd->command_number);
+					const auto spread_total = predicted_info ? predicted_info->spread + predicted_info->inaccuracy : 0.f;
+					const auto accuracy = RAGEBOT->rage_config.hitchance > 0 ? std::clamp(RAGEBOT->rage_config.hitchance * 0.01f, 0.05f, 1.f) : 1.f;
+					const auto max_scale = points.hitbox == HITBOX_HEAD
+						? (RAGEBOT->rage_config.head_point != -1 ? RAGEBOT->rage_config.head_point * 0.01f : RAGEBOT->get_dynamic_scale(center, bbox->radius))
+						: (RAGEBOT->rage_config.body_point != -1 ? RAGEBOT->rage_config.body_point * 0.01f : RAGEBOT->get_dynamic_scale(center, bbox->radius));
+
+					skeet_port::scale_points_dynamic(bound_points, average, start_eye_pos, spread_total, accuracy, std::clamp(max_scale, 0.05f, 1.f));
+					for (auto& pos : bound_points)
+						candidates.emplace_back(pos);
+				}
+
+				if (points.hitbox == HITBOX_HEAD)
+				{
+					auto* chest_box = hitbox_set->hitbox(HITBOX_CHEST);
+					if (chest_box && chest_box->radius > 0.f)
+					{
+						std::array<skeet_port::capsule_t, 3> chest_caps{};
+						matrix3x4_t* alt_matrices[3]{ record->matrix_left.matrix, record->matrix_right.matrix, record->matrix_zero.matrix };
+						for (auto i = 0; i < 3; ++i)
+						{
+							math::vector_transform(chest_box->min, alt_matrices[i][chest_box->bone], chest_caps[i].first);
+							math::vector_transform(chest_box->max, alt_matrices[i][chest_box->bone], chest_caps[i].second);
+							chest_caps[i].radius = chest_box->radius;
+						}
+
+						auto obstructed = [&](const vec3_t& point) {
+							for (auto& chest : chest_caps)
+								if (math::segment_to_segment(start_eye_pos, point, chest.first, chest.second) < chest.radius)
+									return true;
+							return false;
+						};
+
+						if (obstructed(lower) || obstructed(upper))
+						{
+							const auto rel = center - start_eye_pos;
+							const auto basis = skeet_port::basis_from_axis(skeet_port::normalize_skeet(rel, rel.length()));
+							const vec3_t axes[2]{ basis.side, basis.side * -1.f };
+
+							for (auto step = 0; step < 15; ++step)
+							{
+								const auto angle = static_cast<float>(step) * 0.104719758f;
+								for (auto& lateral : axes)
+								{
+									const auto rotated = lateral * std::sin(angle) + basis.upper * std::cos(angle);
+									const auto direction = skeet_port::normalize_skeet(rotated, rotated.length());
+									const auto candidate = skeet_port::support_point(primary, direction);
+									if (!obstructed(candidate))
+										candidates.emplace_back(candidate);
+								}
+							}
+						}
+					}
+				}
+
+				for (auto& candidate_pos : candidates)
+				{
+					auto bullet = penetration::simulate(HACKS->local, rage->player, start_eye_pos, candidate_pos);
+					if (bullet.damage < damage
+						|| bullet.traced_target == nullptr
+						|| bullet.traced_target != rage->player
+						|| HACKS->weapon->is_taser() && bullet.penetration_count < 4)
+						continue;
+
+					rage_point_t point{};
+					point.center = false;
+					point.hitbox = points.hitbox;
+					point.damage = bullet.damage;
+					point.aim_point = candidate_pos;
+					point.predicted_eye_pos = points.predicted_eye_pos;
+					point.aim_matrix = points.aim_matrix;
+					point.skeet_safe = true;
+
+					auto safety = 0;
+					matrix3x4_t* matrices[]{
+						record->matrix_left.matrix,
+						record->matrix_left.roll_matrix,
+						record->matrix_right.matrix,
+						record->matrix_right.roll_matrix,
+						record->matrix_zero.matrix,
+					};
+					for (int i = 0; i < 5; ++i)
+						if (can_hit_hitbox(start_eye_pos, candidate_pos, rage, points.hitbox, matrices[i], record))
+							++safety;
+					point.safety = safety;
+
+					append_unique_multipoint(rage, point);
+				}
+			}
+		}
+	}
+#endif
 }
 
 void c_ragebot::do_hitscan(rage_player_t* rage)
@@ -1869,7 +2223,7 @@ void c_ragebot::run()
 		}
 	});
 
-	const auto& best_point = best_rage_player.best_point;
+	auto best_point = best_rage_player.best_point;
 	if (best_rage_player.player && best_point.found && best_rage_player.start_scans)
 	{
 		working = true;
@@ -1896,6 +2250,45 @@ void c_ragebot::run()
 		auto ideal_start = ANIMFIX->get_eye_position(aim_angle.x);
 
 		auto best_record = best_rage_player.best_record;
+
+		// skeet rage/scanning_refinement.cpp: multipoint (flag 2) points are
+		// bisected toward the hitbox center over 4 iterations; keep the
+		// outermost tested fraction that preserves the shots-to-kill of the
+		// original point, then step halfway back toward the original.
+		if (!best_point.center && best_record)
+		{
+			best_rage_player.restore.store(best_rage_player.player);
+
+			auto refine_matrix = get_rage_matrix(*best_record, best_point.aim_matrix);
+			LAGCOMP->set_record(best_rage_player.player, best_record, refine_matrix);
+
+			const auto reference = best_rage_player.player->get_hitbox_position(best_point.hitbox, refine_matrix);
+			const auto original = best_point.aim_point;
+			const auto health = best_rage_player.player->health();
+			const auto required_shots = skeet_port::shots_to_kill(health, best_point.damage);
+
+			auto lower = 0.f, upper = 1.f;
+			for (auto iteration = 0; iteration < 4; ++iteration)
+			{
+				const auto midpoint = (upper + lower) * 0.5f;
+				const auto candidate = skeet_port::interpolate(reference, original, midpoint);
+				auto bullet = penetration::simulate(HACKS->local, best_rage_player.player, local_anims->eye_pos, candidate);
+
+				const auto keep = bullet.damage >= damage
+					&& bullet.traced_target == best_rage_player.player
+					&& skeet_port::shots_to_kill(health, bullet.damage) <= required_shots;
+
+				if (keep)
+					upper = midpoint;
+				else
+					lower = midpoint;
+			}
+
+			best_rage_player.restore.restore(best_rage_player.player);
+
+			if (upper < 1.f)
+				best_point.aim_point = skeet_port::interpolate(reference, original, (upper + 1.f) * 0.5f);
+		}
 
 		// when we have pre-scanned points we won't shoot at it's position from pred eye pos
 		// because it's wrong

@@ -669,6 +669,28 @@ void c_esp::draw_player_esp()
 
 						if (esp.planting)
 							EMPLACE_OBJECT(true, FONT_OUTLINE | FONT_LIGHT_BACK, FONT_PIXEL, ESP_POS_RIGHT, 0.f, 0.f, esp.alpha, { 255, 255, 255, 255 }, { 0, 0, 0, 255 }, XOR("PLANTING"));
+
+						// skeet esp/flags.cpp active_flags: BLIND while flashbanged.
+						if (player->flash_max_alpha() > 0.f && player->flash_duration() > HACKS->global_vars->curtime)
+							EMPLACE_OBJECT(true, FONT_OUTLINE | FONT_LIGHT_BACK, FONT_PIXEL, ESP_POS_RIGHT, 0.f, 0.f, esp.alpha, { 255, 255, 255, 255 }, { 0, 0, 0, 255 }, XOR("BLIND"));
+
+						{
+							auto* weapon = (c_base_combat_weapon*)(HACKS->entity_list->get_client_entity_handle(player->active_weapon()));
+							if (weapon && weapon->in_reload())
+								EMPLACE_OBJECT(true, FONT_OUTLINE | FONT_LIGHT_BACK, FONT_PIXEL, ESP_POS_RIGHT, 0.f, 0.f, esp.alpha, { 255, 255, 255, 255 }, { 0, 0, 0, 255 }, XOR("RELOAD"));
+						}
+
+						// skeet esp/flags.cpp fake_duck: duck amount held strictly
+						// between 0 and 1 over choked records at near-zero speed.
+						// Airflow has no quantized capture speed, so the skeet
+						// speed == 8.0 check becomes a <= 16 u/s bound here.
+						if (auto* anim = ANIMFIX->get_anims(player->index()); anim && !anim->records.empty())
+						{
+							const auto& latest = anim->records.front();
+							if (latest.duck_amt > 0.05f && latest.duck_amt < 0.95f && latest.choke > 2
+								&& latest.velocity.length_2d() < 16.f)
+								EMPLACE_OBJECT(true, FONT_OUTLINE | FONT_LIGHT_BACK, FONT_PIXEL, ESP_POS_RIGHT, 0.f, 0.f, esp.alpha, { 255, 255, 255, 255 }, { 0, 0, 0, 255 }, XOR("FD"));
+						}
 					}
 
 #if _DEBUG || ALPHA || BETA

@@ -432,6 +432,9 @@
     <ClInclude Include="features\rage\ragebot.hpp">
       <Filter>features/rage</Filter>
     </ClInclude>
+    <ClInclude Include="features\rage\skeet_hitscan.hpp">
+      <Filter>features/rage</Filter>
+    </ClInclude>
     <ClInclude Include="features\misc\remove_projectiles.hpp">
       <Filter>features/misc</Filter>
     </ClInclude>
