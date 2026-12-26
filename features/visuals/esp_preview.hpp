@@ -145,6 +145,14 @@ public:
 	bool player_render = false;
 	bool is_setup = false;
 
+	// diagnostics shown in the menu while the preview is offline
+	// stage: 1=interfaces, 2=patterns, 3=render target, 4=alloc, 5=ok, 6=disabled after fault
+	int dbg_stage = 0;
+	unsigned dbg_ifaces = 0; // bit1 material, 2 memalloc, 4 model_cache, 8 global_vars, 16 render_view, 32 studio_render, 64 model_render
+	std::uintptr_t dbg_create_rva = 0;
+	std::uintptr_t dbg_setmerged_rva = 0;
+	std::uintptr_t dbg_setupbones_rva = 0;
+
 	// main chams material applied by draw_preview_model (restored after
 	// the weapon attachments pass in the DME hook)
 	i_material* active_override = nullptr;
@@ -165,6 +173,7 @@ private:
 
 	bool resolved = false;
 	bool patterns_ok = false;
+	bool disabled = false; // SEH fault in model code: never retry
 	void* fn_create_model = nullptr;
 	void* fn_set_merged_mdl = nullptr;
 	void* fn_setup_bones = nullptr;

@@ -6,7 +6,7 @@ using namespace ImGui;
 bool c_menu::checkbox(const char* label, bool* v)
 {
 	float alpha = this->get_alpha();
-	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.5f * alpha));
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.85f * alpha));
 
 	ImGuiWindow* window = GetCurrentWindow();
 	if (window->SkipItems)
@@ -69,7 +69,7 @@ bool c_menu::checkbox(const char* label, bool* v)
 bool c_menu::checkbox_columns(const char* label, unsigned int& v, const std::vector< std::string >& conditions)
 {
 	float alpha = this->get_alpha();
-	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.5f * alpha));
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.85f * alpha));
 
 	ImGuiWindow* window = GetCurrentWindow();
 	if (window->SkipItems)

@@ -652,21 +652,32 @@ static int econ_icon_texture(int item_definition, int paint_kit)
 		return cached->second;
 
 	int result = -1;
+	const std::string flash_prefix = "resource/flash/";
 	for (const auto& path : skin_catalog::preview_paths(item_definition, paint_kit))
 	{
-		result = load_surface_texture(path);
-		if (result > 0)
-			break;
+		std::string rel = path;
+		if (rel.compare(0, flash_prefix.size(), flash_prefix) == 0)
+			rel = rel.substr(flash_prefix.size());
 
-		const std::string prefix = "resource/flash/";
-		if (path.compare(0, prefix.size(), prefix) == 0)
+		// current game layout first: panorama/images/econ/..._png.png,
+		// then the legacy flash paths as fallback
+		std::string panorama = "panorama/images/" + rel;
+		std::string panorama_png = panorama;
+		if (panorama_png.size() > 4 && panorama_png.compare(panorama_png.size() - 4, 4, ".png") == 0)
+			panorama_png = panorama_png.substr(0, panorama_png.size() - 4) + "_png.png";
+		else
+			panorama_png += "_png.png";
+
+		const std::string candidates[] = { panorama_png, panorama, rel, path };
+		for (const auto& candidate : candidates)
 		{
-			result = load_surface_texture(path.substr(prefix.size()));
+			result = load_surface_texture(candidate);
 			if (result > 0)
 				break;
 		}
+		if (result > 0)
+			break;
 	}
-
 	econ_texture_cache.emplace(key, result);
 	return result;
 }
@@ -1159,7 +1170,7 @@ void c_menu::draw_ui_items()
 
 				begin_child(CXOR("Choose your weapon"))
 				{
-					bind_combo(CXOR("Setting up..."), CXOR("Setting up..."), &g_cfg.rage.group_type, weapon_configs, IM_ARRAYSIZE(weapon_configs));
+					bind_combo(CXOR("##rage_weapon_group"), CXOR(""), &g_cfg.rage.group_type, weapon_configs, IM_ARRAYSIZE(weapon_configs));
 
 					if (g_cfg.rage.group_type > 0)
 					{
@@ -1239,7 +1250,7 @@ void c_menu::draw_ui_items()
 				{
 					begin_child(CXOR("Choose your weapon    "))
 					{
-						bind_combo(CXOR("Setting up...##legit"), CXOR("Setting up..."), &g_cfg.legit.group_type, legit_weapon_configs, IM_ARRAYSIZE(legit_weapon_configs));
+						bind_combo(CXOR("##legit_weapon_group"), CXOR(""), &g_cfg.legit.group_type, legit_weapon_configs, IM_ARRAYSIZE(legit_weapon_configs));
 					}
 					end_child;
 

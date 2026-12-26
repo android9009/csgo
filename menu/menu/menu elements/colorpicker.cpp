@@ -432,7 +432,7 @@ bool c_menu::color_picker_wrapper(const char* label, float col[4], ImGuiColorEdi
 bool c_menu::color_button_wrapper(const char* desc_id, const ImVec4& col, ImGuiColorEditFlags flags)
 {
 	float alpha = this->get_alpha();
-	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.5f * alpha));
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.85f * alpha));
 
 	ImGuiWindow* window = GetCurrentWindow();
 	if (window->SkipItems)

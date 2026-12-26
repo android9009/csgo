@@ -133,7 +133,7 @@ bool c_menu::selectable(const char* label, bool selected, float alpha_pass, ImGu
 bool c_menu::begin_combo(const char* label, const char* preview_value, ImGuiComboFlags flags, int item_cnt)
 {
 	float alpha = this->get_alpha();
-	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.5f * alpha));
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.85f * alpha));
 
 	// Always consume the SetNextWindowSizeConstraint() call in our early return paths
 	ImGuiContext& g = *GImGui;

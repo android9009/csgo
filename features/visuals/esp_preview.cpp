@@ -9,11 +9,13 @@ namespace
 	using set_merged_mdl_fn = void(__thiscall*)(void*, const char*, void*, void*, bool);
 	using setup_bones_fn = void(__thiscall*)(void*);
 
-	// client.dll RVAs of the C_MergedMDL helpers, recovered from the Fatality
-	// source (offsets::X ^ randomized_hash::X ^ runtime_basis). The create
-	// entry is additionally located with a pattern scan at runtime and the
-	// found RVA must match before the other two are trusted, so a game
-	// update simply disables the preview instead of calling wrong code.
+	// client.dll RVAs of the C_MergedMDL helpers in the Fatality build
+	// (offsets::X ^ randomized_hash::X ^ runtime_basis). At runtime the
+	// constructor and SetupBonesForAttachmentQueries are located with
+	// public pattern scans; SetMergedMDL has no public signature and is
+	// taken from the constructor by the Fatality-build delta. All calls
+	// into these helpers are SEH-guarded, so a wrong address on an
+	// unknown game build disables the preview instead of crashing.
 	constexpr std::uintptr_t client_rva_mdl_create = 0x9AAE50;
 	constexpr std::uintptr_t client_rva_set_merged_mdl = 0x9AB930;
 	constexpr std::uintptr_t client_rva_setup_bones_attachment = 0x9AB380;
@@ -41,10 +43,76 @@ namespace
 	};
 }
 
+	// SEH-guarded calls into resolved-by-pattern game code. These helpers
+	// intentionally use raw pointers only (no C++ objects with
+	// destructors) so __try is legal inside them.
+	bool safe_call_create(void* model, create_mdl_fn fn)
+	{
+		__try { fn(model); return true; }
+		__except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+	}
+
+	bool safe_call_set_merged(void* model, const char* path, set_merged_mdl_fn fn)
+	{
+		__try { fn(model, path, nullptr, nullptr, false); return true; }
+		__except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+	}
+
+	bool safe_call_setup_bones(void* model, setup_bones_fn fn)
+	{
+		__try { fn(model); return true; }
+		__except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+	}
+
+	bool safe_call_draw(c_merged_mdl* model, const matrix3x4_t& matrix)
+	{
+		__try { model->draw(matrix); return true; }
+		__except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+	}
+
+	bool safe_free_model(c_mem_alloc* alloc, void* ptr)
+	{
+		__try { alloc->free(ptr); return true; }
+		__except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+	}
+
+	bool safe_create_render_target(c_material_system* material_system, bool* disable_flag, const char* rt_name, c_texture** out)
+	{
+		__try
+		{
+			if (disable_flag)
+			{
+				const bool old_begin = *disable_flag;
+				*disable_flag = false;
+				material_system->begin_render_target_allocation();
+				*disable_flag = old_begin;
+				}
+			else
+				material_system->begin_render_target_allocation();
+
+			*out = reinterpret_cast<c_texture*>(material_system->create_named_render_target_texture_ex(
+				rt_name, rt_width, rt_height, 0, material_system->get_back_buffer_format(), 0, 0x4 | 0x8, 0x1));
+
+			if (disable_flag)
+			{
+				const bool old_end = *disable_flag;
+				*disable_flag = false;
+				material_system->end_render_target_allocation();
+				*disable_flag = old_end;
+				}
+			else
+				material_system->end_render_target_allocation();
+
+			material_system->finish_render_target_allocation();
+				return *out != nullptr;
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+	}
+
 bool c_esp_preview::resolve_functions()
 {
 	if (resolved)
-		return patterns_ok;
+		return patterns_ok && !disabled;
 
 	resolved = true;
 
@@ -52,20 +120,54 @@ bool c_esp_preview::resolve_functions()
 	if (!client_base)
 		return false;
 
-	const auto found = memory::get_pattern(HACKS->modules.client, CXOR("53 8B D9 56 57 8D 4B 04 C7 03 ? ? ? ? E8 ? ? ? ? 6A"));
-	if (!found.pointer || found.pointer - client_base != client_rva_mdl_create)
+	// CMergedMDL constructor (public signature). Any landing address is
+	// accepted: the Fatality RVA only matches that one game build.
+	const auto create_found = memory::get_pattern(HACKS->modules.client, CXOR("53 8B D9 56 57 8D 4B 04 C7 03 ? ? ? ? E8 ? ? ? ? 6A"));
+	if (!create_found.pointer)
 		return false;
 
-	fn_create_model = reinterpret_cast<void*>(found.pointer);
-	fn_set_merged_mdl = reinterpret_cast<void*>(client_base + client_rva_set_merged_mdl);
-	fn_setup_bones = reinterpret_cast<void*>(client_base + client_rva_setup_bones_attachment);
-	disable_rt_allocation = reinterpret_cast<bool*>(client_base + client_rva_disable_rt_allocation);
+	const auto create_addr = reinterpret_cast<std::uintptr_t>(create_found.pointer);
+	fn_create_model = reinterpret_cast<void*>(create_addr);
+	dbg_create_rva = create_addr - client_base;
+
+	// SetMergedMDL: no public signature, Fatality delta from the
+	// constructor (0x9AB930 - 0x9AAE50). SEH-guarded at call time.
+	const auto set_merged_addr = create_addr + (client_rva_set_merged_mdl - client_rva_mdl_create);
+	fn_set_merged_mdl = reinterpret_cast<void*>(set_merged_addr);
+	dbg_setmerged_rva = set_merged_addr - client_base;
+
+	// SetupBonesForAttachmentQueries: public signature first, then the
+	// well-known call site, then the Fatality delta as a last resort.
+	auto setup_addr = std::uintptr_t{};
+	const auto setup_found = memory::get_pattern(HACKS->modules.client, CXOR("55 8B EC 83 EC 14 83 3D ? ? ? ? ? 53"));
+	if (setup_found.pointer)
+		setup_addr = reinterpret_cast<std::uintptr_t>(setup_found.pointer);
+	else
+	{
+		const auto call_found = memory::get_pattern(HACKS->modules.client, CXOR("E8 ? ? ? ? 85 FF 74 22"));
+		if (call_found.pointer)
+		{
+			const auto call_addr = reinterpret_cast<std::uintptr_t>(call_found.pointer);
+			const auto rel = *reinterpret_cast<int*>(call_addr + 1);
+			setup_addr = call_addr + 5 + static_cast<std::uintptr_t>(rel);
+		}
+	}
+	if (!setup_addr)
+		setup_addr = create_addr + (client_rva_setup_bones_attachment - client_rva_mdl_create);
+
+	fn_setup_bones = reinterpret_cast<void*>(setup_addr);
+	dbg_setupbones_rva = setup_addr - client_base;
+
+	// The RT-allocation disable byte is only trusted when the build
+	// matches the Fatality offsets exactly (constructor at its RVA).
+	if (dbg_create_rva == client_rva_mdl_create)
+		disable_rt_allocation = reinterpret_cast<bool*>(client_base + client_rva_disable_rt_allocation);
 
 	patterns_ok = true;
 	return true;
 }
 
-void c_esp_preview::paint()
+
 {
 	paint_target = target;
 	target = -1; // consumed; the menu re-sets it every frame
@@ -73,35 +175,45 @@ void c_esp_preview::paint()
 	if (paint_target < 0 || !g_cfg.misc.menu)
 		return;
 
-	if (!HACKS->material_system || !HACKS->memalloc || !HACKS->model_cache || !HACKS->global_vars)
+	if (disabled)
+	{
+		dbg_stage = 6;
 		return;
+	}
+
+	dbg_ifaces = 0;
+	if (HACKS->material_system) dbg_ifaces |= 1;
+	if (HACKS->memalloc) dbg_ifaces |= 2;
+	if (HACKS->model_cache) dbg_ifaces |= 4;
+	if (HACKS->global_vars) dbg_ifaces |= 8;
+	if (HACKS->render_view) dbg_ifaces |= 16;
+	if (HACKS->studio_render) dbg_ifaces |= 32;
+	if (HACKS->model_render) dbg_ifaces |= 64;
+
+	if (!HACKS->material_system || !HACKS->memalloc || !HACKS->model_cache || !HACKS->global_vars || !HACKS->render_view || !HACKS->studio_render || !HACKS->model_render)
+	{
+		dbg_stage = 1;
+		return;
+	}
 
 	if (!resolve_functions())
+	{
+		dbg_stage = 2;
 		return;
+	}
 
 	auto* material_system = HACKS->material_system;
 
 	if (!preview_texture)
 	{
-		const bool old_begin = *disable_rt_allocation;
-		*disable_rt_allocation = false;
-		material_system->begin_render_target_allocation();
-		*disable_rt_allocation = old_begin;
-
-		// RT_SIZE_NO_CHANGE | shared depth | clampS|clampT | HDR
-		preview_texture = reinterpret_cast<c_texture*>(material_system->create_named_render_target_texture_ex(
-			CXOR("airflow_esp_preview"), rt_width, rt_height, 0, material_system->get_back_buffer_format(), 0, 0x4 | 0x8, 0x1));
-
-		const bool old_end = *disable_rt_allocation;
-		*disable_rt_allocation = false;
-		material_system->end_render_target_allocation();
-		*disable_rt_allocation = old_end;
-
-		material_system->finish_render_target_allocation();
-
-		if (!preview_texture)
+		const char* rt_name = CXOR("airflow_esp_preview");
+		if (!safe_create_render_target(material_system, disable_rt_allocation, rt_name, &preview_texture))
+		{
+			dbg_stage = 3;
 			return;
+		}
 	}
+
 
 	if (!cubemap_texture)
 		cubemap_texture = material_system->find_texture(CXOR("editor/cubemap.hdr"), CXOR("CubeMap textures"));
@@ -145,21 +257,41 @@ void c_esp_preview::paint()
 	{
 		preview_model = reinterpret_cast<c_merged_mdl*>(HACKS->memalloc->alloc(0x75C));
 		if (!preview_model)
+		{
+			dbg_stage = 4;
 			return;
+		}
 
-		reinterpret_cast<create_mdl_fn>(fn_create_model)(preview_model);
+		bool setup_ok = safe_call_create(preview_model, reinterpret_cast<create_mdl_fn>(fn_create_model));
+		if (setup_ok)
+			preview_model->set_mdl(CXOR("models/player/custom_player/uiplayer/animset_uiplayer.mdl"));
+		setup_ok = setup_ok && safe_call_set_merged(preview_model, path.c_str(), reinterpret_cast<set_merged_mdl_fn>(fn_set_merged_mdl));
+		setup_ok = setup_ok && safe_call_set_merged(preview_model, CXOR("models/weapons/w_snip_ssg08.mdl"), reinterpret_cast<set_merged_mdl_fn>(fn_set_merged_mdl));
 
-		preview_model->set_mdl(CXOR("models/player/custom_player/uiplayer/animset_uiplayer.mdl"));
-		reinterpret_cast<set_merged_mdl_fn>(fn_set_merged_mdl)(preview_model, path.c_str(), nullptr, nullptr, false);
-		reinterpret_cast<set_merged_mdl_fn>(fn_set_merged_mdl)(preview_model, CXOR("models/weapons/w_snip_ssg08.mdl"), nullptr, nullptr, false);
+		if (setup_ok)
+		{
+			preview_model->set_sequence(113, false);
+			setup_ok = safe_call_setup_bones(preview_model, reinterpret_cast<setup_bones_fn>(fn_setup_bones));
+		}
 
-		preview_model->set_sequence(113, false);
-		reinterpret_cast<setup_bones_fn>(fn_setup_bones)(preview_model);
+		if (!setup_ok)
+		{
+			// wrong helper address on this build: disable instead
+			// of retrying (and crashing) every frame
+			disabled = true;
+			dbg_stage = 6;
+			safe_free_model(HACKS->memalloc, preview_model);
+			preview_model = nullptr;
+			preview_root_hdr = nullptr;
+			bones_captured = false;
+			return;
+		}
 
 		preview_model->root_mdl.time = 20.f;
 		preview_root_hdr = HACKS->model_cache->get_studio_hdr(preview_model->root_mdl.model_handle);
 		current_model_path = path;
 	}
+
 
 	preview_model->root_mdl.time += HACKS->global_vars->frametime * 0.5f;
 
@@ -210,10 +342,11 @@ void c_esp_preview::paint()
 	HACKS->model_render->suppress_engine_lighting(true);
 
 	player_render = true;
+	bool draw_failed = false;
 	if (use_chams)
 		CHAMS->draw_preview_model(preview_model, mat_player_view, chams_cfg);
 	else
-		preview_model->draw(mat_player_view);
+		draw_failed = !safe_call_draw(preview_model, mat_player_view);
 	player_render = false;
 
 	active_override = nullptr;
@@ -229,6 +362,19 @@ void c_esp_preview::paint()
 	ctx->end_render();
 	ctx->release_ref();
 
+	if (draw_failed)
+	{
+		disabled = true;
+		dbg_stage = 6;
+		safe_free_model(HACKS->memalloc, preview_model);
+		preview_model = nullptr;
+		preview_root_hdr = nullptr;
+		bones_captured = false;
+		is_setup = false;
+		return;
+	}
+
+	dbg_stage = 5;
 	is_setup = true;
 }
 
@@ -294,7 +440,26 @@ void c_esp_preview::draw_menu_preview(int preview_target)
 	auto* raw_texture = is_setup ? get_raw_texture() : nullptr;
 	if (!raw_texture)
 	{
-		ImGui::Text(CXOR("..."));
+		const char* stage_text = "init";
+		switch (dbg_stage)
+		{
+		case 1: stage_text = "interfaces missing"; break;
+		case 2: stage_text = "pattern scan failed"; break;
+		case 3: stage_text = "render target failed"; break;
+		case 4: stage_text = "model alloc failed"; break;
+		case 6: stage_text = "fault in model code, disabled"; break;
+		default: break;
+		}
+
+		ImGui::Text(CXOR("Preview offline"));
+		ImGui::Text(CXOR("%s"), stage_text);
+		if (dbg_stage == 1)
+			ImGui::Text(CXOR("mat:%d mem:%d cache:%d gv:%d rv:%d sr:%d mr:%d"),
+				(dbg_ifaces & 1) ? 1 : 0, (dbg_ifaces & 2) ? 1 : 0, (dbg_ifaces & 4) ? 1 : 0,
+				(dbg_ifaces & 8) ? 1 : 0, (dbg_ifaces & 16) ? 1 : 0, (dbg_ifaces & 32) ? 1 : 0, (dbg_ifaces & 64) ? 1 : 0);
+		ImGui::Text(CXOR("create   %06llX"), static_cast<unsigned long long>(dbg_create_rva));
+		ImGui::Text(CXOR("setmerged %06llX"), static_cast<unsigned long long>(dbg_setmerged_rva));
+		ImGui::Text(CXOR("setupbones %06llX"), static_cast<unsigned long long>(dbg_setupbones_rva));
 		ImGui::Dummy(ImVec2(disp_w, disp_h));
 		return;
 	}
