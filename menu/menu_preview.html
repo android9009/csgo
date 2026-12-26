@@ -2321,9 +2321,22 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       if (!visible && openCombo && openCombo.control === meta.control) closeCombo();
     });
     groupElements.forEach((meta) => {
-      if (!meta.group.when) return;
       const el = meta.titleElement.parentElement;
-      if (el) el.hidden = !matches(meta.group.when);
+      if (!el) return;
+      if (meta.group.when && !matches(meta.group.when)) { el.hidden = true; return; }
+      // Empty groups stay invisible: a group whose registered controls are
+      // all hidden (e.g. Modulate Bloom/Fog/Colors with nothing selected in
+      // Modifiers) hides its header too, instead of showing an empty tab.
+      // Groups without registered controls (fallbacks like ESP Preview)
+      // keep their previous visibility.
+      let anyRegistered = false, anyVisible = false;
+      for (const c of meta.group.controls || []) {
+        const cm = controls.get(c.key);
+        if (!cm || !cm.element) continue;
+        anyRegistered = true;
+        if (!cm.element.hidden) { anyVisible = true; break; }
+      }
+      el.hidden = anyRegistered && !anyVisible;
     });
   }
 
