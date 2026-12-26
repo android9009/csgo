@@ -1624,24 +1624,24 @@
   .reference-gear.check { right: 48px; top: 50%; transform: translateY(-50%); }
   .reference-gear.combo { right: 135px; top: 50%; transform: translateY(-50%); }
   .reference-gear svg { display: block; width: 16px; height: 16px; }
-  .rage-flyout { position: absolute; width: 182px; padding: 7px; border: 1px solid rgb(255 255 255 / 12%); border-radius: 7px; background: rgb(17 17 20 / 98%); box-shadow: 0 8px 20px rgb(0 0 0 / 50%); z-index: 80; color: #fff; animation: combo-pop .12s ease; }
-  .rage-flyout .reference-control { margin: 2px 0; }
-  .rage-flyout .reference-slider { height: 36px; }
-  .rage-flyout .reference-slider::before { height: 32px; }
+  .rage-flyout { position: absolute; width: 196px; padding: 8px; border: 1px solid rgb(255 255 255 / 12%); border-radius: 7px; background: rgb(17 17 20 / 98%); box-shadow: 0 8px 20px rgb(0 0 0 / 50%); z-index: 80; color: #fff; animation: combo-pop .12s ease; }
+  .rage-flyout .reference-control { margin: 3px 0; }
+  .rage-flyout .reference-slider { height: 40px; }
+  .rage-flyout .reference-slider::before { height: 36px; }
   .rage-flyout .reference-slider-label,
-  .rage-flyout .reference-slider-value { top: 4px; font-size: 11px; }
-  .rage-flyout .reference-slider input[type="range"] { top: 13px; }
-  .rage-flyout .reference-check { height: 27px; }
-  .rage-flyout .reference-check::before { height: 23px; }
-  .rage-flyout .reference-check .reference-control-label { top: 4px; font-size: 11.5px; }
-  .rage-flyout .reference-toggle { top: 6px; }
-  .rage-flyout .reference-combo { height: 38px; }
-  .rage-flyout .reference-combo::before { height: 34px; }
-  .rage-flyout .reference-combo .reference-control-label { top: 10px; font-size: 11.5px; }
-  .rage-flyout .reference-combo-preview { top: 4px; height: 26px; font-size: 11px; }
-  .rage-flyout .reference-combo-arrow { top: 11px; }
-  .rage-flyout-label { color: rgb(255 255 255 / 50%); font-size: 11px; font-weight: 600; padding: 1px 1px 3px; }
-  .rage-flyout-option { display: flex; align-items: center; width: 100%; min-height: 24px; padding: 3px 6px; border: 0; border-radius: 4px; background: transparent; color: rgb(255 255 255 / 58%); font-size: 11px; text-align: left; cursor: pointer; }
+  .rage-flyout .reference-slider-value { top: 5px; font-size: 11.5px; }
+  .rage-flyout .reference-slider input[type="range"] { top: 15px; }
+  .rage-flyout .reference-check { height: 30px; }
+  .rage-flyout .reference-check::before { height: 26px; }
+  .rage-flyout .reference-check .reference-control-label { top: 7px; font-size: 11.5px; }
+  .rage-flyout .reference-toggle { top: 8px; }
+  .rage-flyout .reference-combo { height: 42px; }
+  .rage-flyout .reference-combo::before { height: 38px; }
+  .rage-flyout .reference-combo .reference-control-label { top: 12px; font-size: 11.5px; }
+  .rage-flyout .reference-combo-preview { top: 5px; height: 30px; font-size: 11px; }
+  .rage-flyout .reference-combo-arrow { top: 14px; }
+  .rage-flyout-label { color: rgb(255 255 255 / 50%); font-size: 11.5px; font-weight: 600; padding: 2px 1px 4px; }
+  .rage-flyout-option { display: flex; align-items: center; width: 100%; min-height: 26px; padding: 3px 6px; border: 0; border-radius: 4px; background: transparent; color: rgb(255 255 255 / 58%); font-size: 11px; text-align: left; cursor: pointer; }
   .rage-flyout-option:hover { background: rgb(217 217 217 / 8%); color: #fff; }
   .rage-flyout-option.selected { background: rgb(217 217 217 / 12%); color: #fff; }
   [data-tab="visuals"] .esp-context .reference-text input { left: auto; right: 8px; width: 110px; }
@@ -2256,7 +2256,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const input = meta.element.querySelector('input');
     const output = meta.element.querySelector('.reference-slider-value');
     input.value = String(value);
-    output.textContent = `${value}${control.suffix || ''}`;
+    output.textContent = (control.autoMinusOne && value === -1) ? 'Auto' : `${value}${control.suffix || ''}`;
     const progress = (value - control.min) / (control.max - control.min || 1);
     input.style.setProperty('--range-progress', `${clamp(progress, 0, 1) * 100}%`);
   }
@@ -3268,7 +3268,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     };
     const synthKey = (field) => `${id.startsWith('camera_') ? '__camfly' : '__ragefly'}:${id}:${field}`;
     const checkRow = (label, field) => addSynth({ key: synthKey(field), label, type: 'check' }, Boolean(st[field]), (v) => { st[field] = Boolean(v); });
-    const sliderRow = (label, field, min = 0, max = 100, suffix = '%') => addSynth({ key: synthKey(field), label, type: 'slider', min, max, suffix }, st[field], (v) => { st[field] = v; });
+    const sliderRow = (label, field, min = 0, max = 100, suffix = '%', autoMinusOne = false) => addSynth({ key: synthKey(field), label, type: 'slider', min, max, suffix, autoMinusOne }, st[field], (v) => { st[field] = v; });
     if (id === 'main') {
       checkRow('Auto fire', 'auto_fire');
       checkRow('Anti aim correction', 'resolver');
@@ -3288,8 +3288,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       });
       sliderRow('Double tap speed', 'dt_speed');
     } else if (id === 'multipoint') {
-      sliderRow('Head point', 'head_point');
-      sliderRow('Body point', 'body_point');
+      sliderRow('Head point', 'head_point', -1, 100, '%', true);
+      sliderRow('Body point', 'body_point', -1, 100, '%', true);
     } else if (id === 'camera_thirdperson') {
       sliderRow('Distance', 'distance', 10, 300, '');
       checkRow('While dead', 'while_dead');
