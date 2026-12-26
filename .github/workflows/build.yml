@@ -22,9 +22,11 @@ on:
   push:
     paths:
       - skeet/**
+      - .github/workflows/build.yml
   pull_request:
     paths:
       - skeet/**
+      - .github/workflows/build.yml
   workflow_dispatch:
     inputs:
       publish_binaries:

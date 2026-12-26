@@ -1,5 +1,6 @@
 # Changelog
 
+- CI: pinned Zig 0.14.1 устанавливается из PyPI wheel и передаётся в build/injector через `ZIG`; workflow-only changes также запускают build.
 - Оверлей: PE32 header читается через `e_lfanew` и actual section table вместо фиксированного `0x130` и старого timestamp whitelist; добавлен fallback `89 3D … F3 0F 10 87` к присланным паттернам. Runtime в CS:GO ещё требует проверки.
 - Оверлей: обновлены паттерны возврата и ссылки `gameoverlayrenderer.dll`; в сохранённом образе VM патчатся два виртуальных вызова (`0x741A7`, `0x741BC`) после проверки обоих байтов команд. Старые и уже исправленные слоты поддерживаются идемпотентно.
 - Инжектор: лоадер теперь скачивает DLL из ветки `arena/5dad7fc2-csgo`. GitHub Actions собирает и публикует обе Windows x86-цели: `skeet.dll` и `skeet-loader.exe`.
