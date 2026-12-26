@@ -25,6 +25,7 @@ void c_hacks::init_interfaces()
 	static_prop_manager = GET_INTERFACE(modules.engine, "StaticPropMgrClient005", c_static_prop_manager);
 	studio_render		= GET_INTERFACE(modules.studiorender, "VStudioRender026", c_studio_render);
 	model_cache			= GET_INTERFACE(modules.datacache, "MDLCache004", c_model_cache);
+	memalloc			= GET_INTERFACE(modules.tier0, "MemAlloc004", c_mem_alloc);
 	network_string_table_container = GET_INTERFACE(modules.engine, "VEngineClientStringTable001", c_network_string_table_container);
 	engine_sound		= GET_INTERFACE(modules.engine, "IEngineSoundClient003", void);
 

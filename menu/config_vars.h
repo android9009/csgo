@@ -66,6 +66,7 @@ enum esp_type_t
 {
 	esp_enemy,
 	esp_weapon,
+	esp_teammate,
 	esp_max
 };
 
@@ -82,6 +83,9 @@ enum chams_type_t
 	c_attachments,
 	c_fake,
 	c_gloves,
+	c_team_vis,
+	c_team_xqz,
+	c_team_attachments,
 	c_max
 };
 

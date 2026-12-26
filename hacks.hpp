@@ -194,6 +194,7 @@ public:
     c_studio_render* studio_render{};
     c_cs_player_resource* player_resource{};
     c_model_cache* model_cache{};
+    c_mem_alloc* memalloc{};
     void* engine_sound{};
 
     c_cs_player* local{};

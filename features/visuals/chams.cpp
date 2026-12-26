@@ -1,5 +1,6 @@
 #include "globals.hpp"
 #include "chams.hpp"
+#include "esp_preview.hpp"
 #include "animations.hpp"
 #include "lagcomp.hpp"
 
@@ -342,7 +343,11 @@ bool c_chams::should_draw()
 		else
 		{
 			if (player->is_teammate(false))
-				return false;
+			{
+				bool team_xqz = this->draw_model(g_cfg.visuals.chams[c_team_xqz], nullptr, 1.f, true);
+				bool team_vis = this->draw_model(g_cfg.visuals.chams[c_team_vis]);
+				return team_vis || team_xqz;
+			}
 
 			if (HACKS->local == player)
 				return false;
@@ -618,4 +623,171 @@ void c_chams::on_draw_model_execute(dme_original original, void* ecx, void* edx,
 
 	if (HACKS->client_state->delta_tick == -1 || !this->should_draw())
 		original(ecx, edx, ctx, state, info, bone_to_world);
+}
+
+bool c_chams::draw_preview_model(c_merged_mdl* model, const matrix3x4_t& matrix, chams_t& chams)
+{
+	if (!chams.enable || !model)
+		return false;
+
+	auto& main_color = chams.main_color;
+	auto& glow_color = chams.glow_color;
+
+	float old_blend = HACKS->render_view->get_blend();
+	float old_colors[3] = {};
+	HACKS->render_view->get_color_modulation(old_colors);
+
+	auto draw_it = [&](c_float_color& clr, i_material* mat)
+	{
+		if (!mat)
+			return;
+
+		mat->increment_reference_count();
+
+		mat->set_material_var_flag(MATERIAL_VAR_TRANSLUCENT, true);
+		mat->set_material_var_flag(MATERIAL_VAR_NOFOG, true);
+		mat->set_material_var_flag(MATERIAL_VAR_IGNOREZ, false);
+
+		float colors[3]{ clr[0], clr[1], clr[2] };
+
+		HACKS->render_view->set_blend(clr[3]);
+		HACKS->render_view->set_color_modulation(colors);
+
+		HACKS->model_render->forced_material_override(mat);
+		ESP_PREVIEW->active_override = mat;
+		model->draw(matrix);
+		ESP_PREVIEW->active_override = nullptr;
+		HACKS->model_render->forced_material_override(nullptr);
+
+		HACKS->render_view->set_blend(old_blend);
+		HACKS->render_view->set_color_modulation(old_colors);
+	};
+
+	if (chams.material == 4)
+	{
+		draw_it(main_color, materials[2]);
+
+		float fill_amount = std::clamp((chams.glow_fill / 100.f) - 0.15f, 0.f, 1.f);
+
+		auto glow = materials[4];
+
+		auto var = glow->find_var(CXOR("$envmaptint"), nullptr);
+		if (var)
+			var->set_vec_value({ glow_color[0], glow_color[1], glow_color[2] });
+
+		auto var2 = glow->find_var(CXOR("$envmapfresnelminmaxexp"), nullptr);
+		if (var2)
+			var2->set_vec_value({ 0.f, 1.f, 5.f - (5.f * fill_amount) });
+
+		draw_it(glow_color, glow);
+		return true;
+	}
+
+	if (chams.material < 0 || chams.material > 7 || !materials[chams.material])
+		return false;
+
+	auto material = materials[chams.material];
+
+	if (chams.material == 7)
+	{
+		auto var1 = material->find_var(CXOR("$envmaptint"), nullptr);
+		if (var1)
+			var1->set_vec_value({ main_color[0], main_color[1], main_color[2] });
+
+		material->color_modulate(0.f, 0.f, 0.f);
+	}
+	else
+	{
+		auto var = material->find_var(CXOR("$envmaptint"), nullptr);
+		if (var)
+			var->set_vec_value({ main_color[0], main_color[1], main_color[2] });
+	}
+
+	draw_it(main_color, material);
+	return true;
+}
+
+void c_chams::apply_preview_material(chams_t& chams, bool xqz)
+{
+	if (!chams.enable)
+		return;
+
+	if (chams.material < 0 || chams.material > 7 || !materials[chams.material])
+		return;
+
+	auto mat = materials[chams.material];
+
+	auto& main_color = chams.main_color;
+	auto& glow_color = chams.glow_color;
+
+	HACKS->model_render->forced_material_override(nullptr);
+
+	float white[3] = { 1.f, 1.f, 1.f };
+	HACKS->render_view->set_color_modulation(white);
+	HACKS->render_view->set_blend(1.f);
+
+	mat->increment_reference_count();
+
+	mat->set_material_var_flag(MATERIAL_VAR_TRANSLUCENT, true);
+	mat->set_material_var_flag(MATERIAL_VAR_NOFOG, true);
+	mat->set_material_var_flag(MATERIAL_VAR_IGNOREZ, xqz);
+
+	if (chams.material == 4)
+	{
+		auto var = mat->find_var(CXOR("$envmaptint"), nullptr);
+		if (var)
+			var->set_vec_value({ glow_color[0], glow_color[1], glow_color[2] });
+
+		float fill_amount = std::clamp((chams.glow_fill / 100.f) - 0.15f, 0.f, 1.f);
+
+		auto var2 = mat->find_var(CXOR("$envmapfresnelminmaxexp"), nullptr);
+		if (var2)
+			var2->set_vec_value({ 0.f, 1.f, 5.f - (5.f * fill_amount) });
+
+		float colors[3]{ glow_color[0], glow_color[1], glow_color[2] };
+		HACKS->render_view->set_blend(glow_color[3]);
+		HACKS->render_view->set_color_modulation(colors);
+	}
+	else
+	{
+		auto var = mat->find_var(CXOR("$envmaptint"), nullptr);
+		if (var)
+			var->set_vec_value({ main_color[0], main_color[1], main_color[2] });
+
+		if (chams.material == 7)
+			mat->color_modulate(0.f, 0.f, 0.f);
+
+		float colors[3]{ main_color[0], main_color[1], main_color[2] };
+		HACKS->render_view->set_blend(main_color[3]);
+		HACKS->render_view->set_color_modulation(colors);
+	}
+
+	HACKS->model_render->forced_material_override(mat);
+}
+
+void c_chams::on_preview_draw_model_execute(dme_original original, void* ecx, void* edx, void* ctx, const draw_model_state_t& state, const model_render_info_t& info, matrix3x4_t* bone_to_world)
+{
+	ESP_PREVIEW->capture_bones(state, bone_to_world);
+
+	// the merged weapon gets the attachments chams of the previewed side
+	if (info.model && std::strstr(info.model->name, CXOR("w_snip_ssg08")))
+	{
+		auto& att_cfg = ESP_PREVIEW->paint_target == 1 ? g_cfg.visuals.chams[c_team_attachments] : g_cfg.visuals.chams[c_attachments];
+		if (att_cfg.enable && att_cfg.material >= 0 && att_cfg.material < 8 && materials[att_cfg.material])
+		{
+			float old_blend = HACKS->render_view->get_blend();
+			float old_colors[3] = {};
+			HACKS->render_view->get_color_modulation(old_colors);
+
+			apply_preview_material(att_cfg, false);
+			original(ecx, edx, ctx, state, info, bone_to_world);
+
+			HACKS->render_view->set_blend(old_blend);
+			HACKS->render_view->set_color_modulation(old_colors);
+			HACKS->model_render->forced_material_override(ESP_PREVIEW->active_override);
+			return;
+		}
+	}
+
+	original(ecx, edx, ctx, state, info, bone_to_world);
 }

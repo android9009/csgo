@@ -1,5 +1,7 @@
 #pragma once
 
+class c_merged_mdl;
+
 #define dme_original decltype(&hooks::vmt::draw_model_execute)
 
 struct hook_data_t
@@ -81,6 +83,9 @@ public:
 	void draw_shot_records();
 	void add_shot_record(c_cs_player* player, matrix3x4_t* matrix);
 	void init_materials();
+	bool draw_preview_model(c_merged_mdl* model, const matrix3x4_t& matrix, chams_t& chams);
+	void apply_preview_material(chams_t& chams, bool xqz);
+	void on_preview_draw_model_execute(dme_original original, void* ecx, void* edx, void* ctx, const draw_model_state_t& state, const model_render_info_t& info, matrix3x4_t* bone_to_world);
 	void on_draw_model_execute(dme_original original, void* ecx, void* edx, void* ctx, const draw_model_state_t& state, const model_render_info_t& info, matrix3x4_t* bone_to_world);
 };
 

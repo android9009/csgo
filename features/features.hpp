@@ -24,6 +24,7 @@
 #include "esp.hpp"
 #include "glow.hpp"
 #include "chams.hpp"
+#include "esp_preview.hpp"
 #include "engine_prediction.hpp"
 #include "predfix.hpp"
 #include "game_movement.hpp"

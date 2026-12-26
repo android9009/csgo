@@ -178,6 +178,8 @@ namespace hooks::vmt
 				}
 				RENDER->list_end();
 			}
+
+				ESP_PREVIEW->paint();
 		}
 	}
 
@@ -797,6 +799,12 @@ namespace hooks::vmt
 	void __fastcall draw_model_execute(void* ecx, void* edx, void* ctx, const draw_model_state_t& state, const model_render_info_t& info, matrix3x4_t* bone_to_world)
 	{
 		static auto original = hooker::get_original(&draw_model_execute);
+		if (ESP_PREVIEW->player_render)
+		{
+			CHAMS->on_preview_draw_model_execute(original, ecx, edx, ctx, state, info, bone_to_world);
+			return;
+		}
+
 		if (HACKS->studio_render->is_forced_material_override())
 			return original(ecx, edx, ctx, state, info, bone_to_world);
 

@@ -1047,6 +1047,20 @@ namespace config
 			}
 		}
 
+		{
+			auto& team_esp_cfg = g_cfg.visuals.esp[esp_teammate];
+			if (!team_esp_cfg.enable && team_esp_cfg.elements == 0)
+				team_esp_cfg = g_cfg.visuals.esp[esp_enemy];
+
+			auto pristine_chams = [](const chams_t& cfg) { return !cfg.enable && cfg.material == 0; };
+			if (pristine_chams(g_cfg.visuals.chams[c_team_vis]))
+				g_cfg.visuals.chams[c_team_vis] = g_cfg.visuals.chams[c_vis];
+			if (pristine_chams(g_cfg.visuals.chams[c_team_xqz]))
+				g_cfg.visuals.chams[c_team_xqz] = g_cfg.visuals.chams[c_xqz];
+			if (pristine_chams(g_cfg.visuals.chams[c_team_attachments]))
+				g_cfg.visuals.chams[c_team_attachments] = g_cfg.visuals.chams[c_attachments];
+		}
+
 		auto& misc = json_obj[CXOR("misc")];
 		{
 			load_bool(misc, CXOR("auto_jump"), g_cfg.misc.auto_jump);

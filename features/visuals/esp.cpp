@@ -476,13 +476,8 @@ void c_esp::render_offscreen_esp(esp_player_t& esp)
 
 void c_esp::draw_player_esp()
 {
-	auto& entity_visuals = g_cfg.visuals.esp[esp_enemy];
-	auto box_color = entity_visuals.colors.box.base();
-	auto name_color = entity_visuals.colors.name.base();
-	auto weapon_color = entity_visuals.colors.weapon.base();
-	auto ammo_color = entity_visuals.colors.ammo_bar.base();
-	auto health_color = entity_visuals.colors.health.base();
-	auto skeleton_color = entity_visuals.colors.skeleton.base();
+	auto& enemy_visuals = g_cfg.visuals.esp[esp_enemy];
+	auto& team_visuals = g_cfg.visuals.esp[esp_teammate];
 
 	LISTENER_ENTITY->for_each_player([&](c_cs_player* player)
 	{
@@ -505,11 +500,22 @@ void c_esp::draw_player_esp()
 		}
 
 		auto esp_index = 0;
+
+		const bool teammate = player != HACKS->local && player->is_teammate(false);
+		auto& entity_visuals = teammate ? team_visuals : enemy_visuals;
+
 		if (!entity_visuals.enable)
 		{
 			esp.reset();
 			return;
 		}
+
+		auto box_color = entity_visuals.colors.box.base();
+		auto name_color = entity_visuals.colors.name.base();
+		auto weapon_color = entity_visuals.colors.weapon.base();
+		auto ammo_color = entity_visuals.colors.ammo_bar.base();
+		auto health_color = entity_visuals.colors.health.base();
+		auto skeleton_color = entity_visuals.colors.skeleton.base();
 
 		if (player->observer_mode() == OBS_MODE_IN_EYE || player->observer_mode() == OBS_MODE_CHASE)
 		{
@@ -577,7 +583,8 @@ void c_esp::draw_player_esp()
 		esp.box = get_player_bounding_box(player, esp);
 		if (esp.box.offscreen)
 		{
-			render_offscreen_esp(esp);
+			if (!teammate)
+				render_offscreen_esp(esp);
 			return;
 		}
 

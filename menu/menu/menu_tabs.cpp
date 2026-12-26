@@ -5,6 +5,7 @@
 #include "../legacy_str.h"
 #include "menu.h"
 #include "skins.hpp"
+#include "esp_preview.hpp"
 #include "catalog.hpp"
 
 #include <ShlObj.h>
@@ -15,6 +16,7 @@
 
 std::vector< std::string > visual_tabs = {
 	XOR("Enemy"),
+	XOR("Teammates"),
 	XOR("Local"),
 	XOR("Weapons"),
 	XOR("Modulate"),
@@ -812,6 +814,12 @@ const char* local_models[]
 	//xor_strs::chams_fake.c_str(),
 };
 
+const char* team_models[]
+{
+	xor_strs::chams_visible.c_str(),
+	xor_strs::chams_xqz.c_str(),
+};
+
 const char* hitsound[]
 {
 	xor_strs::aa_disabled.c_str(),
@@ -1395,6 +1403,8 @@ void c_menu::draw_ui_items()
 			static int selector = 0;
 			draw_sub_tabs(selector, visual_tabs);
 
+			ESP_PREVIEW->target = -1;
+
 			static int prev_sub_sel = 0;
 			if (selector != prev_sub_sel)
 			{
@@ -1465,10 +1475,6 @@ void c_menu::draw_ui_items()
 							color_picker(CXOR("Skeleton color##esp_enemy"), enemy_esp.colors.skeleton);*/
 					}
 					end_child;
-				}
-				ImGui::NextColumn();
-				{
-					auto& enemy_esp = g_cfg.visuals.esp[esp_enemy];
 
 					begin_child(CXOR("Chams  "));
 					{
@@ -1497,6 +1503,14 @@ void c_menu::draw_ui_items()
 							input_text(CXOR("Sprite path"), enemy_config.chams_sprite, 128);
 					}
 					end_child;
+				}
+				ImGui::NextColumn();
+				{
+					begin_child(CXOR("Preview "));
+					{
+						ESP_PREVIEW->draw_menu_preview(0);
+					}
+					end_child;
 
 					begin_child(CXOR("Player OOF "));
 					{
@@ -1509,7 +1523,93 @@ void c_menu::draw_ui_items()
 				}
 			}
 			break;
+
 			case 1:
+			{
+				ImGui::Columns(2, 0, false);
+				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
+				{
+					begin_child("General ");
+					{
+						auto& team_esp = g_cfg.visuals.esp[esp_teammate];
+						bind_checkbox(CXOR("Enable##esp_teammate"), CXOR("Enable"), &team_esp.enable);
+						bind_multi_combo(CXOR("Elements##esp_teammate"), CXOR("Elements"), team_esp.elements,
+							{
+							  XOR("Box"),
+							  XOR("Name"),
+							  XOR("Health"),
+							  XOR("Icon"),
+							  XOR("Weapon"),
+							  XOR("Ammo"),
+							  XOR("Flags"),
+							  XOR("OOF Arrow"),
+							  XOR("Glow"),
+#if _DEBUG || ALPHA || BETA
+							  XOR("Resolver mode"),
+#endif
+							//  XOR("Skeleton"),
+							});
+
+						if (team_esp.elements & 1)
+							color_picker(CXOR("Box color##esp_teammate"), team_esp.colors.box);
+
+						if (team_esp.elements & 2)
+							color_picker(CXOR("Name color##esp_teammate"), team_esp.colors.name);
+
+						if (team_esp.elements & 4)
+							color_picker(CXOR("Health color##esp_teammate"), team_esp.colors.health);
+
+						if (team_esp.elements & 8 || team_esp.elements & 16)
+							color_picker(CXOR("Weapon color##esp_teammate"), team_esp.colors.weapon);
+
+						if (team_esp.elements & 32)
+							color_picker(CXOR("Ammo color##esp_teammate"), team_esp.colors.ammo_bar);
+
+						if (team_esp.elements & 256)
+							color_picker(CXOR("Glow color##esp_teammate"), team_esp.colors.glow);
+
+						/*if (team_esp.elements & 512)
+							color_picker(CXOR("Skeleton color##esp_teammate"), team_esp.colors.skeleton);*/
+					}
+					end_child;
+
+					begin_child(CXOR("Chams  "));
+					{
+						static int chams_team_model = 0;
+						static const int team_chams_slots[] = { c_team_vis, c_team_xqz };
+
+						bind_combo(CXOR("Type##team"), CXOR("Type"), &chams_team_model, team_models, IM_ARRAYSIZE(team_models));
+
+						auto& team_config = g_cfg.visuals.chams[team_chams_slots[std::clamp(chams_team_model, 0, 1)]];
+
+						bind_checkbox(CXOR("Enable##team"), CXOR("Enable"), &team_config.enable);
+
+						bind_combo(CXOR("Material##team"), CXOR("Material"), &team_config.material, vis_chams_type, IM_ARRAYSIZE(vis_chams_type));
+						color_picker(CXOR("Material color##team"), team_config.main_color);
+						if (team_config.material == 4)
+						{
+							bind_slider(CXOR("Fill##team"), CXOR("Fill"), &team_config.glow_fill, 0, 100, CXOR("%d%%"));
+							color_picker(CXOR("Glow color##team"), team_config.glow_color);
+						}
+
+						if (team_config.material == 6)
+							input_text(CXOR("Sprite path##team"), team_config.chams_sprite, 128);
+					}
+					end_child;
+				}
+				ImGui::NextColumn();
+				{
+					begin_child(CXOR("Preview "));
+					{
+						ESP_PREVIEW->draw_menu_preview(1);
+					}
+					end_child;
+
+				}
+			}
+			break;
+
+			case 2:
 			{
 				ImGui::Columns(2, 0, false);
 				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
@@ -1560,7 +1660,7 @@ void c_menu::draw_ui_items()
 				}
 			}
 			break;
-			case 2:
+			case 3:
 			{
 				ImGui::Columns(2, 0, false);
 				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
@@ -1627,7 +1727,7 @@ void c_menu::draw_ui_items()
 				}
 			}
 			break;
-			case 3:
+			case 4:
 			{
 				ImGui::Columns(2, 0, false);
 				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
@@ -1671,7 +1771,7 @@ void c_menu::draw_ui_items()
 				}
 			}
 			break;
-			case 4:
+			case 5:
 			{
 				ImGui::Columns(2, 0, false);
 				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);
@@ -1720,7 +1820,7 @@ void c_menu::draw_ui_items()
 				}
 			}
 			break;
-			case 5:
+			case 6:
 			{
 				ImGui::Columns(2, 0, false);
 				ImGui::SetColumnOffset(1, (tab_selector == 3 || tab_selector == 4) ? 273 : 353);

@@ -164,6 +164,9 @@ public:
     VFUNC(draw_model_execute(void* ctx, const draw_model_state_t& state, const model_render_info_t& info, matrix3x4_t* bone_to_world = NULL),
         void(__thiscall*)(decltype(this), void*, const draw_model_state_t&, const model_render_info_t&, matrix3x4_t*),
         21, ctx, state, info, bone_to_world);
+
+    VFUNC(suppress_engine_lighting(bool suppress),
+        void(__thiscall*)(decltype(this), bool), 24, suppress);
 };
 
 class c_debug_overlay
@@ -211,6 +214,64 @@ public:
     VFUNC(get_material(unsigned short h), i_material* (__thiscall*)(decltype(this), unsigned short), 89, h);
 
     VFUNC(get_render_context(), void* (__thiscall*)(decltype(this)), 115);
+
+    VFUNC(get_back_buffer_format(), int(__thiscall*)(decltype(this)), 36);
+
+    VFUNC(find_texture(const char* name, const char* group_name, bool complain = true, int creation_flags = 0),
+        void* (__thiscall*)(decltype(this), const char*, const char*, bool, int), 91, name, group_name, complain, creation_flags);
+
+    VFUNC(begin_render_target_allocation(), void(__thiscall*)(decltype(this)), 94);
+
+    VFUNC(end_render_target_allocation(), void(__thiscall*)(decltype(this)), 95);
+
+    VFUNC(create_named_render_target_texture_ex(const char* name, int width, int height, int size_mode, int format, int depth, unsigned int texture_flags, unsigned int render_target_flags),
+        void* (__thiscall*)(decltype(this), const char*, int, int, int, int, int, unsigned int, unsigned int), 97, name, width, height, size_mode, format, depth, texture_flags, render_target_flags);
+
+    VFUNC(finish_render_target_allocation(), void(__thiscall*)(decltype(this)), 136);
+};
+
+class c_mem_alloc
+{
+public:
+    VFUNC(alloc(std::size_t size), void* (__thiscall*)(decltype(this), std::size_t), 1, size);
+
+    VFUNC(realloc(void* mem, std::size_t size), void* (__thiscall*)(decltype(this), void*, std::size_t), 3, mem, size);
+
+    VFUNC(free(void* mem), void(__thiscall*)(decltype(this), void*), 5, mem);
+};
+
+// vtable indices mirror the Fatality SDK header (IMatRenderContext bases on
+// IRefCounted: destruct = 0, Release = 1, own virtuals start at 2)
+class c_mat_render_context
+{
+public:
+    VFUNC(destruct(bool del), int(__thiscall*)(decltype(this), bool), 0, del);
+
+    VFUNC(release_ref(), int(__thiscall*)(decltype(this)), 1);
+
+    VFUNC(begin_render(), void(__thiscall*)(decltype(this)), 2);
+
+    VFUNC(end_render(), void(__thiscall*)(decltype(this)), 3);
+
+    VFUNC(bind_local_cubemap(void* texture), void(__thiscall*)(decltype(this), void*), 5, texture);
+
+    VFUNC(set_render_target(void* texture), void(__thiscall*)(decltype(this), void*), 6, texture);
+
+    VFUNC(clear_buffers(bool clear_color, bool clear_depth, bool clear_stencil = false),
+        void(__thiscall*)(decltype(this), bool, bool, bool), 12, clear_color, clear_depth, clear_stencil);
+
+    VFUNC(set_ambient_light_cube(const float* colors), void(__thiscall*)(decltype(this), const float*), 18, colors);
+
+    VFUNC(clear_color4ub(unsigned char r, unsigned char g, unsigned char b, unsigned char a),
+        void(__thiscall*)(decltype(this), unsigned char, unsigned char, unsigned char, unsigned char), 79, r, g, b, a);
+
+    VFUNC(push_render_target_and_viewport(), void(__thiscall*)(decltype(this)), 116);
+
+    VFUNC(pop_render_target_and_viewport(), void(__thiscall*)(decltype(this)), 120);
+
+    VFUNC(set_int_rendering_parameter(int param, int value), void(__thiscall*)(decltype(this), int, int), 126, param, value);
+
+    VFUNC(set_lighting_origin(float x, float y, float z), void(__thiscall*)(decltype(this), float, float, float), 158, x, y, z);
 };
 
 class c_model_info
@@ -427,6 +488,14 @@ public:
     VFUNC(get_blend(), float(__thiscall*)(decltype(this)), 5);
     VFUNC(set_color_modulation(float const* blend), void(__thiscall*)(decltype(this), float const*), 6, blend);
     VFUNC(get_color_modulation(float* blend), void(__thiscall*)(decltype(this), float*), 7, blend);
+
+    VFUNC(push_3d_view(void* ctx, const void* view_setup, int flags, void* render_target, void* frustum),
+        void(__thiscall*)(decltype(this), void*, const void*, int, void*, void*), 43, ctx, view_setup, flags, render_target, frustum);
+
+    VFUNC(pop_view(void* ctx, void* frustum), void(__thiscall*)(decltype(this), void*, void*), 45, ctx, frustum);
+
+    VFUNC(get_matrices_for_view(const void* view_setup, void* world_to_view, void* view_to_projection, void* world_to_projection, void* world_to_pixels),
+        void(__thiscall*)(decltype(this), const void*, void*, void*, void*), 56, view_setup, world_to_view, view_to_projection, world_to_projection, world_to_pixels);
 };
 
 class c_view_render
@@ -832,6 +901,10 @@ private:
     int override_type;
 
 public:
+    VFUNC(set_ambient_light_colors(const float* colors), void(__thiscall*)(decltype(this), const float*), 20, colors);
+
+    VFUNC(set_local_lights(int count, const void* lights), void(__thiscall*)(decltype(this), int, const void*), 22, count, lights);
+
     inline bool is_glow() 
     {
         if (!override_material)

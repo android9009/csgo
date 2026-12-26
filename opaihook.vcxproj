@@ -371,6 +371,7 @@
     <ClCompile Include="features\misc\engine_prediction.cpp" />
     <ClCompile Include="sdk\entities.cpp" />
     <ClCompile Include="features\visuals\esp.cpp" />
+    <ClCompile Include="features\visuals\esp_preview.cpp" />
     <ClCompile Include="features\visuals\esp_object_render.cpp" />
     <ClCompile Include="features\misc\eventlistener.cpp" />
     <ClCompile Include="features\misc\event_logs.cpp" />
@@ -453,6 +454,7 @@
     <ClInclude Include="features\misc\engine_prediction.hpp" />
     <ClInclude Include="sdk\entities.hpp" />
     <ClInclude Include="features\visuals\esp.hpp" />
+    <ClInclude Include="features\visuals\esp_preview.hpp" />
     <ClInclude Include="features\visuals\esp_object_render.hpp" />
     <ClInclude Include="features\misc\eventlistener.hpp" />
     <ClInclude Include="features\misc\event_logs.hpp" />

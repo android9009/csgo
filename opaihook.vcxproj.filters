@@ -43,6 +43,9 @@
     <ClCompile Include="features\visuals\esp.cpp">
       <Filter>features/visuals</Filter>
     </ClCompile>
+    <ClCompile Include="features\visuals\esp_preview.cpp">
+      <Filter>features/visuals</Filter>
+    </ClCompile>
     <ClCompile Include="features\visuals\esp_object_render.cpp">
       <Filter>features/visuals</Filter>
     </ClCompile>
@@ -275,6 +278,9 @@
       <Filter>sdk</Filter>
     </ClInclude>
     <ClInclude Include="features\visuals\esp.hpp">
+      <Filter>features/visuals</Filter>
+    </ClInclude>
+    <ClInclude Include="features\visuals\esp_preview.hpp">
       <Filter>features/visuals</Filter>
     </ClInclude>
     <ClInclude Include="features\visuals\esp_object_render.hpp">
