@@ -2557,6 +2557,33 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     return ctl ? state[ctl.key] : fallback;
   }
 
+  function espApplyHealthFill(pv) {
+    const fill = pv.els.healthFill;
+    if (!fill) return;
+    const hc = espColorFor(pv, 'health', 'Health color', '#b1ff9b');
+    const opts = Array.isArray(pv.healthCfg.options) ? pv.healthCfg.options : [];
+    pv.els.health.style.background = opts.includes('Background') ? '' : 'transparent';
+    if (!opts.includes('Gradient')) {
+      fill.style.backgroundSize = '';
+      fill.style.backgroundPosition = '';
+      fill.style.background = hc;
+      return;
+    }
+    const gc = pv.healthCfg.gradientColor || '#ffffff';
+    const cfg = pv.barOne.health;
+    const vertical = !pv.els.health.classList.contains('esp-bar-h');
+    const len = cfg.len != null ? Math.min(300, Math.max(16, cfg.len)) : (vertical ? ESP_BOX_H : ESP_BOX_W);
+    if (!vertical) {
+      fill.style.background = `linear-gradient(to right, ${hc}, ${gc})`;
+      fill.style.backgroundSize = `${len}px 100%`;
+      fill.style.backgroundPosition = 'left center';
+    } else {
+      fill.style.background = `linear-gradient(to top, ${hc}, ${gc})`;
+      fill.style.backgroundSize = `100% ${len}px`;
+      fill.style.backgroundPosition = 'center bottom';
+    }
+  }
+
   function espBoxRect(pv) {
     const W = pv.stage.clientWidth || 0;
     return { x: (W - ESP_BOX_W) / 2, y: ESP_BOX_Y, w: ESP_BOX_W, h: ESP_BOX_H };
@@ -2651,6 +2678,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       el.classList.toggle('esp-bar-h', !vertical);
     };
     placeBar('health');
+    espApplyHealthFill(pv);
     placeBar('ammo');
     const ammoBottom = barVisible('ammo') && barAnchorOf('ammo') === 'bottom';
     const centralVisible = (k) => pv.els[k] && pv.els[k].style.display !== 'none';
@@ -2738,10 +2766,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     pv.els.name.style.color = espColorFor(pv, 'name', 'Name color', '#ffffff');
     pv.els.name.style.fontSize = ({ Small: '10px', Normal: '11px', Large: '12.5px' })[pv.textSize.name || 'Normal'];
     const hc = espColorFor(pv, 'health', 'Health color', '#b1ff9b');
-    const healthOpts = Array.isArray(pv.healthCfg.options) ? pv.healthCfg.options : [];
-    pv.els.health.style.background = healthOpts.includes('Background') ? '' : 'transparent';
-    pv.els.healthFill.style.background = healthOpts.includes('Gradient')
-      ? `linear-gradient(to top, ${hc}, ${pv.healthCfg.gradientColor || '#ffffff'})` : hc;
+    espApplyHealthFill(pv);
     pv.els.healthNum.style.display = pv.healthCfg.number ? '' : 'none';
     pv.els.ammoFill.style.background = espColorFor(pv, 'ammo', 'Ammo color', '#508cc8');
     pv.els.weapon.style.color = espColorFor(pv, 'weapon', 'Weapon color', '#ffffff');
