@@ -102,8 +102,24 @@ Image checked(void* pointer, std::uint32_t nt_offset, std::uint32_t timestamp, s
     return result;
 }
 Image checked_overlay(void* pointer) {
-    const auto identity = require_overlay_build_identity(static_cast<const std::byte*>(pointer));
-    return checked(pointer, 0x130, identity.timestamp, 0x190000, identity.checksum);
+    auto* const base = static_cast<std::byte*>(pointer);
+    const auto identity = require_overlay_build_identity(base);
+    Image result{base, identity.image_size, 0, 0};
+    unsigned found = 0;
+    for (unsigned index = 0; index < identity.section_count; ++index) {
+        const auto* section = base + identity.section_table_offset + index * 40;
+        if (!std::memcmp(section, ".text\0\0\0", 8)) {
+            result.text_begin = read<std::uint32_t>(section, 12);
+            result.text_size = read<std::uint32_t>(section, 8);
+            require(result.text_size && result.text_begin < identity.image_size &&
+                        result.text_size <= identity.image_size - result.text_begin &&
+                        (read<std::uint32_t>(section, 36) & 0x60000000u) == 0x60000000u,
+                    "Final startup overlay text extent or protection differs");
+            ++found;
+        }
+    }
+    require(found == 1, "Final startup overlay has no unique executable text section");
+    return result;
 }
 }
 BuildFinalStartupBindings initialize_build_final_startup_bindings(NativeDataImage& data) {
@@ -154,8 +170,15 @@ BuildFinalStartupBindings initialize_build_final_startup_bindings(NativeDataImag
                        19);
     require(returned != nullptr, "A required final startup overlay return pattern is absent");
     auto** const stream = read<void**>(returned + stream_operand);
-    const auto* const overlay_reference =
-        overlay.unique({0x89, 0x1D, -1, -1, -1, -1, 0xF3, 0x0F, 0x10, 0x83});
+    // The first xref form is the original one. Some Steam builds use the
+    // other destination register and a different trailing opcode; its operand
+    // still starts immediately after the two-byte MOV opcode.
+    const std::byte* overlay_reference =
+        overlay.find({0x89, 0x1D, -1, -1, -1, -1, 0xF3, 0x0F, 0x10, 0x83});
+    if (!overlay_reference)
+        overlay_reference =
+            overlay.find({0x89, 0x3D, -1, -1, -1, -1, 0xF3, 0x0F, 0x10, 0x87});
+    require(overlay_reference != nullptr, "A required final startup overlay xref is absent");
     const auto* const matrix = read<const std::byte*>(overlay_reference + 2);
     require(overlay.contains(stream, sizeof(void*)) && overlay.contains(matrix, sizeof(void*)),
             "Final overlay operands do not refer to their actual module storage");

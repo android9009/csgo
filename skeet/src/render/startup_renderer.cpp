@@ -73,6 +73,27 @@ Image checked_image(std::byte* base, std::uint32_t nt_offset, std::uint32_t time
             "Renderer PE sections are missing");
     return result;
 }
+Image checked_overlay_image(std::byte* base, const engine::OverlayBuildIdentity& identity) {
+    Image result{base};
+    for (std::uint16_t index = 0; index < identity.section_count; ++index) {
+        const auto* section = base + identity.section_table_offset + index * 40;
+        const auto rva = read<std::uint32_t>(section + 12), size = read<std::uint32_t>(section + 8);
+        require(rva <= identity.image_size && size <= identity.image_size - rva,
+                "Overlay PE section exceeds its loaded image");
+        const auto flags = read<std::uint32_t>(section + 36);
+        if (!std::memcmp(section, ".text\0\0\0", 8)) {
+            require((flags & 0x22000000u) == 0x20000000u,
+                    "Overlay text is not executable and nondiscardable");
+            result.text = {base + rva, size};
+        } else if (!std::memcmp(section, ".rdata\0\0", 8))
+            result.rdata = {base + rva, size};
+        else if (!std::memcmp(section, ".data\0\0\0", 8))
+            result.data = {base + rva, size};
+    }
+    require(result.text.first && result.rdata.first && result.data.first,
+            "Overlay PE sections are missing");
+    return result;
+}
 bool matches(const std::byte* code, std::span<const int> pattern) {
     for (std::size_t i = 0; i < pattern.size(); ++i)
         if (pattern[i] >= 0 && static_cast<unsigned char>(code[i]) != pattern[i])
@@ -108,8 +129,7 @@ void** overlay_bridge_holder(const engine::NativeDataImage& data) {
     if (!module)
         return nullptr; //43384182 explicitly accepts a missing bridge.
     const auto identity = engine::require_overlay_build_identity(module);
-    const auto image =
-        checked_image(module, 0x130, identity.timestamp, 0x190000, identity.checksum);
+    const auto image = checked_overlay_image(module, identity);
     // CD3D9Renderer's genuine frame producer reads the active renderer slot,
     // tests it, and publishes EBX to that SAME slot before copying the
     // trailing float pair (disp32 moved from +0xA4 to +0x1F14 after the
