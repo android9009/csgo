@@ -2487,7 +2487,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     input.step = '1';
     input.setAttribute('aria-label', control.label);
     input.addEventListener('input', () => {
-      state[control.key] = Number(input.value);
+      const raw = Number(input.value);
+      state[control.key] = (control.autoMinusOne && raw === 0) ? -1 : raw;
       onControlChanged(control.key);
     });
     element.appendChild(input);
@@ -3297,8 +3298,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       });
       sliderRow('Double tap speed', 'dt_speed');
     } else if (id === 'multipoint') {
-      sliderRow('Head point', 'head_point', -1, 100, '%', true);
-      sliderRow('Body point', 'body_point', -1, 100, '%', true);
+      sliderRow('Head point', 'head_point', 0, 100, '%', true);
+      sliderRow('Body point', 'body_point', 0, 100, '%', true);
     } else if (id === 'camera_thirdperson') {
       sliderRow('Distance', 'distance', 10, 300, '');
       checkRow('While dead', 'while_dead');
