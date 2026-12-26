@@ -2596,12 +2596,13 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const temp = pv.tempAnchor && pv.dragPoint ? pv.tempAnchor : null;
     const barVisible = (key) => pv.els[key] && pv.els[key].style.display !== 'none';
     const barAnchorOf = (key) => (temp && temp.key === key) ? temp.anchor : pv.barOne[key].anchor;
-    const barThickOn = (side) => {
-      let th = 0;
-      for (const key of ['health', 'ammo']) {
-        if (barVisible(key) && barAnchorOf(key) === side) th = Math.max(th, pv.barOne[key].thick);
+    const barOffBefore = (key, side) => {
+      let s = 0;
+      for (const k of ['health', 'ammo']) {
+        if (k === key) break;
+        if (barVisible(k) && barAnchorOf(k) === side) s += barTh(k) + 3;
       }
-      return th;
+      return s;
     };
     const barLen = (key, vertical) => {
       const cfg = pv.barOne[key];
@@ -2611,10 +2612,11 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const barFlushRect = (key, anchor) => {
       const vertical = anchor === 'left' || anchor === 'right';
       const len = barLen(key, vertical), th = barTh(key);
-      if (anchor === 'left') return { x: b.x - th - 4, y: b.y, w: th, h: len };
-      if (anchor === 'right') return { x: b.x + b.w + 4, y: b.y, w: th, h: len };
-      if (anchor === 'top') return { x: b.x, y: b.y - th - 4, w: len, h: th };
-      return { x: b.x, y: b.y + b.h + 4, w: len, h: th };
+      const ob = barOffBefore(key, anchor);
+      if (anchor === 'left') return { x: b.x - th - 4 - ob, y: b.y, w: th, h: len };
+      if (anchor === 'right') return { x: b.x + b.w + 4 + ob, y: b.y, w: th, h: len };
+      if (anchor === 'top') return { x: b.x, y: b.y - th - 4 - ob, w: len, h: th };
+      return { x: b.x, y: b.y + b.h + 4 + ob, w: len, h: th };
     };
     const placeBar = (key) => {
       const el = pv.els[key]; if (!el) return;
@@ -2640,7 +2642,13 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const ammoBottom = barVisible('ammo') && barAnchorOf('ammo') === 'bottom';
     pos('weapon', W / 2, b.y + b.h + 5 + (ammoBottom ? 12 : 4));
     pos('icon', b.x - 21, b.y + 2);
-    const sideOff = (side) => 6 + (barThickOn(side) ? barThickOn(side) + 4 : 0);
+    const sideOff = (side) => {
+      let sm = 0, n = 0;
+      for (const k of ['health', 'ammo']) {
+        if (barVisible(k) && barAnchorOf(k) === side) { sm += barTh(k) + 3; n++; }
+      }
+      return n ? 4 + sm : 6;
+    };
     const flagVisible = (id) => {
       const el = pv.els[`flag:${id}`];
       return el && el.style.display !== 'none';
@@ -2870,10 +2878,9 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       x = (evt.clientX - rootRect.left) / scale + 8;
       y = (evt.clientY - rootRect.top) / scale + 6;
     }
-    const mw = menu.offsetWidth || 158, mh = menu.offsetHeight || 120;
-    const rw = pv.root.offsetWidth, rh = pv.root.offsetHeight;
-    if (x + mw > rw - 4 && elRect && elRect.width) x = (elRect.left - rootRect.left) / scale - mw - 6;
-    x = Math.max(4, Math.min(x, Math.max(4, rw - mw - 4)));
+    const mh = menu.offsetHeight || 120;
+    const rh = pv.root.offsetHeight;
+    x = Math.max(4, x);
     y = Math.max(4, Math.min(y, Math.max(4, rh - mh - 4)));
     menu.style.left = `${x}px`;
     menu.style.top = `${y}px`;
