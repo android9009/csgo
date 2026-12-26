@@ -14,19 +14,19 @@
     every override again — nothing is written into your config.
 ]]
 
--- The group is put into the Ragebot tab when the build allows it, otherwise it
--- falls back to a normal global group in the Scripts tab.
+-- A Lua tab cannot inject rows into the native Ragebot tab, so the checkbox
+-- gets its own tab in Scripts. Both documented overloads are tried because the
+-- argument order differs between builds.
 local function create_group()
 	local attempts = {
-		{ "Ragebot", "Force Shot" },
-		{ "Aimbot", "Force Shot" },
 		{ "Force Shot" },
+		{ "Force Shot", "Force Shot" },
 	}
 
 	for index = 1, #attempts do
 		local ok, group = pcall(ui.create, unpack(attempts[index]))
 		if ok and group ~= nil then
-			return group, attempts[index][1]
+			return group, "Scripts -> Force Shot"
 		end
 	end
 
@@ -83,16 +83,30 @@ local function resolve(...)
 	return nil
 end
 
+-- Item labels are matched as the menu shows them; a few spellings are tried so
+-- a localized / renamed build still resolves.
+local chance_names = { "Hit Chance", "Hit chance", "HitChance" }
+local accuracy_names = { "Force Accuracy", "Force accuracy" }
+
 local accuracy_item = nil
 
 local function refresh()
-	remember(resolve("Aimbot", "Ragebot", "Selection", "Hit Chance"))
+	for name_index = 1, #chance_names do
+		remember(resolve("Aimbot", "Ragebot", "Selection", chance_names[name_index]))
 
-	for index = 1, #weapon_modes do
-		remember(resolve("Aimbot", "Ragebot", weapon_modes[index], "Selection", "Hit Chance"))
+		for index = 1, #weapon_modes do
+			remember(resolve("Aimbot", "Ragebot", weapon_modes[index], "Selection", chance_names[name_index]))
+		end
 	end
 
-	accuracy_item = accuracy_item or resolve("Aimbot", "Ragebot", "Accuracy", "Auto Stop", "Force Accuracy")
+	if accuracy_item == nil then
+		for name_index = 1, #accuracy_names do
+			accuracy_item = resolve("Aimbot", "Ragebot", "Accuracy", "Auto Stop", accuracy_names[name_index])
+			if accuracy_item ~= nil then
+				break
+			end
+		end
+	end
 end
 
 refresh()
@@ -155,6 +169,12 @@ end)
 
 if #chance_items == 0 then
 	print_error("[force shot] the ragebot Hit Chance item was not found, the script will not do anything")
+	print("[force shot] check it yourself with: print(ui.find(\"Aimbot\", \"Ragebot\", \"Selection\", \"Hit Chance\"))")
 else
-	print(("[force shot] loaded in %s, %d Hit Chance item(s) hooked"):format(location, #chance_items))
+	local ok, current = pcall(function()
+		return chance_items[1]:get()
+	end)
+
+	print(("[force shot] loaded (%s), %d Hit Chance item(s) hooked, current value: %s")
+		:format(location, #chance_items, ok and tostring(current) or "?"))
 end
