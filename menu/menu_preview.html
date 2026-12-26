@@ -2400,13 +2400,16 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
 
   
   // Category (subtab) icons: the sidebar is icon-only after the width pass;
+  // enemy/teammates/local are Tabler user-x/user-plus/user-circle (MIT) and
+  // weapons is the game-icons pistol-gun (CC BY 3.0), taken from the skeet
+  // branch (skeet/assets/category-icons/) -- same originals for the C++ port.
   // the text name remains as tooltip (title + data-label) and aria-label.
   const subtabIcon = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
   const SUBTAB_ICONS = {
-    enemy: subtabIcon('<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>'),
-    teammates: subtabIcon('<circle cx="9" cy="8.5" r="3"/><path d="M3 20c.9-3 3.1-4.5 6-4.5s5.1 1.5 6 4.5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.6 15.7c2.6.2 4.5 1.7 5.3 4.3"/>'),
-    local: subtabIcon('<circle cx="12" cy="8" r="3.6"/><path d="M5 20.2c1.1-3.3 3.8-4.9 7-4.9s5.9 1.6 7 4.9"/>'),
-    weapons: subtabIcon('<path d="M12 3c2.1 2.6 3.1 4.8 3.1 7.2V19a1.8 1.8 0 0 1-1.8 1.8h-2.6A1.8 1.8 0 0 1 8.9 19v-8.8C8.9 7.8 9.9 5.6 12 3z"/><path d="M8.9 14.5h6.2"/>'),
+    enemy: subtabIcon('<path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"/><path d="M6 21v-2a4 4 0 0 1 4 -4h3.5"/><path d="M22 22l-5 -5"/><path d="M17 22l5 -5"/>'),
+    teammates: subtabIcon('<path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"/><path d="M16 19h6"/><path d="M19 16v6"/><path d="M6 21v-2a4 4 0 0 1 4 -4h4"/>'),
+    local: subtabIcon('<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M6.168 18.849a4 4 0 0 1 3.832 -2.849h4a4 4 0 0 1 3.834 2.855"/>'),
+    weapons: '<svg viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M79.238 115.768l-28.51 67.863h406.15l-.273-67.862h-263.83v55.605h-15v-55.605h-16.68v55.605H146.1v-55.605h-17.434v55.605h-15v-55.605H79.238zm387.834 15.96v40.66h18.688v-40.66h-18.688zM56.768 198.63l20.566 32.015L28.894 406.5l101.68 7.174 21.54-97.996h115.74l14.664-80.252 174.55-3.873-.13-32.922H56.767zM263.44 235.85l-11.17 61.142h-96.05l12.98-59.05 12.53-.278-2.224 35.5 14.262 13.576 1.003-33.65 24.69-16.264 43.98-.976z"/></svg>',
     modulate: subtabIcon('<path d="M12 3.2c3.4 4.1 5.9 7.1 5.9 10.3a5.9 5.9 0 1 1-11.8 0c0-3.2 2.5-6.2 5.9-10.3z"/>'),
     effects: subtabIcon('<path d="M11 3.5l1.6 4.4 4.4 1.6-4.4 1.6L11 15.5l-1.6-4.4-4.4-1.6 4.4-1.6z"/><path d="M18.6 14.8l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>'),
     camera: subtabIcon('<rect x="3" y="7" width="12.5" height="10" rx="2"/><path d="M15.5 10.8L21 8v8l-5.5-2.8"/>'),
