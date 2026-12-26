@@ -3017,12 +3017,16 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
           } else if (isBar) pv.barOne[key].anchor = pv.tempAnchor.anchor;
         }
         pv.tempAnchor = null; pv.dragPoint = null; pv.activeDrag = null;
-        if (key === 'name' || key === 'weapon') pv.drag[key] = { x: 0, y: 0 };
-        else if (key === 'icon') {
-          const iconEl = pv.els.icon, weaponEl = pv.els.weapon;
-          const iconCenterY = parseFloat(iconEl.style.top || '0') + (iconEl.offsetHeight || 11) / 2;
-          const midY = parseFloat(weaponEl.style.top || '0') + 4.5;
-          pv.drag[key] = { x: 0, y: iconCenterY < midY ? -26 : 0 };
+        if (key === 'name') pv.drag[key] = { x: 0, y: 0 };
+        else if (key === 'weapon' || key === 'icon') {
+          const elTop = parseFloat(el.style.top || '0');
+          const cur = pv.drag[key] || { x: 0, y: 0 };
+          const homeTop = elTop - cur.y;
+          const hgt = el.offsetHeight || (key === 'icon' ? 11 : 12);
+          const topY = espBoxRect(pv).y - 31;
+          const centerY = elTop + hgt / 2;
+          const midY = ((topY + hgt / 2) + (homeTop + hgt / 2)) / 2;
+          pv.drag[key] = { x: 0, y: centerY < midY ? topY - homeTop : 0 };
         }
         el.classList.remove('dragging');
         layoutEsp(pv);
