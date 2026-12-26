@@ -1439,6 +1439,17 @@
   .reference-combo-popup .reference-combo-option.selected { background: transparent; box-shadow: none; }
   @keyframes combo-pop { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 
+  /* Top tabs stretched: equal segments across the full inner width
+     (16px side margins kept, so they do not touch the edges) and taller,
+     filling the header strip below the separator (47..80 band).
+     C++ transfer (draw_tabs): button_height 20 -> 27, y 52 -> 50,
+     width text+34 shrunk-to-fit -> equal split of the inner width
+     ((588 - 6*5)/7 ~= 80px at the 620 shell; ~=94px at 688 inner),
+     icon 10px -> 13px at (+6,+7), label x offset 20 -> 24. */
+  .tabs { top: 50px; height: 27px; gap: 6px; }
+  .tab { flex: 1 1 0; height: 27px; padding: 0 4px; gap: 6px; border-radius: 6px; font-size: 12px; }
+  .tab img { width: 13px; height: 13px; flex-basis: 13px; }
+
 </style>
 </head>
 <body>
