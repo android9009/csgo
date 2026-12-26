@@ -40,6 +40,8 @@ jobs:
     name: Windows x86 (zig cross-compile)
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      ZIG: ${{ github.workspace }}/skeet/.toolchain/zig-install/zig
     steps:
       - uses: actions/checkout@v4
 
@@ -51,12 +53,42 @@ jobs:
           restore-keys: |
             zig-0.14.1-
 
+      - name: Install pinned Zig toolchain
+        working-directory: skeet
+        run: |
+          set -euo pipefail
+          rm -rf .toolchain/zig-install .toolchain/zig-wheel
+          mkdir -p .toolchain/zig-wheel
+          python3 -m pip download --no-deps --only-binary=:all: \
+            --platform manylinux2014_x86_64 --python-version 311 \
+            --implementation py --abi none --timeout 60 --retries 2 \
+            -d .toolchain/zig-wheel ziglang==0.14.1
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          import zipfile
+
+          tmp = Path('.toolchain/zig-wheel')
+          wheel = next(tmp.glob('*.whl'))
+          with zipfile.ZipFile(wheel) as archive:
+              archive.extractall(tmp / 'wheel')
+          root = next(path for path in (tmp / 'wheel').iterdir()
+                      if (path / 'zig').is_file())
+          destination = Path('.toolchain/zig-install')
+          shutil.copytree(root, destination)
+          (destination / 'zig').chmod(0o755)
+          shutil.rmtree(tmp)
+          PY
+          .toolchain/zig-install/zig version
+
       - name: Test overlay call slots
         working-directory: skeet
         run: |
           mkdir -p build
           c++ -std=c++20 -Iinclude tools/tests/overlay_call_slots.cpp -o build/overlay-call-slots-test
           build/overlay-call-slots-test
+          c++ -std=c++20 -Iinclude tools/tests/overlay_build.cpp -o build/overlay-build-test
+          build/overlay-build-test
 
       - name: Build
         working-directory: skeet
