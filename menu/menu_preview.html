@@ -1588,6 +1588,13 @@
   .esp-flags { font-weight: 700; white-space: nowrap; text-shadow: 0 1px 1px rgb(0 0 0 / 85%); }
   .esp-flag-line { display: block; font-weight: 700; white-space: nowrap; text-shadow: 0 1px 1px rgb(0 0 0 / 85%); }
   .esp-oof { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid #ffb84d; filter: drop-shadow(0 0 3px rgb(0 0 0 / 70%)); }
+  .esp-snap-hint { position: absolute; z-index: 5; border: 1px dashed rgb(255 255 255 / 45%); border-radius: 2px; background: rgb(255 255 255 / 7%); pointer-events: none; }
+  .esp-el.dragging { z-index: 60; }
+  .esp-resize-handle { position: absolute; right: -5px; bottom: -5px; width: 9px; height: 9px; border: 1px solid rgb(255 255 255 / 70%); border-radius: 2px; background: #14161c; opacity: 0; cursor: nwse-resize; touch-action: none; z-index: 5; }
+  .esp-el:hover .esp-resize-handle, .esp-el.dragging .esp-resize-handle { opacity: 1; }
+  .esp-bar-h.esp-healthbar .esp-healthfill { left: 0; top: 0; right: auto; bottom: auto; width: 72%; height: 100%; }
+  .esp-bar-h.esp-healthbar .esp-healthnum { left: calc(100% + 4px); right: auto; }
+  .esp-bar-v.esp-ammobar .esp-ammofill { position: absolute; left: 0; bottom: 0; width: 100%; height: 86%; }
   .esp-manage-row { display: flex; justify-content: center; padding: 6px 0 1px; }
   .esp-manage-btn { display: flex; align-items: center; gap: 6px; padding: 4px 9px; border: 0; border-radius: 4px; background: transparent; color: rgb(255 255 255 / 75%); font: 600 12px "AirflowPreview", "Segoe UI", Arial, sans-serif; cursor: pointer; }
   .esp-manage-btn:hover { color: #fff; background: rgb(255 255 255 / 6%); }
@@ -2548,30 +2555,134 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     return ctl ? state[ctl.key] : fallback;
   }
 
+  function espBoxRect(pv) {
+    const W = pv.stage.clientWidth || 0;
+    return { x: (W - ESP_BOX_W) / 2, y: ESP_BOX_Y, w: ESP_BOX_W, h: ESP_BOX_H };
+  }
+
+  function espNearestSide(pv, px, py) {
+    const b = espBoxRect(pv);
+    const seg = (x1, y1, x2, y2) => {
+      const dx = x2 - x1, dy = y2 - y1;
+      const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    };
+    const dists = {
+      right: seg(b.x + b.w, b.y, b.x + b.w, b.y + b.h),
+      left: seg(b.x, b.y, b.x, b.y + b.h),
+      top: seg(b.x, b.y, b.x + b.w, b.y),
+      bottom: seg(b.x, b.y + b.h, b.x + b.w, b.y + b.h)
+    };
+    let best = 'right', bd = Infinity;
+    for (const k in dists) if (dists[k] < bd) { bd = dists[k]; best = k; }
+    return best;
+  }
+
+  function espFlagCfg(pv, id) {
+    return pv.flagOne[id] || { font: 'Small', case: 'Upper', color: null, anchor: 'right' };
+  }
+
   function layoutEsp(pv) {
     const W = pv.stage.clientWidth;
     if (!W) return;
-    const bx = (W - ESP_BOX_W) / 2;
+    const b = espBoxRect(pv);
     const pos = (key, x, y) => {
       const el = pv.els[key]; if (!el) return;
       const d = pv.drag[key] || { x: 0, y: 0 };
       el.style.left = `${x + d.x}px`; el.style.top = `${y + d.y}px`;
     };
-    pos('box', bx, ESP_BOX_Y);
-    pos('name', W / 2, ESP_BOX_Y - 18);
-    pos('health', bx - 8, ESP_BOX_Y);
-    pv.els.health.style.height = `${ESP_BOX_H}px`;
-    pos('ammo', bx, ESP_BOX_Y + ESP_BOX_H + 5);
-    pv.els.ammo.style.width = `${ESP_BOX_W}px`;
-    pos('weapon', W / 2, ESP_BOX_Y + ESP_BOX_H + 5 + (espBitOn(pv, 'Ammo') ? 12 : 4));
-    pos('icon', bx - 21, ESP_BOX_Y + 2);
-    let flagIdx = 0;
-    for (const [id] of ESP_FLAG_DEFS) {
+    pos('box', b.x, b.y);
+    pos('name', W / 2, b.y - 18);
+    const temp = pv.tempAnchor && pv.dragPoint ? pv.tempAnchor : null;
+    const barVisible = (key) => pv.els[key] && pv.els[key].style.display !== 'none';
+    const barAnchorOf = (key) => (temp && temp.key === key) ? temp.anchor : pv.barOne[key].anchor;
+    const barThickOn = (side) => {
+      let th = 0;
+      for (const key of ['health', 'ammo']) {
+        if (barVisible(key) && barAnchorOf(key) === side) th = Math.max(th, pv.barOne[key].thick);
+      }
+      return th;
+    };
+    const barLen = (key, vertical) => {
+      const cfg = pv.barOne[key];
+      return cfg.len != null ? Math.min(300, Math.max(16, cfg.len)) : (vertical ? ESP_BOX_H : ESP_BOX_W);
+    };
+    const barTh = (key) => Math.min(14, Math.max(2, pv.barOne[key].thick));
+    const barFlushRect = (key, anchor) => {
+      const vertical = anchor === 'left' || anchor === 'right';
+      const len = barLen(key, vertical), th = barTh(key);
+      if (anchor === 'left') return { x: b.x - th - 4, y: b.y, w: th, h: len };
+      if (anchor === 'right') return { x: b.x + b.w + 4, y: b.y, w: th, h: len };
+      if (anchor === 'top') return { x: b.x, y: b.y - th - 4, w: len, h: th };
+      return { x: b.x, y: b.y + b.h + 4, w: len, h: th };
+    };
+    const placeBar = (key) => {
+      const el = pv.els[key]; if (!el) return;
+      const anchor = barAnchorOf(key);
+      const vertical = anchor === 'left' || anchor === 'right';
+      const len = barLen(key, vertical), th = barTh(key);
+      let x, y;
+      if (temp && temp.key === key) {
+        x = pv.dragPoint.x - (vertical ? th : len) / 2;
+        y = pv.dragPoint.y - (vertical ? len : th) / 2;
+      } else {
+        const r = barFlushRect(key, anchor);
+        x = r.x; y = r.y;
+      }
+      el.style.left = `${x}px`; el.style.top = `${y}px`;
+      el.style.width = `${vertical ? th : len}px`;
+      el.style.height = `${vertical ? len : th}px`;
+      el.classList.toggle('esp-bar-v', vertical);
+      el.classList.toggle('esp-bar-h', !vertical);
+    };
+    placeBar('health');
+    placeBar('ammo');
+    const ammoBottom = barVisible('ammo') && barAnchorOf('ammo') === 'bottom';
+    pos('weapon', W / 2, b.y + b.h + 5 + (ammoBottom ? 12 : 4));
+    pos('icon', b.x - 21, b.y + 2);
+    const sideOff = (side) => 6 + (barThickOn(side) ? barThickOn(side) + 4 : 0);
+    const flagVisible = (id) => {
       const el = pv.els[`flag:${id}`];
-      pos(`flag:${id}`, bx + ESP_BOX_W + 6, ESP_BOX_Y + 1 + flagIdx * 14);
-      if (el && el.style.display !== 'none') flagIdx++;
+      return el && el.style.display !== 'none';
+    };
+    const stackAnchorOf = (id) => (temp && temp.key === `flag:${id}`) ? temp.anchor : espFlagCfg(pv, id).anchor;
+    const slots = new Map();
+    for (const side of ['right', 'left', 'top', 'bottom']) {
+      let cx = b.x, cy = b.y + 1;
+      for (const [id] of ESP_FLAG_DEFS) {
+        if (!flagVisible(id) || stackAnchorOf(id) !== side) continue;
+        const el = pv.els[`flag:${id}`];
+        const fw = el.offsetWidth || 34, fh = el.offsetHeight || 11;
+        let x, y;
+        if (side === 'right') { x = b.x + b.w + sideOff('right'); y = cy; cy += fh + 3; }
+        else if (side === 'left') { x = b.x - sideOff('left') - fw; y = cy; cy += fh + 3; }
+        else if (side === 'top') { x = cx; y = b.y - sideOff('top') - fh; cx += fw + 5; }
+        else { x = cx; y = b.y + b.h + sideOff('bottom'); cx += fw + 5; }
+        slots.set(id, { x, y, w: fw, h: fh });
+      }
     }
-    pos('oof', bx + ESP_BOX_W + 7, ESP_BOX_Y + ESP_BOX_H / 2 - 5);
+    for (const [id] of ESP_FLAG_DEFS) {
+      const key = `flag:${id}`;
+      const el = pv.els[key];
+      const sl = slots.get(id);
+      if (!el || !sl) continue;
+      if (temp && temp.key === key) {
+        el.style.left = `${pv.dragPoint.x}px`; el.style.top = `${pv.dragPoint.y}px`;
+      } else {
+        el.style.left = `${sl.x}px`; el.style.top = `${sl.y}px`;
+      }
+    }
+    pos('oof', b.x + b.w + 7, b.y + b.h / 2 - 5);
+    if (pv.hint) {
+      let rect = null;
+      if (temp && temp.key.startsWith('flag:')) rect = slots.get(temp.key.slice(5)) || null;
+      else if (temp && (temp.key === 'health' || temp.key === 'ammo')) rect = barFlushRect(temp.key, temp.anchor);
+      if (rect) {
+        pv.hint.hidden = false;
+        pv.hint.style.left = `${rect.x}px`; pv.hint.style.top = `${rect.y}px`;
+        pv.hint.style.width = `${rect.w}px`; pv.hint.style.height = `${rect.h}px`;
+      } else pv.hint.hidden = true;
+    }
   }
 
   function refreshEspPreview(pv) {
@@ -2604,7 +2715,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     for (const [id, , defColor] of ESP_FLAG_DEFS) {
       const el = pv.els[`flag:${id}`];
       if (!el) continue;
-      const cfg = pv.flagOne[id] || (pv.flagOne[id] = { font: 'Small', case: 'Upper', color: null });
+      const cfg = pv.flagOne[id] || (pv.flagOne[id] = { font: 'Small', case: 'Upper', color: null, anchor: 'right' });
       el.style.display = on('Flags') && pv.flagsVis[id] ? '' : 'none';
       el.style.color = cfg.color || defColor;
       el.style.fontSize = ({ Small: '8px', Medium: '9px', Large: '10.5px' })[cfg.font];
@@ -2721,17 +2832,23 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       const ctl = pv.colorCtl[cfgLabel];
       if (ctl) { state[ctl.key] = hex; onControlChanged(ctl.key); }
     };
+    const capSide = (sv) => sv[0].toUpperCase() + sv.slice(1);
     const flagId = key.startsWith('flag:') ? key.slice(5) : null;
     if (flagId) {
-      const cfg = pv.flagOne[flagId] || (pv.flagOne[flagId] = { font: 'Small', case: 'Upper', color: null });
+      const cfg = pv.flagOne[flagId] || (pv.flagOne[flagId] = { font: 'Small', case: 'Upper', color: null, anchor: 'right' });
       const def = ESP_FLAG_DEFS.find((d) => d[0] === flagId);
       cycle('Font', cfg.font, ['Small', 'Medium', 'Large'], (v) => { cfg.font = v; refreshEspPreview(pv); });
       cycle('Letter Case', cfg.case, ['Upper', 'Lower', 'Title'], (v) => { cfg.case = v; refreshEspPreview(pv); });
       colorRow('Color', cfg.color || def[2], (hex) => { cfg.color = hex; refreshEspPreview(pv); });
+      cycle('Side', capSide(cfg.anchor), ['Right', 'Left', 'Top', 'Bottom'], (v) => { cfg.anchor = v.toLowerCase(); refreshEspPreview(pv); });
     } else if (key === 'health') {
       cycle('Options', pv.healthCfg.options, ['Background', 'Gradient', 'Solid'], (v) => { pv.healthCfg.options = v; refreshEspPreview(pv); });
       toggleRow('Number', pv.healthCfg.number, (v) => { pv.healthCfg.number = v; refreshEspPreview(pv); });
       colorRow('Color', espColorFor(pv, 'health', 'Health color', '#b1ff9b'), (hex) => { writeCfgColor('Health color', hex); });
+      cycle('Side', capSide(pv.barOne.health.anchor), ['Right', 'Left', 'Top', 'Bottom'], (v) => { pv.barOne.health.anchor = v.toLowerCase(); refreshEspPreview(pv); });
+    } else if (key === 'ammo') {
+      colorRow('Color', espColorFor(pv, 'ammo', 'Ammo color', '#508cc8'), (hex) => { writeCfgColor('Ammo color', hex); });
+      cycle('Side', capSide(pv.barOne.ammo.anchor), ['Right', 'Left', 'Top', 'Bottom'], (v) => { pv.barOne.ammo.anchor = v.toLowerCase(); refreshEspPreview(pv); });
     } else {
       const label = cfgFor[key];
       const current = key === 'oof'
@@ -2750,12 +2867,22 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     menu.hidden = false;
     const rootRect = pv.root.getBoundingClientRect();
     const scale = rootRect.width / pv.root.offsetWidth || 1;
-    let x = (evt.clientX - rootRect.left) / scale + 8;
-    let y = (evt.clientY - rootRect.top) / scale + 6;
-    x = Math.min(x, Math.max(4, pv.root.offsetWidth - menu.offsetWidth - 4));
-    y = Math.min(y, Math.max(4, pv.root.offsetHeight - menu.offsetHeight - 4));
-    menu.style.left = `${Math.max(4, x)}px`;
-    menu.style.top = `${Math.max(4, y)}px`;
+    const elRect = pv.els[key] ? pv.els[key].getBoundingClientRect() : null;
+    let x, y;
+    if (elRect && elRect.width) {
+      x = (elRect.right - rootRect.left) / scale + 6;
+      y = (elRect.bottom - rootRect.top) / scale - 10;
+    } else {
+      x = (evt.clientX - rootRect.left) / scale + 8;
+      y = (evt.clientY - rootRect.top) / scale + 6;
+    }
+    const mw = menu.offsetWidth || 158, mh = menu.offsetHeight || 120;
+    const rw = pv.root.offsetWidth, rh = pv.root.offsetHeight;
+    if (x + mw > rw - 4 && elRect && elRect.width) x = (elRect.left - rootRect.left) / scale - mw - 6;
+    x = Math.max(4, Math.min(x, Math.max(4, rw - mw - 4)));
+    y = Math.max(4, Math.min(y, Math.max(4, rh - mh - 4)));
+    menu.style.left = `${x}px`;
+    menu.style.top = `${y}px`;
   }
 
   function renderEspPreview(control) {
@@ -2779,6 +2906,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       subId, els: {}, drag: {}, overrides: {}, textSize: {}, skeleton: true,
       flagsVis: { armor: true, hit: true, zoom: true, reload: true, bomb: true, defuse: true, pin: true, fd: true, lc: true, xp: true },
       flagOne: {},
+      barOne: { health: { anchor: 'left', len: null, thick: 4 }, ammo: { anchor: 'bottom', len: null, thick: 3 } },
+      tempAnchor: null, dragPoint: null, activeDrag: null, hint: null,
       healthCfg: { options: 'Background', number: true },
       bitIndex: {}, colorCtl: {}, colorKeys: new Set(),
       elementsKey: elementsControl ? elementsControl.key : null,
@@ -2808,6 +2937,10 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     img.alt = '';
     img.draggable = false;
     stage.appendChild(img);
+    const hint = make('div', 'esp-snap-hint');
+    hint.hidden = true;
+    stage.appendChild(hint);
+    pv.hint = hint;
     const mkEl = (key, cls) => {
       const el = make('div', `esp-el ${cls}`);
       el.dataset.espEl = key;
@@ -2825,10 +2958,12 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const healthFill = make('div', 'esp-healthfill');
     const healthNum = make('span', 'esp-healthnum', '72');
     healthEl.append(healthFill, healthNum);
+    healthEl.appendChild(make('div', 'esp-resize-handle'));
     pv.els.healthFill = healthFill; pv.els.healthNum = healthNum;
     const ammoEl = mkEl('ammo', 'esp-ammobar');
     const ammoFill = make('div', 'esp-ammofill');
     ammoEl.appendChild(ammoFill);
+    ammoEl.appendChild(make('div', 'esp-resize-handle'));
     pv.els.ammoFill = ammoFill;
     const weaponEl = mkEl('weapon', 'esp-weapon'); weaponEl.textContent = 'SSG08';
     const iconEl = mkEl('icon', 'esp-icon'); iconEl.innerHTML = ESP_PISTOL;
@@ -2856,27 +2991,82 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       if (!popup.hidden) buildEspChips(pv);
     });
     stage.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || pv.activeDrag) return;
+      const handle = e.target.closest('.esp-resize-handle');
       const el = e.target.closest('.esp-el');
+      if (handle && el) {
+        const key = el.dataset.espEl;
+        const cfg = pv.barOne[key];
+        if (!cfg) return;
+        const vertical = cfg.anchor === 'left' || cfg.anchor === 'right';
+        const scale = stage.getBoundingClientRect().width / stage.offsetWidth || 1;
+        const sx = e.clientX, sy = e.clientY;
+        const len0 = cfg.len != null ? cfg.len : (vertical ? ESP_BOX_H : ESP_BOX_W);
+        const th0 = cfg.thick;
+        const rmove = (ev) => {
+          const dx = (ev.clientX - sx) / scale, dy = (ev.clientY - sy) / scale;
+          cfg.len = Math.min(300, Math.max(24, len0 + (vertical ? dy : dx)));
+          cfg.thick = Math.min(14, Math.max(2, th0 + (vertical ? dx : dy)));
+          layoutEsp(pv);
+        };
+        const rup = () => {
+          window.removeEventListener('pointermove', rmove);
+          window.removeEventListener('pointerup', rup);
+          window.removeEventListener('pointercancel', rup);
+        };
+        window.addEventListener('pointermove', rmove);
+        window.addEventListener('pointerup', rup);
+        window.addEventListener('pointercancel', rup);
+        e.preventDefault(); e.stopPropagation();
+        return;
+      }
       if (!el) return;
       const key = el.dataset.espEl;
       if (!key || key === 'skeleton') return;
       layoutEsp(pv);
-      const scale = stage.getBoundingClientRect().width / stage.offsetWidth || 1;
-      const startX = e.clientX, startY = e.clientY;
+      const rect0 = stage.getBoundingClientRect();
+      const scale = rect0.width / stage.offsetWidth || 1;
+      const toStage = (ev) => ({ x: (ev.clientX - rect0.left) / scale, y: (ev.clientY - rect0.top) / scale });
+      const start = toStage(e);
       const d0 = { ...(pv.drag[key] || { x: 0, y: 0 }) };
+      const grabDX = start.x - el.offsetLeft, grabDY = start.y - el.offsetTop;
+      const isFlag = key.startsWith('flag:');
+      const isBar = key === 'health' || key === 'ammo';
+      pv.activeDrag = key;
+      el.classList.add('dragging');
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      if (isFlag || isBar) pv.tempAnchor = { key, anchor: espNearestSide(pv, start.x, start.y) };
       const move = (ev) => {
-        pv.drag[key] = { x: d0.x + (ev.clientX - startX) / scale, y: d0.y + (ev.clientY - startY) / scale };
+        const pt = toStage(ev);
+        if (isBar) {
+          pv.tempAnchor = { key, anchor: espNearestSide(pv, pt.x, pt.y) };
+          pv.dragPoint = { x: pt.x, y: pt.y };
+        } else if (isFlag) {
+          pv.tempAnchor = { key, anchor: espNearestSide(pv, pt.x, pt.y) };
+          pv.dragPoint = { x: pt.x - grabDX, y: pt.y - grabDY };
+        } else {
+          pv.drag[key] = { x: d0.x + (pt.x - start.x), y: d0.y + (pt.y - start.y) };
+        }
         layoutEsp(pv);
       };
       const up = () => {
-        el.removeEventListener('pointermove', move);
-        el.removeEventListener('pointerup', up);
-        el.removeEventListener('pointercancel', up);
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        if (pv.tempAnchor && pv.tempAnchor.key === key) {
+          if (isFlag) {
+            const fid = key.slice(5);
+            const cfg = pv.flagOne[fid] || (pv.flagOne[fid] = { font: 'Small', case: 'Upper', color: null, anchor: 'right' });
+            cfg.anchor = pv.tempAnchor.anchor;
+          } else if (isBar) pv.barOne[key].anchor = pv.tempAnchor.anchor;
+        }
+        pv.tempAnchor = null; pv.dragPoint = null; pv.activeDrag = null;
+        el.classList.remove('dragging');
+        layoutEsp(pv);
       };
-      el.addEventListener('pointermove', move);
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointercancel', up);
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
       e.preventDefault();
     });
     stage.addEventListener('contextmenu', (e) => {
