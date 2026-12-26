@@ -1562,6 +1562,57 @@
   [data-tab="visuals"] .vg-colors .reference-color-swatch,
   [data-tab="visuals"] .vg-colors .reference-color-input { width: 28px; right: 10px; }
 
+  /* Interactive ESP preview (Visuals Enemy/Teammates, preview-only,
+     fatality-preview style): agent cutout + draggable ESP elements,
+     Manage Elements chip popup under the model, right-click element
+     menus. Positions/colors are driven from JS (layoutEsp /
+     refreshEspPreview); visibility follows the real Elements multi
+     and color controls of the subtab. */
+  .esp-preview-control { height: auto; padding: 0; background: transparent; }
+  .esp-stage { position: relative; height: 288px; overflow: hidden; border-radius: 4px; border: 1px solid rgb(255 255 255 / 7%); background: radial-gradient(120% 95% at 50% 28%, #171a20 0%, #07080a 62%, #030304 100%); }
+  .esp-agent { position: absolute; left: 50%; transform: translateX(-50%); bottom: 48px; height: 214px; pointer-events: none; filter: drop-shadow(0 8px 16px rgb(0 0 0 / 65%)); }
+  .esp-el { position: absolute; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
+  .esp-el:active { cursor: grabbing; }
+  .esp-name { transform: translateX(-50%); font-weight: 600; font-size: 11px; color: #fff; white-space: nowrap; text-shadow: 0 1px 2px rgb(0 0 0 / 80%); }
+  .esp-box { border: 1px solid #fff; }
+  .esp-skeleton { position: absolute; inset: 0; pointer-events: none; }
+  .esp-skeleton svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 0 3px rgb(255 255 255 / 90%)); }
+  .esp-healthbar { width: 4px; background: rgb(0 0 0 / 65%); border-radius: 1px; }
+  .esp-healthfill { position: absolute; left: 0; right: 0; bottom: 0; height: 72%; }
+  .esp-healthnum { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); font-size: 8px; font-weight: 700; color: #fff; text-shadow: 0 1px 1px #000; }
+  .esp-ammobar { height: 3px; background: rgb(0 0 0 / 65%); border-radius: 1px; }
+  .esp-ammofill { height: 100%; width: 86%; }
+  .esp-weapon { transform: translateX(-50%); font-size: 10px; font-weight: 600; letter-spacing: .4px; white-space: nowrap; text-shadow: 0 1px 2px rgb(0 0 0 / 80%); }
+  .esp-icon { width: 16px; color: #fff; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 80%)); }
+  .esp-icon svg { width: 100%; height: auto; display: block; }
+  .esp-flags { font-weight: 700; white-space: nowrap; text-shadow: 0 1px 1px rgb(0 0 0 / 85%); }
+  .esp-flag-line { display: block; }
+  .esp-oof { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid #ffb84d; filter: drop-shadow(0 0 3px rgb(0 0 0 / 70%)); }
+  .esp-manage-row { display: flex; justify-content: center; padding: 6px 0 1px; }
+  .esp-manage-btn { display: flex; align-items: center; gap: 6px; padding: 4px 9px; border: 0; border-radius: 4px; background: transparent; color: rgb(255 255 255 / 75%); font: 600 12px "AirflowPreview", "Segoe UI", Arial, sans-serif; cursor: pointer; }
+  .esp-manage-btn:hover { color: #fff; background: rgb(255 255 255 / 6%); }
+  .esp-manage-btn svg { display: block; }
+  .esp-manage-popup { position: absolute; left: 50%; transform: translateX(-50%); bottom: 46px; width: min(302px, 97%); max-height: 304px; overflow-y: auto; z-index: 40; padding: 10px 12px 12px; border: 1px solid rgb(255 255 255 / 10%); border-radius: 8px; background: rgb(27 29 34 / 97%); box-shadow: 0 14px 34px rgb(0 0 0 / 60%); color: #fff; }
+  .esp-manage-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; }
+  .esp-manage-close { border: 0; background: transparent; color: rgb(255 255 255 / 70%); font-size: 16px; line-height: 1; cursor: pointer; padding: 2px 4px; }
+  .esp-manage-close:hover { color: #fff; }
+  .esp-chip-group-title { margin: 9px 0 5px; color: rgb(255 255 255 / 45%); font-size: 11px; font-weight: 600; }
+  .esp-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .esp-chip { padding: 3px 8px; border: 0; border-radius: 4px; background: rgb(255 255 255 / 8%); color: rgb(255 255 255 / 55%); font: 600 11px "AirflowPreview", "Segoe UI", Arial, sans-serif; cursor: pointer; }
+  .esp-chip:hover { color: #fff; }
+  .esp-chip.on { background: var(--accent); color: #14161c; }
+  .esp-context { position: absolute; width: 158px; z-index: 50; padding: 4px 0; border: 1px solid rgb(255 255 255 / 10%); border-radius: 6px; background: rgb(26 27 31 / 98%); box-shadow: 0 10px 24px rgb(0 0 0 / 55%); color: #fff; }
+  .esp-context-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-bottom: 1px solid rgb(255 255 255 / 5%); font-size: 11.5px; }
+  .esp-context-row:last-child { border-bottom: 0; }
+  .esp-context-label { color: rgb(255 255 255 / 55%); }
+  .esp-context-value { display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .esp-chev { opacity: .55; font-size: 9px; }
+  .esp-color-dot { width: 14px; height: 14px; padding: 0; border: 1px solid rgb(255 255 255 / 25%); border-radius: 50%; cursor: pointer; }
+  .esp-mini-toggle { position: relative; width: 26px; height: 14px; padding: 0; border: 0; border-radius: 8px; background: rgb(0 0 0 / 31%); cursor: pointer; }
+  .esp-mini-toggle span { position: absolute; top: 3px; left: 3px; width: 8px; height: 8px; border-radius: 50%; background: rgb(255 255 255 / 40%); transition: left .15s ease, background .15s ease; }
+  .esp-mini-toggle.on { background: var(--accent); }
+  .esp-mini-toggle.on span { left: 15px; background: #fff; }
+
   /* Top tabs stretched: equal segments across the full inner width
      (8px side margins, close to the edges but not touching) and tall,
      filling the header strip below the separator (47..80 band).
@@ -2257,6 +2308,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     refreshVisibility();
     refreshDynamicTitles();
     updateButtonStates();
+    refreshEspPreviewByKey(key);
   }
 
   function openComboFor(control, trigger) {
@@ -2468,6 +2520,370 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     return element;
   }
 
+  /* Interactive ESP preview (Enemy/Teammates): agent cutout with
+     draggable elements; visibility/colors follow the real Elements
+     multi + color controls, Manage Elements chips toggle the same
+     bits, right-click opens per-element mini menus. Preview-only
+     extras: Skeleton overlay and individual flag lines. */
+  const espPreviews = new Map();
+  const ESP_BOX_W = 116, ESP_BOX_H = 202, ESP_BOX_Y = 32;
+  const ESP_PALETTE = ['#ffffff', '#ff4d4d', '#7dff5a', '#4da3ff', '#ffd84d', '#c77dff', '#4dffe0'];
+  const ESP_FLAG_BASE = [
+    ['HK', '#ffffff', 'armor'], ['PIN', '#ff4d4d', 'pin'], ['HIT', '#ffffff', 'hit'],
+    ['ZOOM', '#ffffff', 'zoom'], ['RELOAD', '#ffffff', 'reload'], ['DEF', '#ff4d4d', 'defuse'],
+    ['C4', '#ff4d4d', 'bomb']
+  ];
+  const ESP_FLAG_STYLE = {
+    FD: ['FD', '#ffffff', 'fd'], Reload: ['RELOAD', '#ffffff', 'reload'],
+    LC: ['LC', '#7dff5a', 'lc'], XP: ['XP', '#4da3ff', 'xp']
+  };
+  const ESP_PISTOL = '<svg viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M79.238 115.768l-28.51 67.863h406.15l-.273-67.862h-263.83v55.605h-15v-55.605h-16.68v55.605H146.1v-55.605h-17.434v55.605h-15v-55.605H79.238zm387.834 15.96v40.66h18.688v-40.66h-18.688zM56.768 198.63l20.566 32.015L28.894 406.5l101.68 7.174 21.54-97.996h115.74l14.664-80.252 174.55-3.873-.13-32.922H56.767zM263.44 235.85l-11.17 61.142h-96.05l12.98-59.05 12.53-.278-2.224 35.5 14.262 13.576 1.003-33.65 24.69-16.264 43.98-.976z"/></svg>';
+  const ESP_GEAR = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/></svg>';
+  const ESP_SKELETON = '<svg viewBox="0 0 116 202" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="55" cy="17" r="9"/><path d="M55 26 L55 34 M55 34 L53 54 M53 54 L52 94 M42 49 L67 52 M42 49 L28 74 L49 96 M67 52 L77 78 L73 106 M52 94 L44 146 L42 196 M52 94 L64 150 L66 195 M31 66 L109 137"/></g></svg>';
+
+  function espBitOn(pv, label) {
+    const idx = pv.bitIndex[label];
+    return idx != null && Array.isArray(state[pv.elementsKey]) && state[pv.elementsKey].includes(idx);
+  }
+
+  function espColorFor(pv, elKey, cfgLabel, fallback) {
+    if (pv.overrides[elKey]) return pv.overrides[elKey];
+    const ctl = cfgLabel ? pv.colorCtl[cfgLabel] : null;
+    return ctl ? state[ctl.key] : fallback;
+  }
+
+  function layoutEsp(pv) {
+    const W = pv.stage.clientWidth;
+    if (!W) return;
+    const bx = (W - ESP_BOX_W) / 2;
+    const pos = (key, x, y) => {
+      const el = pv.els[key]; if (!el) return;
+      const d = pv.drag[key] || { x: 0, y: 0 };
+      el.style.left = `${x + d.x}px`; el.style.top = `${y + d.y}px`;
+    };
+    pos('box', bx, ESP_BOX_Y);
+    pos('name', W / 2, ESP_BOX_Y - 18);
+    pos('health', bx - 8, ESP_BOX_Y);
+    pv.els.health.style.height = `${ESP_BOX_H}px`;
+    pos('ammo', bx, ESP_BOX_Y + ESP_BOX_H + 5);
+    pv.els.ammo.style.width = `${ESP_BOX_W}px`;
+    pos('weapon', W / 2, ESP_BOX_Y + ESP_BOX_H + 5 + (espBitOn(pv, 'Ammo') ? 12 : 4));
+    pos('icon', bx - 21, ESP_BOX_Y + 2);
+    pos('flags', bx + ESP_BOX_W + 6, ESP_BOX_Y + 1);
+    pos('oof', bx + ESP_BOX_W + 7, ESP_BOX_Y + ESP_BOX_H / 2 - 5);
+  }
+
+  function refreshEspPreview(pv) {
+    if (!pv || !pv.els.box) return;
+    const enabled = pv.enableKey ? Boolean(state[pv.enableKey]) : true;
+    const on = (label) => enabled && espBitOn(pv, label);
+    const show = (key, visible) => { pv.els[key].style.display = visible ? '' : 'none'; };
+    show('box', on('Box'));
+    show('name', on('Name'));
+    show('health', on('Health'));
+    show('ammo', on('Ammo'));
+    show('weapon', on('Weapon'));
+    show('icon', on('Icon'));
+    show('flags', on('Flags'));
+    show('oof', on('OOF Arrow'));
+    pv.els.skeleton.style.display = enabled && pv.skeleton ? '' : 'none';
+    pv.els.box.style.borderColor = espColorFor(pv, 'box', 'Box color', '#ffffff');
+    const glow = on('Glow') ? `, 0 0 12px ${espColorFor(pv, 'glow', 'Glow color', '#ffffff')}` : '';
+    pv.els.box.style.boxShadow = `0 0 0 1px rgba(0,0,0,.55)${glow}`;
+    pv.els.name.style.color = espColorFor(pv, 'name', 'Name color', '#ffffff');
+    pv.els.name.style.fontSize = ({ Small: '10px', Normal: '11px', Large: '12.5px' })[pv.textSize.name || 'Normal'];
+    const hc = espColorFor(pv, 'health', 'Health color', '#b1ff9b');
+    pv.els.healthFill.style.background = pv.healthCfg.options === 'Gradient'
+      ? `linear-gradient(to top, ${hc}, #ffffff)` : hc;
+    pv.els.healthNum.style.display = pv.healthCfg.number ? '' : 'none';
+    pv.els.ammoFill.style.background = espColorFor(pv, 'ammo', 'Ammo color', '#508cc8');
+    pv.els.weapon.style.color = espColorFor(pv, 'weapon', 'Weapon color', '#ffffff');
+    pv.els.weapon.style.fontSize = ({ Small: '9px', Normal: '10px', Large: '11.5px' })[pv.textSize.weapon || 'Normal'];
+    pv.els.icon.style.color = espColorFor(pv, 'icon', 'Weapon color', '#ffffff');
+    pv.els.oof.style.borderLeftColor = pv.overrides.oof || (pv.oofCtl ? state[pv.oofCtl.key] : '#ffb84d');
+    const styleDef = ESP_FLAG_STYLE[pv.flagCfg.style];
+    const defs = ESP_FLAG_BASE.filter(([, , vis]) => pv.flagsVis[vis] && !(pv.flagCfg.style === 'Reload' && vis === 'reload'));
+    if (styleDef && pv.flagsVis[styleDef[2]]) defs.push(styleDef);
+    pv.els.flags.replaceChildren(...defs.map(([txt, defColor]) => {
+      const s = make('span', 'esp-flag-line', txt);
+      s.style.color = pv.flagCfg.color || defColor;
+      return s;
+    }));
+    pv.els.flags.style.fontSize = ({ Small: '8px', Medium: '9px', Large: '10.5px' })[pv.flagCfg.font];
+    pv.els.flags.style.textTransform = ({ Upper: 'uppercase', Lower: 'lowercase', Title: 'capitalize' })[pv.flagCfg.case];
+    layoutEsp(pv);
+    if (!pv.popup.hidden) buildEspChips(pv);
+  }
+
+  function refreshEspPreviewByKey(key) {
+    espPreviews.forEach((pv) => {
+      if (pv.elementsKey === key || pv.enableKey === key || pv.colorKeys.has(key)) refreshEspPreview(pv);
+    });
+  }
+
+  function toggleEspBit(pv, label) {
+    const idx = pv.bitIndex[label];
+    if (idx == null || !pv.elementsKey) return;
+    const arr = state[pv.elementsKey];
+    const at = arr.indexOf(idx);
+    if (at >= 0) arr.splice(at, 1); else arr.push(idx);
+    arr.sort((a, b) => a - b);
+    onControlChanged(pv.elementsKey);
+  }
+
+  function buildEspChips(pv) {
+    const pop = pv.popup;
+    pop.replaceChildren();
+    const head = make('div', 'esp-manage-head');
+    head.appendChild(make('span', '', 'Manage Elements'));
+    const close = make('button', 'esp-manage-close', '×');
+    close.type = 'button';
+    close.addEventListener('click', (e) => { e.stopPropagation(); pop.hidden = true; });
+    head.appendChild(close);
+    pop.appendChild(head);
+    const chip = (label, active, onClick) => {
+      const b = make('button', `esp-chip${active ? ' on' : ''}`, label);
+      b.type = 'button';
+      b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
+      return b;
+    };
+    const bitChip = (label, chipLabel) => chip(chipLabel || label, espBitOn(pv, label), () => toggleEspBit(pv, label));
+    const subChip = (id, label) => chip(label, Boolean(pv.flagsVis[id]), () => { pv.flagsVis[id] = !pv.flagsVis[id]; refreshEspPreview(pv); });
+    const group = (title, chips) => {
+      pop.appendChild(make('div', 'esp-chip-group-title', title));
+      const row = make('div', 'esp-chips');
+      chips.forEach((c) => row.appendChild(c));
+      pop.appendChild(row);
+    };
+    group('Main', [
+      bitChip('Box'), bitChip('Name'), bitChip('Health', 'Health Bar'), bitChip('Ammo', 'Ammo Bar'),
+      bitChip('Weapon'), bitChip('Icon'),
+      chip('Skeleton', pv.skeleton, () => { pv.skeleton = !pv.skeleton; refreshEspPreview(pv); })
+    ]);
+    group('Flags', [
+      bitChip('Flags'), subChip('armor', 'Armor'), subChip('hit', 'Hit'), subChip('zoom', 'Zoom'),
+      subChip('reload', 'Reload'), subChip('bomb', 'Bomb'), subChip('defuse', 'Defuse'),
+      subChip('pin', 'Pin Pulled'), subChip('fd', 'Fake Duck')
+    ]);
+    const extra = [bitChip('Glow')];
+    if (pv.bitIndex['OOF Arrow'] != null) extra.push(bitChip('OOF Arrow'));
+    group('Extra', extra);
+  }
+
+  function openEspContext(pv, key, evt) {
+    pv.popup.hidden = true;
+    const menu = pv.context;
+    menu.replaceChildren();
+    const row = (label) => {
+      const r = make('div', 'esp-context-row');
+      r.appendChild(make('span', 'esp-context-label', label));
+      menu.appendChild(r);
+      return r;
+    };
+    const cycle = (label, current, options, onPick) => {
+      const r = row(label);
+      const b = make('button', 'esp-context-value');
+      b.type = 'button';
+      const val = make('span', '', current);
+      const chev = make('span', 'esp-chev', '▾');
+      b.append(val, chev);
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onPick(options[(options.indexOf(current) + 1) % options.length]);
+        menu.hidden = true;
+      });
+      r.appendChild(b);
+    };
+    const colorRow = (label, currentHex, onPick) => {
+      const r = row(label);
+      const b = make('button', 'esp-color-dot');
+      b.type = 'button';
+      b.title = 'Click to cycle color';
+      b.style.background = currentHex;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        let idx = ESP_PALETTE.indexOf(currentHex);
+        idx = (idx + 1) % ESP_PALETTE.length;
+        onPick(ESP_PALETTE[idx]);
+        menu.hidden = true;
+      });
+      r.appendChild(b);
+    };
+    const toggleRow = (label, onNow, onToggle) => {
+      const r = row(label);
+      const b = make('button', `esp-mini-toggle${onNow ? ' on' : ''}`);
+      b.type = 'button';
+      b.appendChild(make('span'));
+      b.addEventListener('click', (e) => { e.stopPropagation(); onToggle(!onNow); menu.hidden = true; });
+      r.appendChild(b);
+    };
+    const cfgFor = { box: 'Box color', name: 'Name color', weapon: 'Weapon color', ammo: 'Ammo color', icon: 'Weapon color', health: 'Health color', oof: null };
+    if (key === 'flags') {
+      cycle('Font', pv.flagCfg.font, ['Small', 'Medium', 'Large'], (v) => { pv.flagCfg.font = v; refreshEspPreview(pv); });
+      cycle('Letter Case', pv.flagCfg.case, ['Upper', 'Lower', 'Title'], (v) => { pv.flagCfg.case = v; refreshEspPreview(pv); });
+      colorRow('Color', pv.flagCfg.color || '#ffffff', (hex) => { pv.flagCfg.color = hex; refreshEspPreview(pv); });
+      cycle('Flag Style', pv.flagCfg.style, ['FD', 'Reload', 'LC', 'XP'], (v) => { pv.flagCfg.style = v; refreshEspPreview(pv); });
+    } else if (key === 'health') {
+      cycle('Options', pv.healthCfg.options, ['Background', 'Gradient', 'Solid'], (v) => { pv.healthCfg.options = v; refreshEspPreview(pv); });
+      toggleRow('Number', pv.healthCfg.number, (v) => { pv.healthCfg.number = v; refreshEspPreview(pv); });
+      colorRow('Color', espColorFor(pv, 'health', 'Health color', '#b1ff9b'), (hex) => { pv.overrides.health = hex; refreshEspPreview(pv); });
+    } else {
+      const label = cfgFor[key];
+      const current = key === 'oof'
+        ? (pv.overrides.oof || (pv.oofCtl ? state[pv.oofCtl.key] : '#ffb84d'))
+        : espColorFor(pv, key, label, '#ffffff');
+      colorRow('Color', current, (hex) => { pv.overrides[key] = hex; refreshEspPreview(pv); });
+      if (key === 'name' || key === 'weapon') {
+        cycle('Font', pv.textSize[key] || 'Normal', ['Small', 'Normal', 'Large'], (v) => { pv.textSize[key] = v; refreshEspPreview(pv); });
+      }
+    }
+    menu.hidden = false;
+    const rootRect = pv.root.getBoundingClientRect();
+    const scale = rootRect.width / pv.root.offsetWidth || 1;
+    let x = (evt.clientX - rootRect.left) / scale + 8;
+    let y = (evt.clientY - rootRect.top) / scale + 6;
+    x = Math.min(x, Math.max(4, pv.root.offsetWidth - menu.offsetWidth - 4));
+    y = Math.min(y, Math.max(4, pv.root.offsetHeight - menu.offsetHeight - 4));
+    menu.style.left = `${Math.max(4, x)}px`;
+    menu.style.top = `${Math.max(4, y)}px`;
+  }
+
+  function renderEspPreview(control) {
+    if (!controls.has(control.key)) controls.set(control.key, { control, tab: null, sub: null, group: null, element: null });
+    const subId = control.key.includes('.Teammates.') ? 'teammates' : 'enemy';
+    const tab = REFERENCE_MENU_DATA.find((t) => t.id === 'visuals');
+    const sub = tab.subtabs.find((s) => s.id === subId);
+    const findIn = (groupTitle, label) => {
+      for (const col of sub.columns) for (const g of col) {
+        if (groupTitle && g.title !== groupTitle) continue;
+        const c = g.controls.find((x) => x.label === label);
+        if (c) return c;
+      }
+      return null;
+    };
+    const elementsControl = findIn('General', 'Elements');
+    const enableControl = findIn('General', 'Enable');
+    const pv = {
+      subId, els: {}, drag: {}, overrides: {}, textSize: {}, skeleton: true,
+      flagsVis: { armor: true, hit: true, zoom: true, reload: true, bomb: true, defuse: true, pin: true, fd: true, lc: true, xp: true },
+      flagCfg: { font: 'Small', case: 'Upper', color: null, style: 'FD' },
+      healthCfg: { options: 'Background', number: true },
+      bitIndex: {}, colorCtl: {}, colorKeys: new Set(),
+      elementsKey: elementsControl ? elementsControl.key : null,
+      enableKey: enableControl ? enableControl.key : null,
+      oofCtl: findIn('Player OOF', 'Color')
+    };
+    if (elementsControl) elementsControl.options.forEach((label, i) => { pv.bitIndex[label] = i; });
+    for (const label of ['Box color', 'Name color', 'Health color', 'Weapon color', 'Ammo color', 'Glow color']) {
+      const ctl = findIn('Colors', label) || findIn(null, label);
+      if (ctl) { pv.colorCtl[label] = ctl; pv.colorKeys.add(ctl.key); }
+    }
+    if (pv.oofCtl) pv.colorKeys.add(pv.oofCtl.key);
+    if (enableControl && state[enableControl.key] === false) {
+      state[enableControl.key] = true;
+      if (controls.get(enableControl.key)) updateCheck(enableControl);
+    }
+    if (elementsControl && Array.isArray(state[elementsControl.key]) && !state[elementsControl.key].length) {
+      state[elementsControl.key] = elementsControl.options.map((_, i) => i);
+      if (controls.get(elementsControl.key)) updateCombo(elementsControl);
+    }
+    const root = make('div', 'reference-control esp-preview-control');
+    pv.root = root;
+    const stage = make('div', 'esp-stage');
+    pv.stage = stage;
+    const img = make('img', 'esp-agent');
+    img.src = 'menu/esp-agent.png';
+    img.alt = '';
+    img.draggable = false;
+    stage.appendChild(img);
+    const mkEl = (key, cls) => {
+      const el = make('div', `esp-el ${cls}`);
+      el.dataset.espEl = key;
+      stage.appendChild(el);
+      pv.els[key] = el;
+      return el;
+    };
+    const nameEl = mkEl('name', 'esp-name'); nameEl.textContent = 'Neverlose';
+    const boxEl = mkEl('box', 'esp-box');
+    const skel = make('div', 'esp-skeleton');
+    skel.innerHTML = ESP_SKELETON;
+    boxEl.appendChild(skel);
+    pv.els.skeleton = skel;
+    const healthEl = mkEl('health', 'esp-healthbar');
+    const healthFill = make('div', 'esp-healthfill');
+    const healthNum = make('span', 'esp-healthnum', '72');
+    healthEl.append(healthFill, healthNum);
+    pv.els.healthFill = healthFill; pv.els.healthNum = healthNum;
+    const ammoEl = mkEl('ammo', 'esp-ammobar');
+    const ammoFill = make('div', 'esp-ammofill');
+    ammoEl.appendChild(ammoFill);
+    pv.els.ammoFill = ammoFill;
+    const weaponEl = mkEl('weapon', 'esp-weapon'); weaponEl.textContent = 'SSG08';
+    const iconEl = mkEl('icon', 'esp-icon'); iconEl.innerHTML = ESP_PISTOL;
+    mkEl('flags', 'esp-flags');
+    mkEl('oof', 'esp-oof');
+    root.appendChild(stage);
+    const manageRow = make('div', 'esp-manage-row');
+    const manageBtn = make('button', 'esp-manage-btn');
+    manageBtn.type = 'button';
+    manageBtn.innerHTML = `${ESP_GEAR}<span>Manage Elements</span>`;
+    manageRow.appendChild(manageBtn);
+    root.appendChild(manageRow);
+    const popup = make('div', 'esp-manage-popup');
+    popup.hidden = true;
+    root.appendChild(popup);
+    pv.popup = popup;
+    const context = make('div', 'esp-context');
+    context.hidden = true;
+    root.appendChild(context);
+    pv.context = context;
+    manageBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      context.hidden = true;
+      popup.hidden = !popup.hidden;
+      if (!popup.hidden) buildEspChips(pv);
+    });
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const el = e.target.closest('.esp-el');
+      if (!el) return;
+      const key = el.dataset.espEl;
+      if (!key || key === 'skeleton') return;
+      const scale = stage.getBoundingClientRect().width / stage.offsetWidth || 1;
+      const startX = e.clientX, startY = e.clientY;
+      const d0 = { ...(pv.drag[key] || { x: 0, y: 0 }) };
+      const move = (ev) => {
+        pv.drag[key] = { x: d0.x + (ev.clientX - startX) / scale, y: d0.y + (ev.clientY - startY) / scale };
+        layoutEsp(pv);
+      };
+      const up = () => {
+        el.removeEventListener('pointermove', move);
+        el.removeEventListener('pointerup', up);
+        el.removeEventListener('pointercancel', up);
+      };
+      el.addEventListener('pointermove', move);
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
+      e.preventDefault();
+    });
+    stage.addEventListener('contextmenu', (e) => {
+      const el = e.target.closest('.esp-el');
+      if (!el || !el.dataset.espEl) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openEspContext(pv, el.dataset.espEl, e);
+    });
+    espPreviews.set(subId, pv);
+    layoutEsp(pv);
+    refreshEspPreview(pv);
+    return root;
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest || e.target.closest('.esp-preview-control')) return;
+    espPreviews.forEach((pv) => { pv.context.hidden = true; pv.popup.hidden = true; });
+  }, true);
+
   function renderControl(control) {
     const meta = controls.get(control.key);
     let element;
@@ -2477,12 +2893,13 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     else if (control.type === 'color') element = renderColor(control);
     else if (control.type === 'text') element = renderText(control);
     else if (control.type === 'button') element = renderButton(control);
+    else if (control.type === 'esp_preview') element = renderEspPreview(control);
     else if (control.type === 'list') element = renderList(control);
     if (!element) return null;
     element.dataset.controlKey = control.key;
     element.dataset.controlType = control.type;
     element.dataset.label = control.label;
-    meta.element = element;
+    (controls.get(control.key) || meta).element = element;
     if (control.type === 'combo' || control.type === 'multi') updateCombo(control);
     if (control.type === 'slider') updateSlider(control);
     if (control.type === 'color') updateColor(control);
@@ -2529,6 +2946,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     panel.querySelectorAll('.reference-subpanel').forEach((subpanel) => {
       subpanel.hidden = subpanel.dataset.subtab !== subId;
     });
+    espPreviews.forEach((pv) => { if (pv.subId === subId) { layoutEsp(pv); refreshEspPreview(pv); } });
   }
 
   
@@ -2591,6 +3009,12 @@ function buildPanel(tab) {
           }
           return next;
         });
+        if (sub.id === 'enemy' || sub.id === 'teammates') {
+          const colorsAt = sub.columns[0].findIndex((g) => g.title === 'Colors');
+          const colorsGroup = colorsAt > -1 ? sub.columns[0].splice(colorsAt, 1)[0] : null;
+          sub.columns[0].push({ title: 'Preview', controls: [{ type: 'esp_preview', label: 'ESP Preview', key: `Visuals.${sub.id === 'enemy' ? 'Enemy' : 'Teammates'}.Preview`, scope: 'esp_preview' }] });
+          if (colorsGroup && sub.columns[1]) sub.columns[1].unshift(colorsGroup);
+        }
       }
     }
     const panel = make('section', 'reference-panel');
