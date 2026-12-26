@@ -2526,7 +2526,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
      bits, right-click opens per-element mini menus. Preview-only
      extras: Skeleton overlay and individual flag lines. */
   const espPreviews = new Map();
-  const ESP_BOX_W = 116, ESP_BOX_H = 202, ESP_BOX_Y = 32;
+  const ESP_BOX_W = 109, ESP_BOX_H = 206, ESP_BOX_Y = 32;
   const ESP_PALETTE = ['#ffffff', '#ff4d4d', '#7dff5a', '#4da3ff', '#ffd84d', '#c77dff', '#4dffe0'];
   const ESP_FLAG_BASE = [
     ['HK', '#ffffff', 'armor'], ['PIN', '#ff4d4d', 'pin'], ['HIT', '#ffffff', 'hit'],
@@ -2539,7 +2539,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
   };
   const ESP_PISTOL = '<svg viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M79.238 115.768l-28.51 67.863h406.15l-.273-67.862h-263.83v55.605h-15v-55.605h-16.68v55.605H146.1v-55.605h-17.434v55.605h-15v-55.605H79.238zm387.834 15.96v40.66h18.688v-40.66h-18.688zM56.768 198.63l20.566 32.015L28.894 406.5l101.68 7.174 21.54-97.996h115.74l14.664-80.252 174.55-3.873-.13-32.922H56.767zM263.44 235.85l-11.17 61.142h-96.05l12.98-59.05 12.53-.278-2.224 35.5 14.262 13.576 1.003-33.65 24.69-16.264 43.98-.976z"/></svg>';
   const ESP_GEAR = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/></svg>';
-  const ESP_SKELETON = '<svg viewBox="0 0 116 202" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="55" cy="17" r="9"/><path d="M55 26 L55 34 M55 34 L53 54 M53 54 L52 94 M42 49 L67 52 M42 49 L28 74 L49 96 M67 52 L77 78 L73 106 M52 94 L44 146 L42 196 M52 94 L64 150 L66 195 M31 66 L109 137"/></g></svg>';
+  const ESP_SKELETON = '<svg viewBox="0 0 109 206" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="54" cy="21" r="9"/><path d="M54 36 L54 62 M54 62 L54 107 M41 55 L68 55 M41 55 L32 88 L39 109 M68 55 L77 88 L74 114 M54 107 L45 153 L39 200 M54 107 L64 158 L70 200"/></g></svg>';
 
   function espBitOn(pv, label) {
     const idx = pv.bitIndex[label];
@@ -2718,6 +2718,10 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       r.appendChild(b);
     };
     const cfgFor = { box: 'Box color', name: 'Name color', weapon: 'Weapon color', ammo: 'Ammo color', icon: 'Weapon color', health: 'Health color', oof: null };
+    const writeCfgColor = (cfgLabel, hex) => {
+      const ctl = pv.colorCtl[cfgLabel];
+      if (ctl) { state[ctl.key] = hex; onControlChanged(ctl.key); }
+    };
     if (key === 'flags') {
       cycle('Font', pv.flagCfg.font, ['Small', 'Medium', 'Large'], (v) => { pv.flagCfg.font = v; refreshEspPreview(pv); });
       cycle('Letter Case', pv.flagCfg.case, ['Upper', 'Lower', 'Title'], (v) => { pv.flagCfg.case = v; refreshEspPreview(pv); });
@@ -2726,13 +2730,18 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     } else if (key === 'health') {
       cycle('Options', pv.healthCfg.options, ['Background', 'Gradient', 'Solid'], (v) => { pv.healthCfg.options = v; refreshEspPreview(pv); });
       toggleRow('Number', pv.healthCfg.number, (v) => { pv.healthCfg.number = v; refreshEspPreview(pv); });
-      colorRow('Color', espColorFor(pv, 'health', 'Health color', '#b1ff9b'), (hex) => { pv.overrides.health = hex; refreshEspPreview(pv); });
+      colorRow('Color', espColorFor(pv, 'health', 'Health color', '#b1ff9b'), (hex) => { writeCfgColor('Health color', hex); });
     } else {
       const label = cfgFor[key];
       const current = key === 'oof'
         ? (pv.overrides.oof || (pv.oofCtl ? state[pv.oofCtl.key] : '#ffb84d'))
         : espColorFor(pv, key, label, '#ffffff');
-      colorRow('Color', current, (hex) => { pv.overrides[key] = hex; refreshEspPreview(pv); });
+      colorRow('Color', current, (hex) => {
+        if (key === 'oof') { if (pv.oofCtl) { state[pv.oofCtl.key] = hex; onControlChanged(pv.oofCtl.key); } }
+        else if (label) writeCfgColor(label, hex);
+        else { pv.overrides[key] = hex; refreshEspPreview(pv); }
+      });
+      if (key === 'box') colorRow('Glow Color', espColorFor(pv, 'glow', 'Glow color', '#ffffff'), (hex) => writeCfgColor('Glow color', hex));
       if (key === 'name' || key === 'weapon') {
         cycle('Font', pv.textSize[key] || 'Normal', ['Small', 'Normal', 'Large'], (v) => { pv.textSize[key] = v; refreshEspPreview(pv); });
       }
@@ -2754,6 +2763,8 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const tab = REFERENCE_MENU_DATA.find((t) => t.id === 'visuals');
     const sub = tab.subtabs.find((s) => s.id === subId);
     const findIn = (groupTitle, label) => {
+      const hidden = (sub._hiddenControls || []).find((x) => x.label === label);
+      if (hidden && (!groupTitle || groupTitle === 'General' || groupTitle === 'Colors')) return hidden;
       for (const col of sub.columns) for (const g of col) {
         if (groupTitle && g.title !== groupTitle) continue;
         const c = g.controls.find((x) => x.label === label);
@@ -2849,6 +2860,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       if (!el) return;
       const key = el.dataset.espEl;
       if (!key || key === 'skeleton') return;
+      layoutEsp(pv);
       const scale = stage.getBoundingClientRect().width / stage.offsetWidth || 1;
       const startX = e.clientX, startY = e.clientY;
       const d0 = { ...(pv.drag[key] || { x: 0, y: 0 }) };
@@ -2874,6 +2886,7 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
       openEspContext(pv, el.dataset.espEl, e);
     });
     espPreviews.set(subId, pv);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => layoutEsp(pv)).observe(stage);
     layoutEsp(pv);
     refreshEspPreview(pv);
     return root;
@@ -3010,10 +3023,20 @@ function buildPanel(tab) {
           return next;
         });
         if (sub.id === 'enemy' || sub.id === 'teammates') {
+          // Preview-only layout: General keeps Enable only and the ESP
+          // Colors group leaves the columns; Elements + colors now live
+          // in the preview itself (chips + right-click menus) and are
+          // stashed on the subtab so renderEspPreview still reads them.
+          const hidden = [];
+          const general = sub.columns[0].find((g) => g.title === 'General');
+          if (general) {
+            const elAt = general.controls.findIndex((c) => c.type === 'multi' && c.label === 'Elements');
+            if (elAt > -1) hidden.push(...general.controls.splice(elAt, 1));
+          }
           const colorsAt = sub.columns[0].findIndex((g) => g.title === 'Colors');
-          const colorsGroup = colorsAt > -1 ? sub.columns[0].splice(colorsAt, 1)[0] : null;
+          if (colorsAt > -1) hidden.push(...sub.columns[0].splice(colorsAt, 1)[0].controls);
+          sub._hiddenControls = hidden;
           sub.columns[0].push({ title: 'Preview', controls: [{ type: 'esp_preview', label: 'ESP Preview', key: `Visuals.${sub.id === 'enemy' ? 'Enemy' : 'Teammates'}.Preview`, scope: 'esp_preview' }] });
-          if (colorsGroup && sub.columns[1]) sub.columns[1].unshift(colorsGroup);
         }
       }
     }
