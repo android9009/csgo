@@ -5,7 +5,7 @@
   "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/build/versions.json",
   "injector": {
     "path": "build/injector.exe",
-    "sha256": "bf9ad53a82c8bd02b5fba1c31551cdb4395d4b1aa1df4060833793273b4e0858"
+    "sha256": "cf2575b2f76c5cc72c146bf5428651e9d9820303cd5bc0fa04167636e09583a9"
   },
   "versions": [
     {
@@ -13,9 +13,9 @@
       "name": "Current branch",
       "ref": "arena/0a43ddaf-csgo",
       "path": "build/versions/current/neverlose.dll",
-      "build_date": "2026-12-25",
+      "build_date": "2026-12-26",
       "notes": "· legitbot tab hidden and Direct Shot removed\n· menu locked to 830x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a blue Reset button in the gear settings\n· shared ESP stealer: always on, reads the voice-channel shared ESP of other cheats and shows their dormant enemies\n· lag records rebuilt: guarded engine scans, record selection (newest / closest / crosshair), expiry, teleport filter and origin interpolation\n· animation fix is self contained: it keeps its own per-player origin and simulation history and animates the model at that spot, so bones and hitboxes stop lagging behind\n· loader: the published manifest is re-read and the raw URLs are cache-busted right before every launch, so a fresh build is never missed\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl",
-      "sha256": "565824057009c8906f3f82079f32215f2b4c93fa65b511b6d167472baeac0b79"
+      "sha256": "009def6db7da0ec57fa34dde182b0d45bfc85074b212ed0e8ff421270b5f583b"
     },
     {
       "id": "embedded-server",
