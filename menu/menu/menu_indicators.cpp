@@ -797,7 +797,7 @@ void c_menu::draw_watermark()
 		// border
 		list->AddRect(base_window_pos, ImVec2(base_window_pos.x + window_size.x - 10.f, base_window_pos.y + window_size.y - 3.f), c_color(120, 120, 120, 100.f).as_imcolor(), 3.f);
 
-		if (ImGui::BeginPopupContextWindow(CXOR("##watermark_ctx"), ImGuiPopupFlags_MouseButtonRight))
+		if (ImGui::BeginPopupContextWindow(CXOR("##watermark_ctx")))
 		{
 			auto wm_seg_toggle = [&](const char* label, unsigned bit) {
 				bool on = (g_cfg.misc.watermark_segments & bit) != 0;
