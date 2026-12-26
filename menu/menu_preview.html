@@ -2177,15 +2177,16 @@ const REFERENCE_MENU_DATA = [{"id":"rage","name":"Rage","columns":[[{"title":"Ch
     const bounds = geometry(openCombo.trigger);
     const preview = openCombo.element.querySelector('.reference-combo-preview');
     const previewBounds = preview ? geometry(preview) : null;
-    const width = Math.max(123, preview ? preview.offsetWidth : 123);
-    comboPopup.style.width = `${width}px`;
-    const overflow = comboPopup.offsetWidth - width;
-    if (overflow > 0) comboPopup.style.width = `${Math.max(0, width - overflow)}px`;
-    if (preview) {
-      const scale = stage.getBoundingClientRect().width / stage.offsetWidth || 1;
-      const excess = (comboPopup.getBoundingClientRect().width - preview.getBoundingClientRect().width) / scale;
-      if (Math.abs(excess) > 0.5) comboPopup.style.width = `${Math.max(0, width - excess)}px`;
+    let width = 123;
+    let contentW = 0;
+    comboPopup.querySelectorAll('.reference-combo-option').forEach((opt) => {
+      contentW = Math.max(contentW, opt.scrollWidth || 0);
+    });
+    if (contentW > 0) {
+      const pillW = preview ? preview.offsetWidth || 123 : 123;
+      width = Math.max(123, Math.min(contentW + 2, pillW));
     }
+    comboPopup.style.width = `${width}px`;
     comboPopup.style.maxHeight = '200px';
     const height = comboPopup.offsetHeight;
     let x = previewBounds ? previewBounds.x : bounds.x + 126;
