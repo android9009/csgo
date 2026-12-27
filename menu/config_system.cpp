@@ -327,6 +327,8 @@ namespace config
 			save_bool(visuals, CXOR("grenade_predict"), default_config.visuals.grenade_predict);
 			save_clr(visuals, CXOR("predict_clr"), &default_config.visuals.predict_clr);
 			save_bool(visuals, CXOR("show_all_history"), default_config.visuals.show_all_history);
+			save_bool(visuals, CXOR("team_show_all_history"), default_config.visuals.team_show_all_history);
+			save_bool(visuals, CXOR("viewmodel_visible"), default_config.visuals.viewmodel_visible);
 
 			save_bool(visuals, CXOR("local_glow"), default_config.visuals.local_glow);
 			save_clr(visuals, CXOR("local_glow_color"), &default_config.visuals.local_glow_color);
@@ -674,6 +676,8 @@ namespace config
 			save_bool(visuals, CXOR("grenade_predict"), g_cfg.visuals.grenade_predict);
 			save_clr(visuals, CXOR("predict_clr"), &g_cfg.visuals.predict_clr);
 			save_bool(visuals, CXOR("show_all_history"), g_cfg.visuals.show_all_history);
+			save_bool(visuals, CXOR("team_show_all_history"), g_cfg.visuals.team_show_all_history);
+			save_bool(visuals, CXOR("viewmodel_visible"), g_cfg.visuals.viewmodel_visible);
 
 			save_bool(visuals, CXOR("local_glow"), g_cfg.visuals.local_glow);
 			save_clr(visuals, CXOR("local_glow_color"), &g_cfg.visuals.local_glow_color);
@@ -1031,6 +1035,8 @@ namespace config
 			load_bool(visuals, CXOR("grenade_predict"), g_cfg.visuals.grenade_predict);
 			load_clr(visuals, CXOR("predict_clr"), g_cfg.visuals.predict_clr);
 			load_bool(visuals, CXOR("show_all_history"), g_cfg.visuals.show_all_history);
+			load_bool(visuals, CXOR("team_show_all_history"), g_cfg.visuals.team_show_all_history);
+			load_bool(visuals, CXOR("viewmodel_visible"), g_cfg.visuals.viewmodel_visible);
 
 			load_bool(visuals, CXOR("local_glow"), g_cfg.visuals.local_glow);
 			load_clr(visuals, CXOR("local_glow_color"), g_cfg.visuals.local_glow_color);

@@ -853,6 +853,9 @@ const char* team_models[]
 {
 	xor_strs::chams_visible.c_str(),
 	xor_strs::chams_xqz.c_str(),
+	xor_strs::chams_history.c_str(),
+	xor_strs::chams_onshot.c_str(),
+	xor_strs::chams_ragdolls.c_str(),
 };
 
 const char* hitsound[]
@@ -1214,12 +1217,6 @@ void c_menu::draw_ui_items()
 					bind_checkbox(CXOR("rage_hs"), CXOR("Hide shot"), &g_cfg.rage.hide_shots);
 
 					bind_checkbox(CXOR("Auto peek##rage"), CXOR("Auto peek"), &g_cfg.misc.auto_peek);
-					if (g_cfg.misc.auto_peek)
-					{
-						color_picker(CXOR("Start color##peek"), g_cfg.misc.autopeek_clr);
-						color_picker(CXOR("Move color##peek"), g_cfg.misc.autopeek_clr_back);
-						bind_checkbox(CXOR("Return on key release"), CXOR("Return on key release"), &g_cfg.misc.retrack_peek);
-					}
 				}
 				end_child;
 
@@ -1236,17 +1233,6 @@ void c_menu::draw_ui_items()
 			{
 				auto& weapon = g_cfg.rage.weapon[g_cfg.rage.group_type];
 
-				begin_child(CXOR("Hitscan"))
-				{
-					bind_multi_combo(CXOR("hc_hitbox"), CXOR("Hitbox"), weapon.hitboxes,
-						{ CXOR("Head"), CXOR("Chest"), CXOR("Stomach"), CXOR("Pelvis"), CXOR("Arms"), CXOR("Legs") });
-
-					// Multipoint owns the gear with the head / body point amount
-					bind_multi_combo(CXOR("hc_multipoint"), CXOR("Multipoint"), weapon.multipoint,
-						{ CXOR("Head"), CXOR("Chest"), CXOR("Stomach"), CXOR("Pelvis"), CXOR("Arms"), CXOR("Legs") }, settings_multipoint);
-				}
-				end_child;
-
 				begin_child(CXOR("Accuracy"))
 				{
 					if (g_cfg.rage.group_type == global || g_cfg.rage.group_type == auto_snipers
@@ -1257,8 +1243,6 @@ void c_menu::draw_ui_items()
 					bind_slider(CXOR("acc_mindamage"), CXOR("Min damage"), &weapon.mindamage, 1, 120, CXOR("%d"));
 
 					bind_checkbox(CXOR("acc_quickstop"), CXOR("Quick stop"), &weapon.quick_stop);
-					bind_multi_combo(CXOR("acc_qs_options"), CXOR("Options##quick_stop"), weapon.quick_stop_options,
-						{ CXOR("Early"), CXOR("Between shots"), CXOR("Force accuracy"), CXOR("In air") });
 				}
 				end_child;
 
@@ -1335,17 +1319,12 @@ void c_menu::draw_ui_items()
 					{
 						bind_checkbox(CXOR("Enable##fake_angle"), CXOR("Enable"), &g_cfg.antihit.desync);
 						bind_checkbox(CXOR("Inverter##aa"), CXOR("Inverter"), &g_cfg.antihit.inverter);
-						#ifndef LEGACY
 						bind_combo(CXOR("Fake type"), CXOR("Fake type"), &g_cfg.antihit.desync_mode, aa_desync_type, IM_ARRAYSIZE(aa_desync_type));
 						bind_slider(CXOR("Left amount##desync"), CXOR("Left amount"), &g_cfg.antihit.desync_left, 0, 58, CXOR("%d"));
 						bind_slider(CXOR("Right amount##desync"), CXOR("Right amount"), &g_cfg.antihit.desync_right, 0, 58, CXOR("%d"));
-						#else
-						bind_slider(CXOR("LBY Delta##desync"), CXOR("LBY Delta"), &g_cfg.antihit.desync_left, 0, 180, CXOR("%d"));
-						#endif
 					}
 					end_child;
 
-						#ifndef LEGACY
 					begin_child(CXOR("Extended fake"))
 					{
 						bind_checkbox(CXOR("Enable##distortion"), CXOR("Enable"), &g_cfg.antihit.distortion);
@@ -1355,7 +1334,6 @@ void c_menu::draw_ui_items()
 						bind_slider(CXOR("Height##body_lean"), CXOR("Height"), &g_cfg.antihit.distortion_pitch, 0, 50);
 					}
 					end_child;
-						#endif
 				}
 			}
 			break;
@@ -1364,7 +1342,6 @@ void c_menu::draw_ui_items()
 				ImGui::Columns(2, 0, false);
 				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
 				{
-						#ifndef LEGACY
 					begin_child(CXOR("Defensive Anti-Aims"))
 					{
 						bind_checkbox(CXOR("Change pitch##antiaim"), CXOR("Change pitch"), &g_cfg.antihit.def_pitch);
@@ -1373,7 +1350,6 @@ void c_menu::draw_ui_items()
 						bind_combo(CXOR("Defensive type##antiaim"), CXOR("Defensive type"), &g_cfg.antihit.def_aa_mode, defensive_aa_mode, IM_ARRAYSIZE(defensive_aa_mode));
 					}
 					end_child;
-						#endif
 				}
 			}
 			break;
@@ -1399,7 +1375,6 @@ void c_menu::draw_ui_items()
 					}
 					end_child;
 
-						#ifndef LEGACY
 					begin_child(CXOR("Enhancement"))
 					{
 						bind_checkbox(CXOR("Randomize yaw jitter"), CXOR("Randomize yaw jitter"), &g_cfg.antihit.random_jitter);
@@ -1407,7 +1382,6 @@ void c_menu::draw_ui_items()
 						bind_checkbox(CXOR("Randomize fake amount"), CXOR("Randomize fake amount"), &g_cfg.antihit.random_amount);
 					}
 					end_child;
-						#endif
 				}
 				ImGui::NextColumn();
 				{
@@ -1469,40 +1443,7 @@ void c_menu::draw_ui_items()
 					{
 						auto& enemy_esp = g_cfg.visuals.esp[esp_enemy];
 						ESP_PREVIEW->draw_menu_preview(0);
-						bind_multi_combo(CXOR("Elements##esp_enemy"), CXOR("Elements"), enemy_esp.elements,
-							{
-							  XOR("Box"),
-							  XOR("Name"),
-							  XOR("Health"),
-							  XOR("Icon"),
-							  XOR("Weapon"),
-							  XOR("Ammo"),
-							  XOR("Flags"),
-							  XOR("OOF Arrow"),
-							  XOR("Glow"),
-#if _DEBUG || ALPHA || BETA
-							  XOR("Resolver mode"),
-#endif
-							});
-
-						if (enemy_esp.elements & 1)
-							color_picker(CXOR("Box color##esp_enemy"), enemy_esp.colors.box);
-
-						if (enemy_esp.elements & 2)
-							color_picker(CXOR("Name color##esp_enemy"), enemy_esp.colors.name);
-
-						if (enemy_esp.elements & 4)
-							color_picker(CXOR("Health color##esp_enemy"), enemy_esp.colors.health);
-
-						if (enemy_esp.elements & 8 || enemy_esp.elements & 16)
-							color_picker(CXOR("Weapon color##esp_enemy"), enemy_esp.colors.weapon);
-
-						if (enemy_esp.elements & 32)
-							color_picker(CXOR("Ammo color##esp_enemy"), enemy_esp.colors.ammo_bar);
-
-						if (enemy_esp.elements & 256)
-							color_picker(CXOR("Glow color##esp_enemy"), enemy_esp.colors.glow);
-
+						
 					}
 					end_child;
 
@@ -1583,40 +1524,7 @@ void c_menu::draw_ui_items()
 					{
 						auto& team_esp = g_cfg.visuals.esp[esp_teammate];
 						ESP_PREVIEW->draw_menu_preview(1);
-						bind_multi_combo(CXOR("Elements##esp_teammate"), CXOR("Elements"), team_esp.elements,
-							{
-							  XOR("Box"),
-							  XOR("Name"),
-							  XOR("Health"),
-							  XOR("Icon"),
-							  XOR("Weapon"),
-							  XOR("Ammo"),
-							  XOR("Flags"),
-							  XOR("OOF Arrow"),
-							  XOR("Glow"),
-#if _DEBUG || ALPHA || BETA
-							  XOR("Resolver mode"),
-#endif
-							});
-
-						if (team_esp.elements & 1)
-							color_picker(CXOR("Box color##esp_teammate"), team_esp.colors.box);
-
-						if (team_esp.elements & 2)
-							color_picker(CXOR("Name color##esp_teammate"), team_esp.colors.name);
-
-						if (team_esp.elements & 4)
-							color_picker(CXOR("Health color##esp_teammate"), team_esp.colors.health);
-
-						if (team_esp.elements & 8 || team_esp.elements & 16)
-							color_picker(CXOR("Weapon color##esp_teammate"), team_esp.colors.weapon);
-
-						if (team_esp.elements & 32)
-							color_picker(CXOR("Ammo color##esp_teammate"), team_esp.colors.ammo_bar);
-
-						if (team_esp.elements & 256)
-							color_picker(CXOR("Glow color##esp_teammate"), team_esp.colors.glow);
-
+						
 					}
 					end_child;
 
@@ -1626,13 +1534,15 @@ void c_menu::draw_ui_items()
 					begin_child(CXOR("Chams  "));
 					{
 						static int chams_team_model = 0;
-						static const int team_chams_slots[] = { c_team_vis, c_team_xqz };
+						static const int team_chams_slots[] = { c_team_vis, c_team_xqz, c_team_history, c_team_onshot, c_team_ragdolls };
 
 						bind_combo(CXOR("Type##team"), CXOR("Type"), &chams_team_model, team_models, IM_ARRAYSIZE(team_models));
 
-						auto& team_config = g_cfg.visuals.chams[team_chams_slots[std::clamp(chams_team_model, 0, 1)]];
+						auto& team_config = g_cfg.visuals.chams[team_chams_slots[std::clamp(chams_team_model, 0, 4)]];
 
 						bind_checkbox(CXOR("Enable##team"), CXOR("Enable"), &team_config.enable);
+						if (chams_team_model == 2)
+							bind_checkbox(CXOR("Full history##team"), CXOR("Full history"), &g_cfg.visuals.team_show_all_history);
 
 						bind_combo(CXOR("Material##team"), CXOR("Material"), &team_config.material, vis_chams_type, IM_ARRAYSIZE(vis_chams_type));
 						color_picker(CXOR("Material color##team"), team_config.main_color);
@@ -1641,6 +1551,9 @@ void c_menu::draw_ui_items()
 							bind_slider(CXOR("Fill##team"), CXOR("Fill"), &team_config.glow_fill, 0, 100, CXOR("%d%%"));
 							color_picker(CXOR("Glow color##team"), team_config.glow_color);
 						}
+
+						if (chams_team_model == 3)
+							bind_slider(CXOR("Shot duration##team"), CXOR("Shot duration"), &team_config.shot_duration, 1, 10, CXOR("%d s"));
 
 						if (team_config.material == 6)
 							input_text(CXOR("Sprite path##team"), team_config.chams_sprite, 128);
@@ -1681,11 +1594,10 @@ void c_menu::draw_ui_items()
 
 						bind_checkbox(CXOR("Glow##local_player"), CXOR("Glow"), &g_cfg.visuals.local_glow);
 
-						if (g_cfg.visuals.local_glow)
-							color_picker(CXOR("Glow color##local_esp_glow"), g_cfg.visuals.local_glow_color);
-
 						bind_combo(CXOR("Material##local"), CXOR("Material"), &local_config.material, vis_chams_type, IM_ARRAYSIZE(vis_chams_type));
 						color_picker(CXOR("Material color##local"), local_config.main_color);
+						if (g_cfg.visuals.local_glow)
+							color_picker(CXOR("Glow color##local_esp_glow"), g_cfg.visuals.local_glow_color);
 						if (local_config.material == 4)
 						{
 							bind_slider(CXOR("Fill##local"), CXOR("Fill"), &local_config.glow_fill, 0, 100, CXOR("%d%%"));
@@ -1696,8 +1608,6 @@ void c_menu::draw_ui_items()
 							input_text(CXOR("Sprite path"), local_config.chams_sprite, 128);
 					}
 
-						if (chams_local_model == 4)
-							bind_slider(CXOR("Attachments blend"), CXOR("Attachments blend"), &g_cfg.misc.attachments_amt, 0, 100, CXOR("%d%%"));
 					end_child;
 
 					begin_child(CXOR("Transparency"));
@@ -1745,10 +1655,14 @@ void c_menu::draw_ui_items()
 							  XOR("Icon"),
 							  XOR("Name"),
 							  XOR("Ammo"),
-							  XOR("Inferno"),
-							  XOR("Smoke"),
-							  XOR("Glow"),
 							});
+
+					}
+					end_child;
+
+					begin_child(CXOR("Colors"))
+					{
+						auto& weapon_esp = g_cfg.visuals.esp[esp_weapon];
 
 						if (weapon_esp.elements & 1)
 							color_picker(CXOR("Box color##esp_weapon"), weapon_esp.colors.box);
@@ -1758,15 +1672,6 @@ void c_menu::draw_ui_items()
 
 						if (weapon_esp.elements & 8)
 							color_picker(CXOR("Ammo color##esp_weapon"), weapon_esp.colors.ammo_bar);
-
-						if (weapon_esp.elements & 16)
-							color_picker(CXOR("Inferno color##esp_weapon"), weapon_esp.colors.molotov_range);
-
-						if (weapon_esp.elements & 32)
-							color_picker(CXOR("Smoke color##esp_weapon"), weapon_esp.colors.smoke_range);
-
-						if (weapon_esp.elements & 64)
-							color_picker(CXOR("Glow color##esp_weapon"), weapon_esp.colors.glow);
 					}
 					end_child;
 				}
@@ -1843,9 +1748,9 @@ void c_menu::draw_ui_items()
 						if (g_cfg.misc.world_modulation & 16u)
 						{
 							bind_slider(CXOR("Fog start"), CXOR("Fog start"), &g_cfg.misc.fog_start, 0, 10000);
-							color_picker(CXOR("Fog color"), g_cfg.misc.world_clr[fog], no_alpha_picker);
 							bind_slider(CXOR("Fog end"), CXOR("Fog end"), &g_cfg.misc.fog_end, 0, 10000);
 							bind_slider(CXOR("Density"), CXOR("Density"), &g_cfg.misc.fog_density, 0, 100, CXOR("%d%%"));
+							color_picker(CXOR("Fog color"), g_cfg.misc.world_clr[fog], no_alpha_picker);
 						}
 					}
 					end_child;
@@ -1893,40 +1798,13 @@ void c_menu::draw_ui_items()
 			break;
 			case 5:
 			{
-				ImGui::Columns(2, 0, false);
-				ImGui::SetColumnOffset(1, (tab_selector >= 2 && tab_selector <= 4) ? 273 : 303);
+				begin_child(CXOR("Camera"))
 				{
-					begin_child(CXOR("World camera"))
-					{
-						bind_checkbox(CXOR("Thirdperson"), CXOR("Thirdperson"), &g_cfg.misc.thirdperson);
-						bind_checkbox(CXOR("While dead"), CXOR("While dead"), &g_cfg.misc.thirdperson_dead);
-						bind_slider(CXOR("Distance"), CXOR("Distance"), &g_cfg.misc.thirdperson_dist, 10, 300);
-					}
-					end_child;
-
-					begin_child(CXOR("Viewmodel  "))
-					{
-						bind_slider(CXOR("Viewmodel FOV"), CXOR("Viewmodel FOV"), &g_cfg.misc.fovs[arms], 0, 30);
-						bind_checkbox(CXOR("Show viewmodel in scope"), CXOR("Show viewmodel in scope"), &g_cfg.misc.viewmodel_scope);
-						bind_slider(CXOR("Offset X"), CXOR("Offset X"), &g_cfg.misc.viewmodel_pos[0], -20, 20);
-						bind_slider(CXOR("Offset Y"), CXOR("Offset Y"), &g_cfg.misc.viewmodel_pos[1], -20, 20);
-						bind_slider(CXOR("Offset Z"), CXOR("Offset Z"), &g_cfg.misc.viewmodel_pos[2], -20, 20);
-					}
-					end_child;
+					bind_checkbox(CXOR("Thirdperson"), CXOR("Thirdperson"), &g_cfg.misc.thirdperson);
+					bind_checkbox(CXOR("Viewmodel##camera"), CXOR("Viewmodel"), &g_cfg.visuals.viewmodel_visible);
+					bind_checkbox(CXOR("Scope options"), CXOR("Scope options"), &g_cfg.misc.viewmodel_scope);
 				}
-				ImGui::NextColumn();
-				{
-					begin_child(CXOR("World view"))
-					{
-						bind_slider(CXOR("Aspect ratio"), CXOR("Aspect ratio"), &g_cfg.misc.aspect_ratio, 0, 200);
-						bind_slider(CXOR("FOV"), CXOR("FOV"), &g_cfg.misc.fovs[world], 0, 60);
-						bind_slider(CXOR("Zoom FOV"), CXOR("Zoom FOV"), &g_cfg.misc.fovs[zoom], 0, 100, CXOR("%d%%"));
-						bind_checkbox(CXOR("Skip second zoom"), CXOR("Skip second zoom"), &g_cfg.misc.skip_second_zoom);
-					}
-					end_child;
-				}
-			}
-			break;
+				end_child;
 			}
 			ImGui::EndChild(false);
 
@@ -1995,16 +1873,13 @@ void c_menu::draw_ui_items()
 					begin_child(CXOR("Tracers"))
 					{
 						bind_checkbox(CXOR("Bullet impacts"), CXOR("Bullet impacts"), &g_cfg.misc.impacts);
-						color_picker(CXOR("Server color"), g_cfg.misc.server_clr);
-						color_picker(CXOR("Client color"), g_cfg.misc.client_clr);
-						bind_slider(CXOR("Size"), CXOR("Size"), &g_cfg.misc.impact_size, 5, 15);				
 					}
 					end_child;
 
 					begin_child(CXOR("Event log"))
 					{
 						bind_checkbox(CXOR("Enable##eventlog"), CXOR("Enable"), &g_cfg.visuals.eventlog.enable);
-						bind_multi_combo(CXOR("Type##eventlog"), CXOR("Type"), g_cfg.visuals.eventlog.logs, { XOR("Hits"), XOR("Misses"), XOR("Debug"), XOR("Purchases"), XOR("Bomb plant"), XOR("Bomb plant") });
+						bind_multi_combo(CXOR("Type##eventlog"), CXOR("Type"), g_cfg.visuals.eventlog.logs, { XOR("Hits"), XOR("Misses"), XOR("Debug"), XOR("Purchases"), XOR("Bomb plant") });
 						bind_multi_combo(CXOR("Filter##eventlog"), CXOR("Filter"), g_cfg.visuals.eventlog.filter, { XOR("Filter console"), XOR("Remove server ads") });
 						g_cfg.visuals.eventlog.filter_console = (g_cfg.visuals.eventlog.filter & 1u) != 0;
 						g_cfg.misc.remove_ads = (g_cfg.visuals.eventlog.filter & 2u) != 0;
@@ -2072,7 +1947,7 @@ void c_menu::draw_ui_items()
 				{
 					begin_child(CXOR("Changers"))
 					{
-						bind_multi_combo(CXOR("Breaker animation"), CXOR("Breaker animation"), g_cfg.misc.local_breaker, { XOR("static legs air"), XOR("reverse legs"), XOR("allah legs") });
+						bind_multi_combo(CXOR("Breaker animation"), CXOR("Breaker animation"), g_cfg.misc.local_breaker, { XOR("static legs air"), XOR("reverse legs"), XOR("allah legs"), XOR("break leg animation"), XOR("pitch 0 on land"), XOR("leg fucker"), XOR("body lean"), XOR("broken"), XOR("walk") });
 						bind_combo(CXOR("Ragdoll gravity"), CXOR("Ragdoll gravity"), &g_cfg.misc.ragdoll_gravity, ragdoll_gravities, IM_ARRAYSIZE(ragdoll_gravities));
 						bind_checkbox(CXOR("Clantag changer"), CXOR("Clantag changer"), &g_cfg.misc.clantag);
 					}

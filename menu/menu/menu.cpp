@@ -432,116 +432,184 @@ void c_menu::draw_tabs()
     ImGui::SetCursorPos(previous_cursor);
 }
 
-// 17 px stroke icons for the subtab rail, drawn with draw-list primitives
-// (the menu has no SVG renderer). kind: 0 enemy, 1 teammates, 2 local,
-// 3 weapons, 4 modulate, 5 camera, 6 movement, 7 events, 8 other,
-// 9 anti_aim, 10 defensive, 11 options.
+// Baked from menu_preview.html SUBTAB_ICONS (24x24 space; weapons = filled triangles).
+struct svg_polyline { const ImVec2* pts; int count; bool closed; };
+static const ImVec2 ICON_ENEMY_0[] = { { 8.00f, 7.00f }, { 8.20f, 8.24f }, { 8.76f, 9.35f }, { 9.65f, 10.24f }, { 10.76f, 10.80f }, { 12.00f, 11.00f }, { 13.24f, 10.80f }, { 14.35f, 10.24f }, { 15.24f, 9.35f }, { 15.80f, 8.24f }, { 16.00f, 7.00f }, { 15.80f, 5.76f }, { 15.24f, 4.65f }, { 14.35f, 3.76f }, { 13.24f, 3.20f }, { 12.00f, 3.00f }, { 10.76f, 3.20f }, { 9.65f, 3.76f }, { 8.76f, 4.65f }, { 8.20f, 5.76f }, { 8.00f, 7.00f } };
+static const ImVec2 ICON_ENEMY_1[] = { { 6.00f, 21.00f }, { 6.00f, 19.00f }, { 6.20f, 17.76f }, { 6.76f, 16.65f }, { 7.65f, 15.76f }, { 8.76f, 15.20f }, { 10.00f, 15.00f }, { 13.50f, 15.00f } };
+static const ImVec2 ICON_ENEMY_2[] = { { 22.00f, 22.00f }, { 17.00f, 17.00f } };
+static const ImVec2 ICON_ENEMY_3[] = { { 17.00f, 22.00f }, { 22.00f, 17.00f } };
+static const svg_polyline ICON_ENEMY[] = {
+	{ ICON_ENEMY_0, 21, true },
+	{ ICON_ENEMY_1, 8, false },
+	{ ICON_ENEMY_2, 2, false },
+	{ ICON_ENEMY_3, 2, false },
+};
+static const ImVec2 ICON_TEAMMATES_0[] = { { 8.00f, 7.00f }, { 8.20f, 8.24f }, { 8.76f, 9.35f }, { 9.65f, 10.24f }, { 10.76f, 10.80f }, { 12.00f, 11.00f }, { 13.24f, 10.80f }, { 14.35f, 10.24f }, { 15.24f, 9.35f }, { 15.80f, 8.24f }, { 16.00f, 7.00f }, { 15.80f, 5.76f }, { 15.24f, 4.65f }, { 14.35f, 3.76f }, { 13.24f, 3.20f }, { 12.00f, 3.00f }, { 10.76f, 3.20f }, { 9.65f, 3.76f }, { 8.76f, 4.65f }, { 8.20f, 5.76f }, { 8.00f, 7.00f } };
+static const ImVec2 ICON_TEAMMATES_1[] = { { 16.00f, 19.00f }, { 22.00f, 19.00f } };
+static const ImVec2 ICON_TEAMMATES_2[] = { { 19.00f, 16.00f }, { 19.00f, 22.00f } };
+static const ImVec2 ICON_TEAMMATES_3[] = { { 6.00f, 21.00f }, { 6.00f, 19.00f }, { 6.20f, 17.76f }, { 6.76f, 16.65f }, { 7.65f, 15.76f }, { 8.76f, 15.20f }, { 10.00f, 15.00f }, { 14.00f, 15.00f } };
+static const svg_polyline ICON_TEAMMATES[] = {
+	{ ICON_TEAMMATES_0, 21, true },
+	{ ICON_TEAMMATES_1, 2, false },
+	{ ICON_TEAMMATES_2, 2, false },
+	{ ICON_TEAMMATES_3, 8, false },
+};
+static const ImVec2 ICON_LOCAL_0[] = { { 3.00f, 12.00f }, { 3.44f, 14.78f }, { 4.72f, 17.29f }, { 6.71f, 19.28f }, { 9.22f, 20.56f }, { 12.00f, 21.00f }, { 14.78f, 20.56f }, { 17.29f, 19.28f }, { 19.28f, 17.29f }, { 20.56f, 14.78f }, { 21.00f, 12.00f }, { 20.56f, 9.22f }, { 19.28f, 6.71f }, { 17.29f, 4.72f }, { 14.78f, 3.44f }, { 12.00f, 3.00f }, { 9.22f, 3.44f }, { 6.71f, 4.72f }, { 4.72f, 6.71f }, { 3.44f, 9.22f }, { 3.00f, 12.00f } };
+static const ImVec2 ICON_LOCAL_1[] = { { 9.00f, 10.00f }, { 9.15f, 10.93f }, { 9.57f, 11.76f }, { 10.24f, 12.43f }, { 11.07f, 12.85f }, { 12.00f, 13.00f }, { 12.93f, 12.85f }, { 13.76f, 12.43f }, { 14.43f, 11.76f }, { 14.85f, 10.93f }, { 15.00f, 10.00f }, { 14.85f, 9.07f }, { 14.43f, 8.24f }, { 13.76f, 7.57f }, { 12.93f, 7.15f }, { 12.00f, 7.00f }, { 11.07f, 7.15f }, { 10.24f, 7.57f }, { 9.57f, 8.24f }, { 9.15f, 9.07f }, { 9.00f, 10.00f } };
+static const ImVec2 ICON_LOCAL_2[] = { { 6.17f, 18.85f }, { 6.72f, 17.70f }, { 7.61f, 16.79f }, { 8.74f, 16.20f }, { 10.00f, 16.00f }, { 14.00f, 16.00f }, { 15.26f, 16.20f }, { 16.39f, 16.79f }, { 17.28f, 17.71f }, { 17.83f, 18.86f } };
+static const svg_polyline ICON_LOCAL[] = {
+	{ ICON_LOCAL_0, 21, true },
+	{ ICON_LOCAL_1, 21, true },
+	{ ICON_LOCAL_2, 10, false },
+};
+static const ImVec2 ICON_MODULATE_0[] = { { 3.00f, 12.00f }, { 3.44f, 14.78f }, { 4.72f, 17.29f }, { 6.71f, 19.28f }, { 9.22f, 20.56f }, { 12.00f, 21.00f }, { 14.78f, 20.56f }, { 17.29f, 19.28f }, { 19.28f, 17.29f }, { 20.56f, 14.78f }, { 21.00f, 12.00f }, { 20.56f, 9.22f }, { 19.28f, 6.71f }, { 17.29f, 4.72f }, { 14.78f, 3.44f }, { 12.00f, 3.00f }, { 9.22f, 3.44f }, { 6.71f, 4.72f }, { 4.72f, 6.71f }, { 3.44f, 9.22f }, { 3.00f, 12.00f } };
+static const ImVec2 ICON_MODULATE_1[] = { { 3.60f, 9.00f }, { 20.40f, 9.00f } };
+static const ImVec2 ICON_MODULATE_2[] = { { 3.60f, 15.00f }, { 20.40f, 15.00f } };
+static const ImVec2 ICON_MODULATE_3[] = { { 11.50f, 3.00f }, { 9.22f, 8.86f }, { 9.22f, 15.14f }, { 11.50f, 21.00f } };
+static const ImVec2 ICON_MODULATE_4[] = { { 12.50f, 3.00f }, { 14.78f, 8.86f }, { 14.78f, 15.14f }, { 12.50f, 21.00f } };
+static const svg_polyline ICON_MODULATE[] = {
+	{ ICON_MODULATE_0, 21, true },
+	{ ICON_MODULATE_1, 2, false },
+	{ ICON_MODULATE_2, 2, false },
+	{ ICON_MODULATE_3, 4, false },
+	{ ICON_MODULATE_4, 4, false },
+};
+static const ImVec2 ICON_CAMERA_0[] = { { 15.50f, 10.80f }, { 21.00f, 8.00f }, { 21.00f, 16.00f }, { 15.50f, 13.20f } };
+static const ImVec2 ICON_CAMERA_1[] = { { 5.00f, 7.00f }, { 13.50f, 7.00f }, { 14.27f, 7.15f }, { 14.91f, 7.59f }, { 15.35f, 8.23f }, { 15.50f, 9.00f }, { 15.50f, 15.00f }, { 15.35f, 15.77f }, { 14.91f, 16.41f }, { 14.27f, 16.85f }, { 13.50f, 17.00f }, { 5.00f, 17.00f }, { 4.23f, 16.85f }, { 3.59f, 16.41f }, { 3.15f, 15.77f }, { 3.00f, 15.00f }, { 3.00f, 9.00f }, { 3.15f, 8.23f }, { 3.59f, 7.59f }, { 4.23f, 7.15f }, { 5.00f, 7.00f } };
+static const svg_polyline ICON_CAMERA[] = {
+	{ ICON_CAMERA_0, 4, false },
+	{ ICON_CAMERA_1, 21, true },
+};
+static const ImVec2 ICON_MOVEMENT_0[] = { { 3.00f, 8.00f }, { 12.40f, 8.00f }, { 13.14f, 7.88f }, { 13.81f, 7.54f }, { 14.34f, 7.00f }, { 14.68f, 6.33f }, { 14.80f, 5.58f }, { 14.67f, 4.84f }, { 14.32f, 4.17f }, { 13.78f, 3.64f }, { 13.11f, 3.31f }, { 12.36f, 3.20f }, { 11.62f, 3.33f }, { 10.95f, 3.68f }, { 10.43f, 4.22f }, { 10.10f, 4.90f } };
+static const ImVec2 ICON_MOVEMENT_1[] = { { 2.50f, 12.20f }, { 15.80f, 12.20f }, { 16.54f, 12.32f }, { 17.21f, 12.66f }, { 17.74f, 13.20f }, { 18.08f, 13.87f }, { 18.20f, 14.62f }, { 18.07f, 15.36f }, { 17.72f, 16.03f }, { 17.18f, 16.56f }, { 16.51f, 16.89f }, { 15.76f, 17.00f }, { 15.02f, 16.87f }, { 14.35f, 16.52f }, { 13.83f, 15.98f }, { 13.50f, 15.30f } };
+static const ImVec2 ICON_MOVEMENT_2[] = { { 3.50f, 16.40f }, { 9.30f, 16.40f } };
+static const svg_polyline ICON_MOVEMENT[] = {
+	{ ICON_MOVEMENT_0, 16, false },
+	{ ICON_MOVEMENT_1, 16, false },
+	{ ICON_MOVEMENT_2, 2, false },
+};
+static const ImVec2 ICON_EVENTS_0[] = { { 3.50f, 10.00f }, { 20.50f, 10.00f } };
+static const ImVec2 ICON_EVENTS_1[] = { { 8.00f, 3.00f }, { 8.00f, 7.00f } };
+static const ImVec2 ICON_EVENTS_2[] = { { 16.00f, 3.00f }, { 16.00f, 7.00f } };
+static const ImVec2 ICON_EVENTS_3[] = { { 5.50f, 5.00f }, { 18.50f, 5.00f }, { 19.27f, 5.15f }, { 19.91f, 5.59f }, { 20.35f, 6.23f }, { 20.50f, 7.00f }, { 20.50f, 18.50f }, { 20.35f, 19.27f }, { 19.91f, 19.91f }, { 19.27f, 20.35f }, { 18.50f, 20.50f }, { 5.50f, 20.50f }, { 4.73f, 20.35f }, { 4.09f, 19.91f }, { 3.65f, 19.27f }, { 3.50f, 18.50f }, { 3.50f, 7.00f }, { 3.65f, 6.23f }, { 4.09f, 5.59f }, { 4.73f, 5.15f }, { 5.50f, 5.00f } };
+static const svg_polyline ICON_EVENTS[] = {
+	{ ICON_EVENTS_0, 2, false },
+	{ ICON_EVENTS_1, 2, false },
+	{ ICON_EVENTS_2, 2, false },
+	{ ICON_EVENTS_3, 21, true },
+};
+static const ImVec2 ICON_OTHER_0[] = { { 5.60f, 4.00f }, { 8.90f, 4.00f }, { 9.51f, 4.12f }, { 10.03f, 4.47f }, { 10.38f, 4.99f }, { 10.50f, 5.60f }, { 10.50f, 8.90f }, { 10.38f, 9.51f }, { 10.03f, 10.03f }, { 9.51f, 10.38f }, { 8.90f, 10.50f }, { 5.60f, 10.50f }, { 4.99f, 10.38f }, { 4.47f, 10.03f }, { 4.12f, 9.51f }, { 4.00f, 8.90f }, { 4.00f, 5.60f }, { 4.12f, 4.99f }, { 4.47f, 4.47f }, { 4.99f, 4.12f }, { 5.60f, 4.00f } };
+static const ImVec2 ICON_OTHER_1[] = { { 15.10f, 4.00f }, { 18.40f, 4.00f }, { 19.01f, 4.12f }, { 19.53f, 4.47f }, { 19.88f, 4.99f }, { 20.00f, 5.60f }, { 20.00f, 8.90f }, { 19.88f, 9.51f }, { 19.53f, 10.03f }, { 19.01f, 10.38f }, { 18.40f, 10.50f }, { 15.10f, 10.50f }, { 14.49f, 10.38f }, { 13.97f, 10.03f }, { 13.62f, 9.51f }, { 13.50f, 8.90f }, { 13.50f, 5.60f }, { 13.62f, 4.99f }, { 13.97f, 4.47f }, { 14.49f, 4.12f }, { 15.10f, 4.00f } };
+static const ImVec2 ICON_OTHER_2[] = { { 5.60f, 13.50f }, { 8.90f, 13.50f }, { 9.51f, 13.62f }, { 10.03f, 13.97f }, { 10.38f, 14.49f }, { 10.50f, 15.10f }, { 10.50f, 18.40f }, { 10.38f, 19.01f }, { 10.03f, 19.53f }, { 9.51f, 19.88f }, { 8.90f, 20.00f }, { 5.60f, 20.00f }, { 4.99f, 19.88f }, { 4.47f, 19.53f }, { 4.12f, 19.01f }, { 4.00f, 18.40f }, { 4.00f, 15.10f }, { 4.12f, 14.49f }, { 4.47f, 13.97f }, { 4.99f, 13.62f }, { 5.60f, 13.50f } };
+static const ImVec2 ICON_OTHER_3[] = { { 15.10f, 13.50f }, { 18.40f, 13.50f }, { 19.01f, 13.62f }, { 19.53f, 13.97f }, { 19.88f, 14.49f }, { 20.00f, 15.10f }, { 20.00f, 18.40f }, { 19.88f, 19.01f }, { 19.53f, 19.53f }, { 19.01f, 19.88f }, { 18.40f, 20.00f }, { 15.10f, 20.00f }, { 14.49f, 19.88f }, { 13.97f, 19.53f }, { 13.62f, 19.01f }, { 13.50f, 18.40f }, { 13.50f, 15.10f }, { 13.62f, 14.49f }, { 13.97f, 13.97f }, { 14.49f, 13.62f }, { 15.10f, 13.50f } };
+static const svg_polyline ICON_OTHER[] = {
+	{ ICON_OTHER_0, 21, true },
+	{ ICON_OTHER_1, 21, true },
+	{ ICON_OTHER_2, 21, true },
+	{ ICON_OTHER_3, 21, true },
+};
+static const ImVec2 ICON_ANTI_AIM_0[] = { { 12.00f, 2.50f }, { 12.00f, 6.00f } };
+static const ImVec2 ICON_ANTI_AIM_1[] = { { 12.00f, 18.00f }, { 12.00f, 21.50f } };
+static const ImVec2 ICON_ANTI_AIM_2[] = { { 2.50f, 12.00f }, { 6.00f, 12.00f } };
+static const ImVec2 ICON_ANTI_AIM_3[] = { { 18.00f, 12.00f }, { 21.50f, 12.00f } };
+static const ImVec2 ICON_ANTI_AIM_4[] = { { 5.20f, 5.20f }, { 18.80f, 18.80f } };
+static const ImVec2 ICON_ANTI_AIM_5[] = { { 20.00f, 12.00f }, { 19.73f, 14.07f }, { 18.93f, 16.00f }, { 17.66f, 17.66f }, { 16.00f, 18.93f }, { 14.07f, 19.73f }, { 12.00f, 20.00f }, { 9.93f, 19.73f }, { 8.00f, 18.93f }, { 6.34f, 17.66f }, { 5.07f, 16.00f }, { 4.27f, 14.07f }, { 4.00f, 12.00f }, { 4.27f, 9.93f }, { 5.07f, 8.00f }, { 6.34f, 6.34f }, { 8.00f, 5.07f }, { 9.93f, 4.27f }, { 12.00f, 4.00f }, { 14.07f, 4.27f }, { 16.00f, 5.07f }, { 17.66f, 6.34f }, { 18.93f, 8.00f }, { 19.73f, 9.93f } };
+static const svg_polyline ICON_ANTI_AIM[] = {
+	{ ICON_ANTI_AIM_0, 2, false },
+	{ ICON_ANTI_AIM_1, 2, false },
+	{ ICON_ANTI_AIM_2, 2, false },
+	{ ICON_ANTI_AIM_3, 2, false },
+	{ ICON_ANTI_AIM_4, 2, false },
+	{ ICON_ANTI_AIM_5, 24, true },
+};
+static const ImVec2 ICON_DEFENSIVE_0[] = { { 12.00f, 3.00f }, { 19.00f, 5.80f }, { 19.00f, 11.90f }, { 18.94f, 12.97f }, { 18.76f, 13.98f }, { 18.47f, 14.94f }, { 18.07f, 15.84f }, { 17.58f, 16.68f }, { 17.00f, 17.46f }, { 16.33f, 18.19f }, { 15.59f, 18.86f }, { 14.78f, 19.48f }, { 13.91f, 20.04f }, { 12.98f, 20.55f }, { 12.00f, 21.00f }, { 11.02f, 20.55f }, { 10.09f, 20.04f }, { 9.22f, 19.48f }, { 8.41f, 18.86f }, { 7.67f, 18.19f }, { 7.00f, 17.46f }, { 6.42f, 16.68f }, { 5.93f, 15.84f }, { 5.53f, 14.94f }, { 5.24f, 13.98f }, { 5.06f, 12.97f }, { 5.00f, 11.90f }, { 5.00f, 5.80f }, { 12.00f, 3.00f }, { 12.00f, 3.00f } };
+static const ImVec2 ICON_DEFENSIVE_1[] = { { 9.20f, 11.90f }, { 11.20f, 13.90f }, { 15.20f, 9.80f } };
+static const svg_polyline ICON_DEFENSIVE[] = {
+	{ ICON_DEFENSIVE_0, 30, true },
+	{ ICON_DEFENSIVE_1, 3, false },
+};
+static const ImVec2 ICON_OPTIONS_0[] = { { 4.00f, 7.00f }, { 11.00f, 7.00f } };
+static const ImVec2 ICON_OPTIONS_1[] = { { 15.50f, 7.00f }, { 20.00f, 7.00f } };
+static const ImVec2 ICON_OPTIONS_2[] = { { 4.00f, 12.00f }, { 6.50f, 12.00f } };
+static const ImVec2 ICON_OPTIONS_3[] = { { 10.50f, 12.00f }, { 20.00f, 12.00f } };
+static const ImVec2 ICON_OPTIONS_4[] = { { 4.00f, 17.00f }, { 14.00f, 17.00f } };
+static const ImVec2 ICON_OPTIONS_5[] = { { 18.00f, 17.00f }, { 20.00f, 17.00f } };
+static const ImVec2 ICON_OPTIONS_6[] = { { 15.30f, 7.00f }, { 15.23f, 7.54f }, { 15.02f, 8.05f }, { 14.68f, 8.48f }, { 14.25f, 8.82f }, { 13.74f, 9.03f }, { 13.20f, 9.10f }, { 12.66f, 9.03f }, { 12.15f, 8.82f }, { 11.72f, 8.48f }, { 11.38f, 8.05f }, { 11.17f, 7.54f }, { 11.10f, 7.00f }, { 11.17f, 6.46f }, { 11.38f, 5.95f }, { 11.72f, 5.52f }, { 12.15f, 5.18f }, { 12.66f, 4.97f }, { 13.20f, 4.90f }, { 13.74f, 4.97f }, { 14.25f, 5.18f }, { 14.68f, 5.52f }, { 15.02f, 5.95f }, { 15.23f, 6.46f } };
+static const ImVec2 ICON_OPTIONS_7[] = { { 10.30f, 12.00f }, { 10.23f, 12.54f }, { 10.02f, 13.05f }, { 9.68f, 13.48f }, { 9.25f, 13.82f }, { 8.74f, 14.03f }, { 8.20f, 14.10f }, { 7.66f, 14.03f }, { 7.15f, 13.82f }, { 6.72f, 13.48f }, { 6.38f, 13.05f }, { 6.17f, 12.54f }, { 6.10f, 12.00f }, { 6.17f, 11.46f }, { 6.38f, 10.95f }, { 6.72f, 10.52f }, { 7.15f, 10.18f }, { 7.66f, 9.97f }, { 8.20f, 9.90f }, { 8.74f, 9.97f }, { 9.25f, 10.18f }, { 9.68f, 10.52f }, { 10.02f, 10.95f }, { 10.23f, 11.46f } };
+static const ImVec2 ICON_OPTIONS_8[] = { { 18.10f, 17.00f }, { 18.03f, 17.54f }, { 17.82f, 18.05f }, { 17.48f, 18.48f }, { 17.05f, 18.82f }, { 16.54f, 19.03f }, { 16.00f, 19.10f }, { 15.46f, 19.03f }, { 14.95f, 18.82f }, { 14.52f, 18.48f }, { 14.18f, 18.05f }, { 13.97f, 17.54f }, { 13.90f, 17.00f }, { 13.97f, 16.46f }, { 14.18f, 15.95f }, { 14.52f, 15.52f }, { 14.95f, 15.18f }, { 15.46f, 14.97f }, { 16.00f, 14.90f }, { 16.54f, 14.97f }, { 17.05f, 15.18f }, { 17.48f, 15.52f }, { 17.82f, 15.95f }, { 18.03f, 16.46f } };
+static const svg_polyline ICON_OPTIONS[] = {
+	{ ICON_OPTIONS_0, 2, false },
+	{ ICON_OPTIONS_1, 2, false },
+	{ ICON_OPTIONS_2, 2, false },
+	{ ICON_OPTIONS_3, 2, false },
+	{ ICON_OPTIONS_4, 2, false },
+	{ ICON_OPTIONS_5, 2, false },
+	{ ICON_OPTIONS_6, 24, true },
+	{ ICON_OPTIONS_7, 24, true },
+	{ ICON_OPTIONS_8, 24, true },
+};
+static const ImVec2 ICON_WEAPONS_TRIS[] = {
+	{ 2.38f, 8.61f }, { 3.71f, 5.43f }, { 3.71f, 5.43f },
+	{ 2.38f, 8.61f }, { 3.71f, 5.43f }, { 5.33f, 5.43f },
+	{ 2.38f, 8.61f }, { 5.33f, 5.43f }, { 5.33f, 8.03f },
+	{ 2.38f, 8.61f }, { 5.33f, 8.03f }, { 6.03f, 8.03f },
+	{ 6.03f, 8.03f }, { 6.03f, 5.43f }, { 6.85f, 5.43f },
+	{ 6.03f, 8.03f }, { 6.85f, 5.43f }, { 6.85f, 8.03f },
+	{ 7.55f, 8.03f }, { 7.55f, 5.43f }, { 8.33f, 5.43f },
+	{ 7.55f, 8.03f }, { 8.33f, 5.43f }, { 8.33f, 8.03f },
+	{ 9.04f, 8.03f }, { 9.04f, 5.43f }, { 21.40f, 5.43f },
+	{ 9.04f, 8.03f }, { 21.40f, 5.43f }, { 21.42f, 8.61f },
+	{ 9.04f, 8.03f }, { 21.42f, 8.61f }, { 2.38f, 8.61f },
+	{ 2.38f, 8.61f }, { 6.03f, 8.03f }, { 6.85f, 8.03f },
+	{ 2.38f, 8.61f }, { 6.85f, 8.03f }, { 7.55f, 8.03f },
+	{ 2.38f, 8.61f }, { 7.55f, 8.03f }, { 8.33f, 8.03f },
+	{ 2.38f, 8.61f }, { 8.33f, 8.03f }, { 9.04f, 8.03f },
+	{ 21.89f, 6.17f }, { 22.77f, 6.17f }, { 22.77f, 8.08f },
+	{ 21.89f, 6.17f }, { 22.77f, 8.08f }, { 21.89f, 8.08f },
+	{ 11.83f, 13.92f }, { 12.35f, 11.06f }, { 12.35f, 11.06f },
+	{ 9.13f, 11.86f }, { 9.08f, 13.44f }, { 8.41f, 12.80f },
+	{ 9.13f, 11.86f }, { 8.41f, 12.80f }, { 8.52f, 11.14f },
+	{ 7.93f, 11.15f }, { 7.32f, 13.92f }, { 1.35f, 19.05f },
+	{ 7.93f, 11.15f }, { 1.35f, 19.05f }, { 3.63f, 10.81f },
+	{ 7.93f, 11.15f }, { 3.63f, 10.81f }, { 2.66f, 9.31f },
+	{ 2.66f, 9.31f }, { 21.42f, 9.31f }, { 21.43f, 10.85f },
+	{ 2.66f, 9.31f }, { 21.43f, 10.85f }, { 13.24f, 11.04f },
+	{ 7.13f, 14.80f }, { 6.12f, 19.39f }, { 1.35f, 19.05f },
+	{ 7.13f, 14.80f }, { 1.35f, 19.05f }, { 7.32f, 13.92f },
+	{ 7.13f, 14.80f }, { 7.32f, 13.92f }, { 11.83f, 13.92f },
+	{ 10.29f, 11.10f }, { 9.13f, 11.86f }, { 8.52f, 11.14f },
+	{ 10.29f, 11.10f }, { 8.52f, 11.14f }, { 7.93f, 11.15f },
+	{ 10.29f, 11.10f }, { 7.93f, 11.15f }, { 2.66f, 9.31f },
+	{ 12.56f, 14.80f }, { 7.13f, 14.80f }, { 11.83f, 13.92f },
+	{ 12.56f, 14.80f }, { 11.83f, 13.92f }, { 12.35f, 11.06f },
+	{ 12.35f, 11.06f }, { 10.29f, 11.10f }, { 2.66f, 9.31f },
+	{ 13.24f, 11.04f }, { 12.56f, 14.80f }, { 12.35f, 11.06f },
+	{ 13.24f, 11.04f }, { 12.35f, 11.06f }, { 2.66f, 9.31f },
+};
+static const svg_polyline* const ICON_SETS[] = { ICON_ENEMY, ICON_TEAMMATES, ICON_LOCAL, nullptr, ICON_MODULATE, ICON_CAMERA, ICON_MOVEMENT, ICON_EVENTS, ICON_OTHER, ICON_ANTI_AIM, ICON_DEFENSIVE, ICON_OPTIONS };
+static const int ICON_SET_COUNTS[] = { 4, 4, 3, 0, 5, 2, 3, 4, 4, 6, 2, 9 };
 static void draw_subtab_icon(ImDrawList* list, const ImVec2& c, int kind, ImU32 col, float thick)
 {
-	auto line = [&](ImVec2 a, ImVec2 b) { list->AddLine(c + a, c + b, col, thick); };
-	auto circ = [&](ImVec2 o, float r) { list->AddCircle(c + o, r, col, 24, thick); };
-	auto arc = [&](ImVec2 o, float r, float a0, float a1) {
-		list->PathArcTo(c + o, r, a0, a1, 16);
-		list->PathStroke(col, 0.f, thick);
-	};
-	auto person = [&](float dx) {
-		circ(ImVec2(dx, -3.5f), 2.8f);
-		arc(ImVec2(dx, 0.5f), 5.2f, 0.70f, 2.45f); // shoulders
-	};
-	switch (kind)
+	// baked SVG paths from the HTML reference, drawn in a 17 px box
+	const float scale = 17.f / 24.f;
+	auto map_pt = [&](const ImVec2& pt) { return ImVec2(c.x + (pt.x - 12.f) * scale, c.y + (pt.y - 12.f) * scale); };
+
+	if (kind == 3)
 	{
-	case 0: // enemy: person + search
-		person(-2.f);
-		circ(ImVec2(4.2f, 2.8f), 3.1f);
-		line(ImVec2(6.4f, 5.0f), ImVec2(8.2f, 6.8f));
-		break;
-	case 1: // teammates: person + plus
-		person(-2.5f);
-		line(ImVec2(5.2f, 0.6f), ImVec2(5.2f, 7.4f));
-		line(ImVec2(1.8f, 4.0f), ImVec2(8.6f, 4.0f));
-		break;
-	case 2: // local: smiley
-		circ(ImVec2(0.f, 0.f), 7.6f);
-		list->AddCircleFilled(c + ImVec2(-2.8f, -2.2f), 1.15f, col);
-		list->AddCircleFilled(c + ImVec2(2.8f, -2.2f), 1.15f, col);
-		arc(ImVec2(0.f, 0.6f), 4.4f, 0.90f, 2.24f); // smile
-		break;
-	case 3: // weapons: filled rifle silhouette
-	{
-		const ImVec2 pts[] = {
-			ImVec2(-8.2f, 2.6f), ImVec2(-8.0f, -0.4f), ImVec2(-4.2f, -0.6f),
-			ImVec2(-3.4f, -3.4f), ImVec2(1.2f, -3.6f), ImVec2(2.2f, -1.2f),
-			ImVec2(5.4f, -1.4f), ImVec2(8.4f, -1.6f), ImVec2(8.4f, 0.6f),
-			ImVec2(3.4f, 0.8f), ImVec2(2.6f, 3.2f), ImVec2(0.6f, 3.2f),
-			ImVec2(0.2f, 1.0f), ImVec2(-2.6f, 1.2f), ImVec2(-3.4f, 4.4f),
-			ImVec2(-5.4f, 4.4f)
-		};
-		list->AddConvexPolyFilled(pts, IM_ARRAYSIZE(pts), col);
+		for (int i = 0; i + 2 < IM_ARRAYSIZE(ICON_WEAPONS_TRIS); i += 3)
+			list->AddTriangleFilled(map_pt(ICON_WEAPONS_TRIS[i]), map_pt(ICON_WEAPONS_TRIS[i + 1]), map_pt(ICON_WEAPONS_TRIS[i + 2]), col);
+		return;
 	}
-	break;
-	case 4: // modulate: globe
-		circ(ImVec2(0.f, 0.f), 7.6f);
-		line(ImVec2(-7.6f, 0.f), ImVec2(7.6f, 0.f));
-		list->AddBezierCurve(c + ImVec2(0.f, -7.6f), c + ImVec2(3.6f, -3.8f), c + ImVec2(3.6f, 3.8f), c + ImVec2(0.f, 7.6f), col, thick, 16);
-		list->AddBezierCurve(c + ImVec2(0.f, -7.6f), c + ImVec2(-3.6f, -3.8f), c + ImVec2(-3.6f, 3.8f), c + ImVec2(0.f, 7.6f), col, thick, 16);
-		break;
-	case 5: // camera: video cam
-		list->AddRect(c + ImVec2(-7.6f, -3.8f), c + ImVec2(2.6f, 3.8f), col, 2.f, ImDrawCornerFlags_All, thick);
-		line(ImVec2(2.6f, -1.6f), ImVec2(8.0f, -4.2f));
-		line(ImVec2(8.0f, -4.2f), ImVec2(8.0f, 4.2f));
-		line(ImVec2(8.0f, 4.2f), ImVec2(2.6f, 1.6f));
-		break;
-	case 6: // movement: wind lines
-		for (int i = 0; i < 3; ++i)
-		{
-			const float y = -4.4f + 4.4f * static_cast<float>(i);
-			line(ImVec2(-7.6f, y), ImVec2(3.2f, y));
-			arc(ImVec2(3.2f, y), 1.9f, 2.8f, 5.6f);
-		}
-		break;
-	case 7: // events: calendar
-		list->AddRect(c + ImVec2(-6.8f, -5.4f), c + ImVec2(6.8f, 7.2f), col, 2.f, ImDrawCornerFlags_All, thick);
-		line(ImVec2(-6.8f, -1.8f), ImVec2(6.8f, -1.8f));
-		line(ImVec2(-3.8f, -7.8f), ImVec2(-3.8f, -3.8f));
-		line(ImVec2(3.8f, -7.8f), ImVec2(3.8f, -3.8f));
-		list->AddCircleFilled(c + ImVec2(-3.4f, 2.2f), 1.1f, col);
-		list->AddCircleFilled(c + ImVec2(0.f, 2.2f), 1.1f, col);
-		list->AddCircleFilled(c + ImVec2(3.4f, 2.2f), 1.1f, col);
-		break;
-	case 9: // anti_aim: crosshair + slash
-		circ(ImVec2(0.f, 0.f), 4.6f);
-		line(ImVec2(0.f, -7.8f), ImVec2(0.f, -5.8f));
-		line(ImVec2(0.f, 5.8f), ImVec2(0.f, 7.8f));
-		line(ImVec2(-7.8f, 0.f), ImVec2(-5.8f, 0.f));
-		line(ImVec2(5.8f, 0.f), ImVec2(7.8f, 0.f));
-		line(ImVec2(-6.4f, 6.4f), ImVec2(6.4f, -6.4f));
-		break;
-	case 10: // defensive: shield + check
-		list->PathLineTo(c + ImVec2(-5.6f, -6.6f));
-		list->PathLineTo(c + ImVec2(5.6f, -6.6f));
-		list->PathBezierCurveTo(c + ImVec2(6.2f, 0.4f), c + ImVec2(3.4f, 4.6f), c + ImVec2(0.f, 7.4f), 12);
-		list->PathBezierCurveTo(c + ImVec2(-3.4f, 4.6f), c + ImVec2(-6.2f, 0.4f), c + ImVec2(-5.6f, -6.6f), 12);
-		list->PathStroke(col, 0.f, thick);
-		line(ImVec2(-2.8f, 0.2f), ImVec2(-0.8f, 2.4f));
-		line(ImVec2(-0.8f, 2.4f), ImVec2(3.2f, -2.6f));
-		break;
-	case 11: // options: sliders
+
+	if (kind < 0 || kind > 11 || !ICON_SETS[kind])
+		return;
+
+	for (int p = 0; p < ICON_SET_COUNTS[kind]; ++p)
 	{
-		const float ys[3] = { -4.6f, 0.f, 4.6f };
-		const float kx[3] = { 2.4f, -3.0f, 0.8f };
-		for (int i = 0; i < 3; ++i)
-		{
-			line(ImVec2(-7.4f, ys[i]), ImVec2(7.4f, ys[i]));
-			circ(ImVec2(kx[i], ys[i]), 2.0f);
-		}
-	}
-	break;
-	default: // other: four squares
-		list->AddRect(c + ImVec2(-7.2f, -7.2f), c + ImVec2(-1.2f, -1.2f), col, 1.5f, ImDrawCornerFlags_All, thick);
-		list->AddRect(c + ImVec2(1.2f, -7.2f), c + ImVec2(7.2f, -1.2f), col, 1.5f, ImDrawCornerFlags_All, thick);
-		list->AddRect(c + ImVec2(-7.2f, 1.2f), c + ImVec2(-1.2f, 7.2f), col, 1.5f, ImDrawCornerFlags_All, thick);
-		list->AddRect(c + ImVec2(1.2f, 1.2f), c + ImVec2(7.2f, 7.2f), col, 1.5f, ImDrawCornerFlags_All, thick);
-		break;
+		const auto& poly = ICON_SETS[kind][p];
+		for (int i = 0; i < poly.count; ++i)
+			list->PathLineTo(map_pt(poly.pts[i]));
+		list->PathStroke(col, poly.closed, thick);
 	}
 }
 

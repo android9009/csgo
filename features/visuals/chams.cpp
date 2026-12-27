@@ -319,6 +319,9 @@ bool c_chams::should_draw()
 		if (!player)
 			return false;
 
+		if (client_class->class_id == CCSRagdoll && player->is_teammate(false))
+			return this->draw_model(g_cfg.visuals.chams[c_team_ragdolls], nullptr, 1.f, true);
+
 		if (client_class->class_id == CCSRagdoll && !player->is_teammate(false))
 			return this->draw_model(g_cfg.visuals.chams[c_ragdolls], nullptr, 1.f, true);
 
@@ -346,6 +349,47 @@ bool c_chams::should_draw()
 			{
 				bool team_xqz = this->draw_model(g_cfg.visuals.chams[c_team_xqz], nullptr, 1.f, true);
 				bool team_vis = this->draw_model(g_cfg.visuals.chams[c_team_vis]);
+
+				if (HACKS->local->is_alive() && !HACKS->cl_lagcomp0 && g_cfg.visuals.chams[c_team_history].enable) 
+				{
+					auto anims = ANIMFIX->get_anims(player->index());
+					if (anims)
+					{
+						auto& records = anims->records;
+						if (!records.empty())
+						{
+							if (g_cfg.visuals.team_show_all_history)
+							{
+								for (int i = 1; i <= records.size(); ++i)
+								{
+									auto record = &records[i - 1];
+									if (!record || !LAGCOMP->is_tick_valid(record->break_lc, record->sim_time))
+										continue;
+
+									float alpha = (float)i / (float)records.size();
+									this->draw_model(g_cfg.visuals.chams[c_team_history], record->matrix_orig.matrix, std::lerp(1.f, 0.f, alpha), true);
+								}
+							}
+							else
+							{
+								auto last_find = std::find_if(records.rbegin(), records.rend(), [&](anim_record_t& record) {
+									return LAGCOMP->is_tick_valid(record.break_lc, record.sim_time);
+									});
+
+								anim_record_t* last = nullptr;
+								if (last_find != records.rend())
+									last = &*last_find;
+
+								if (last)
+								{
+									auto dist = std::clamp(last->origin.dist_to(player->origin()) / 30.f, 0.f, 1.f);
+									this->draw_model(g_cfg.visuals.chams[c_team_history], last->matrix_orig.matrix, dist, true);
+								}
+							}
+						}
+					}
+				}
+
 				return team_vis || team_xqz;
 			}
 
@@ -432,12 +476,10 @@ void c_chams::draw_shot_records()
 	if (!ctx)
 		return;
 
-	auto& on_shot = g_cfg.visuals.chams[c_onshot];
-	if (!on_shot.enable)
+	auto& enemy_onshot = g_cfg.visuals.chams[c_onshot];
+	auto& team_onshot = g_cfg.visuals.chams[c_team_onshot];
+	if (!enemy_onshot.enable && !team_onshot.enable)
 		return;
-
-	auto& main_color = on_shot.main_color;
-	auto& glow_color = on_shot.glow_color;
 
 	auto& data = shots.front();
 
@@ -447,6 +489,17 @@ void c_chams::draw_shot_records()
 		shots.pop_front();
 		return;
 	}
+
+	auto shot_player = (c_cs_player*)ent;
+	auto& on_shot = shot_player->is_teammate(false) ? team_onshot : enemy_onshot;
+	if (!on_shot.enable)
+	{
+		shots.pop_front();
+		return;
+	}
+
+	auto& main_color = on_shot.main_color;
+	auto& glow_color = on_shot.glow_color;
 
 	float diff = std::clamp(HACKS->global_vars->realtime - data.time, 0.f, (float)on_shot.shot_duration);
 	if (diff >= (float)on_shot.shot_duration)

@@ -86,6 +86,9 @@ enum chams_type_t
 	c_team_vis,
 	c_team_xqz,
 	c_team_attachments,
+	c_team_history,
+	c_team_onshot,
+	c_team_ragdolls,
 	c_max
 };
 
@@ -392,6 +395,8 @@ struct configs_t
 		c_float_color local_glow_color = c_float_color{ 255, 158, 158, 130 };
 
 		bool show_all_history{};
+		bool team_show_all_history{};
+		bool viewmodel_visible{};
 	} visuals;
 
 	struct misc_t

@@ -44,18 +44,25 @@ bool c_menu::checkbox(const char* label, bool* v)
 	c_color back_clr = c_color(217, 217, 217).increase(38 * mod.hovered_alpha).new_alpha(back_alpha);
 	draw_list->AddRectFilled(pos, pos + back_size, back_clr.as_imcolor(), 4.f);
 
-	// main body
-	auto body_size = ImVec2(28, 14);
-	auto body_min = pos + ImVec2(control_width - 44.f, 9);
-	auto body_max = body_min + body_size;
-	draw_list->AddRectFilled(body_min, body_max, c_color(0, 0, 0, 80 * alpha).as_imcolor(), 8.f);
+	// square checkbox (16 px box, accent fill + checkmark, like the HTML reference)
+	auto square_size = ImVec2(16, 16);
+	auto square_min = pos + ImVec2(control_width - 28.f, 8.f);
+	auto square_max = square_min + square_size;
+
+	draw_list->AddRectFilled(square_min, square_max, c_color(0, 0, 0, (80 + 30 * mod.hovered_alpha) * alpha).as_imcolor(), 3.f);
+	draw_list->AddRect(square_min, square_max, c_color(255, 255, 255, 20 * alpha).as_imcolor(), 3.f);
 
 	auto clr = g_cfg.misc.ui_color.base();
 
-	auto circle_offset = ImVec2(14 * mod.alpha, 0);
-	auto circle_pos = body_min + ImVec2(body_size.y / 2, body_size.y / 2) + circle_offset;
-	auto circle_clr = c_color().multiply(clr, mod.alpha).new_alpha(255 * alpha);
-	draw_list->AddCircleFilled(circle_pos, 4.f, circle_clr.as_imcolor());
+	if (mod.alpha > 0.01f)
+	{
+		auto active_clr = c_color().multiply(clr, mod.alpha).new_alpha(255 * alpha * mod.alpha);
+		draw_list->AddRectFilled(square_min, square_max, active_clr.as_imcolor(), 3.f);
+
+		auto check_clr = c_color(255, 255, 255).new_alpha(255 * alpha * mod.alpha);
+		draw_list->AddLine(square_min + ImVec2(3.f, 8.f), square_min + ImVec2(6.f, 11.f), check_clr.as_imcolor(), 1.6f);
+		draw_list->AddLine(square_min + ImVec2(6.f, 11.f), square_min + ImVec2(12.f, 4.f), check_clr.as_imcolor(), 1.6f);
+	}
 
 	if (label_size.x > 0.0f)
 		RenderText(ImVec2(pos.x + 12, pos.y + 7), label);
@@ -162,7 +169,7 @@ bool c_menu::checkbox_columns(const char* label, unsigned int& v, const std::vec
 		auto& left_mod = item_animations[CONST_HASH(std::string(conditions[i] + XOR("0")).c_str())];
 
 		auto right_active = checkbox_active(1);
-		auto& right_mod = item_animations[CONST_HASH(std::string(conditions[i] + XOR("0")).c_str())];
+		auto& right_mod = item_animations[CONST_HASH(std::string(conditions[i] + XOR("1")).c_str())];
 
 		// states saves from right to left
 		// like 1 << (0 << 2) will be here:
