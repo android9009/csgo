@@ -79,6 +79,7 @@ private:
 	// original 256 px rows inside their 528 px subpanel.
 	float control_width{ 255.f };
 	float control_height{ 48.f };
+	float color_row_width_override{ 0.f }; // >0: half-width vg color row
 
 	static bool vector_getter(void* vec, int idx, const char** out_text)
 	{
@@ -104,7 +105,24 @@ private:
 		ImGuiContext& g = *GImGui;
 		if (items_count <= 0)
 			return FLT_MAX;
-		return (g.FontSize + g.Style.ItemSpacing.y) * items_count - g.Style.ItemSpacing.y + (g.Style.WindowPadding.y * 2);
+		return (18.f + g.Style.ItemSpacing.y) * items_count - g.Style.ItemSpacing.y + (g.Style.WindowPadding.y * 2);
+	}
+
+	// Ellipsize a label to fit max_width with the current font (reference
+	// control labels use overflow:hidden + text-overflow:ellipsis).
+	static std::string ellipsize_text(const char* text, float max_width)
+	{
+		if (!text || !*text)
+			return std::string();
+
+		if (ImGui::CalcTextSize(text).x <= max_width)
+			return std::string(text);
+
+		std::string out(text);
+		const float dots_w = ImGui::CalcTextSize("...").x;
+		while (!out.empty() && ImGui::CalcTextSize(out.c_str()).x + dots_w > max_width)
+			out.pop_back();
+		return out + "...";
 	}
 
 	static void render_arrows_for_vertical_bar(ImDrawList* draw_list, ImVec2 pos, ImVec2 half_sz, float bar_w, float alpha)
@@ -127,6 +145,7 @@ private:
 
 	bool selectable(const char* label, bool selected, float alpha_pass = 1.f, ImGuiSelectableFlags flags = 0, const ImVec2& size_arg = ImVec2(0, 0));
 	bool begin_combo(const char* label, const char* preview_value, ImGuiComboFlags flags, int item_cnt = 0);
+	void end_combo();
 	bool combo_wrapper(const char* label, int* current_item, bool (*items_getter)(void*, int, const char**), void* data, int items_count, int popup_max_height_in_items);
 	bool combo(const char* label, int* current_item, const char* const items[], int items_count, int height_in_items = -1);
 

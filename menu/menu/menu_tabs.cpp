@@ -36,7 +36,7 @@ std::vector< std::string > anti_hit_tabs = {
 };
 
 #define begin_child( text )                                                                                                                                                                                                          \
-  ImGui::PushStyleColor( ImGuiCol_Text, ImVec4( 1.f, 1.f, 1.f,  get_alpha( ) ) );                                                                                                                                               \
+  ImGui::PushStyleColor( ImGuiCol_Text, ImVec4( 1.f, 1.f, 1.f,  0.74f * get_alpha( ) ) );                                                                                                                                               \
   ImGui::Text( ( text ) );                                                                                                                                                                                                           \
   ImGui::PopStyleColor( );                                                                                                                                                                                                           \
   ImGui::ItemSize( ImVec2( 0, 1 ) );                                                                                                                                                                                                 \
@@ -44,7 +44,7 @@ std::vector< std::string > anti_hit_tabs = {
 
 #define end_child                                                                                                                                                                                                                    \
   ImGui::EndGroup( );                                                                                                                                                                                                                \
-  ImGui::ItemSize( ImVec2( 0, 9 ) );
+  ImGui::ItemSize( ImVec2( 0, tab_selector == 3 ? 7 : 9 ) );
 
 std::vector< std::string > config_list{};
 std::vector< std::string > empty_list = { XOR("Config folder is empty!") };
@@ -1783,14 +1783,38 @@ void c_menu::draw_ui_items()
 
 					begin_child(CXOR("Colors"))
 					{
+						// vg-colors: two half-width color rows per line (reference grid)
+						const float half_w = (control_width - 8.f) * 0.5f;
+						const float start_x = ImGui::GetCursorPosX();
+						float row_y = ImGui::GetCursorPosY();
+						int idx = 0;
+						auto vg_color = [&](const char* label, c_float_color& col)
+						{
+							if (idx == 0)
+								row_y = ImGui::GetCursorPosY();
+							else
+								ImGui::SetCursorPos(ImVec2(start_x + half_w + 8.f, row_y));
+
+							color_row_width_override = half_w;
+							color_picker(label, col, no_alpha_picker);
+							color_row_width_override = 0.f;
+
+							if (idx == 1)
+							{
+								ImGui::SetCursorPosX(start_x);
+								idx = -1;
+							}
+							++idx;
+						};
+
 						if (g_cfg.misc.world_modulation & 1u)
 						{
-							color_picker(CXOR("World color"), g_cfg.misc.world_clr[world], no_alpha_picker);
-							color_picker(CXOR("Props color"), g_cfg.misc.world_clr[props], no_alpha_picker);
-							color_picker(CXOR("Skybox color"), g_cfg.misc.world_clr[sky], no_alpha_picker);
+							vg_color(CXOR("World color"), g_cfg.misc.world_clr[world]);
+							vg_color(CXOR("Props color"), g_cfg.misc.world_clr[props]);
+							vg_color(CXOR("Skybox color"), g_cfg.misc.world_clr[sky]);
 						}
 						if (g_cfg.misc.world_modulation & 4u)
-							color_picker(CXOR("Fullbright color"), g_cfg.misc.world_clr[lights], no_alpha_picker);
+							vg_color(CXOR("Fullbright color"), g_cfg.misc.world_clr[lights]);
 					}
 					end_child;
 				}

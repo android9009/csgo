@@ -59,7 +59,8 @@ class c_render
 private:
     struct fonts_t
     {
-        c_d3dfont main{};
+		c_d3dfont main{};
+		c_d3dfont main11{};
         c_d3dfont misc{};
         c_d3dfont esp{};
         c_d3dfont bold{};

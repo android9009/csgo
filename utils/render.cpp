@@ -250,10 +250,10 @@ inline void init_custom_style(ImGuiStyle& style)
     style.Colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.20f, 0.24f, 0.28f, 0.75f);
     style.Colors[ImGuiCol_TitleBgActive] = ImVec4(0.07f, 0.07f, 0.07f, 1.00f);
     style.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.11f, 0.11f, 0.11f, 0.70f);
-    style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0.07f, 0.07f, 0.07f, 1.00f);
-    style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.50f, 0.50f, 0.50f, 1.00f);
-    style.Colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.50f, 0.50f, 0.50f, 0.70f);
-    style.Colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(1.00f, 0.30f, 0.10f, 1.00f);
+    style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0.157f, 0.157f, 0.157f, 1.00f);
+    style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.659f, 0.659f, 1.00f, 0.32f);
+    style.Colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.659f, 0.659f, 1.00f, 0.52f);
+    style.Colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.659f, 0.659f, 1.00f, 0.85f);
     style.Colors[ImGuiCol_CheckMark] = ImVec4(1.00f, 0.30f, 0.10f, 1.00f);
     style.Colors[ImGuiCol_SliderGrab] = ImVec4(0.50f, 0.50f, 0.50f, 1.00f);
     style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(1.00f, 0.30f, 0.10f, 1.00f);
@@ -276,8 +276,8 @@ inline void init_custom_style(ImGuiStyle& style)
     style.Alpha = 1.f;
     style.WindowTitleAlign = ImVec2(0.5f, 0.5f);
     style.FramePadding = ImVec2(1, 1);
-    style.ScrollbarSize = 10.f;
-    style.ScrollbarRounding = 0.f;
+    style.ScrollbarSize = 4.f;
+    style.ScrollbarRounding = 4.f;
     style.GrabMinSize = 5.f;
 }
 
@@ -369,10 +369,11 @@ bool c_render::init()
 	}
 
 	//	cfg.RasterizerFlags = ImGuiFreeType::RasterizerFlags::ForceAutoHint;
-	fonts.main.init(io, SFUIDisplay_SemiBold, sizeof(SFUIDisplay_SemiBold), 14.f, &cfg, io.Fonts->GetGlyphRangesCyrillic());
+	fonts.main.init(io, SFUIDisplay_SemiBold, sizeof(SFUIDisplay_SemiBold), 12.f, &cfg, io.Fonts->GetGlyphRangesCyrillic());
+	fonts.main11.init(io, SFUIDisplay_SemiBold, sizeof(SFUIDisplay_SemiBold), 11.f, &cfg, io.Fonts->GetGlyphRangesCyrillic());
 	fonts.large.init(io, SFUIDisplay_SemiBold, sizeof(SFUIDisplay_SemiBold), 30.f, &cfg, io.Fonts->GetGlyphRangesCyrillic());
 	fonts.esp.init(io, CXOR("C:\\Windows\\Fonts\\verdana.ttf"), 12.f, &cfg, io.Fonts->GetGlyphRangesCyrillic());
-	fonts.misc.init(io, SFUIDisplay_SemiBold, sizeof(SFUIDisplay_SemiBold), 14.f, &cfg, io.Fonts->GetGlyphRangesCyrillic());
+	fonts.misc.init(io, SFUIDisplay_SemiBold, sizeof(SFUIDisplay_SemiBold), 12.f, &cfg, io.Fonts->GetGlyphRangesCyrillic());
 	fonts.bold.init(io, SFUIDisplay_Bold, sizeof(SFUIDisplay_Bold), 10.f, &cfg, io.Fonts->GetGlyphRangesCyrillic());
 	fonts.bold2.init(io, SFUIDisplay_Bold, sizeof(SFUIDisplay_Bold), 14.f, &cfg, io.Fonts->GetGlyphRangesCyrillic());
 	fonts.bold_large.init(io, SFUIDisplay_Bold, sizeof(SFUIDisplay_Bold), 26.f, &cfg, io.Fonts->GetGlyphRangesCyrillic());

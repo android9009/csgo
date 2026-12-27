@@ -7,7 +7,7 @@ bool c_menu::button_wrapper(const char* label, const ImVec2& size_arg, ImGuiButt
 	bool danger = !(button_flags & button_danger);
 
 	float alpha = this->get_alpha();
-	float alpha_add = 0.5f + 0.5f * (!wait);
+	float alpha_add = 0.72f * (wait ? 0.35f : 1.f);
 
 	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f * danger, 1.f * danger, alpha_add * alpha));
 
@@ -38,14 +38,24 @@ bool c_menu::button_wrapper(const char* label, const ImVec2& size_arg, ImGuiButt
 
 	bool hovered, held;
 	bool pressed = ButtonBehavior(button_rect, id, &hovered, &held, flags);
+	(void)held;
 
 	auto& mod = item_animations[CONST_HASH(label)];
 	this->create_animation(mod.hovered_alpha, hovered, 1.f, lerp_animation);
 
-	// background
-	auto back_alpha = (20 + (30 * mod.hovered_alpha) + (50 * (!wait && hovered && held))) * alpha;
-	c_color back_clr = c_color(217, 217, 217).increase(38 * mod.hovered_alpha).new_alpha(back_alpha);
+	// background (reference .reference-button: alpha 8% -> 11% hover, ring,
+	// accent ghost glow on hover; disabled dims the whole button to 35%)
+	const float hover_eff = (!wait && hovered) ? mod.hovered_alpha : 0.f;
+	const float dim = wait ? 0.35f : 1.f;
+	if (hover_eff > 0.01f)
+	{
+		auto glow_clr = g_cfg.misc.ui_color.base();
+		draw_list->AddRectFilled(button_rect.Min - ImVec2(4.f, 4.f), button_rect.Max + ImVec2(4.f, 4.f), glow_clr.new_alpha(41.f * hover_eff * alpha).as_imcolor(), 8.f);
+	}
+	auto back_alpha = (20 + 8 * hover_eff) * alpha * dim;
+	c_color back_clr = c_color(217, 217, 217).new_alpha(back_alpha);
 	draw_list->AddRectFilled(button_rect.Min, button_rect.Max, back_clr.as_imcolor(), 4.f);
+	draw_list->AddRect(button_rect.Min, button_rect.Max, c_color(255, 255, 255, (13 + 12 * hover_eff) * alpha * dim).as_imcolor(), 4.f);
 
 	// button name
 	RenderTextClipped(button_rect.Min, button_rect.Max, label, NULL, &label_size, style.ButtonTextAlign, &bb);

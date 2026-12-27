@@ -21,6 +21,12 @@ bool c_menu::selectable(const char* label, bool selected, float alpha_pass, ImGu
 	ImVec2 pos = window->DC.CursorPos;
 	// pos.y += window->DC.CurrLineTextBaseOffset;
 	ImRect bb_inner(pos, pos + size);
+	if (size_arg.y > 0.f)
+	{
+		const float y_off = (size.y - label_size.y) * 0.5f;
+		bb_inner.Min.y += y_off;
+		bb_inner.Max.y += y_off;
+	}
 	ItemSize(size, 0.0f);
 
 	// Fill horizontal space.
@@ -133,7 +139,7 @@ bool c_menu::selectable(const char* label, bool selected, float alpha_pass, ImGu
 bool c_menu::begin_combo(const char* label, const char* preview_value, ImGuiComboFlags flags, int item_cnt)
 {
 	float alpha = this->get_alpha();
-	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.85f * alpha));
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.5f * alpha));
 
 	// Always consume the SetNextWindowSizeConstraint() call in our early return paths
 	ImGuiContext& g = *GImGui;
@@ -149,8 +155,11 @@ bool c_menu::begin_combo(const char* label, const char* preview_value, ImGuiComb
 
 	const float w = control_width;
 
+	const bool compact = tab_selector == 3;
+	const float bg_h = compact ? 40.f : 48.f;
+
 	const ImVec2 label_size = CalcTextSize(label, NULL, true);
-	const ImRect frame_bb(window->DC.CursorPos, window->DC.CursorPos + ImVec2(w, control_height));
+	const ImRect frame_bb(window->DC.CursorPos, window->DC.CursorPos + ImVec2(w, bg_h));
 	const ImRect total_bb(frame_bb.Min, frame_bb.Max + ImVec2(0.f, 4.f));
 
 	// const ImVec2 pos = window->DC.CursorPos;
@@ -168,12 +177,14 @@ bool c_menu::begin_combo(const char* label, const char* preview_value, ImGuiComb
 
 	this->create_animation(mod.hovered_alpha, hovered, 1.f, lerp_animation);
 
-	auto back_alpha = (20 + (30 * mod.hovered_alpha)) * alpha;
-	c_color back_clr = c_color(217, 217, 217).increase(38 * mod.hovered_alpha).new_alpha(back_alpha);
+	const float tone = (std::max)(mod.hovered_alpha, mod.alpha);
+	auto back_alpha = (20 + 30 * tone) * alpha;
+	c_color back_clr = c_color(217, 217, 217).increase(38 * tone).new_alpha(back_alpha);
 	draw_list->AddRectFilled(frame_bb.Min, frame_bb.Max, back_clr.u32(), 4.f);
+	draw_list->AddRect(frame_bb.Min, frame_bb.Max, c_color(255, 255, 255, (13 + 12 * mod.hovered_alpha) * alpha).u32(), 4.f);
 
 	if (label_size.x > 0)
-		RenderText(ImVec2(frame_bb.Min.x + 12.f, frame_bb.Min.y + 16.f), label);
+		RenderText(ImVec2(frame_bb.Min.x + 12.f, frame_bb.Min.y + (compact ? 14.f : 18.f)), ellipsize_text(label, 108.f).c_str());
 
 	if ((pressed || g.NavActivateId == id) && !popup_open)
 	{
@@ -191,34 +202,39 @@ bool c_menu::begin_combo(const char* label, const char* preview_value, ImGuiComb
 
 	if (preview_value != NULL)
 	{
+		ImGui::PushFont(RENDER->fonts.main11.get());
 		auto size = CalcTextSize(preview_value);
 
 		float cur_pos = size.x + 36;
 		float out_pos = cur_pos + ((bg_size.x - cur_pos)) * mod.alpha;
 
-		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, alpha));
+		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(240.f / 255.f, 244.f / 255.f, 252.f / 255.f, 0.88f * alpha));
 		RenderTextClipped(frame_bb.Max - ImVec2(out_pos, 32), frame_bb.Max, preview_value, NULL, NULL, ImVec2(0.0f, 0.0f));
 		ImGui::PopStyleColor();
+		ImGui::PopFont();
 	}
 
 	// combo background (upper part)
-	auto combo_bg_min = frame_bb.Min + ImVec2(126, 9);
+	auto combo_bg_min = frame_bb.Min + ImVec2(126, compact ? 5.f : 9.f);
 	auto combo_bg_max = combo_bg_min + bg_size;
 	if (popup_open)
 	{
-		draw_list->AddRectFilled(combo_bg_min, combo_bg_max, c_color(5, 5, 5, alpha * mod.alpha).u32(), 4.f, ImDrawCornerFlags_Top);
+		draw_list->AddRectFilled(combo_bg_min, combo_bg_max, c_color(24, 24, 27, 255.f * alpha * mod.alpha).u32(), 4.f, ImDrawCornerFlags_Top);
 	}
 
 	// combo background (separator)
 	if (popup_open)
 		draw_list->AddLine(combo_bg_max - ImVec2(bg_size.x, 1), combo_bg_max - ImVec2(0, 1), c_color(255, 255, 255, 12.75f * alpha * mod.alpha).u32(), 1.f);
 
-	// arrow
-	const auto left_line_min = frame_bb.Min + ImVec2(w - 24.f, 22.f);
-	const auto left_line_max = frame_bb.Min + ImVec2(w - 20.f, 26.f);
-
-	draw_list->AddLine(left_line_min, left_line_max, c_color(255, 255, 255, 255 * alpha).u32(), 1.5f);
-	draw_list->AddLine(left_line_min + ImVec2(9, -1), left_line_max, c_color(255, 255, 255, 255 * alpha).u32(), 1.5f);
+	// arrow: static chevron, never rotates (reference .reference-combo-arrow)
+	{
+		const auto arrow_center = frame_bb.Min + ImVec2(w - 19.5f, (compact ? 13.f : 17.f) + 3.5f);
+		const auto arrow_tip = arrow_center + ImVec2(0.f, 4.95f);
+		const auto arrow_left = arrow_center - ImVec2(4.95f, 0.f);
+		const auto arrow_right = arrow_center + ImVec2(4.95f, 0.f);
+		draw_list->AddLine(arrow_left, arrow_tip, c_color(255, 255, 255, 255 * alpha).u32(), 1.5f);
+		draw_list->AddLine(arrow_right, arrow_tip, c_color(255, 255, 255, 255 * alpha).u32(), 1.5f);
+	}
 
 	if (!popup_open)
 		return false;
@@ -226,7 +242,7 @@ bool c_menu::begin_combo(const char* label, const char* preview_value, ImGuiComb
 	char name[16];
 	ImFormatString(name, IM_ARRAYSIZE(name), CXOR("##Combo_%02d"), g.BeginPopupStack.Size); // Recycle windows based on depth
 
-	SetNextWindowPos(frame_bb.Min + ImVec2(126, control_height - 8.f));
+	SetNextWindowPos(frame_bb.Min + ImVec2(126, (compact ? 5.f : 9.f) + 31.f));
 
 	float max_size = std::clamp(calc_max_popup_height(item_cnt), 0.f, 200.f);
 
@@ -238,12 +254,25 @@ bool c_menu::begin_combo(const char* label, const char* preview_value, ImGuiComb
 	// We don't use BeginPopupEx() solely because we have a custom name string, which we could make an argument to BeginPopupEx()
 	ImGuiWindowFlags window_flags = ImGuiWindowFlags_Popup | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar;
 
+	// Popup styling (reference cheat-style combo popup): bg rgb(36,37,41),
+	// border rgb(66,70,80), square corners, 10px square scrollbar.
+	PushStyleColor(ImGuiCol_PopupBg, ImVec4(36.f / 255.f, 37.f / 255.f, 41.f / 255.f, 1.f));
+	PushStyleColor(ImGuiCol_Border, ImVec4(66.f / 255.f, 70.f / 255.f, 80.f / 255.f, 1.f));
+	PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(36.f / 255.f, 37.f / 255.f, 41.f / 255.f, 1.f));
+	PushStyleColor(ImGuiCol_ScrollbarGrab, ImVec4(128.f / 255.f, 128.f / 255.f, 128.f / 255.f, 1.f));
+	PushStyleColor(ImGuiCol_ScrollbarGrabHovered, ImVec4(128.f / 255.f, 128.f / 255.f, 128.f / 255.f, 1.f));
+	PushStyleColor(ImGuiCol_ScrollbarGrabActive, ImVec4(128.f / 255.f, 128.f / 255.f, 128.f / 255.f, 1.f));
+	PushStyleVar(ImGuiStyleVar_PopupRounding, 0.f);
+	PushStyleVar(ImGuiStyleVar_ScrollbarSize, 10.f);
+
 	// Horizontally align ourselves with the framed text
 	PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(7, style.WindowPadding.y));
 	bool ret = Begin(name, NULL, window_flags);
 	PopStyleVar();
 	if (!ret)
 	{
+		PopStyleColor(6);
+		PopStyleVar(2);
 		EndPopup();
 		IM_ASSERT(0); // This should never happen as we tested for IsPopupOpen() above
 		return false;
@@ -251,6 +280,13 @@ bool c_menu::begin_combo(const char* label, const char* preview_value, ImGuiComb
 
 	ImGui::PopStyleColor();
 	return true;
+}
+
+void c_menu::end_combo()
+{
+	PopStyleColor(6);
+	PopStyleVar(2);
+	EndPopup();
 }
 
 bool c_menu::combo_wrapper(const char* label, int* current_item, bool (*items_getter)(void*, int, const char**), void* data, int items_count, int popup_max_height_in_items)
@@ -291,7 +327,7 @@ bool c_menu::combo_wrapper(const char* label, int* current_item, bool (*items_ge
 		if (!items_getter(data, i, &item_text))
 			item_text = XOR("item?").c_str();
 
-		if (this->selectable(item_text, item_selected, mod.alpha))
+		if (this->selectable(item_text, item_selected, mod.alpha, 0, ImVec2(0.f, 18.f)))
 		{
 			value_changed = true;
 			*current_item = i;
@@ -301,7 +337,7 @@ bool c_menu::combo_wrapper(const char* label, int* current_item, bool (*items_ge
 		PopID();
 	}
 
-	EndCombo();
+	this->end_combo();
 	return value_changed;
 }
 
@@ -324,7 +360,7 @@ bool c_menu::selectable2(const char* label, bool* p_selected, ImGuiSelectableFla
 bool c_menu::selectable_flags(const char* label, unsigned int* flags, unsigned int flags_value)
 {
 	bool v = ((*flags & flags_value) == flags_value);
-	bool pressed = this->selectable2(label, &v, ImGuiSelectableFlags_DontClosePopups);
+	bool pressed = this->selectable2(label, &v, ImGuiSelectableFlags_DontClosePopups, ImVec2(0.f, 18.f));
 	if (pressed)
 	{
 		if (v)
@@ -345,11 +381,11 @@ void c_menu::multi_combo_exclusive(const char* name, int& var, std::vector<std::
 	{
 		for (int i = 0; i < (int)elements.size(); i++)
 		{
-			if (this->selectable(elements[i].c_str(), var == i))
+			if (this->selectable(elements[i].c_str(), var == i, 1.f, 0, ImVec2(0.f, 18.f)))
 				var = i;
 		}
 
-		ImGui::EndCombo();
+		this->end_combo();
 	}
 }
 
@@ -382,6 +418,6 @@ void c_menu::multi_combo(const char* name, unsigned int& var, std::vector< std::
 	{
 		for (int i = 0; i < elements.size(); i++)
 			this->selectable_flags(elements[i].c_str(), &var, (1 << i));
-		ImGui::EndCombo();
+		this->end_combo();
 	}
 }

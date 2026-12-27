@@ -21,7 +21,7 @@ bool c_menu::input_text_wrapper(const char* label, const char* hint, char* buf, 
 	ImGuiIO& io = g.IO;
 	const ImGuiStyle& style = g.Style;
 
-	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.5f * alpha));
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.58f * alpha));
 
 	const bool RENDER_SELECTION_WHEN_INACTIVE = false;
 	const bool is_multiline = (flags & ImGuiInputTextFlags_Multiline) != 0;
@@ -39,18 +39,26 @@ bool c_menu::input_text_wrapper(const char* label, const char* hint, char* buf, 
 
 	const ImVec2 render_frame_size = size_arg;
 
-	const bool wide_row = size_arg.x > 280.f;
-	ImVec2 frame_size = wide_row ? ImVec2(size_arg.x - 135.f, size_arg.y)
-		: (size_arg / ImVec2(2.f, 1.f)) - ImVec2(14.f, 0.f);
+	const bool compact = tab_selector == 3;
+	const float bg_h = compact ? 36.f : 48.f;
+	const float input_top = compact ? 6.f : 12.f;
+
+	// Single-line row (reference .reference-text): input at left 126, right 9,
+	// top 12 (6 compact), height 24. Multiline keeps the legacy frame metrics.
+	ImVec2 frame_size = is_multiline ? (size_arg / ImVec2(2.f, 1.f)) - ImVec2(14.f, 0.f)
+		: ImVec2(size_arg.x - 135.f, 24.f);
 
 	const auto pos = window->DC.CursorPos;
-	auto cursor_pos = pos + ImVec2(wide_row ? 126.f : size_arg.x - frame_size.x, 0.f);
+	auto cursor_pos = is_multiline ? pos + ImVec2(size_arg.x - frame_size.x, 0.f)
+		: pos + ImVec2(126.f, input_top);
 
-	const ImRect frame_bb(cursor_pos + ImVec2(0.f, 9.f), cursor_pos + frame_size - ImVec2(9.f, 9.f));
-	const ImRect total_bb(frame_bb.Min, frame_bb.Max + ImVec2(0.f, 22.f));
+	const ImRect frame_bb(is_multiline ? cursor_pos + ImVec2(0.f, 9.f) : cursor_pos,
+		is_multiline ? cursor_pos + frame_size - ImVec2(9.f, 9.f) : cursor_pos + frame_size);
+	const ImRect total_bb(is_multiline ? ImRect(frame_bb.Min, frame_bb.Max + ImVec2(0.f, 22.f))
+		: ImRect(pos, pos + ImVec2(size_arg.x, bg_h + 4.f)));
 
 	ImGuiWindow* draw_window = window;
-	ImVec2 inner_size = frame_size - ImVec2(9.f, 9.f);
+	ImVec2 inner_size = is_multiline ? frame_size - ImVec2(9.f, 9.f) : ImVec2(frame_size.x - 16.f, frame_size.y);
 	if (is_multiline)
 	{
 		if (!ItemAdd(total_bb, id, &frame_bb))
@@ -225,7 +233,7 @@ bool c_menu::input_text_wrapper(const char* label, const char* hint, char* buf, 
 		g.WantTextInputNextFrame = 1;
 
 		// Edit in progress
-		const float mouse_x = (io.MousePos.x - frame_bb.Min.x - style.FramePadding.x) + state->ScrollX;
+		const float mouse_x = (io.MousePos.x - frame_bb.Min.x - (is_multiline ? style.FramePadding.x : 8.f)) + state->ScrollX;
 		const float mouse_y = (is_multiline ? (io.MousePos.y - draw_window->DC.CursorPos.y - style.FramePadding.y) : (g.FontSize * 0.5f));
 
 		const bool is_osx = io.ConfigMacOSXBehaviors;
@@ -591,16 +599,34 @@ bool c_menu::input_text_wrapper(const char* label, const char* hint, char* buf, 
 	auto& mod_frame = item_animations[CONST_HASH(label) + HASH("frame")];
 	this->create_animation(mod_frame.hovered_alpha, render_cursor || render_selection, 1.f, lerp_animation);
 
+	auto& mod = item_animations[CONST_HASH(label)];
+	const auto pill_size = ImVec2(size_arg.x, is_multiline ? size_arg.y : bg_h);
+	const bool hovered_frame = ItemHoverable(ImRect(pos, pos + pill_size), id);
+	this->create_animation(mod.hovered_alpha, hovered_frame, 1.f, lerp_animation);
+
+	// background pill (reference .reference-text::before)
+	{
+		auto back_alpha = (20 + 8 * mod.hovered_alpha) * alpha;
+		c_color back_clr = c_color(217, 217, 217).new_alpha(back_alpha);
+		draw_list->AddRectFilled(pos, pos + pill_size, back_clr.as_imcolor(), 4.f);
+		draw_list->AddRect(pos, pos + pill_size, c_color(255, 255, 255, (13 + 12 * mod.hovered_alpha) * alpha).as_imcolor(), 4.f);
+	}
+
 	// on_directx frame
 	if (!is_multiline)
 	{
-		auto frame_back_alpha = (80 + 30 * mod_frame.hovered_alpha) * alpha;
-		c_color frame_clr = c_color(0, 0, 0).increase(38 * mod_frame.hovered_alpha).new_alpha(frame_back_alpha);
+		auto frame_back_alpha = 79.f * alpha;
+		c_color frame_clr = c_color(0, 0, 0).new_alpha(frame_back_alpha);
 		draw_list->AddRectFilled(frame_bb.Min, frame_bb.Max, frame_clr.as_imcolor(), 4.f);
+		if (g.ActiveId == id)
+		{
+			auto focus_clr = g_cfg.misc.ui_color.base();
+			draw_list->AddRect(frame_bb.Min, frame_bb.Max, focus_clr.new_alpha(255.f * alpha).as_imcolor(), 4.f);
+		}
 	}
 
 	const ImVec4 clip_rect(frame_bb.Min.x, frame_bb.Min.y, frame_bb.Min.x + inner_size.x, frame_bb.Min.y + inner_size.y); // Not using frame_bb.Max because we have adjusted size
-	ImVec2 draw_pos = is_multiline ? draw_window->DC.CursorPos : frame_bb.Min + ImVec2(10.f, 7.f);
+	ImVec2 draw_pos = is_multiline ? draw_window->DC.CursorPos : frame_bb.Min + ImVec2(8.f, 5.f);
 	ImVec2 text_size(0.0f, 0.0f);
 
 	// Set upper limit of single-line InputTextEx() at 2 million characters strings. The current pathological worst case is a long line
@@ -812,22 +838,13 @@ bool c_menu::input_text_wrapper(const char* label, const char* hint, char* buf, 
 	if (is_password && !is_displaying_hint)
 		PopFont();
 
-	auto& mod = item_animations[CONST_HASH(label)];
-
-	const bool hovered_frame = ItemHoverable(ImRect(pos, pos + size_arg), id);
-	this->create_animation(mod.hovered_alpha, hovered_frame, 1.f, lerp_animation);
-
-	// background
-	auto back_alpha = (20 + (30 * mod.hovered_alpha)) * alpha;
-	c_color back_clr = c_color(217, 217, 217).increase(38 * mod.hovered_alpha).new_alpha(back_alpha);
-	draw_list->AddRectFilled(pos, pos + size_arg, back_clr.as_imcolor(), 4.f);
 
 	// Log as text
 	if (g.LogEnabled && !(is_password && !is_displaying_hint))
 		LogRenderedText(&draw_pos, buf_display, buf_display_end);
 
 	if (label_size.x > 0)
-		RenderText(ImVec2(pos.x + 12, pos.y + 16), label);
+		RenderText(ImVec2(pos.x + 12, pos.y + (compact ? 12.f : 18.f)), ellipsize_text(label, 108.f).c_str());
 
 	if (value_changed && !(flags & ImGuiInputTextFlags_NoMarkEdited))
 		MarkItemEdited(id);

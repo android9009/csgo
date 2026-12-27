@@ -432,7 +432,7 @@ bool c_menu::color_picker_wrapper(const char* label, float col[4], ImGuiColorEdi
 bool c_menu::color_button_wrapper(const char* desc_id, const ImVec4& col, ImGuiColorEditFlags flags)
 {
 	float alpha = this->get_alpha();
-	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.85f * alpha));
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.58f * alpha));
 
 	ImGuiWindow* window = GetCurrentWindow();
 	if (window->SkipItems)
@@ -442,11 +442,15 @@ bool c_menu::color_button_wrapper(const char* desc_id, const ImVec4& col, ImGuiC
 	const ImGuiID id = window->GetID(desc_id);
 	float default_size = GetFrameHeight();
 
-	const auto picker_size = ImVec2(32, 16);
+	const bool compact = tab_selector == 3;
+	const bool half = color_row_width_override > 0.f;
+	const float row_w = half ? color_row_width_override : control_width;
+	const float bg_h = compact ? 34.f : 48.f;
+	const auto picker_size = ImVec2(half ? 28.f : 32.f, 16);
 
 	const auto pos = window->DC.CursorPos;
-	auto back_size = ImVec2(control_width, control_height);
-	const ImRect bb(pos + ImVec2(control_width - 47.f, 15.f), pos + ImVec2(control_width - 47.f, 15.f) + picker_size);
+	auto back_size = ImVec2(row_w, bg_h);
+	const ImRect bb(pos + ImVec2(row_w - (half ? 38.f : 47.f), (bg_h - 16.f) * 0.5f), pos + ImVec2(row_w - (half ? 38.f : 47.f), (bg_h - 16.f) * 0.5f) + picker_size);
 	const ImRect render_bb(pos, pos + back_size + ImVec2(0.f, 4.f));
 	ItemSize(render_bb);
 	if (!ItemAdd(render_bb, id))
@@ -462,9 +466,10 @@ bool c_menu::color_button_wrapper(const char* desc_id, const ImVec4& col, ImGuiC
 	this->create_animation(mod.hovered_alpha, hovered_frame, 1.f, lerp_animation);
 
 	// background
-	auto back_alpha = (20 + (30 * mod.hovered_alpha)) * alpha;
-	c_color back_clr = c_color(217, 217, 217).increase(38 * mod.hovered_alpha).new_alpha(back_alpha);
+	auto back_alpha = (20 + 8 * mod.hovered_alpha) * alpha;
+	c_color back_clr = c_color(217, 217, 217).new_alpha(back_alpha);
 	draw_list->AddRectFilled(pos, pos + back_size, back_clr.as_imcolor(), 4.f);
+	draw_list->AddRect(pos, pos + back_size, c_color(255, 255, 255, (13 + 12 * mod.hovered_alpha) * alpha).as_imcolor(), 4.f);
 
 	if (flags & ImGuiColorEditFlags_NoAlpha)
 		flags &= ~(ImGuiColorEditFlags_AlphaPreview | ImGuiColorEditFlags_AlphaPreviewHalf);
@@ -498,7 +503,14 @@ bool c_menu::color_button_wrapper(const char* desc_id, const ImVec4& col, ImGuiC
 			window->DrawList->AddRectFilled(bb_inner.Min, bb_inner.Max, GetColorU32(col_source), rounding, ImDrawCornerFlags_All);
 	}
 
-	RenderText(ImVec2(pos.x + 12, pos.y + 16), desc_id);
+	// swatch ring (reference: inset white 16%)
+	draw_list->AddRect(bb.Min, bb.Max, c_color(255, 255, 255, 41.f * alpha).as_imcolor(), 4.f);
+
+	if (half)
+		ImGui::PushFont(RENDER->fonts.main11.get());
+	RenderText(ImVec2(pos.x + 12, pos.y + (compact ? 11.f : 18.f)), ellipsize_text(desc_id, half ? 78.f : 180.f).c_str());
+	if (half)
+		ImGui::PopFont();
 
 	RenderNavHighlight(bb, id);
 
@@ -594,6 +606,7 @@ bool c_menu::color_picker(const char* name, c_float_color& v, ImGuiColorEditFlag
 
 		auto base_pos = ImGui::GetWindowPos();
 		ImGui::GetWindowDrawList()->AddRectFilled(base_pos, base_pos + ImGui::GetWindowSize(), c_color(16, 16, 16, 255 * window_alpha * picker_mod.alpha).as_imcolor(), 10.f);
+		ImGui::GetWindowDrawList()->AddRect(base_pos, base_pos + ImGui::GetWindowSize(), c_color(255, 255, 255, 15.f * window_alpha * picker_mod.alpha).as_imcolor(), 10.f);
 
 		if (begin_popup)
 		{

@@ -6,7 +6,7 @@ using namespace ImGui;
 bool c_menu::checkbox(const char* label, bool* v)
 {
 	float alpha = this->get_alpha();
-	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.85f * alpha));
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 0.58f * alpha));
 
 	ImGuiWindow* window = GetCurrentWindow();
 	if (window->SkipItems)
@@ -17,8 +17,12 @@ bool c_menu::checkbox(const char* label, bool* v)
 	const ImGuiID id = window->GetID(label);
 	const ImVec2 label_size = CalcTextSize(label, NULL, true);
 
+	const bool compact = tab_selector == 3;
+	const float row_h = compact ? 30.f : 36.f;
+	const float bg_h = compact ? 26.f : 32.f;
+
 	const ImVec2 pos = window->DC.CursorPos;
-	const ImRect total_bb(pos, pos + ImVec2(control_width, 36));
+	const ImRect total_bb(pos, pos + ImVec2(control_width, row_h));
 	ItemSize(total_bb, style.FramePadding.y);
 	if (!ItemAdd(total_bb, id))
 		return false;
@@ -37,35 +41,46 @@ bool c_menu::checkbox(const char* label, bool* v)
 	this->create_animation(mod.hovered_alpha, hovered, 1.f, lerp_animation);
 	this->create_animation(mod.alpha, *v, 0.4f, lerp_animation);
 
-	auto back_size = ImVec2(control_width, 32);
+	auto back_size = ImVec2(control_width, bg_h);
 
 	// background
-	auto back_alpha = (20 + (30 * mod.hovered_alpha)) * alpha;
-	c_color back_clr = c_color(217, 217, 217).increase(38 * mod.hovered_alpha).new_alpha(back_alpha);
+	auto back_alpha = (20 + 8 * mod.hovered_alpha) * alpha;
+	c_color back_clr = c_color(217, 217, 217).new_alpha(back_alpha);
 	draw_list->AddRectFilled(pos, pos + back_size, back_clr.as_imcolor(), 4.f);
+	draw_list->AddRect(pos, pos + back_size, c_color(255, 255, 255, (13 + 12 * mod.hovered_alpha) * alpha).as_imcolor(), 4.f);
 
-	// square checkbox (16 px box, accent fill + checkmark, like the HTML reference)
-	auto square_size = ImVec2(16, 16);
-	auto square_min = pos + ImVec2(control_width - 28.f, 8.f);
-	auto square_max = square_min + square_size;
-
-	draw_list->AddRectFilled(square_min, square_max, c_color(0, 0, 0, (80 + 30 * mod.hovered_alpha) * alpha).as_imcolor(), 3.f);
-	draw_list->AddRect(square_min, square_max, c_color(255, 255, 255, 20 * alpha).as_imcolor(), 3.f);
+	// switch toggle: 28x14 track, 8px knob (reference .reference-toggle)
+	auto body_size = ImVec2(28, 14);
+	auto body_min = pos + ImVec2(control_width - 44.f, (bg_h - 14.f) * 0.5f);
+	auto body_max = body_min + body_size;
 
 	auto clr = g_cfg.misc.ui_color.base();
 
 	if (mod.alpha > 0.01f)
 	{
-		auto active_clr = c_color().multiply(clr, mod.alpha).new_alpha(255 * alpha * mod.alpha);
-		draw_list->AddRectFilled(square_min, square_max, active_clr.as_imcolor(), 3.f);
+		// accent glow behind the track while on (reference: 0 0 10px accent 35%)
+		draw_list->AddRectFilled(body_min - ImVec2(5.f, 5.f), body_max + ImVec2(5.f, 5.f), clr.new_alpha(35.f * mod.alpha * alpha).as_imcolor(), 12.f);
+		draw_list->AddRectFilled(body_min - ImVec2(2.f, 2.f), body_max + ImVec2(2.f, 2.f), clr.new_alpha(45.f * mod.alpha * alpha).as_imcolor(), 10.f);
+	}
 
-		auto check_clr = c_color(255, 255, 255).new_alpha(255 * alpha * mod.alpha);
-		draw_list->AddLine(square_min + ImVec2(3.f, 8.f), square_min + ImVec2(6.f, 11.f), check_clr.as_imcolor(), 1.6f);
-		draw_list->AddLine(square_min + ImVec2(6.f, 11.f), square_min + ImVec2(12.f, 4.f), check_clr.as_imcolor(), 1.6f);
+	// track: black 31% -> accent 62%
+	{
+		const int track_r = static_cast<int>(clr.r() * mod.alpha);
+		const int track_g = static_cast<int>(clr.g() * mod.alpha);
+		const int track_b = static_cast<int>(clr.b() * mod.alpha);
+		const int track_a = static_cast<int>((79.f + 79.f * mod.alpha) * alpha);
+		draw_list->AddRectFilled(body_min, body_max, IM_COL32(track_r, track_g, track_b, track_a), 8.f);
+	}
+
+	// knob: 8px white circle, 40% alpha off -> full white on
+	{
+		const auto knob_center = body_min + ImVec2(7.f + 14.f * mod.alpha, 7.f);
+		const int knob_a = static_cast<int>((102.f + 153.f * mod.alpha) * alpha);
+		draw_list->AddCircleFilled(knob_center, 4.f, IM_COL32(255, 255, 255, knob_a));
 	}
 
 	if (label_size.x > 0.0f)
-		RenderText(ImVec2(pos.x + 12, pos.y + 7), label);
+		RenderText(ImVec2(pos.x + 12, pos.y + (compact ? 7.f : 10.f)), ellipsize_text(label, 190.f).c_str());
 
 	ImGui::PopStyleColor();
 

@@ -28,8 +28,8 @@ bool c_menu::listbox_selectable(const char* label, bool selected, float alpha_pa
 	bb_inner.Min.x += 11.f;
 	bb_inner.Max.x += 11.f;
 
-	bb_inner.Min.y += 8.f;
-	bb_inner.Max.y += 8.f;
+	bb_inner.Min.y += 11.f;
+	bb_inner.Max.y += 11.f;
 
 	ItemSize(size, 0.0f);
 
@@ -117,16 +117,17 @@ bool c_menu::listbox_selectable(const char* label, bool selected, float alpha_pa
 	if (alpha_pass > 0.f)
 	{
 		auto text_clr = selected ? 1.f : 0.58f + 0.42f * mod.hovered_alpha;
-		ImU32 back_color = 0;
+		const auto row_max = bb.Max - ImVec2(0.f, 4.f);
 		if (selected)
-			back_color = g_cfg.misc.ui_color.base().new_alpha(46.f * alpha).u32();
+		{
+			auto sel_clr = g_cfg.misc.ui_color.base();
+			window->DrawList->AddRectFilled(bb.Min, row_max, sel_clr.new_alpha(46.f * alpha).u32(), 3.f);
+			window->DrawList->AddRect(bb.Min, row_max, sel_clr.new_alpha(71.f * alpha).u32(), 3.f);
+		}
 		else if (hovered || held)
 		{
-			const auto back_alpha = (20 + (30 * mod.hovered_alpha) + (50 * (hovered && held))) * alpha;
-			back_color = c_color(217, 217, 217).increase(38 * mod.hovered_alpha).new_alpha(back_alpha).u32();
+			window->DrawList->AddRectFilled(bb.Min, row_max, c_color(217, 217, 217).new_alpha(20.f * alpha).u32(), 3.f);
 		}
-		if (back_color)
-			window->DrawList->AddRectFilled(bb.Min, bb.Max - ImVec2(0.f, 4.f), back_color, 4.f);
 
 		PushStyleColor(ImGuiCol_Text, ImVec4(text_clr, text_clr, text_clr, text_clr * alpha * alpha_pass));
 		RenderTextClipped(bb_inner.Min, bb_inner.Max, label, NULL, &label_size, style.SelectableTextAlign, &bb);

@@ -321,13 +321,40 @@ void c_menu::draw_ui_background()
         c_color(255, 255, 255, window_alpha).as_imcolor(), 6.f, ImDrawCornerFlags_Top);
     // Only the area above the separator is blurred. The body remains a
     // separate filled surface below that line.
-    list->AddRectFilled(origin + ImVec2(0.f, 47.f), bounds_max,
-        c_color(12, 15, 23, 230.f * alpha).as_imcolor(), 6.f, ImDrawCornerFlags_Bot);
+    // header tint over the blur (reference header #1b202d)
+    list->AddRectFilled(origin, header_max, c_color(27, 32, 45, 31.f * alpha).as_imcolor(), 10.f, ImDrawCornerFlags_Top);
 
-    list->AddLine(origin + ImVec2(0.f, 46.f), origin + ImVec2(620.f, 46.f),
-        c_color(255, 255, 255, 12.75f * alpha).as_imcolor());
+    // body: vertical gradient rgb(16,20,30) 98% -> rgb(10,13,20) 97%
+    auto body_grad = ImDrawPaint().SetLinearGradient(origin + ImVec2(0.f, 47.f), bounds_max,
+        c_color(16, 20, 30, 250.f * alpha).as_imvec4(), c_color(10, 13, 20, 247.f * alpha).as_imvec4());
+    list->AddRectFilledMultiColor(origin + ImVec2(0.f, 47.f), bounds_max, body_grad, 10.f, ImDrawCornerFlags_Bot);
+
+    // separator: horizontal gradient transparent -> accent 35% -> slate 35% -> transparent
+    for (int i = 0; i < 40; ++i)
+    {
+        const float tm = (i + 0.5f) / 40.f;
+        float r = 0.f, g = 0.f, b = 0.f, a = 0.f;
+        if (tm < 0.33f)
+        {
+            const float k = tm / 0.33f;
+            r = 168.f * k; g = 168.f * k; b = 255.f * k; a = 89.f * k;
+        }
+        else if (tm < 0.66f)
+        {
+            const float k = (tm - 0.33f) / 0.33f;
+            r = 168.f + (100.f - 168.f) * k; g = 168.f + (115.f - 168.f) * k; b = 255.f + (145.f - 255.f) * k; a = 89.f;
+        }
+        else
+        {
+            const float k = (tm - 0.66f) / 0.34f;
+            r = 100.f * (1.f - k); g = 115.f * (1.f - k); b = 145.f * (1.f - k); a = 89.f * (1.f - k);
+        }
+        list->AddLine(origin + ImVec2(620.f * i / 40.f, 46.f), origin + ImVec2(620.f * (i + 1) / 40.f, 46.f),
+            IM_COL32(static_cast<int>(r), static_cast<int>(g), static_cast<int>(b), static_cast<int>(a * alpha)));
+    }
+
     list->AddRect(origin, bounds_max,
-        c_color(100, 100, 100, 100.f * alpha).as_imcolor(), 6.f);
+        c_color(130, 145, 175, 97.f * alpha).as_imcolor(), 10.f);
 }
 
 void c_menu::draw_tabs()
@@ -366,6 +393,8 @@ void c_menu::draw_tabs()
         list->AddText(font, title_font_size, origin + ImVec2(title_x + 24.f, 6.f),
             with_alpha(IM_COL32(240, 244, 252, 255), alpha), "airflow");
     }
+
+    ImGui::PushFont(RENDER->fonts.main11.get());
 
     std::vector< float > widths(count, 0.f);
     float raw_width = 0.f;
@@ -406,29 +435,46 @@ void c_menu::draw_tabs()
 
         const bool selected = tab_selector == i;
         info.selected = selected;
-        const ImU32 background = selected ? accent : IM_COL32(255, 255, 255, 255);
-        const float background_alpha = selected
-            ? (0.10f + 0.08f * info.alpha) * alpha
-            : (hovered ? 0.075f : 0.025f) * alpha;
-        list->AddRectFilled(button_min, button_max, with_alpha(background, background_alpha), 4.f);
+        if (selected)
+        {
+            // glow + vertical gradient accent 26% -> 12% (reference .tab.selected)
+            list->AddRectFilled(button_min - ImVec2(3.f, 3.f), button_max + ImVec2(3.f, 3.f), with_alpha(accent, 0.16f * info.alpha * alpha), 7.f);
+            const auto accent4 = ImColor(accent).Value;
+            auto tab_grad = ImDrawPaint().SetLinearGradient(button_min, button_max,
+                ImVec4(accent4.x, accent4.y, accent4.z, 0.26f * info.alpha * alpha),
+                ImVec4(accent4.x, accent4.y, accent4.z, 0.12f * info.alpha * alpha));
+            list->AddRectFilledMultiColor(button_min, button_max, tab_grad, 4.f);
+            list->AddLine(button_min + ImVec2(1.f, 1.f), ImVec2(button_max.x - 1.f, button_min.y + 1.f), with_alpha(IM_COL32(255, 255, 255, 255), 0.14f * info.alpha * alpha));
+        }
+        else
+        {
+            list->AddRectFilled(button_min, button_max, with_alpha(IM_COL32(255, 255, 255, 255), (hovered ? 0.075f : 0.025f) * alpha), 4.f);
+        }
         list->AddRect(button_min, button_max,
-            with_alpha(selected ? accent : IM_COL32(83, 94, 115, 255), (selected ? 0.65f : 0.25f) * alpha), 4.f);
+            with_alpha(selected ? accent : IM_COL32(83, 94, 115, 255),
+                (selected ? 0.72f * info.alpha : 0.25f + 0.20f * info.hovered_alpha) * alpha), 4.f);
 
-        const ImU32 text_color = with_alpha(selected
-            ? IM_COL32(244, 248, 255, 255)
-            : IM_COL32(151, 163, 184, 255), (selected ? 1.f : 0.70f + 0.30f * info.hovered_alpha) * alpha);
+        ImU32 muted = IM_COL32(151, 163, 184, 255);
+        if (!selected && info.hovered_alpha > 0.f)
+        {
+            const float h = info.hovered_alpha;
+            muted = IM_COL32(static_cast<ImU32>(151.f + 81.f * h), static_cast<ImU32>(163.f + 75.f * h), static_cast<ImU32>(184.f + 68.f * h), 255);
+        }
+        const ImU32 text_color = with_alpha(selected ? IM_COL32(244, 248, 255, 255) : muted,
+            (selected ? 1.f : 0.70f + 0.30f * info.hovered_alpha) * alpha);
 
         if (icon_textures[i])
-            list->AddImage(reinterpret_cast<void*>(icon_textures[i]), button_min + ImVec2(6.f, 5.f),
-                button_min + ImVec2(16.f, 15.f), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
+            list->AddImage(reinterpret_cast<void*>(icon_textures[i]), button_min + ImVec2(10.f, 5.f),
+                button_min + ImVec2(20.f, 15.f), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),
                 with_alpha(IM_COL32(255, 255, 255, 255), 0.85f * alpha));
         const float text_y = (button_height - ImGui::GetFontSize()) * 0.5f;
-        list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), button_min + ImVec2(20.f, text_y),
+        list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), button_min + ImVec2(24.f, text_y),
             text_color, tabs[i].c_str());
         x += widths[i] + gap;
     }
 
     ImGui::PopStyleColor(5);
+    ImGui::PopFont();
     ImGui::SetCursorPos(previous_cursor);
 }
 
@@ -628,7 +674,7 @@ void c_menu::draw_sub_tabs(int& selector, const std::vector< std::string >& tabs
 	// 48 px icon rail at (16,92)-(64,...); the tab name is the tooltip only.
 	const float rail_h = 12.f + 40.f * static_cast<float>(count);
 	list->AddRectFilled(origin + ImVec2(16.f, 92.f), origin + ImVec2(64.f, 92.f + rail_h),
-		c_color(217, 217, 217, 20.f * alpha).as_imcolor(), 6.f);
+		c_color(217, 217, 217, 20.f * alpha).as_imcolor(), 4.f);
 
 	auto icon_kind_for = [](const std::string& name) {
 		if (name == "Enemy") return 0;
@@ -668,10 +714,11 @@ void c_menu::draw_sub_tabs(int& selector, const std::vector< std::string >& tabs
 		if (selected)
 		{
 			list->AddRectFilled(tab_min, tab_max, accent.new_alpha(46.f * alpha * info.alpha).as_imcolor(), 4.f);
+			list->AddRect(tab_min, tab_max, accent.new_alpha(56.f * alpha * info.alpha).as_imcolor(), 4.f);
 			list->AddRectFilled(tab_min, tab_min + ImVec2(2.f, tab_size.y), accent.new_alpha(255.f * alpha * info.alpha).as_imcolor(), 1.f);
 		}
 		else if (info.hovered)
-			list->AddRectFilled(tab_min, tab_max, c_color(217, 217, 217, 20.f * alpha).as_imcolor(), 4.f);
+			list->AddRectFilled(tab_min, tab_max, c_color(255, 255, 255, 13.f * alpha).as_imcolor(), 4.f);
 
 		if (info.hovered)
 			ImGui::SetTooltip("%s", tabs[i].c_str());
