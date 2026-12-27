@@ -1806,6 +1806,8 @@ void c_menu::draw_ui_items()
 				}
 				end_child;
 			}
+			break;
+			}
 			ImGui::EndChild(false);
 
 		}
