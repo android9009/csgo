@@ -147,6 +147,110 @@ copy it into `scripts`), waits for the first command and prints/writes:
 * `rage.exploit`, tick count / choke, local `m_nTickBase`, and the shape of
   `db.records` / `db.sorted_records`.
 
+## Function map and call graph (verified with `tools/nl_mine.py`)
+
+Function boundaries come from the `int3` padding between functions, so they are
+reliable even where a linear sweep desyncs (26686 function starts in the image).
+`nl_mine.py instructions()` follows the control flow instead of sweeping, which
+is what makes the field mining below usable.
+
+Ragebot chain, from the record selection upwards:
+
+| function | size | what it is | evidence |
+|---|---|---|---|
+| `0x4148F180` | `0x6B0` | record selection / lag compensation | contains the record-select head `+0x361`, the entity-index capture `+0x27`, viera's preserve/break-distance sites `+0x3AE`/`+0x2BB`/`+0x625`; calls `record_valid`, `record_expired`, `within_break_distance` |
+| `0x41496DB0` | `0x48B0` | per-target evaluation (the only caller of the above) | `call 0x4148F180` at `+0xAEF` (site `0x4149789F`) |
+| `0x41493C80` | `0xDC0` | player scan feeding the evaluation | `call 0x41496DB0` at `0x41493D2B` |
+| `0x414AE650` | `0x4150` | dispatcher, calls both | calls `0x41496DB0` (`0x414AEDC0`) and `0x41493C80` (`0x414AEDFA`) |
+| `0x4147A2A0` | `0x10EB0` | the big ragebot body | calls `0x41493C80` from four sites (`0x4147BA0C`, `0x4147C9F0`, `0x4147FFFC`, `0x41480FB4`) |
+
+Lag compensation helpers, all resolved through `calls 0x4148F180`:
+
+| function | size | role |
+|---|---|---|
+| `0x413FE710` | `0x60` | `record_valid` (called 3x, record in `ecx`, result in `al`) |
+| `0x413F6D50` | `0x60` | `record_expired` |
+| `0x413F94D0` | `0x???` | `within_break_distance` — the call viera turns into `mov al,0` |
+| `0x41400BF0` | - | record/segment helper, calls `0x414F2D80` |
+| `0x413F9E00` | big | record builder: 22 calls, 100 distinct fields (`+0x04` x47, `+0x08` x22, `+0xB0` x18) |
+| `0x413F6DB0` | small | touches `0x42501CA4`, `0x42241C4C` |
+| `0x4134E620` | - | record ring storage (contains the ring write at `0x4134EAC6`) |
+| `0x414F21D0` | `0x54` | settings gate used by the selection; see below |
+
+`0x414F21D0` is a good example of how NL reads its own settings:
+
+```
+cmp  byte ptr [0x4223f42c], 0
+mov  eax, dword ptr [0x424f639c]        ; the settings context
+...
+cmp  byte ptr [eax + 0xb8e], 1
+mov  ecx, 0xb8d
+sbb  ecx, 0                             ; 0xB8C or 0xB8D
+cmp  byte ptr [eax + ecx], 0            ; switch value (0 = off)
+...
+cmp  byte ptr [eax + 0xc7e], 1
+mov  ecx, 0xc7d
+sbb  ecx, 0
+cmp  byte ptr [eax + ecx], 0
+sete al
+```
+
+## Settings layout
+
+`*(0x424F639C)` is the settings context (its first dword is the sidebar root node,
+which is what `nl_menu::SidebarRoot()` reads). Controls live inline in it and every
+one of them keeps the three-byte layout we already know from `nl_controls`:
+
+```
++0x00 value      +0x01 override      +0x02 override-enabled flag
+```
+
+applied at `base + 0xBC`, `+0xBD`, `+0xBE` of each control, and the code picks
+between value and override with `mov reg, 0xBD / sbb reg, 0` after testing the
+flag byte. Two verified switches sit at `+0xB8C` and `+0xC7C`; the distance is
+`0xF0`, i.e. `sizeof(nl_controls::Bool)`.
+
+Gear (per-weapon) settings are `0xA30` bytes apart; the index multiply is
+`imul edx, edx, 0xa30`, and a verified switch inside a gear block is at
+`gear + 0x67CC` (value), `+0x67CD` (override), `+0x67CE` (flag):
+
+```
+0x41473ab9  imul edx, edx, 0xa30
+0x41473abf  cmp  byte ptr [ecx + edx + 0x67ce], 1
+0x41473ac7  lea  ecx, [ecx + edx]
+0x41473aca  mov  edx, 0xbd
+0x41473acf  sbb  edx, 0
+0x41473ad2  movzx ecx, byte ptr [edx + ecx + 0x6710]
+```
+
+Offsets confirmed to be read out of the settings context, with the function that
+reads them (`nl_mine.py` output, absolute values, strict decode):
+
+| offset | reads | instruction | reader |
+|---|---|---|---|
+| `+0xB8C/0xB8E` | 6 | `cmp` | `0x414F1240`, `0x414E26D0`, `0x4147A2A0` |
+| `+0xC7C/0xC7E` | 7 | `cmp` | `0x414F1240`, `0x4147A2A0` (`0x4147B3AE`), `0x414E2A94` |
+| `+0xB48` | 4 | `mov` | pointer to the active gear block, `0x414E26D0` |
+| `+0x111C` | 2 | `mov` | `0x4141CB50`, `0x4147B794` (inside the ragebot body) |
+| `+0x18C` | 2 | `movzx` | gear/weapon index, `0x4141CB50` |
+| `+0x4A4`, `+0x39C`, `+0x45C`, `+0x2CC`, `+0x5EE`, `+0xA9E`, `+0xD74`, `+0x36C`, `+0x484`, `+0x38E`, `+0x276`, `+0x8C`, `+0x30`, `+0x42` | 1-2 | `mov`/`movzx`/`cmp` | scattered getters |
+
+Floats (hit chance, minimum damage, point scale) are *not* reached through that
+idiom: they are plain `movss` off the gear block, so the next step is to walk the
+gear block field by field in the per-target function `0x41496DB0` and in the gear
+selector `0x41473980` (0x850 bytes, one caller `0x414A7E44`, uses the `0xA30`
+multiply three times).
+
+## What is still unknown
+
+* the exact hit chance computation (the routine that turns weapon inaccuracy into
+  a percentage and compares it with the setting) — not located yet;
+* the float offsets of the per-gear settings (hit chance, minimum damage, point
+  scale, penetration, body aim);
+* the dormant aim branch: `m_bDormant`-like field offsets inside the player
+  struct used by `0x41496DB0`;
+* double tap: the tickbase manipulation itself (the settings half is mapped).
+
 ## Toolkit
 
 ```
