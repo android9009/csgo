@@ -399,6 +399,8 @@ local data = {
 	RecordAnimationStats = { applied = 0, skipped = 0 },
 	RecordAnimationMaxJump = 1024,
 	RecordAnimationLimit = 32,
+	RecordAnimationUnlag = 1.0,
+	RecordAnimationSource = nil,
 	RecordAnimationLookup = { tick = -1, byAddress = {} },
 	RecordHistory = {},
 	SetWeaponWorldModelCached = {},
@@ -2027,6 +2029,49 @@ end
 -- Local sample history. Every server update of a player lands here as
 -- { origin, simulation_time, tick }; newest first, capped. This is the only
 -- input the animation fix needs, which is why the library stays standalone.
+-- skeet rebuilds a captured pose only for a record that is still inside the
+-- unlag window (record_validity::record_time_valid). The Lua equivalent: the
+-- sample has to be finite and sit inside [now - unlag, now + one tick], or it
+-- describes a place the server has already forgotten.
+data.__index.SampleUsable = function(self, record)
+	if record == nil or record.origin == nil then
+		return false
+	end
+
+	if tonumber(record.origin.x) == nil or tonumber(record.origin.y) == nil or tonumber(record.origin.z) == nil then
+		return false
+	end
+
+	local simulation = tonumber(record.simulation_time)
+	if simulation == nil or simulation ~= simulation or simulation == math.huge or simulation == - math.huge then
+		return false
+	end
+
+	local interval = tonumber(globals.tickinterval) or 0.015625
+	local now = tonumber(globals.curtime)
+	local maximum = tonumber(self.RecordAnimationUnlag) or 1.0
+
+	if now == nil or now <= 0 then
+		return true
+	end
+
+	if simulation > now + interval then
+		return false
+	end
+
+	return simulation >= now - maximum
+end
+
+-- Lets the record tracker hand over the exact record that is about to be shot.
+-- Optional: without it the library keeps animating from its own samples.
+data.__index.SetRecordSource = function(self, resolver)
+	if resolver ~= nil and type(resolver) ~= "function" then
+		return false
+	end
+	self.RecordAnimationSource = resolver
+	return true
+end
+
 -- Same reasoning as in the record tracker: samples must hold the networked
 -- origin, otherwise the animation fix only ever compares the interpolated
 -- position against itself and never corrects anything.
@@ -2239,15 +2284,26 @@ data.__index.ApplyRecordAnimation = function(self, ptr)
 		return false
 	end
 
-	local record = self:SelectRecord(Player, self.RecordAnimationPolicy or "newest")
+	local record = nil
+
+	if self.RecordAnimationSource ~= nil then
+		local ok_source, supplied = pcall(self.RecordAnimationSource, Player)
+		if ok_source and supplied ~= nil then
+			record = supplied
+		end
+	end
+
+	if record == nil then
+		record = self:SelectRecord(Player, self.RecordAnimationPolicy or "newest")
+	end
+
 	if record == nil or record.origin == nil then
 		self.RecordAnimationStats.skipped = self.RecordAnimationStats.skipped + 1
 		return false
 	end
 
-	-- A sample that did not move for a couple of ticks is stale: the player is
-	-- probably dormant or the packet has not arrived yet.
-	if record.tick ~= nil and math.abs(globals.tickcount - record.tick) > 2 then
+	-- stale sample / record outside the unlag window: leave the model alone
+	if not self:SampleUsable(record) then
 		self.RecordAnimationStats.skipped = self.RecordAnimationStats.skipped + 1
 		return false
 	end
@@ -2311,6 +2367,8 @@ data.__index.GetRecordAnimationFix = function(self)
 		applied = self.RecordAnimationStats.applied,
 		skipped = self.RecordAnimationStats.skipped,
 		samples = self.RecordAnimationLimit,
+		unlag = self.RecordAnimationUnlag,
+		source = self.RecordAnimationSource ~= nil,
 		max_jump = self.RecordAnimationMaxJump,
 	}
 end

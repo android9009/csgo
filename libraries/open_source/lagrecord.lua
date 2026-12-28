@@ -339,35 +339,47 @@ local reloaded_0_5 = new_class():struct("lagrecord")({
 		local break_distance = arg_12_0.record_break_distance or 4096
 
 		-- The decompiled version wrote nils straight into the array while walking
-		-- it with ipairs. ipairs stops at the first hole, so every older record
-		-- stayed allocated but unreachable (#records became meaningless). Build
-		-- the surviving list first and write it back once.
-		local kept = {}
+		-- it with ipairs, so older records stayed allocated but unreachable.
+		-- Rebuilt list, one pass, and the discontinuity test runs on every pair
+		-- instead of comparing each record with the newest one: a single blink can
+		-- move a player back without invalidating everything that came before it.
+		local kept = { records[1] }
+		local oldest = tonumber(records[1] and records[1].simulation_time) or 0
+		local limit_ticks = arg_12_2
 
-		for index = 1, #records do
+		for index = 2, #records do
 			local record = records[index]
+			local previous = kept[#kept]
+			local simulation = record and tonumber(record.simulation_time)
+			local before = previous and tonumber(previous.simulation_time)
 
-			if record ~= nil then
-				local drop = false
-				local older = index ~= 1
+			if record == nil or simulation == nil then
+				break
+			end
 
-				if allow_updates == false then
-					older = true
-				end
+			-- server time already moved past this record
+			if simulation <= limit_ticks then
+				break
+			end
 
-				if older and newest_origin ~= nil then
-					if arg_12_2 >= (tonumber(record.simulation_time) or 0) then
-						drop = true
-					elseif record.origin ~= nil and newest_origin:distsqr(record.origin) > break_distance then
-						-- everything older than a >64 unit jump is stale as well
-						break
-					end
-				end
+			-- newest first, so every following record has to be strictly older;
+			-- anything else is a discontinuity and cannot be chained
+			if before ~= nil and simulation >= before then
+				break
+			end
 
-				if not drop then
-					kept[#kept + 1] = record
+			-- per-pair jump limit (64 units squared), same threshold as the break
+			-- distance check the ragebot uses
+			if previous ~= nil and previous.origin ~= nil and record.origin ~= nil
+				and newest_origin ~= nil then
+				local ok, distance = pcall(function() return previous.origin:distsqr(record.origin) end)
+				if not ok or type(distance) ~= "number" or distance > break_distance then
+					break
 				end
 			end
+
+			kept[#kept + 1] = record
+			oldest = simulation
 		end
 
 		for index = #kept + 1, #records do
@@ -906,8 +918,12 @@ M.config = {
     max_unlag_ticks = nil,
     -- reject a record whose origin is further than this from the previous one
     max_origin_jump = 4096,
-    -- 'newest' | 'closest' | 'crosshair'
+    -- 'newest' | 'closest' | 'crosshair' | 'hybrid'
     policy = 'newest',
+    -- seconds of tolerance when matching a record against the corrected clock
+    time_tolerance = 0.2,
+    -- extra interpolation time counted into that correction
+    interpolation_time = 0,
 }
 
 -- ------------------------------------------------------------------ helpers
@@ -980,6 +996,132 @@ function M.teleported(record, previous)
     if not ok or type(distance) ~= 'number' then return false end
     local limit = M.config.max_origin_jump or 4096
     return distance > limit
+end
+
+-- ------------------------------------------------------------------ validity
+-- The rules below follow the reversed skeet lag compensation (record_validity /
+-- history): a record is only usable when its simulation time sits inside the
+-- unlag window, matches the corrected clock, and every pair above it in the ring
+-- is contiguous. Records that fail are never shot, they are skipped.
+
+local function finite(value)
+    return type(value) == 'number' and value == value and value ~= math.huge and value ~= - math.huge
+end
+
+local function latency_seconds()
+    local ok, channel = pcall(function() return utils.net_channel() end)
+    if not ok or channel == nil then return 0 end
+    local ok_latency, latency = pcall(function() return channel.latency[0] end)
+    if ok_latency and finite(latency) then return latency end
+    return 0
+end
+
+-- Tick window the server still accepts shots for, in ticks and seconds.
+function M.time_window()
+    local interval = tonumber(globals and globals.tickinterval) or 0.015625
+    local maximum = max_unlag_ticks()
+    return {
+        interval = interval,
+        clock = M.server_ticks(),
+        maximum_ticks = maximum,
+        maximum_seconds = maximum * interval,
+    }
+end
+
+-- skeet's record_time_valid: |(now - simulation) - clamp(latency + interp, 0, unlag)|
+-- has to stay under 0.2s, and the sample itself has to sit inside
+-- [clock - unlag, clock + one tick].
+function M.time_valid(record, window)
+    if record == nil then return false end
+    local simulation = tonumber(record.simulation_time)
+    local origin = record.origin
+    if not finite(simulation) or origin == nil or not finite(origin.x)
+        or not finite(origin.y) or not finite(origin.z) then
+        return false
+    end
+
+    local w = window or M.time_window()
+    local maximum = w.maximum_seconds
+    local correction = clamp(latency_seconds() + (tonumber(M.config.interpolation_time) or 0), 0, maximum)
+    local now_seconds = w.clock * w.interval
+
+    if math.abs((now_seconds - simulation) - correction) > (M.config.time_tolerance or 0.2) then
+        return false
+    end
+
+    return simulation >= now_seconds - maximum and simulation <= now_seconds + w.interval
+end
+
+-- skeet's record_shootable, without the native flags we do not have: finite
+-- angles/duck and a choke count that can actually come from fake lag.
+function M.shootable(record)
+    if record == nil or record.origin == nil then return false end
+    if not finite(record.origin.x) or not finite(record.origin.y) or not finite(record.origin.z) then
+        return false
+    end
+    if not finite(tonumber(record.simulation_time)) then return false end
+    local choked = tonumber(record.choked)
+    if choked ~= nil and (choked < 0 or choked > 72) then return false end
+    return true
+end
+
+function M.valid(record, window)
+    return M.shootable(record) and M.time_valid(record, window)
+end
+
+-- Number of records from the newest one downwards that can be chained without a
+-- discontinuity (monotonic simulation times, no >64 unit jump between a pair).
+function M.contiguous(records)
+    records = records or {}
+    if #records == 0 then return 0 end
+    local break_distance = M.config.max_origin_jump or 4096
+    local contiguous = 1
+
+    for index = 2, #records do
+        local newer = records[index - 1]
+        local older = records[index]
+        local newer_sim = tonumber(newer and newer.simulation_time)
+        local older_sim = tonumber(older and older.simulation_time)
+        if newer_sim == nil or older_sim == nil or newer_sim <= older_sim then
+            break
+        end
+        if newer.origin ~= nil and older.origin ~= nil then
+            local ok, distance = pcall(function() return newer.origin:distsqr(older.origin) end)
+            if not ok or not finite(distance) or distance > break_distance then
+                break
+            end
+        end
+        contiguous = contiguous + 1
+    end
+
+    return contiguous
+end
+
+-- skeet's choose_history_record: the record that was the newest one at the
+-- requested tick, i.e. the first record whose tick is not above it.
+function M.select_window(player, requested_tick)
+    local records = M.records(player)
+    local limit = math.min(#records, M.contiguous(records))
+    if limit == 0 or requested_tick == nil then return nil end
+
+    local window = M.time_window()
+    local chosen, chosen_index = nil, nil
+
+    for index = 1, limit do
+        local record = records[index]
+        if M.shootable(record) then
+            chosen, chosen_index = record, index
+            local tick = tonumber(record.tick)
+            if tick == nil or tick <= requested_tick then
+                break
+            end
+        end
+    end
+
+    if chosen ~= nil and M.time_valid(chosen, window) then
+        return chosen, chosen_index
+    end
+    return nil
 end
 
 -- ------------------------------------------------------------------ scoring
@@ -1055,7 +1197,8 @@ local function score(record, mode, eye, forward, now)
     return 0
 end
 
--- Picks the record the ragebot should shoot.
+-- Picks the record the ragebot should shoot. Only the contiguous part of the
+-- ring is considered, and only records that pass the shootable sanity checks.
 -- Returns `record, index` or nil when nothing usable is around.
 function M.select(player, options)
     if player == nil then return nil end
@@ -1072,11 +1215,14 @@ function M.select(player, options)
 
     local best, best_index, best_score = nil, nil, nil
     local previous = nil
-    for index = 1, #records do
+    local chain = math.min(#records, M.contiguous(records))
+    local window = M.time_window()
+    for index = 1, chain do
         local record = records[index]
         local usable = record ~= nil
             and not M.expired(record, now)
             and not M.teleported(record, previous)
+            and M.shootable(record)
         if usable and opts.skip_first and index == 1 then
             usable = false
         end
