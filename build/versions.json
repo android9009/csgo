@@ -5,7 +5,7 @@
   "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/build/versions.json",
   "injector": {
     "path": "build/injector.exe",
-    "sha256": "0035af6bdf95c312c6b7b193a287e8905bd3b3cce8d8727638028bb599037664"
+    "sha256": "fb4df51bbd747528dd10a294e3be2a700ad6befd9b00afe2fa6b4c5c5a8a6182"
   },
   "versions": [
     {
@@ -15,7 +15,7 @@
       "path": "build/versions/current/neverlose.dll",
       "build_date": "2026-12-28",
       "notes": "· legitbot tab hidden and Direct Shot removed\n· \"Force Shot\" checkbox in the Ragebot tab: fires at maximum weapon accuracy even if Hit Chance is not met\n· menu locked to 830x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a blue Reset button in the gear settings\n· shared ESP stealer: always on, reads the voice-channel shared ESP of other cheats and shows their dormant enemies\n· lag records rebuilt after the reversed skeet lagcomp: unlag time window per record, per-pair discontinuity instead of whole-ring wipes, window selection by requested tick, networked origins and origin interpolation\n· animation fix is self contained: it only animates at records inside the unlag window, carries the captured layers and pose parameters of every record, swaps them in for the animation update and restores the live pose right after, can take the exact record from the tracker and stays out of the way of backtrack shots\n· loader: the published manifest is re-read and the raw URLs are cache-busted right before every launch, so a fresh build is never missed\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl",
-      "sha256": "a6a55d62589b51b0195922209f86982a24cc204e1f3000fe61ff2a624b0f1894"
+      "sha256": "cc5832849b2d77d71bea0314dc7de6c824ac5d85d9fef0f37b2d2553c65988a8"
     },
     {
       "id": "embedded-server",
