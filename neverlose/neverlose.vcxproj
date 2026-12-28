@@ -111,6 +111,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="client_patches.cpp" />
     <ClCompile Include="nl_patches.cpp" />
+    <ClCompile Include="animfix.cpp" />
     <ClCompile Include="nl_stub_bytes.cpp" />
     <ClCompile Include="voice_codec_patch.cpp" />
     <ClCompile Include="shared_esp.cpp" />
@@ -154,6 +155,7 @@
     <ClInclude Include="branding_ui.inl" />
     <ClInclude Include="internal_fixes.h" />
     <ClInclude Include="nl_patches.h" />
+    <ClInclude Include="animfix.h" />
     <ClInclude Include="nl_stub_bytes.h" />
     <ClInclude Include="FindPattern.h" />
     <ClInclude Include="nops.h" />

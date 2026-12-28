@@ -1,6 +1,7 @@
 ﻿#include "neverlose.h"
 #include "internal_fixes.h"
 #include "nl_patches.h"
+#include "animfix.h"
 #include "embedded_server.h"
 
 #include <string>
@@ -42,6 +43,9 @@ NTSTATUS NTAPI MainThread(LPVOID lpThreadParameter)
 	// Patches applied to the cheat's own image (defensive timing, record
 	// selection). Every site is validated before it is written.
 	apply_nl_patches();
+
+	// Native owner of the animation-update hook (see animfix.h).
+	install_animfix_hook();
 
 	return STATUS_SUCCESS;
 };

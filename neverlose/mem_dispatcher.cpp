@@ -1,5 +1,6 @@
 ﻿#include "internal_fixes.h"
 #include "nl_patches.h"
+#include "animfix.h"
 #include "neverlose.h"
 #include "HookFn.h"
 #include "FindPattern.h"
@@ -179,6 +180,7 @@ void erase_all_hooks()
     // pinned for the process lifetime, but the patched sites must not outlive
     // a re-map or a re-load of the script VM.
     revert_nl_patches();
+    remove_animfix_hook();
 
     __try
     {

@@ -48,6 +48,9 @@
     <ClCompile Include="nl_stub_bytes.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="animfix.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="voice_codec_patch.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -159,6 +162,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="nl_stub_bytes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="animfix.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="diskpas.h">
