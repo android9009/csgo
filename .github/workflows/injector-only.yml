@@ -5,11 +5,18 @@ name: Injector only
 # exactly as they are, and only the injector hash in versions.json / SHA256SUMS
 # is restamped. Use it when only loader code changed.
 
-# Dispatch only on purpose: the publish step commits build\injector.exe and a
-# regenerated EmbeddedManifest.cpp, and a push trigger on loader/** would fire on
-# that very commit and loop.
+# The publish step commits build\injector.exe, so a plain push trigger on
+# loader/** would fire on that very commit and loop. Both publish bots start
+# their commit message with "Publish ", and those runs are skipped below.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - arena/0a43ddaf-csgo
+    paths:
+      - 'loader/**'
+      - 'build.ps1'
+      - 'tools/**'
 
 permissions:
   contents: write
@@ -20,6 +27,7 @@ concurrency:
 
 jobs:
   build:
+    if: "!startsWith(github.event.head_commit.message, 'Publish ')"
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
