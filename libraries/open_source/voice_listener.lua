@@ -1,5 +1,4 @@
 -- LISTENER [v:0101110]
-local backup_indexes = nil
 local is_syncing = false
 local lifetime = 120
 local last_verification = 0
@@ -852,14 +851,9 @@ do  -- Initialization
     end
 end
 
-local module = {
+return {
     get_all = get_all,
     get_software = get_software,
     get_icon = get_icon,
-    is_syncing = is_in_sync,
-    VOSIGNED = 1,
+    is_syncing = is_in_sync
 }
-
-return setmetatable(module, {
-    __pow = function(self, _) return self end
-})

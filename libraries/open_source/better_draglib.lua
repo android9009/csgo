@@ -10,7 +10,6 @@ events.render:set(check_menu_events)
 --- @region: init
 local system = {}
 local screen_size = render.screen_size()
-local mouse
 
 system.list = {}
 system.windows = {}
@@ -201,6 +200,9 @@ local function handle_mouse_input()
             events.createmove:unset(block_attack_inputs)
         end
 
+        if not is_key_pressed_m1 then
+            is_mouse_held_before_hover = false
+        end
 
         return not hovered_any
     else

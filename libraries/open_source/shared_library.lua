@@ -1,6 +1,7 @@
 local lib = {draw={}, animation={},data_ease={},data_spin={},data_rotate={},data_breaker={}}
 lib.draw:glow_outline = function(vector1, vector2, clr, round, steps)
 	steps = math.max(2, steps)
+	local x, y, w, h = vector1.x, vector1.y, vector2.x, vector2.y
 	local rect = render.rect_outline
 	for i = 1, steps do 
 		rect(vector(vector1.x - i, vector1.y - i), vector(vector2.x + i, vector2.y + i), color(125, 125, 255, (15 * (1 - i / steps))*clr.a), -2, round, true) 
@@ -8,6 +9,7 @@ lib.draw:glow_outline = function(vector1, vector2, clr, round, steps)
 end
 lib.draw:glow = function(vector1, vector2, clr, round, steps)
 	steps = math.max(2, steps)
+	local x, y, w, h = vector1.x, vector1.y, vector2.x, vector2.y
 	local rect = render.rect
 	for i = 1, steps do 
 		rect(vector(vector1.x - i, vector1.y - i), vector(vector2.x + i, vector2.y + i), color(125, 125, 255, (15 * (1 - i / steps))*clr.a), round, true) 
@@ -15,7 +17,7 @@ lib.draw:glow = function(vector1, vector2, clr, round, steps)
 end
 lib.animation.ease = function(name, startvalue, tovalue, speed)
 	if not lib.data_ease[name] then lib.data_ease[name] = startvalue end
-	lib.data_ease[name].value = lib.data_ease[name].value + ((tovalue - lib.data_ease[name].value) * globals.absoluteframetime * speed)
+	lib.data_ease[name].value = data_ease[name].value + ((tovalue - data_ease[name].value) * globals.absoluteframetime * speed)
 	return lib.data_ease[name]
 end
 

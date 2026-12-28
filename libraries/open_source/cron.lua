@@ -103,4 +103,3 @@ function cron.every(time, callback, ...)
 end
 
 return cron
-

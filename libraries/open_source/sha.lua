@@ -417,6 +417,6 @@ local sha2for51 = {
    sha512_256 = function (text) return sha512ext(256, text) end,  -- SHA-512/256
 }
 
-print(sha2for51.sha512('a'))
+-- print(sha2for51.sha512('a'))
 
 return sha2for51

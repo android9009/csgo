@@ -94,13 +94,11 @@ local function decode(b64, decoder)
 
 	for i = 1, padding > 0 and n-4 or n, 4 do
 		local a, b, c, d = byte(b64, i, i+3)
-		if not a then break end
-		b = b or 0; c = c or 0; d = d or 0
 
 		local v0 = a*0x1000000 + b*0x10000 + c*0x100 + d
 		local s = cache[v0]
 		if not s then
-			local v = (decoder[a] or 0)*0x40000 + (decoder[b] or 0)*0x1000 + (decoder[c] or 0)*0x40 + (decoder[d] or 0)
+			local v = decoder[a]*0x40000 + decoder[b]*0x1000 + decoder[c]*0x40 + decoder[d]
 			s = char(extract(v,16,8), extract(v,8,8), extract(v,0,8))
 			cache[v0] = s
 		end

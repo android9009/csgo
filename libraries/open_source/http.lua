@@ -977,14 +977,14 @@ for method in pairs(method_name_to_enum) do
         return http_request_new(method, ...)
     end
 end
-M.get(
-    "https://fontawesome.com/images/favicon/icon.svg",
-    function(success, response)
-        print_raw("success:", success)
-        print_raw("response:")
-        for key, value in pairs(response) do
-            print_raw("key:", key, "\x20value:", value)
-        end
-    end
-)
+-- M.get(
+--     "https://fontawesome.com/images/favicon/icon.svg",
+--     function(success, response)
+--         print_raw("success:", success)
+--         print_raw("response:")
+--         for key, value in pairs(response) do
+--             print_raw("key:", key, "\x20value:", value)
+--         end
+--     end
+-- )
 return M
