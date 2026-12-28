@@ -208,7 +208,10 @@ namespace
         uintptr_t arm = 0;
         uintptr_t clear = 0;
         uintptr_t clear_after = 0;
-        uint32_t threshold = 0;
+        // address of the backtrack depth threshold global, *not* its value:
+        // stub A loads it with `mov eax, [imm32]` and subtracts the early ticks
+        // at runtime, so the game keeps owning the variable.
+        uint32_t threshold_global = 0;
     };
 
     bool resolve_defensive(defensive_sites_t& s)
@@ -247,7 +250,15 @@ namespace
         s.arm = arm;
         s.clear = clear;
         s.clear_after = clear + 7;
-        s.threshold = read_u32(depth + 2);
+
+        // dec edi (1 byte) / cmp edi,[disp32] (2 bytes) / jg rel32 (6 bytes):
+        // the absolute operand therefore sits three bytes into the block.
+        s.threshold_global = read_u32(depth + 3);
+        if (s.threshold_global < 0x40000000 || s.threshold_global >= 0x50000000)
+        {
+            log_line("defensive timing: threshold global looks wrong, skipped");
+            return false;
+        }
         return true;
     }
 
@@ -272,7 +283,7 @@ namespace
         stub_sites.arm = sites.arm;
         stub_sites.after_clear = sites.clear_after;
         stub_sites.after_gate = sites.gate_after;
-        nl_stubs::build_defensive(cave, sites.threshold, stub_sites);
+        nl_stubs::build_defensive(cave, sites.threshold_global, stub_sites);
         FlushInstructionCache(GetCurrentProcess(), cave, nl_stubs::kDefCaveSize);
 
         const bool ok =
@@ -305,7 +316,7 @@ namespace
         }
 
         g_defensive_cave = cave;
-        log_address("defensive timing installed, threshold", sites.threshold);
+        log_address("defensive timing installed, threshold global", sites.threshold_global);
         return true;
     }
 
