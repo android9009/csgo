@@ -5,7 +5,7 @@
   "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/build/versions.json",
   "injector": {
     "path": "build/injector.exe",
-    "sha256": "950feb051ba0b889be6cc5c2a7cb432bc7f451d4ca883445b879d6feb591b700"
+    "sha256": "d1d2154877ecf09e0e8ac60e3e91921fe1c7d8d770b42ab8ec9380d507cdf2e5"
   },
   "versions": [
     {
