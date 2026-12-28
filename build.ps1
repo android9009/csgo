@@ -38,7 +38,8 @@ param(
     [string]$Configuration = 'Release',
     [string]$VersionId = 'current',
     [switch]$SkipLoader,
-    [switch]$SkipDll
+    [switch]$SkipDll,
+    [switch]$InjectorOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -68,12 +69,19 @@ function Find-FirstExisting([string[]]$Candidates) {
 }
 
 # ---------------------------------------------------------------- prerequisites
-Require-Command 'cargo' 'Install Rust (rustup) and re-open the shell.'
-Require-Command 'rustup' 'Install Rust through rustup so the i686 target can be added.'
+# -InjectorOnly rebuilds just the GUI loader: no MSBuild, no Cargo, no DLL, and
+# nothing in versions/<id>/ is touched, so it is a few minutes instead of a full
+# build. Pair it with tools/update_manifest.py --only-injector when publishing.
+if ($InjectorOnly) { $SkipDll = $true }
 
-$installedTargets = (& rustup target list --installed) -join ' '
-if ($installedTargets -notmatch [regex]::Escape($rustTarget)) {
-    throw "The Rust target '$rustTarget' is missing. Run: rustup target add $rustTarget"
+if (-not $InjectorOnly) {
+    Require-Command 'cargo' 'Install Rust (rustup) and re-open the shell.'
+    Require-Command 'rustup' 'Install Rust through rustup so the i686 target can be added.'
+
+    $installedTargets = (& rustup target list --installed) -join ' '
+    if ($installedTargets -notmatch [regex]::Escape($rustTarget)) {
+        throw "The Rust target '$rustTarget' is missing. Run: rustup target add $rustTarget"
+    }
 }
 
 $msbuild = Find-FirstExisting @(
@@ -83,7 +91,7 @@ $msbuild = Find-FirstExisting @(
     "$env:ProgramFiles\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe",
     "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
 )
-if (-not $SkipDll -and -not $msbuild) {
+if (-not $SkipDll -and -not $InjectorOnly -and -not $msbuild) {
     throw 'MSBuild.exe was not found. Install Visual Studio Build Tools with the C++ workload.'
 }
 
@@ -105,7 +113,9 @@ New-Item -ItemType Directory -Force $versionsDir | Out-Null
 
 # ------------------------------------------------------------------- cheat DLL
 $dllSource = $null
-if ($SkipDll) {
+if ($InjectorOnly) {
+    Write-Step 'Injector-only build: the dll entries and versions/ stay as they are'
+} elseif ($SkipDll) {
     $dllSource = Find-FirstExisting @(
         "$root\Release\neverlose.dll",
         "$root\neverlose\Release\neverlose.dll"
@@ -160,16 +170,22 @@ if ($VersionId -notmatch '^[A-Za-z0-9._-]+$') {
     throw "VersionId '$VersionId' contains characters the loader sanitizes away. Use [A-Za-z0-9._-]."
 }
 $versionDir = Join-Path $versionsDir $VersionId
-New-Item -ItemType Directory -Force $versionDir | Out-Null
-Copy-Item $dllSource (Join-Path $versionDir 'neverlose.dll') -Force
+if (-not $InjectorOnly) {
+    New-Item -ItemType Directory -Force $versionDir | Out-Null
+    Copy-Item $dllSource (Join-Path $versionDir 'neverlose.dll') -Force
+}
 
 $commit = (& git -C $root rev-parse --short HEAD 2>$null)
 if (-not $commit) { $commit = 'unknown' }
-$sha = (Get-FileHash (Join-Path $versionDir 'neverlose.dll') -Algorithm SHA256).Hash.ToLowerInvariant()
+$sha = $null
+if (-not $InjectorOnly) {
+    $sha = (Get-FileHash (Join-Path $versionDir 'neverlose.dll') -Algorithm SHA256).Hash.ToLowerInvariant()
+}
 
 $relativeSource = $dllSource
-if ($relativeSource.StartsWith($root + '\')) { $relativeSource = $relativeSource.Substring($root.Length + 1) }
+if ($relativeSource -and $relativeSource.StartsWith($root + '\')) { $relativeSource = $relativeSource.Substring($root.Length + 1) }
 
+if (-not $InjectorOnly) {
 $buildInfo = @"
 version id : $VersionId
 label      : $Configuration build from $commit
@@ -180,21 +196,32 @@ cloud dir  : <CS:GO install>\nl   (override with NL_CLOUD_PATH)
 layout     : build\injector.exe + build\versions\$VersionId\neverlose.dll
 "@
 Set-Content -Path (Join-Path $versionDir 'BUILD.txt') -Value $buildInfo -Encoding utf8
+}
 
 # ------------------------------------------------------------------- checksums
 # build\ SHA256SUMS pins both published binaries, so a downloader can verify the
 # folder without parsing versions.json.
 $exeSha = (Get-FileHash (Join-Path $buildDir 'injector.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
-@(
-    "$sha  versions/$VersionId/neverlose.dll"
-    "$exeSha  injector.exe"
-) | Set-Content (Join-Path $buildDir 'SHA256SUMS') -Encoding ascii
+if ($InjectorOnly) {
+    # Keep the published dll line, replace only the injector one.
+    $sumsPath = Join-Path $buildDir 'SHA256SUMS'
+    $lines = @()
+    if (Test-Path $sumsPath) {
+        $lines = Get-Content $sumsPath | Where-Object { $_ -and $_ -notmatch '\s+injector\.exe$' }
+    }
+    @($lines + "$exeSha  injector.exe") | Set-Content $sumsPath -Encoding ascii
+} else {
+    @(
+        "$sha  versions/$VersionId/neverlose.dll"
+        "$exeSha  injector.exe"
+    ) | Set-Content (Join-Path $buildDir 'SHA256SUMS') -Encoding ascii
+}
 
 Write-Host ''
 Write-Host 'Done:' -ForegroundColor Green
 Write-Host "  $buildDir\injector.exe"
 Write-Host "  $buildDir\versions.json"
-Write-Host "  $versionDir\neverlose.dll  ($sha)"
+if (-not $InjectorOnly) { Write-Host "  $versionDir\neverlose.dll  ($sha)" }
 Write-Host "  $buildDir\SHA256SUMS"
 Write-Host ''
 Write-Host 'Run build\injector.exe; pick a version in the product card and press Load.' -ForegroundColor Gray

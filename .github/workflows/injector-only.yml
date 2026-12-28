@@ -1,0 +1,71 @@
+name: Injector only
+
+# Rebuilds the GUI loader and publishes just build\injector.exe. No MSBuild, no
+# Cargo, no neverlose.dll: the published dll entries and build\versions\ are left
+# exactly as they are, and only the injector hash in versions.json / SHA256SUMS
+# is restamped. Use it when only loader code changed.
+
+# Dispatch only on purpose: the publish step commits build\injector.exe and a
+# regenerated EmbeddedManifest.cpp, and a push trigger on loader/** would fire on
+# that very commit and loop.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: injector-only
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build injector.exe
+        shell: pwsh
+        run: |
+          ./build.ps1 -Configuration Release -InjectorOnly *>&1 | Tee-Object -FilePath build-log.txt
+          if (-not $?) { throw 'build.ps1 -InjectorOnly failed' }
+          foreach ($file in @('build/injector.exe', 'build/versions.json', 'build/SHA256SUMS')) {
+            if (-not (Test-Path $file)) { throw "missing build output: $file" }
+          }
+
+      - name: Publish the injector with its hash
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = 'build/injector.exe'
+          $env:NL_EXE_SHA = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $env:NL_COMMIT = (git rev-parse --short HEAD).Trim()
+
+          python tools/update_manifest.py --manifest build/versions.json --only-injector `
+            --injector-sha256 $env:NL_EXE_SHA --commit $env:NL_COMMIT --ref $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE -ne 0) { throw 'manifest stamping failed' }
+          Copy-Item 'build/versions.json' 'loader/data/versions.json' -Force
+
+          python tools/embed_manifest.py
+          if ($LASTEXITCODE -ne 0) { throw 'embed_manifest.py failed' }
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f build/injector.exe build/versions.json build/SHA256SUMS loader/data/versions.json loader/src/EmbeddedManifest.cpp
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host 'injector unchanged'; exit 0 }
+          git commit -m "Publish injector.exe for $env:NL_COMMIT with its hash"
+          if ($LASTEXITCODE -ne 0) { throw 'commit failed' }
+          git push origin HEAD:refs/heads/arena/0a43ddaf-csgo
+          if ($LASTEXITCODE -ne 0) { throw 'push failed' }
+
+      - name: Park logs on failure
+        if: failure()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $log = 'build-log.txt'
+          if (Test-Path $log) { Get-Content $log -Raw | Write-Host }

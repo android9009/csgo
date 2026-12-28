@@ -35,14 +35,20 @@ DEFAULT_NOTES = (
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", required=True, help="path to versions.json")
-    parser.add_argument("--id", required=True, help="version id to stamp")
-    parser.add_argument("--sha256", required=True, help="lowercase hex digest of the DLL")
+    parser.add_argument("--id", default=None, help="version id to stamp")
+    parser.add_argument("--sha256", default=None, help="lowercase hex digest of the DLL")
     parser.add_argument(
         "--injector-sha256",
         default=None,
         help="lowercase hex digest of injector.exe; stamped into the top-level injector block",
     )
     parser.add_argument("--commit", required=True, help="source commit the build came from")
+    parser.add_argument(
+        "--only-injector",
+        action="store_true",
+        help="restamp injector.exe alone; the published DLL entry stays untouched "
+        "(used by the injector-only build, where no DLL is compiled)",
+    )
     parser.add_argument("--ref", default="arena/0a43ddaf-csgo", help="git ref the build came from")
     parser.add_argument("--date", default=None, help="build date (YYYY-MM-DD), defaults to today")
     parser.add_argument(
@@ -65,9 +71,19 @@ def check_digest(value: str, what: str) -> str | None:
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
 
-    digest = check_digest(args.sha256, "neverlose.dll")
-    if digest is None:
+    if args.only_injector:
+        if args.injector_sha256 is None:
+            print("error: --only-injector needs --injector-sha256", file=sys.stderr)
+            return 2
+    elif args.id is None or args.sha256 is None:
+        print("error: --id and --sha256 are required (or use --only-injector)", file=sys.stderr)
         return 2
+
+    digest = None
+    if not args.only_injector:
+        digest = check_digest(args.sha256, "neverlose.dll")
+        if digest is None:
+            return 2
 
     injector_digest = None
     if args.injector_sha256 is not None:
@@ -89,7 +105,7 @@ def main(argv: list[str]) -> int:
 
     build_date = args.date or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
 
-    stamped = False
+    stamped = args.only_injector  # nothing to stamp in the version list
     for entry in versions:
         if not isinstance(entry, dict) or entry.get("id") != args.id:
             continue
@@ -118,7 +134,8 @@ def main(argv: list[str]) -> int:
         data["injector"] = injector
 
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"stamped {args.id} into {path}: {digest}")
+    if digest is not None:
+        print(f"stamped {args.id} into {path}: {digest}")
     if injector_digest is not None:
         print(f"stamped injector.exe into {path}: {injector_digest}")
     return 0
