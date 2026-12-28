@@ -1,4 +1,5 @@
 #include "App.h"
+#include "BuildId.h"
 #include "AppWindow.h"
 #include "Catalog.h"
 #include "Embedded.h"
@@ -51,6 +52,8 @@ App::~App() {
 
 bool App::Init(HINSTANCE inst) {
     Impl& a = *impl_;
+    // Printed first so a stale injector.exe on disk is obvious in loader.log.
+    Log("NL injector build {}", kBuildId);
     a.frame.ConfigureBootAnim(ui::kSplashSize, 500, 400);
 
     if (!a.window.Create(inst, a.frame.Anim().targetW, a.frame.Anim().targetH, &a)) return false;

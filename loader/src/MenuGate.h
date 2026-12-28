@@ -74,6 +74,7 @@ struct WaitResult {
     bool connected = false;  // signon FULL: the game is already in a match
     std::string error;       // why the gate gave up
     std::uint32_t pid = 0;
+    Sample accepted{};       // the state the gate settled on
 };
 
 // Watches csgo.exe until it parks in the main menu (or is already fully
@@ -81,5 +82,10 @@ struct WaitResult {
 // reason on timeout, on a game that is not a known build, or when the process
 // disappears. `onStatus` receives the current reason, deduplicated.
 WaitResult WaitForMainMenu(std::uint32_t pid, std::uint32_t timeoutMs, const StatusSink& onStatus);
+
+// Re-reads the game right before the injection and reports whether it is still
+// in the state the gate accepted: the menu can close between the countdown and
+// the LoadLibrary call.
+[[nodiscard]] bool StillReady(std::uint32_t pid, const Sample& accepted);
 
 } // namespace nl::menu

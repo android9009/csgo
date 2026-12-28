@@ -216,6 +216,17 @@ Check SampleGame(HANDLE process, DWORD pid, Sample& sample) {
 
 } // namespace
 
+bool StillReady(std::uint32_t pid, const Sample& accepted) {
+    const HANDLE process =
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE, pid);
+    if (!process) return false;
+
+    Sample sample{};
+    const bool sampled = SampleGame(process, pid, sample) == Check::Verified;
+    CloseHandle(process);
+    return sampled && SameTarget(sample, accepted);
+}
+
 WaitResult WaitForMainMenu(std::uint32_t pid, std::uint32_t timeoutMs,
                            const StatusSink& onStatus) {
     WaitResult result;
@@ -262,6 +273,7 @@ WaitResult WaitForMainMenu(std::uint32_t pid, std::uint32_t timeoutMs,
         if (gate.Update(sample, GetTickCount64())) {
             result.ready = true;
             result.connected = sample.signon == 6;
+            result.accepted = sample;
             Log("Menu gate: {} reached, injecting", result.connected ? "a live game" : "the main menu");
             CloseHandle(process);
             return result;
@@ -277,6 +289,8 @@ WaitResult WaitForMainMenu(std::uint32_t pid, std::uint32_t timeoutMs,
 }
 
 #else
+
+bool StillReady(std::uint32_t, const Sample&) { return false; }
 
 WaitResult WaitForMainMenu(std::uint32_t pid, std::uint32_t, const StatusSink&) {
     WaitResult result;

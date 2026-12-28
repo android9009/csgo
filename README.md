@@ -124,6 +124,14 @@ A single `injector.exe` is enough to run it:
   `%TEMP%\nl\versions\<cheat>\<id>\`;
 - the two cheats never share state: separate catalogs, separate cache folders,
   separate product entries, and only neverlose writes the `<game>\nl` breadcrumb;
+- the staged copy keeps its published name: it goes to
+  `%TEMP%\nl\stage\<pid>\skeet.dll` (`neverlose.dll` for the other card), because
+  gamesense finds its own module by name and refuses to initialise with
+  "required common-controls exports are unavailable in already-loaded modules"
+  when it is mapped from a renamed file;
+- the injector draws (footer) and logs (`%TEMP%\nl\loader.log`, first line) the
+  commit it was built from, so a stale copy on disk is not mistaken for a fix
+  that did not work;
 - skeet is injected the way its own loader does it: `loader/src/MenuGate.*` waits
   for csgo.exe to sit in its main menu (or be fully connected, signon FULL) for
   five seconds before touching it — the game must be at least 15 s old, the

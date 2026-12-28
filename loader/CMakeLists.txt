@@ -46,6 +46,24 @@ if(NL_BUILD_APP)
     message(STATUS "NL: loader target is 32-bit, matching csgo.exe and neverlose.dll")
   endif()
 
+  # The injector prints and draws the commit it was built from: a stale copy on
+  # disk was indistinguishable from a fresh one when a fix "did not work".
+  if(NOT DEFINED NL_BUILD_ID)
+    execute_process(
+      COMMAND git rev-parse --short HEAD
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+      OUTPUT_VARIABLE NL_GIT_COMMIT
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_QUIET
+    )
+    if(NL_GIT_COMMIT)
+      set(NL_BUILD_ID ${NL_GIT_COMMIT})
+    else()
+      set(NL_BUILD_ID "dev")
+    endif()
+  endif()
+  message(STATUS "NL: injector build id ${NL_BUILD_ID}")
+
   add_executable(NL WIN32
     src/main.cpp
     src/App.cpp
@@ -82,6 +100,7 @@ if(NL_BUILD_APP)
   target_include_directories(NL SYSTEM PRIVATE ${NL_VENDOR})
   target_compile_definitions(NL PRIVATE
     WIN32 _WINDOWS WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0601 WINVER=0x0601
+    NL_BUILD_ID="${NL_BUILD_ID}"
     $<$<CONFIG:Debug>:_DEBUG>
     $<$<CONFIG:Release>:NDEBUG>
     $<$<BOOL:${NL_USE_MUSEO}>:NL_USE_MUSEO=1>

@@ -167,20 +167,24 @@ bool WriteProvenance(const std::filesystem::path& cloudDir, const std::string& t
     return out.good();
 }
 
-// The game maps the dll from %TEMP%\nl\stage, never from the cache and never
-// from the loader folder; the copy is deleted once csgo.exe exits, so nothing
-// stays on disk holding a usable cheat image.
-std::filesystem::path StageDll(const std::filesystem::path& dll, const std::string& id,
+// The game maps the dll from %TEMP%\nl\stage\<pid>, never from the cache and
+// never from the loader folder; the copy is deleted once csgo.exe exits, so
+// nothing stays on disk holding a usable cheat image.
+//
+// The file keeps its published name (skeet.dll, neverlose.dll): gamesense locates
+// its own module by name and refuses to initialise ("common-controls exports")
+// when it is mapped from a renamed copy. The pid folder keeps two runs apart.
+std::filesystem::path StageDll(const std::filesystem::path& dll, const std::string& dllName,
                                unsigned long pid) {
     if (!std::filesystem::is_regular_file(dll)) return {};
-    const std::filesystem::path dir = nl::StageDir();
+    const std::filesystem::path dir = nl::StageDir() / std::to_string(pid);
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     if (ec) {
         Log("Could not create the staging folder {}: {}", dir.string(), ec.message());
         return {};
     }
-    std::filesystem::path target = dir / (id + "-" + std::to_string(pid) + ".dll");
+    std::filesystem::path target = dir / dllName;
     std::filesystem::remove(target, ec);
     ec.clear();
     std::filesystem::copy_file(dll, target, std::filesystem::copy_options::overwrite_existing, ec);
@@ -403,11 +407,17 @@ void Run(Job job) {
         }
         SetStatus(Stage::WaitMenu, 0.82f,
                   gate.connected ? "Already in a game, injecting" : "Main menu reached, injecting");
+        if (!menu::StillReady(static_cast<std::uint32_t>(pid), gate.accepted)) {
+            Fail("the game changed state before the injection",
+                 "csgo.exe moved out of the main menu between the countdown and the injection, "
+                 "so nothing was injected. Load again once it is back in the menu.");
+            return;
+        }
     }
 
     SetStatus(Stage::Inject, 0.85f, "Injecting " + entry.Label());
 
-    const std::filesystem::path staged = StageDll(localDll, entry.id, pid);
+    const std::filesystem::path staged = StageDll(localDll, job.target->dllName, pid);
     const std::filesystem::path injectFrom = staged.empty() ? localDll : staged;
     const inject::Result injected = inject::IntoProcess(pid, injectFrom);
     game::CleanupLaunchFiles(install);

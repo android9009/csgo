@@ -3,6 +3,7 @@
 #include "GameCatalog.h"
 #include "Widgets.h"
 #include "Anim.h"
+#include "../BuildId.h"
 #include "../Format.h"
 #include "../Targets.h"
 #include "BlurImGui.h"
@@ -267,6 +268,13 @@ void DrawAvatarFooter(ImDrawList* dl, Theme& theme, const UiGpuResources& gpu, f
         ImVec2(ip.x + kImageSize + 10.f, ip.y + (kImageSize - ImGui::GetTextLineHeight()) / 2.f));
     const ScopedTextColor color(theme.text, 0.9f * contentAlpha);
     ImGui::TextUnformatted("user");
+
+    // Which build is running; also written to loader.log on startup.
+    ImGui::SetCursorPos(ImVec2(ip.x + kImageSize + 10.f,
+                               ip.y + (kImageSize - ImGui::GetTextLineHeight()) / 2.f +
+                                   ImGui::GetTextLineHeight()));
+    const ScopedTextColor buildColor(theme.caption, contentAlpha);
+    ImGui::Text("build %s", nl::kBuildId);
 }
 
 void DrawWindowChrome(ImDrawList* dl, Theme& theme, UiState& ui, float contentAlpha, float dt,
