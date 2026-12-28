@@ -35,10 +35,18 @@ namespace ragebot_controls
         // Native config operations construct and destroy temporary sidebars.
         // Each tree needs its own settings for native serialization, while
         // gameplay must read only the sidebar published at SidebarPointer.
+        // One Force Shot row per Hit Chance context (the Ragebot tab builds 16
+        // of them, one per weapon setup), with a single Main-group row kept as
+        // the fallback for a config that has no Hit Chance row at all.
+        constexpr size_t kMaxForceRows = 16;
+        constexpr uint32_t HitChanceHash = 0xB64FF853;
+
         struct RootControls
         {
             nl_menu::Node* root = nullptr;
-            nl_controls::OwnedBool force;
+            nl_controls::OwnedBool force[kMaxForceRows];
+            size_t force_count = 0;
+            bool under_hit_chance = false;
             RootControls* next = nullptr;
             bool complete = false;
         };
@@ -81,7 +89,8 @@ namespace ragebot_controls
                 auto* owned = *slot;
                 if (owned->root != root) continue;
                 *slot = owned->next;
-                nl_controls::DestroyBool(owned->force);
+                for (size_t i = 0; i < owned->force_count; ++i)
+                    nl_controls::DestroyBool(owned->force[i]);
                 delete owned;
                 return;
             }
@@ -89,6 +98,22 @@ namespace ragebot_controls
         // One row, always visible: the Ragebot tab's "Main" group is found by
         // its Field of View child instead of a fixed offset, so the same lookup
         // works for every per-weapon layout of this build.
+        // Walks the built sidebar instead of trusting fixed byte offsets: the
+        // row hashes are stable, the object layout is not.
+        void CollectHitChance(nl_menu::Node* node, nl_menu::Node** out, size_t& count, int depth)
+        {
+            if (!node || count >= kMaxForceRows || depth > 8)
+                return;
+            if (node->hash == HitChanceHash)
+            {
+                out[count++] = node;
+                return;
+            }
+            const size_t children = nl_menu::ChildCount(node);
+            for (size_t i = 0; i < children && count < kMaxForceRows; ++i)
+                CollectHitChance(node->children_begin[i], out, count, depth + 1);
+        }
+
         bool g_main_group_fallback = false;
         nl_menu::Node* FindMainGroup(nl_menu::Node* root)
         {
@@ -130,14 +155,6 @@ namespace ragebot_controls
                     static_cast<void*>(root), root ? root->vtable : 0);
                 return false;
             }
-            auto* main_group = FindMainGroup(root);
-            if (!main_group || nl_menu::ChildCount(main_group) < 3)
-            {
-                ragebot_diagnostics::Log("Controls registration root=%p rejected: Main group=%p children=%zu",
-                    static_cast<void*>(root), static_cast<void*>(main_group),
-                    main_group ? nl_menu::ChildCount(main_group) : 0u);
-                return false;
-            }
             auto* owned = new (std::nothrow) RootControls;
             if (!owned)
             {
@@ -147,18 +164,48 @@ namespace ragebot_controls
             owned->root = root;
             owned->next = roots;
             roots = owned;
-            owned->force = nl_controls::CreateBool(main_group, ForceHash, ForceTooltipHash);
-            if (!owned->force)
+
+            nl_menu::Node* hit_chance[kMaxForceRows]{};
+            size_t hit_chance_count = 0;
+            CollectHitChance(root, hit_chance, hit_chance_count, 0);
+            for (size_t i = 0; i < hit_chance_count; ++i)
             {
-                ragebot_diagnostics::Log("Controls registration root=%p failed: Force Shot row in Main group=%p",
-                    static_cast<void*>(root), static_cast<void*>(main_group));
-                ReleaseUnlocked(root);
-                return false;
+                nl_controls::OwnedBool row = nl_controls::CreateBool(hit_chance[i], ForceHash, ForceTooltipHash);
+                if (row)
+                    owned->force[owned->force_count++] = row;
+                else
+                    ragebot_diagnostics::Log("Controls registration root=%p: Force Shot context=%zu rejected at %p",
+                        static_cast<void*>(root), i, static_cast<void*>(hit_chance[i]));
             }
+            owned->under_hit_chance = owned->force_count > 0;
+
+            if (owned->force_count == 0)
+            {
+                auto* main_group = FindMainGroup(root);
+                if (!main_group || nl_menu::ChildCount(main_group) < 3)
+                {
+                    ragebot_diagnostics::Log("Controls registration root=%p rejected: no Hit Chance row and Main group=%p children=%zu",
+                        static_cast<void*>(root), static_cast<void*>(main_group),
+                        main_group ? nl_menu::ChildCount(main_group) : 0u);
+                    ReleaseUnlocked(root);
+                    return false;
+                }
+                nl_controls::OwnedBool row = nl_controls::CreateBool(main_group, ForceHash, ForceTooltipHash);
+                if (!row)
+                {
+                    ragebot_diagnostics::Log("Controls registration root=%p failed: Force Shot row in Main group=%p",
+                        static_cast<void*>(root), static_cast<void*>(main_group));
+                    ReleaseUnlocked(root);
+                    return false;
+                }
+                owned->force[owned->force_count++] = row;
+            }
+
             owned->complete = true;
-            ragebot_diagnostics::Log("Controls registered root=%p: Force Shot in %s group=%p, published=%d",
-                static_cast<void*>(root), g_main_group_fallback ? "fallback" : "Main",
-                static_cast<void*>(main_group), PublishedUnlocked() == owned);
+            ragebot_diagnostics::Log("Controls registered root=%p: %zu Force Shot row(s) under %s, published=%d",
+                static_cast<void*>(root), owned->force_count,
+                owned->under_hit_chance ? "Hit Chance" : (g_main_group_fallback ? "the fallback group" : "Main"),
+                PublishedUnlocked() == owned);
             return true;
         }
         void Register(nl_menu::Node* root)
@@ -239,7 +286,15 @@ namespace ragebot_controls
     {
         AcquireSRWLockShared(&detail::lifetime_lock);
         const auto* owned = detail::PublishedUnlocked();
-        const bool value = owned && nl_controls::Value(owned->force.value);
+        // Any ticked row forces: with the per-weapon rows this means the gear
+        // of the weapon you are holding, and the Main-group fallback row also
+        // counts on its own.
+        bool value = false;
+        if (owned)
+        {
+            for (size_t i = 0; i < owned->force_count && !value; ++i)
+                value = nl_controls::Value(owned->force[i].value);
+        }
         ReleaseSRWLockShared(&detail::lifetime_lock);
         return value;
     }
