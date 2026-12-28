@@ -25,7 +25,7 @@ DEFAULT_NOTES = (
     "\"Unlock menu layout\" checkbox and a blue Reset button in the gear settings",
     "shared ESP stealer: always on, reads the voice-channel shared ESP of other cheats and shows their dormant enemies",
     "lag records rebuilt after the reversed skeet lagcomp: unlag time window per record, per-pair discontinuity instead of whole-ring wipes, window selection by requested tick, networked origins and origin interpolation",
-    "animation fix is self contained: it only animates at records inside the unlag window, corrects just the interpolation gap, can take the exact record from the tracker and stays out of the way of backtrack shots",
+    "animation fix is self contained: it only animates at records inside the unlag window, carries the captured layers and pose parameters of every record, swaps them in for the animation update and restores the live pose right after, can take the exact record from the tracker and stays out of the way of backtrack shots",
     "loader: the published manifest is re-read and the raw URLs are cache-busted right before every launch, so a fresh build is never missed",
     "embedded Rust backend inside neverlose.dll",
     "state, settings and logs live in %TEMP%\\nl",

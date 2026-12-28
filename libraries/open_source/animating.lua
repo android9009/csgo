@@ -396,9 +396,11 @@ local data = {
 	RecordAnimationFix = true,
 	RecordAnimationPolicy = "newest",
 	RecordAnimationInterpolation = true,
-	RecordAnimationStats = { applied = 0, skipped = 0 },
+	RecordAnimationStats = { applied = 0, skipped = 0, pose = 0, pose_skipped = 0 },
 	RecordAnimationMaxJump = 1024,
 	RecordAnimationLimit = 32,
+	RecordAnimationPoseScope = true,
+	RecordPoseSaved = {},
 	RecordAnimationUnlag = 1.0,
 	RecordAnimationSource = nil,
 	RecordAnimationLookup = { tick = -1, byAddress = {} },
@@ -2002,7 +2004,7 @@ data.__index.PlayersSimulation = function(self)
 			data.Exploits = simulation_delta < 0
 
 			-- own sample history, this is what the animation fix reads back
-			local sample = self:PushLagSample(entindex, self:NetworkedOrigin(ptr), simulation_time.current)
+			local sample = self:PushLagSample(entindex, self:NetworkedOrigin(ptr), simulation_time.current, ptr)
 			if sample ~= nil then
 				data.RecordSimulation = sample.simulation_time
 				data.RecordAnimated = simulation_time.current
@@ -2096,9 +2098,157 @@ data.__index.NetworkedOrigin = function(self, player)
 	return nil
 end
 
-data.__index.PushLagSample = function(self, entindex, origin, simulation_time)
+-- ------------------------------------------------------------------ pose scope
+-- Ported from the reversed skeet animation fix:
+--   skeet/include/skeet/animation/record_pose_scope.hpp  (RecordPoseScope)
+--   skeet/src/animation/layer_state.cpp                  (layer_is_active)
+--   skeet/src/animation/entity_update.cpp                (capture/restore entity animation)
+-- A captured pose is rebuilt only from the record's own layers and pose
+-- parameters, and only when both sides agree on the layer count, every pose
+-- parameter is finite and every blending word of the record's layers is finite.
+-- The live pose is put back right after the update, exactly like the C++ scope.
+
+local RecordPoseLayerCount = 13
+local RecordPoseParameterCount = 24
+-- skeet: 3F7FFE00 == 1 - 2^-15, the value COMISS/JAE rejects as a finished cycle
+local RecordPoseCompletedCycle = 0.999969482421875
+
+-- skeet layer_state.cpp: sequence > 0, non zero |playback rate| and a cycle
+-- that has not finished yet. NaN compares unordered, so it counts as active.
+data.__index.LayerActive = function(self, layer)
+	if layer == nil then
+		return false
+	end
+
+	if layer.sequence <= 0 then
+		return false
+	end
+
+	local rate = layer.playback_rate
+	if rate < 0 then
+		rate = - rate
+	end
+
+	if not (rate > 0) then
+		return false
+	end
+
+	return not (layer.cycle >= RecordPoseCompletedCycle)
+end
+
+local function RecordPoseFinite(value)
+	return type(value) == "number" and value == value and value ~= math.huge and value ~= - math.huge
+end
+
+-- capture_entity_animation: the layers array and the pose parameters of the
+-- entity as they are right now.
+data.__index.CaptureRecordPose = function(self, player)
+	if player == nil then
+		return nil
+	end
+
+	local ok, pose = pcall(function()
+		local layers = self:GetAnimLayer(player)
+		if layers == nil or layers == false then
+			return nil
+		end
+
+		local layer_copy = ffi.new("AnimLayerInfo[?]", RecordPoseLayerCount)
+		ffi.copy(layer_copy, layers, ffi.sizeof("AnimLayerInfo") * RecordPoseLayerCount)
+
+		local parameters = ffi.new("float[?]", RecordPoseParameterCount)
+		local netprop = player["m_flPoseParameter"]
+		if netprop ~= nil then
+			for index = 0, RecordPoseParameterCount - 1 do
+				parameters[index] = tonumber(netprop[index]) or 0
+			end
+		end
+
+		return {
+			layers = layer_copy,
+			poses = parameters,
+			count = RecordPoseLayerCount
+		}
+	end)
+
+	if not ok then
+		return nil
+	end
+
+	return pose
+end
+
+-- RecordPoseScope constructor, validation half.
+data.__index.RecordPoseValid = function(self, pose, saved)
+	if pose == nil or saved == nil then
+		return false
+	end
+
+	if pose.count ~= saved.count or pose.count < 0 or pose.count > RecordPoseLayerCount then
+		return false
+	end
+
+	for index = 0, RecordPoseParameterCount - 1 do
+		if not RecordPoseFinite(pose.poses[index]) then
+			return false
+		end
+	end
+
+	for index = 0, pose.count - 1 do
+		local layer = pose.layers[index]
+		-- words 2..6 of the native layer: prev cycle, weight, weight delta,
+		-- playback rate, cycle
+		if not RecordPoseFinite(layer.prev_cycle) or not RecordPoseFinite(layer.weight)
+			or not RecordPoseFinite(layer.weight_delta_rate) or not RecordPoseFinite(layer.playback_rate)
+			or not RecordPoseFinite(layer.cycle) then
+			return false
+		end
+
+		if tonumber(layer.sequence) == nil then
+			return false
+		end
+	end
+
+	return true
+end
+
+-- restore_entity_animation: write a captured pose into the entity.
+data.__index.WriteRecordPose = function(self, player, pose)
+	if player == nil or pose == nil then
+		return false
+	end
+
+	local ok = pcall(function()
+		local layers = self:GetAnimLayer(player)
+		if layers == nil or layers == false then
+			return false
+		end
+
+		ffi.copy(layers, pose.layers, ffi.sizeof("AnimLayerInfo") * pose.count)
+
+		local netprop = player["m_flPoseParameter"]
+		if netprop ~= nil then
+			for index = 0, RecordPoseParameterCount - 1 do
+				netprop[index] = pose.poses[index]
+			end
+		end
+
+		return true
+	end)
+
+	return ok
+end
+
+data.__index.PushLagSample = function(self, entindex, origin, simulation_time, player)
 	if entindex == nil or origin == nil or tonumber(origin.x) == nil then
 		return nil
+	end
+
+	-- skeet stores the pose next to the record, because the pose is what the
+	-- bones are rebuilt from later
+	local pose = nil
+	if self.RecordAnimationPoseScope and player ~= nil then
+		pose = self:CaptureRecordPose(player)
 	end
 
 	local history = self.RecordHistory[entindex]
@@ -2114,13 +2264,17 @@ data.__index.PushLagSample = function(self, entindex, origin, simulation_time)
 		-- same server tick, only the interpolation moved: refresh in place
 		newest.origin = origin
 		newest.tick = globals.tickcount
+		if pose ~= nil then
+			newest.pose = pose
+		end
 		return newest
 	end
 
 	local record = {
 		origin = origin,
 		simulation_time = simulation,
-		tick = globals.tickcount
+		tick = globals.tickcount,
+		pose = pose
 	}
 
 	table.insert(history, 1, record)
@@ -2308,6 +2462,25 @@ data.__index.ApplyRecordAnimation = function(self, ptr)
 		return false
 	end
 
+	-- skeet RecordPoseScope: swap the record's own pose in so the update rebuilds
+	-- the bones from it instead of mixing the current layers in, and keep the
+	-- live pose around to put it back after the update ran.
+	local pose_key = tostring(ptr)
+	self.RecordPoseSaved[pose_key] = nil
+
+	if self.RecordAnimationPoseScope and record.pose ~= nil then
+		local saved = self:CaptureRecordPose(Player)
+
+		if self:RecordPoseValid(record.pose, saved) then
+			if self:WriteRecordPose(Player, record.pose) then
+				self.RecordPoseSaved[pose_key] = saved
+				self.RecordAnimationStats.pose = self.RecordAnimationStats.pose + 1
+			end
+		else
+			self.RecordAnimationStats.pose_skipped = self.RecordAnimationStats.pose_skipped + 1
+		end
+	end
+
 	local origin = record.origin
 
 	if self.RecordAnimationInterpolation then
@@ -2366,9 +2539,13 @@ data.__index.GetRecordAnimationFix = function(self)
 		interpolation = self.RecordAnimationInterpolation,
 		applied = self.RecordAnimationStats.applied,
 		skipped = self.RecordAnimationStats.skipped,
+		pose = self.RecordAnimationStats.pose,
+		pose_skipped = self.RecordAnimationStats.pose_skipped,
+		pose_scope = self.RecordAnimationPoseScope,
 		samples = self.RecordAnimationLimit,
 		unlag = self.RecordAnimationUnlag,
 		source = self.RecordAnimationSource ~= nil,
+		layers = RecordPoseLayerCount,
 		max_jump = self.RecordAnimationMaxJump,
 	}
 end
@@ -2435,6 +2612,19 @@ data.__index.UpdateClientSideAnimation = function(self, ptr, edx)
 	end
 
 	pcall(self.Hooker, ptr, edx)
+
+	-- end of RecordPoseScope: the pose the entity had before the swap goes back
+	local saved_pose = self.RecordPoseSaved[tostring(ptr)]
+	if saved_pose ~= nil then
+		self.RecordPoseSaved[tostring(ptr)] = nil
+		pcall(function()
+			local SavedPlayer = self:RecordAnimationPlayerFor(ptr)
+			if SavedPlayer ~= nil then
+				self:WriteRecordPose(SavedPlayer, saved_pose)
+			end
+		end)
+	end
+
 	local local_player = entity.get_local_player()
 	for entindex, cached in pairs(self.SetHitboxesPositionCached) do
 		local Player = entity.get(entindex)
@@ -3066,6 +3256,16 @@ data.__index.StudioRenderHook = function(self)
 	end
 end
 
+-- Reversed skeet (animation/fix_animations.hpp) hooks these slots on the player
+-- receiver: 13 setup_bones, 190 build_transformations, 198 extra_bone_processing,
+-- 207 standard_blending_rules, 277 calculate_view, plus networkable 6/7 and
+-- thinkable 1 for the history/opacity passes, and an AnimationLayerProxy swap for
+-- receive_layer. Every one of them rebuilds a pose from the captured record and
+-- puts the live one back afterwards, which is what the pose scope above does; the
+-- Lua side hangs that scope on the client side animation update instead of the
+-- individual bone slots, because the update is the last point this build lets us
+-- touch before the bones are built, and because a C receiver per slot would need
+-- a native thunk that this runtime cannot allocate.
 data.__index.HookClientSideAnimating = function(self)
 	local local_player = entity.get_local_player()
 	if not local_player or not local_player:is_alive() then
