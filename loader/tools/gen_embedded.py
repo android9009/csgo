@@ -9,8 +9,10 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 files = [
     ("avatar", root / "res" / "avatar.jpg"),
-    ("cs2", root / "res" / "cs2.jpg"),
-    ("csgo", root / "res" / "csgo.jpg"),
+    # Card icons: the injectable cheats are the products now, so each one has
+    # its own mark instead of the old game artwork.
+    ("neverlose", root / "res" / "neverlose.png"),
+    ("skeet", root / "res" / "skeet.png"),
     ("valorant", root / "res" / "valorant.jpg"),
     ("apex", root / "res" / "apex.jpg"),
     ("cheats_json", root / "data" / "cheats.json"),
@@ -42,11 +44,16 @@ struct Blob {
 };
 
 Blob Avatar();
-Blob Cs2();
-Blob Csgo();
+Blob Neverlose();
+Blob Skeet();
 Blob Valorant();
 Blob Apex();
 Blob CheatsJson();
+
+// Filled in by tools/embed_manifest.py (spelled out here so regenerating this
+// file does not drop the declarations the loader needs).
+Blob Manifest();
+Blob SkeetManifest();
 
 } // namespace nl::embed
 """,
@@ -64,8 +71,8 @@ for name, path in files:
 parts.append("} // namespace\n\n")
 for fn, arr in [
     ("Avatar", "AVATAR_DATA"),
-    ("Cs2", "CS2_DATA"),
-    ("Csgo", "CSGO_DATA"),
+    ("Neverlose", "NEVERLOSE_DATA"),
+    ("Skeet", "SKEET_DATA"),
     ("Valorant", "VALORANT_DATA"),
     ("Apex", "APEX_DATA"),
     ("CheatsJson", "CHEATS_JSON_DATA"),

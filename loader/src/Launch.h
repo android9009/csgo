@@ -4,6 +4,7 @@
 #include <string>
 
 #include "Catalog.h"
+#include "Targets.h"
 
 namespace nl::launch {
 
@@ -32,10 +33,10 @@ struct Snapshot {
 };
 
 // Starts the pipeline on a worker thread: resolve the build (download it from
-// the catalog ref when missing), verify it, find/start CS:GO, inject.
-// Returns false and leaves the previous snapshot untouched when a launch is
-// already running.
-[[nodiscard]] bool Begin(const catalog::VersionEntry& entry);
+// the catalog ref when missing), verify it, find/start CS:GO, inject the dll of
+// `target` there. Returns false and leaves the previous snapshot untouched when
+// a launch is already running.
+[[nodiscard]] bool Begin(const catalog::VersionEntry& entry, const targets::TargetInfo& target);
 
 // Copies the current state. Cheap; call once per frame.
 [[nodiscard]] Snapshot Poll();

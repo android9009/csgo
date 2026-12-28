@@ -29,8 +29,9 @@ std::atomic<bool> g_running{false};
 
 struct Job {
     catalog::VersionEntry entry;
+    const targets::TargetInfo* target = &targets::Default();
     std::wstring url;
-    std::filesystem::path versionsDir;
+    std::filesystem::path versionsDir;  // <temp>\nl\versions\<cheat>
 };
 
 // GitHub serves raw/<branch>/<path> through a cache keyed by the URL, so the
@@ -52,7 +53,7 @@ std::wstring ShortSha(const std::string& sha) {
 // while the loader was open is picked up instead of the one cached at startup.
 // Only the job's own copy is touched, never the shared catalog.
 void RefreshJobEntry(Job& job) {
-    const catalog::Catalog& active = catalog::Active();
+    const catalog::Catalog& active = catalog::For(job.target->id);
     if (active.manifestUrl.empty()) return;
 
     const std::wstring manifestUrl =
@@ -220,14 +221,15 @@ void Run(Job job) {
     // cache, then builds shipped with the loader. A candidate is only used when
     // its hash matches the published one, so a leftover file can never reach the
     // game; files that do not match are left where they are.
-    const std::filesystem::path cacheDll = job.versionsDir / entry.id / "neverlose.dll";
+    const char* const dllName = job.target->dllName;
+    const std::filesystem::path cacheDll = job.versionsDir / entry.id / dllName;
     const std::filesystem::path root = LoaderRoot();
     const std::array<std::filesystem::path, 5> candidates{
         entry.localDll,
         cacheDll,
-        root / "neverlose.dll",
-        root / "versions" / entry.id / "neverlose.dll",
-        root / "versions" / "current" / "neverlose.dll",
+        root / dllName,
+        root / "versions" / entry.id / dllName,
+        root / "versions" / job.target->id / dllName,
     };
 
     std::filesystem::path localDll;
@@ -258,9 +260,10 @@ void Run(Job job) {
 
     if (localDll.empty()) {
         if (job.url.empty()) {
-            Fail("no published build for " + entry.id,
-                 "versions.json does not give a ref/path for '" + entry.id + "', and " +
-                     cacheDll.string() + " does not exist. Publish it or drop the DLL there.");
+            Fail("no published build for " + entry.Label(),
+                 std::string("the ") + job.target->id + " catalog gives no ref/path for '" +
+                     entry.id + "', and " + cacheDll.string() +
+                     " does not exist. Publish it or drop the DLL there.");
             return;
         }
 
@@ -347,14 +350,19 @@ void Run(Job job) {
         return;
     }
 
-    const std::filesystem::path cloudDir = game::CloudDir(install);
-    const std::string provenance =
-        "version: " + entry.id + "\nlabel: " + entry.Label() + "\nref: " + entry.ref +
-        "\nsource: " + (job.url.empty() ? "(local build)" : net::Narrow(job.url)) +
-        "\ndll: " + localDll.string() + "\ncloud: " + cloudDir.string() +
-        "\ninstalled: " + Timestamp() + "\n";
-    if (!WriteProvenance(cloudDir, provenance))
-        Log("Could not write {} (the DLL will retry storage init)", (cloudDir / "loader.txt").string());
+    // Only neverlose keeps its state inside <game>\nl; skeet is injected as-is,
+    // so the loader must not create folders inside the game for it.
+    if (job.target->gameFolder) {
+        const std::filesystem::path cloudDir = game::CloudDir(install);
+        const std::string provenance =
+            "version: " + entry.id + "\nlabel: " + entry.Label() + "\nref: " + entry.ref +
+            "\nsource: " + (job.url.empty() ? "(local build)" : net::Narrow(job.url)) +
+            "\ndll: " + localDll.string() + "\ncloud: " + cloudDir.string() +
+            "\ninstalled: " + Timestamp() + "\n";
+        if (!WriteProvenance(cloudDir, provenance))
+            Log("Could not write {} (the DLL will retry storage init)",
+                (cloudDir / "loader.txt").string());
+    }
 
     unsigned long pid = game::FindProcessId(L"csgo.exe");
     if (pid == 0) {
@@ -417,7 +425,7 @@ const char* StageName(Stage stage) {
     return "unknown";
 }
 
-bool Begin(const catalog::VersionEntry& entry) {
+bool Begin(const catalog::VersionEntry& entry, const targets::TargetInfo& target) {
     if (g_running.load(std::memory_order_acquire)) {
         Log("Launch::Begin ignored: a launch is already running");
         return false;
@@ -426,8 +434,9 @@ bool Begin(const catalog::VersionEntry& entry) {
 
     Job job;
     job.entry = entry;
-    job.versionsDir = nl::VersionsDir();
-    job.url = catalog::RawUrlWide(catalog::Active(), entry);
+    job.target = &target;
+    job.versionsDir = nl::VersionsDir() / target.id;
+    job.url = catalog::RawUrlWide(catalog::For(target.id), entry);
 
     g_progress = std::make_shared<net::Progress>();
     {

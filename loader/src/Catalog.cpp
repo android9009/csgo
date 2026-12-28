@@ -1,5 +1,7 @@
 #include "Catalog.h"
 #include "Log.h"
+#include "Targets.h"
+#include <array>
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -75,6 +77,9 @@ bool ParseManifest(std::string_view jsonText, Catalog& out, std::string* error) 
     }
 
     Catalog parsed;
+    parsed.cheatId = root.value("cheat", std::string{});
+    parsed.dllName = root.value("dll", out.dllName);
+    if (parsed.dllName.empty()) parsed.dllName = "neverlose.dll";
     parsed.repo = root.value("repo", out.repo);
     parsed.defaultRef = root.value("default_ref", std::string{});
     parsed.manifestUrl = root.value("manifest_url", std::string{});
@@ -130,6 +135,7 @@ bool ParseManifest(std::string_view jsonText, Catalog& out, std::string* error) 
         if (old != out.versions.end() && old->Installed()) entry.localDll = old->localDll;
     }
 
+    if (parsed.cheatId.empty()) parsed.cheatId = out.cheatId;
     out = std::move(parsed);
     return true;
 }
@@ -171,7 +177,7 @@ void ScanLocalVersions(const std::filesystem::path& versionsDir, Catalog& out) {
         }
         std::error_code entryEc;
         if (!it->is_directory(entryEc) || entryEc) continue;
-        const fs::path dll = it->path() / "neverlose.dll";
+        const fs::path dll = it->path() / out.dllName;
         std::error_code fileEc;
         if (!fs::is_regular_file(dll, fileEc) || fileEc) continue;
 
@@ -223,11 +229,14 @@ std::wstring RawUrlWide(const Catalog& catalog, const VersionEntry& entry) {
 }
 
 void PopulateStore(const Catalog& catalog, data::CheatStore& store) {
-    data::CheatInfo* product = store.Find("csgo");
+    // Manifests written before the loader could inject more than one cheat carry
+    // no id; they describe the CS:GO build, which the store keeps calling "csgo".
+    const std::string productId = catalog.cheatId.empty() ? "csgo" : catalog.cheatId;
+    data::CheatInfo* product = store.Find(productId);
     if (!product) {
         data::CheatInfo created;
-        created.id = "csgo";
-        created.name = "Counter-Strike: Global Offensive";
+        created.id = productId;
+        created.name = productId == "csgo" ? "Counter-Strike: Global Offensive" : productId;
         store.items.push_back(std::move(created));
         product = &store.items.back();
     }
@@ -246,7 +255,8 @@ void PopulateStore(const Catalog& catalog, data::CheatStore& store) {
     for (const auto& branch : product->branches)
         previousLaunches.emplace_back(branch.id, branch.lastLaunch);
 
-    product->name = "Counter-Strike: Global Offensive";
+    if (product->name.empty())
+        product->name = productId == "csgo" ? "Counter-Strike: Global Offensive" : productId;
     product->lifetime = true;
     product->license = 0;
     product->branches.clear();
@@ -292,9 +302,22 @@ void PopulateStore(const Catalog& catalog, data::CheatStore& store) {
     }
 }
 
-Catalog& Active() {
-    static Catalog catalog;
-    return catalog;
+Catalog& For(std::string_view cheatId) {
+    static std::array<Catalog, static_cast<std::size_t>(targets::kTargetCount)> catalogs = [] {
+        std::array<Catalog, static_cast<std::size_t>(targets::kTargetCount)> out{};
+        for (int i = 0; i < targets::kTargetCount; ++i) {
+            const targets::TargetInfo& target = targets::kTargets[i];
+            Catalog& catalog = out[static_cast<std::size_t>(i)];
+            catalog.cheatId = target.id;
+            catalog.dllName = target.dllName;
+            catalog.repo = target.repo;
+        }
+        return out;
+    }();
+    for (std::size_t i = 0; i < catalogs.size(); ++i) {
+        if (cheatId == catalogs[i].cheatId) return catalogs[i];
+    }
+    return catalogs[0];
 }
 
 } // namespace nl::catalog

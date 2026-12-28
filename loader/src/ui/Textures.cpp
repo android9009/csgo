@@ -14,17 +14,17 @@ void ReleaseTextures(UiGpuResources& gpu) {
 
 void LoadTextures(UiGpuResources& gpu, ID3D11Device* device, ID3D11DeviceContext* ctx) {
     const auto avatar = nl::embed::Avatar();
-    const auto cs2 = nl::embed::Cs2();
-    const auto csgo = nl::embed::Csgo();
+    const auto neverlose = nl::embed::Neverlose();
+    const auto skeet = nl::embed::Skeet();
     const auto valorant = nl::embed::Valorant();
     const auto apex = nl::embed::Apex();
 
     if (!gfx::LoadCircularTextureFromMemory(avatar.data, avatar.size, device, ctx, gpu.avatar))
         Log("Failed to load avatar texture");
-    if (!gfx::LoadTextureFromMemory(cs2.data, cs2.size, device, gpu.texCs2))
-        Log("Failed to load CS2 texture");
-    if (!gfx::LoadTextureFromMemory(csgo.data, csgo.size, device, gpu.texCsgo))
-        Log("Failed to load CSGO texture");
+    if (!gfx::LoadTextureFromMemory(neverlose.data, neverlose.size, device, gpu.texNeverlose))
+        Log("Failed to load the neverlose texture");
+    if (!gfx::LoadTextureFromMemory(skeet.data, skeet.size, device, gpu.texSkeet))
+        Log("Failed to load the skeet texture");
     if (!gfx::LoadTextureFromMemory(valorant.data, valorant.size, device, gpu.texValorant))
         Log("Failed to load Valorant texture");
     if (!gfx::LoadTextureFromMemory(apex.data, apex.size, device, gpu.texApex))

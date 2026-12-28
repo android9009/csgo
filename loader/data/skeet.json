@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "cheat": "skeet",
+  "dll": "skeet.dll",
+  "repo": "android9009/gamesense-csgo",
+  "default_ref": "7c3b357ed9499894fdf5bdb717e51070009d22b6",
+  "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/build/skeet.json",
+  "versions": [
+    {
+      "id": "skeet-current",
+      "name": "Gamesense",
+      "version": "",
+      "ref": "7c3b357ed9499894fdf5bdb717e51070009d22b6",
+      "path": "binaries/skeet.dll",
+      "sha256": "645152c4d8b35132c001454b9b032ba79eaad0119f1e8b3e1005b05c2abefb18",
+      "build_date": "2026-12-28",
+      "notes": "· gamesense (skeet.cc) build for CS:GO\n· taken from android9009/gamesense-csgo, binaries/skeet.dll\n· the ref is a commit instead of a branch, so the pinned sha256 keeps verifying every download\n· injects into csgo.exe next to neverlose, no folder inside the game is touched"
+    }
+  ]
+}

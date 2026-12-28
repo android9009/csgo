@@ -4,22 +4,24 @@
 
 namespace nl::ui {
 
+// Artwork slot of a card. The first two are the injectable cheats; the rest are
+// placeholders whose cards stay dimmed behind the blur.
 enum class GameArt {
-    Cs2,
-    Csgo,
+    Neverlose,
+    Skeet,
     Valorant,
     Apex,
 };
 
 struct GameCatalogEntry {
-    const char* id;
+    const char* id;         // product id in the store, null for "coming soon"
     const char* fallbackName;
     GameArt art;
 };
 
 inline constexpr GameCatalogEntry kGameCatalog[] = {
-    {"cs2", "Counter-Strike 2", GameArt::Cs2},
-    {"csgo", "Counter-Strike: Global Offensive", GameArt::Csgo},
+    {"neverlose", "Neverlose", GameArt::Neverlose},
+    {"skeet", "Skeet", GameArt::Skeet},
     {nullptr, "Valorant", GameArt::Valorant},
     {nullptr, "Apex Legends", GameArt::Apex},
 };
@@ -30,7 +32,7 @@ inline GameArt ArtForGameId(std::string_view id) {
     for (const auto& e : kGameCatalog) {
         if (e.id && id == e.id) return e.art;
     }
-    return GameArt::Cs2;
+    return GameArt::Neverlose;
 }
 
 } // namespace nl::ui

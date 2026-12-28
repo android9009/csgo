@@ -39,6 +39,19 @@ struct TempStoreDir {
     }
 };
 
+// The embedded catalog ships no branches: they come from the published
+// versions.json / skeet.json at runtime. Anything that exercises the branch
+// round trip therefore starts from a fixture with real branches in it.
+void WriteBranchyStore(const fs::path& path) {
+    std::ofstream out(path, std::ios::binary);
+    out << R"([
+        {"cheat": "neverlose", "name": "Neverlose", "lifetime": true, "lastlaunch": 7,
+         "branches": [{"id": "current", "name": "Current branch", "lastlaunch": 11}]},
+        {"cheat": "skeet", "name": "Skeet", "lifetime": true,
+         "branches": [{"id": "skeet-current", "name": "Gamesense"}]}
+    ])";
+}
+
 }; // namespace
 
 TEST_CASE("Load seeds the user file from the embedded catalog on first run") {
@@ -60,18 +73,19 @@ TEST_CASE("Load seeds the user file from the embedded catalog on first run") {
 
 TEST_CASE("SaveLastLaunch rewrites the branch and migrates legacy keys") {
     TempStoreDir tmp;
+    WriteBranchyStore(tmp.StorePath());
     CheatStore store;
     REQUIRE(store.Load());
-    REQUIRE(store.Find("cs2") != nullptr);
+    REQUIRE(store.Find("neverlose") != nullptr);
 
-    REQUIRE(store.SaveLastLaunch("cs2", "nightly", 4242));
+    REQUIRE(store.SaveLastLaunch("neverlose", "current", 4242));
 
     const json data = tmp.ReadStoreFile();
     bool checked = false;
     for (const auto& cheat : data) {
-        if (cheat.value("cheat", "") != "cs2") continue;
+        if (cheat.value("cheat", "") != "neverlose") continue;
         for (const auto& b : cheat["branches"]) {
-            if (b.value("id", "") != "nightly") continue;
+            if (b.value("id", "") != "current") continue;
             CHECK(b["last_launch"] == 4242);
             CHECK_FALSE(b.contains("lastlaunch"));
             checked = true;
@@ -80,26 +94,27 @@ TEST_CASE("SaveLastLaunch rewrites the branch and migrates legacy keys") {
     }
     CHECK(checked);
 
-    CHECK_FALSE(store.SaveLastLaunch("cs2", "no-such-branch", 1));
-    CHECK_FALSE(store.SaveLastLaunch("no-such-cheat", "release", 1));
+    CHECK_FALSE(store.SaveLastLaunch("neverlose", "no-such-branch", 1));
+    CHECK_FALSE(store.SaveLastLaunch("no-such-cheat", "current", 1));
 }
 
 TEST_CASE("SaveSelectedBranch persists and survives a reload") {
     TempStoreDir tmp;
+    WriteBranchyStore(tmp.StorePath());
     CheatStore store;
     REQUIRE(store.Load());
 
-    REQUIRE(store.SaveSelectedBranch("csgo", "stable"));
+    REQUIRE(store.SaveSelectedBranch("skeet", "skeet-current"));
 
     CheatStore reloaded;
     REQUIRE(reloaded.Load());
-    const auto* csgo = reloaded.Find("csgo");
-    REQUIRE(csgo != nullptr);
-    CHECK(csgo->selectedBranch == "stable");
-    REQUIRE(csgo->ActiveBranch() != nullptr);
-    CHECK(csgo->ActiveBranch()->id == "stable");
+    const auto* skeet = reloaded.Find("skeet");
+    REQUIRE(skeet != nullptr);
+    CHECK(skeet->selectedBranch == "skeet-current");
+    REQUIRE(skeet->ActiveBranch() != nullptr);
+    CHECK(skeet->ActiveBranch()->id == "skeet-current");
 
-    CHECK_FALSE(store.SaveSelectedBranch("csgo", "no-such-branch"));
+    CHECK_FALSE(store.SaveSelectedBranch("skeet", "no-such-branch"));
 }
 
 TEST_CASE("A corrupt user file is quarantined and reseeded") {

@@ -5,6 +5,7 @@
 #include "Launch.h"
 #include "Net.h"
 #include "Paths.h"
+#include "Targets.h"
 #include "AppDevice.h"
 #include "AppFrame.h"
 #include "Log.h"
@@ -79,48 +80,66 @@ bool App::Init(HINSTANCE inst) {
                     MB_ICONWARNING);
     }
 
-    // The catalog is what turns the UI into a real loader: local versions.json
-    // next to injector.exe gives an instant list, a remote refresh replaces it
-    // when the endpoint answers.
-    catalog::Catalog& activeCatalog = catalog::Active();
-    std::string manifestError;
-    if (catalog::LoadManifestFile(ManifestPath(), activeCatalog, &manifestError)) {
-        activeCatalog.source = ManifestPath().string();
-        Log("Catalog loaded from {}", activeCatalog.source);
-    } else {
-        // A copied injector.exe usually has no versions.json next to it. The
-        // catalog compiled into the binary keeps the branch picker usable
-        // until the file or the remote refresh provides the real one.
-        Log("versions.json next to the loader is unusable: {}", manifestError);
-        const embed::Blob blob = embed::Manifest();
-        std::string fallbackError = "the built-in catalog is empty";
-        bool haveFallback = false;
-        if (blob.data && blob.size > 0) {
-            const std::string_view text(reinterpret_cast<const char*>(blob.data), blob.size);
-            haveFallback = catalog::ParseManifest(text, activeCatalog, &fallbackError);
-        }
-        if (haveFallback) {
-            // Hashes in the compiled snapshot describe the build that compiled
-            // it, so they must not veto a download the catalog cannot vouch for.
-            for (auto& version : activeCatalog.versions) version.sha256.clear();
-            activeCatalog.warning = manifestError;
-            activeCatalog.source = "built-in fallback";
-            Log("Using the built-in catalog ({} version(s))", activeCatalog.versions.size());
+    // Every injectable cheat owns its catalog: the file next to injector.exe
+    // wins, the blob compiled into the binary keeps the branch picker usable when
+    // the loader was copied somewhere on its own, and a remote manifest replaces
+    // both once the endpoint answers.
+    for (int i = 0; i < targets::kTargetCount; ++i) {
+        const targets::TargetInfo& target = targets::kTargets[i];
+        catalog::Catalog& activeCatalog = catalog::For(target.id);
+        activeCatalog.cheatId = target.id;
+        activeCatalog.dllName = target.dllName;
+
+        const std::filesystem::path manifestPath = i == 0 ? ManifestPath() : SkeetManifestPath();
+        const embed::Blob blob = i == 0 ? embed::Manifest() : embed::SkeetManifest();
+        const char* blobName = i == 0 ? "versions.json" : "skeet.json";
+
+        std::string manifestError;
+        if (!manifestPath.empty() &&
+            catalog::LoadManifestFile(manifestPath, activeCatalog, &manifestError)) {
+            activeCatalog.source = manifestPath.string();
+            Log("{} catalog loaded from {}", target.id, activeCatalog.source);
         } else {
-            activeCatalog.warning = manifestError;
-            Log("No usable catalog: {} (built-in: {})", manifestError, fallbackError);
+            if (!manifestPath.empty())
+                Log("{} next to the loader is unusable: {}", blobName, manifestError);
+            std::string fallbackError = "the built-in catalog is empty";
+            bool haveFallback = false;
+            if (blob.data && blob.size > 0) {
+                const std::string_view text(reinterpret_cast<const char*>(blob.data), blob.size);
+                haveFallback = catalog::ParseManifest(text, activeCatalog, &fallbackError);
+            }
+            if (haveFallback) {
+                // A moving branch can publish a new dll while the loader is
+                // already built, so the compiled hashes must not veto a download
+                // they cannot describe. A pinned commit is immutable: its hash
+                // stays valid and keeps verifying the file.
+                if (target.movingRef) {
+                    for (auto& version : activeCatalog.versions) version.sha256.clear();
+                }
+                activeCatalog.warning = manifestError;
+                activeCatalog.source = "built-in fallback";
+                Log("{}: using the built-in catalog ({} version(s))", target.id,
+                    activeCatalog.versions.size());
+            } else {
+                activeCatalog.warning = manifestError;
+                Log("No usable {} catalog: {} (built-in: {})", target.id, manifestError,
+                    fallbackError);
+            }
         }
+        activeCatalog.cheatId = target.id;
+        activeCatalog.dllName = target.dllName;
+
+        catalog::ScanLocalVersions(VersionsDir() / target.id, activeCatalog);
+        catalog::PopulateStore(activeCatalog, a.frame.Store());
+        Log("{} catalog: {} version(s) from {}", target.id, activeCatalog.versions.size(),
+            activeCatalog.source.empty() ? std::string("no manifest") : activeCatalog.source);
+
+        if (!activeCatalog.manifestUrl.empty())
+            catalog::StartRemoteRefresh(target.id, net::Widen(activeCatalog.manifestUrl),
+                                        VersionsDir() / target.id, target.dllName);
+        else
+            Log("{} catalog has no manifest_url; skipping remote refresh", target.id);
     }
-    catalog::ScanLocalVersions(VersionsDir(), activeCatalog);
-    catalog::PopulateStore(activeCatalog, a.frame.Store());
-    Log("Catalog: {} version(s) from {}", activeCatalog.versions.size(),
-        activeCatalog.source.empty() ? std::string("no manifest") : activeCatalog.source);
-
-    if (!activeCatalog.manifestUrl.empty())
-        catalog::StartRemoteRefresh(net::Widen(activeCatalog.manifestUrl), VersionsDir());
-    else
-        Log("Catalog has no manifest_url; skipping remote refresh");
-
 
     a.frame.InitClock();
     return true;

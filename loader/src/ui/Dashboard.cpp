@@ -4,6 +4,7 @@
 #include "Widgets.h"
 #include "Anim.h"
 #include "../Format.h"
+#include "../Targets.h"
 #include "BlurImGui.h"
 #include "../gfx/Blur.h"
 #include "imgui.h"
@@ -12,6 +13,7 @@
 #include <cstdio>
 #include <ctime>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace nl::ui {
@@ -31,6 +33,23 @@ constexpr float kCardIconPad = 10.f;
 constexpr float kCardIconRound = 5.f;
 constexpr float kInactiveDim = 0.5f;
 constexpr ImVec4 kOpaqueWhite(1.f, 1.f, 1.f, 1.f);
+
+// The cards used to stand for games and carried a subscription line. They now
+// stand for the cheats the loader can inject, so the second line names the game
+// the build goes into and the version the branch picker has selected.
+std::string CardStatus(const data::CheatInfo* info, const char* cheatId, time_t now) {
+    const targets::TargetInfo* target = cheatId ? targets::Find(cheatId) : nullptr;
+    std::string status = target ? std::string(target->tagline) : std::string();
+    if (!info) return status;
+    if (!info->IsActive(now)) return status.empty() ? "Locked" : status + " · locked";
+
+    const data::BranchInfo* branch = info->ActiveBranch();
+    if (!branch) return status;
+    std::string label = branch->name;
+    if (!label.empty() && !branch->version.empty()) label += " v" + branch->version;
+    if (label.empty()) return status;
+    return status.empty() ? label : status + " · " + label;
+}
 
 bool ActiveFirstThenIndex(const ContainerInfo& a, const ContainerInfo& b) {
     if (a.isActive != b.isActive) return a.isActive > b.isActive;
@@ -428,8 +447,7 @@ void DrawDashboard(Theme& theme, UiState& ui, const UiGpuResources& gpu, data::C
 
         if (isComingSoon) continue;
 
-        const std::string status = nl::FormatSubscriptionStatus(
-            isActive, info ? info->lifetime : false, info ? info->license : 0, nowUnix);
+        const std::string status = CardStatus(info, openId, nowUnix);
         DrawGameCard(dl, theme, pos, containerWidth, kContainerHeight, contentAlpha * dim, gameName,
                      isActive, status.c_str(), texture);
     }

@@ -11,8 +11,8 @@ namespace nl::ui {
 
 struct UiGpuResources {
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> avatar;
-    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> texCs2;
-    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> texCsgo;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> texNeverlose;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> texSkeet;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> texValorant;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> texApex;
 
@@ -20,10 +20,10 @@ struct UiGpuResources {
 
     [[nodiscard]] ID3D11ShaderResourceView* ArtFor(GameArt art) const {
         switch (art) {
-        case GameArt::Cs2:
-            return texCs2.Get();
-        case GameArt::Csgo:
-            return texCsgo.Get();
+        case GameArt::Neverlose:
+            return texNeverlose.Get();
+        case GameArt::Skeet:
+            return texSkeet.Get();
         case GameArt::Valorant:
             return texValorant.Get();
         case GameArt::Apex:
@@ -34,8 +34,8 @@ struct UiGpuResources {
 
     void Release() {
         avatar.Reset();
-        texCs2.Reset();
-        texCsgo.Reset();
+        texNeverlose.Reset();
+        texSkeet.Reset();
         texValorant.Reset();
         texApex.Reset();
         blur = nullptr;

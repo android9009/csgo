@@ -9,11 +9,15 @@ struct Blob {
 };
 
 Blob Avatar();
-Blob Cs2();
-Blob Csgo();
+Blob Neverlose();
+Blob Skeet();
 Blob Valorant();
 Blob Apex();
 Blob CheatsJson();
-Blob Manifest();
 
-}
+// Filled in by tools/embed_manifest.py (spelled out here so regenerating this
+// file does not drop the declarations the loader needs).
+Blob Manifest();
+Blob SkeetManifest();
+
+} // namespace nl::embed

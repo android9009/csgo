@@ -1,5 +1,6 @@
 #include "AppFrame.h"
 #include "Catalog.h"
+#include "Targets.h"
 #include "Fonts.h"
 #include "Launch.h"
 #include "Log.h"
@@ -210,11 +211,15 @@ void AppFrame::OnDpiChanged(AppDevice& device, UINT dpi, int width, int height) 
 
 void AppFrame::RenderUi(float dt, AppWindow& window) {
     // A finished remote catalog refresh is applied here, on the UI thread, so the
-    // store is only ever mutated from one place.
-    std::string refreshMessage;
-    if (catalog::ApplyRemoteRefresh(catalog::Active(), refreshMessage)) {
-        catalog::PopulateStore(catalog::Active(), store_);
-        Log("{} ({} version(s))", refreshMessage, catalog::Active().versions.size());
+    // store is only ever mutated from one place. Each cheat has its own catalog
+    // and its own in-flight refresh.
+    for (int i = 0; i < targets::kTargetCount; ++i) {
+        std::string refreshMessage;
+        catalog::Catalog& refreshed = catalog::For(targets::kTargets[i].id);
+        if (!catalog::ApplyRemoteRefresh(targets::kTargets[i].id, refreshed, refreshMessage))
+            continue;
+        catalog::PopulateStore(refreshed, store_);
+        Log("{} ({} version(s))", refreshMessage, refreshed.versions.size());
     }
 
     const ui::FrameInput frame{GetTickCount64(), time(nullptr), dt, anim_.targetW, anim_.targetH};

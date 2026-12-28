@@ -92,6 +92,12 @@ std::filesystem::path ManifestPath() {
     return root / "versions.json";
 }
 
+std::filesystem::path SkeetManifestPath() {
+    const std::filesystem::path root = LoaderRoot();
+    if (root.empty()) return {};
+    return root / "skeet.json";
+}
+
 std::filesystem::path UserDataDir() {
     if (!UserDataDirOverride().empty()) return UserDataDirOverride();
 

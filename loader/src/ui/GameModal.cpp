@@ -4,6 +4,7 @@
 #include "Widgets.h"
 #include "Anim.h"
 #include "../Catalog.h"
+#include "../Targets.h"
 #include "../Format.h"
 #include "../Launch.h"
 #include "../Paths.h"
@@ -608,7 +609,7 @@ BranchPopupLayout DrawDetailBody(Theme& theme, UiState& ui, data::CheatInfo& inf
 
             // Real work: resolve the build (download it when missing), verify,
             // locate/start the game and inject. The panel below reports stages.
-            const nl::catalog::Catalog& catalog = nl::catalog::Active();
+            const nl::catalog::Catalog& catalog = nl::catalog::For(ui.modal.gameId);
             const std::string wantedId =
                 info.ActiveBranch() ? info.ActiveBranch()->id : std::string{};
             const nl::catalog::VersionEntry* version = nullptr;
@@ -620,8 +621,10 @@ BranchPopupLayout DrawDetailBody(Theme& theme, UiState& ui, data::CheatInfo& inf
             }
 
             nl::launch::Reset();
+            const targets::TargetInfo* foundTarget = targets::Find(ui.modal.gameId);
+            const targets::TargetInfo& target = foundTarget ? *foundTarget : targets::Default();
             if (version) {
-                if (!nl::launch::Begin(*version)) {
+                if (!nl::launch::Begin(*version, target)) {
                     nl::launch::FailFast("A launch is already running",
                                          "Wait for the current attempt to finish before "
                                          "starting another one.");
@@ -629,9 +632,11 @@ BranchPopupLayout DrawDetailBody(Theme& theme, UiState& ui, data::CheatInfo& inf
             } else {
                 nl::launch::FailFast(
                     "No published build for " + info.name,
-                    "versions.json (" + catalog.source + ") has no entry with id '" + wantedId +
+                    std::string(target.id) + " catalog (" + catalog.source +
+                        ") has no entry with id '" + wantedId +
                         "'. Add one, or drop the DLL into " +
-                        (nl::VersionsDir() / wantedId / "neverlose.dll").string() + ".");
+                        (nl::VersionsDir() / target.id / wantedId / target.dllName).string() +
+                        ".");
             }
         }
         ImGui::PopStyleColor(4);

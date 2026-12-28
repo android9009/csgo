@@ -24,7 +24,7 @@ inline void SetUserDataDirOverride(std::filesystem::path path) {
 // left next to injector.exe or inside the game directory.
 [[nodiscard]] std::filesystem::path TempRoot();
 
-// <temp>\versions — cached builds, one folder per id with neverlose.dll.
+// <temp>\versions — cached builds, one folder per cheat and id: versions/<cheat>/<id>/<dll>.
 [[nodiscard]] std::filesystem::path VersionsDir();
 
 // <temp>\stage — copies of the dll handed to the game, deleted once it exits.
@@ -37,8 +37,11 @@ inline void SetUserDataDirOverride(std::filesystem::path path) {
 // <temp>\loader.log — one file per run, truncated when the loader starts.
 [[nodiscard]] std::filesystem::path LogPath();
 
-// <loader root>\versions.json — the catalog shipped next to the loader.
+// <loader root>\versions.json — the neverlose catalog shipped next to the loader.
 [[nodiscard]] std::filesystem::path ManifestPath();
+
+// <loader root>\skeet.json — the gamesense (skeet) catalog next to the loader.
+[[nodiscard]] std::filesystem::path SkeetManifestPath();
 
 [[nodiscard]] inline std::filesystem::path UserCheatsPath() {
     return UserDataDir() / "cheats.json";
