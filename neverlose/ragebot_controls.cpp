@@ -89,15 +89,33 @@ namespace ragebot_controls
         // One row, always visible: the Ragebot tab's "Main" group is found by
         // its Field of View child instead of a fixed offset, so the same lookup
         // works for every per-weapon layout of this build.
+        bool g_main_group_fallback = false;
         nl_menu::Node* FindMainGroup(nl_menu::Node* root)
         {
             const size_t count = nl_menu::ChildCount(root);
+            nl_menu::Node* largest = nullptr;
+            size_t largest_children = 0;
             for (size_t i = 0; i < count; ++i)
             {
                 nl_menu::Node* group = root->children_begin[i];
-                if (group && nl_menu::FindChild(group, FieldOfViewHash)) return group;
+                if (!group)
+                    continue;
+                if (nl_menu::FindChild(group, FieldOfViewHash))
+                {
+                    g_main_group_fallback = false;
+                    return group;
+                }
+                // A config can drop or move Field of view, so remember the
+                // biggest group as a fallback instead of giving up on the row.
+                const size_t children = nl_menu::ChildCount(group);
+                if (children > largest_children)
+                {
+                    largest = group;
+                    largest_children = children;
+                }
             }
-            return nullptr;
+            g_main_group_fallback = largest != nullptr;
+            return largest;
         }
         bool RegisterUnlocked(nl_menu::Node* root)
         {
@@ -138,8 +156,9 @@ namespace ragebot_controls
                 return false;
             }
             owned->complete = true;
-            ragebot_diagnostics::Log("Controls registered root=%p: Force Shot in Main group, published=%d",
-                static_cast<void*>(root), PublishedUnlocked() == owned);
+            ragebot_diagnostics::Log("Controls registered root=%p: Force Shot in %s group=%p, published=%d",
+                static_cast<void*>(root), g_main_group_fallback ? "fallback" : "Main",
+                static_cast<void*>(main_group), PublishedUnlocked() == owned);
             return true;
         }
         void Register(nl_menu::Node* root)
