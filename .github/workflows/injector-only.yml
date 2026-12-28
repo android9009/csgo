@@ -17,6 +17,7 @@ on:
       - 'loader/**'
       - 'build.ps1'
       - 'tools/**'
+      - '.github/workflows/injector-only.yml'
 
 permissions:
   contents: write
