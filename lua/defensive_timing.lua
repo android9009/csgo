@@ -65,8 +65,12 @@ local function ptr(cdata)
     return tonumber(ffi.cast("uintptr_t", cdata))
 end
 
+local function as_ptr(addr)
+    return ffi.cast("uint8_t*", ffi.cast("uintptr_t", addr))
+end
+
 local function wi32(addr, value)
-    local p = ffi.cast("uint8_t*", addr)
+    local p = as_ptr(addr)
     p[0] = bit.band(value, 0xFF)
     p[1] = bit.band(bit.rshift(value, 8), 0xFF)
     p[2] = bit.band(bit.rshift(value, 16), 0xFF)
@@ -74,25 +78,25 @@ local function wi32(addr, value)
 end
 
 local function read_u32(addr)
-    return tonumber(ffi.cast("uint32_t*", addr)[0])
+    return tonumber(ffi.cast("uint32_t*", ffi.cast("uintptr_t", addr))[0])
 end
 
 local function patch(addr, bytes)
-    local p = ffi.cast("uint8_t*", addr)
+    local p = as_ptr(addr)
     for i, b in ipairs(bytes) do
         p[i - 1] = b
     end
 end
 
 local function save(addr, n)
-    local p = ffi.cast("uint8_t*", addr)
+    local p = as_ptr(addr)
     local out = {}
     for i = 0, n - 1 do out[i + 1] = p[i] end
     return out
 end
 
 local function matches(addr, pattern)
-    local p = ffi.cast("uint8_t*", addr)
+    local p = as_ptr(addr)
     for i, b in ipairs(pattern) do
         if b ~= WILD and p[i - 1] ~= b then return false end
     end
