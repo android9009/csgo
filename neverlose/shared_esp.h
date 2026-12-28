@@ -13,8 +13,8 @@ namespace nl_menu { struct Node; }
 // recovered origin/dormant state onto the matching client entity, so the cheat's
 // own ESP shows enemies the server no longer sends updates for.
 //
-// It only runs while "Shared ESP" is enabled in the cheat (Visuals > Players)
-// and while its own row in the gear settings stays checked.
+// It always runs: no menu row, no toggle, and it does not depend on the cheat's
+// own "Shared ESP" switch either - every voice payload is inspected.
 namespace shared_esp
 {
     using InstallHookFn = bool (*)(uintptr_t address, void* replacement,
