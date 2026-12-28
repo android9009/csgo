@@ -1,5 +1,6 @@
-#include "neverlose.h"
+﻿#include "neverlose.h"
 #include "internal_fixes.h"
+#include "nl_patches.h"
 #include "embedded_server.h"
 
 #include <string>
@@ -37,6 +38,10 @@ NTSTATUS NTAPI MainThread(LPVOID lpThreadParameter)
 	g_neverlose.spoof();
 
 	g_neverlose.entry();
+
+	// Patches applied to the cheat's own image (defensive timing, record
+	// selection). Every site is validated before it is written.
+	apply_nl_patches();
 
 	return STATUS_SUCCESS;
 };

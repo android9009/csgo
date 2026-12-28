@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Source Files">
@@ -13,7 +13,7 @@
       <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
       <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
     </Filter>
-  </ItemGroup>
+</ItemGroup>
   <ItemGroup>
     <ClCompile Include="crypto_capture.cpp">
       <Filter>Source Files</Filter>
@@ -40,6 +40,12 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="client_patches.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="nl_patches.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="nl_stub_bytes.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="voice_codec_patch.cpp">
@@ -149,6 +155,12 @@
     <ClInclude Include="internal_fixes.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="nl_patches.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="nl_stub_bytes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="diskpas.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -191,7 +203,7 @@
     <ClInclude Include="token.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-  </ItemGroup>
+</ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="neverlose.rc">
       <Filter>Resource Files</Filter>

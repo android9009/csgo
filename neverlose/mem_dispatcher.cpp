@@ -1,4 +1,5 @@
-#include "internal_fixes.h"
+﻿#include "internal_fixes.h"
+#include "nl_patches.h"
 #include "neverlose.h"
 #include "HookFn.h"
 #include "FindPattern.h"
@@ -174,6 +175,11 @@ void erase_all_hooks()
     if (g_hooks_erased)
         return;
     g_hooks_erased = true;
+    // Put the cheat's image back to its original bytes first: the image is
+    // pinned for the process lifetime, but the patched sites must not outlive
+    // a re-map or a re-load of the script VM.
+    revert_nl_patches();
+
     __try
     {
         hkMemDispatcher(OPERATION_ERASE_HOOKS, nullptr);
