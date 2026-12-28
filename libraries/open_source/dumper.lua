@@ -404,11 +404,16 @@ local function write_file(lines)
     end
     local stamp = os and os.date and os.date('%Y%m%d_%H%M%S') or 'dump'
     local directory = game_directory()
+    local name = 'nl_dumper_' .. stamp .. '.txt'
+    -- the neverlose folder first, that is where everything else of ours lives
     local candidates = {
-        directory and (directory .. '\\nl_dumper_' .. stamp .. '.txt') or nil,
-        'nl_dumper_' .. stamp .. '.txt',
-        'C:\\nl_dumper_' .. stamp .. '.txt',
-        'C:\\Users\\Public\\nl_dumper_' .. stamp .. '.txt',
+        directory and (directory .. '\\neverlose\\' .. name) or nil,
+        'C:\\neverlose\\' .. name,
+        'C:\\neverlose\\scripts\\' .. name,
+        directory and (directory .. '\\' .. name) or nil,
+        name,
+        'C:\\' .. name,
+        'C:\\Users\\Public\\' .. name,
     }
     for _, path in ipairs(candidates) do
         local ok, handle = pcall(io.open, path, 'w')
