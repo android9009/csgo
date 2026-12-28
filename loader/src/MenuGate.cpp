@@ -18,13 +18,11 @@ const char* PendingReason(const Sample& s) {
     if (!s.processAlive) return "csgo.exe is not running";
     if (!s.requiredModules) return "waiting for the panorama modules";
     if (!s.visibleWindow) return "waiting for the game window";
-    if (!s.signonRead) return "waiting for the engine state";
-    if (!s.imageVerified) return "checking the game build";
-    if (s.processAgeMs < kProcessAgeMs) return "waiting for the game to settle";
+    if (s.processAgeMs < kSettledAgeMs) return "waiting for the game to load";
+    if (s.signonRead && s.signon != 0 && s.signon != 6) return "waiting for the connection";
     if (s.signon == 6) return "already connected to a server";
     if (!s.mainMenuState) return "waiting for the main menu";
-    if (s.panel == 0) return "waiting for the main menu";
-    return "waiting for the menu to settle";
+    return "waiting for the menu to hold still";
 }
 
 #ifdef _WIN32
