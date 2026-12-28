@@ -390,14 +390,25 @@ function M.dump_state()
 end
 
 -------------------------------------------------------------------------- file
+local function game_directory()
+    local ok, directory = pcall(function() return common.get_game_directory() end)
+    if ok and type(directory) == 'string' and directory ~= '' then
+        return directory
+    end
+    return nil
+end
+
 local function write_file(lines)
     if type(io) ~= 'table' or type(io.open) ~= 'function' then
         return nil
     end
     local stamp = os and os.date and os.date('%Y%m%d_%H%M%S') or 'dump'
+    local directory = game_directory()
     local candidates = {
+        directory and (directory .. '\\nl_dumper_' .. stamp .. '.txt') or nil,
         'nl_dumper_' .. stamp .. '.txt',
-        (type(lua) == 'table' and lua.fsl and lua.fsl.dir) and (lua.fsl.dir .. '/nl_dumper_' .. stamp .. '.txt') or nil,
+        'C:\\nl_dumper_' .. stamp .. '.txt',
+        'C:\\Users\\Public\\nl_dumper_' .. stamp .. '.txt',
     }
     for _, path in ipairs(candidates) do
         local ok, handle = pcall(io.open, path, 'w')
