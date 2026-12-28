@@ -1,4 +1,4 @@
--- [[nl-dumper v1]]
+-- [[nl-dumper v2]]
 --
 -- Dumps everything the ragebot work needs to know about this build of the
 -- cheat, from inside the cheat:
@@ -552,19 +552,56 @@ M.RAGEBOT_PATHS = RAGEBOT_PATHS
 M.NETVAR_PROPS = NETVAR_PROPS
 M.CVARS = CVARS
 
-if rawget(_G, '__nl_dumper_autorun') ~= false and type(events) == 'table' and events.createmove ~= nil then
-    local done = false
-    local ok = pcall(function()
-        events.createmove:set(function()
-            if done then
-                return
-            end
-            done = true
-            M.dump()
-        end)
-    end)
+local started = false
+
+local function menu_ready()
+    if not ffi then
+        return true
+    end
+    local ok, root = pcall(function() return ptr(SIDEBAR_POINTER) end)
+    return ok and root ~= 0
+end
+
+local function run_once(reason)
+    if started then
+        return
+    end
+    started = true
+    M.log('dumper: running (' .. tostring(reason) .. ')')
+    local ok, problem = pcall(M.dump)
     if not ok then
-        M.log('dumper: could not hook createmove, call require("dumper").dump() manually')
+        M.log('dumper: dump failed: ' .. tostring(problem))
+    end
+end
+
+M.log('dumper: loaded (v2), waiting for the menu tree')
+
+if rawget(_G, '__nl_dumper_autorun') == false then
+    M.log('dumper: autorun disabled, call require("dumper").dump() yourself')
+else
+    local attempts = 0
+    local hooked = false
+
+    if type(events) == 'table' and events.createmove ~= nil then
+        hooked = pcall(function()
+            events.createmove:set(function()
+                if started then
+                    return
+                end
+                attempts = attempts + 1
+                if menu_ready() then
+                    run_once('first command')
+                elseif attempts == 180 then
+                    M.log('dumper: menu still empty after 180 ticks, dumping anyway')
+                    run_once('menu never appeared')
+                end
+            end)
+        end)
+    end
+
+    if not hooked then
+        M.log('dumper: createmove is not available, dumping right away')
+        run_once('no createmove')
     end
 end
 

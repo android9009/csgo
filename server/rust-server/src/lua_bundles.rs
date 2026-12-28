@@ -1,25 +1,50 @@
-//! Bundled Lua content that ships with the loader.
+//! Lua content the loader ships with, and the cleanup of what older builds left
+//! behind.
 //!
-//! Nothing is dropped into `<cloud>/scripts` any more. The shared ESP stealer is
-//! native (`neverlose/shared_esp.cpp`: svc_VoiceData hook, nine per-cheat
-//! payload decoders, entity application), and the lag record / animating
-//! libraries are plain libraries: `require('lagrecord')` and
-//! `require('animating')` resolve them from `libraries/open_source`, which the
-//! embedded server serves. Neither of them needs a file in the script folder.
-//!
-//! What is left is the cleanup: earlier builds installed three scripts there,
-//! and they kept showing up in the cheat's Lua tab. Ours are removed again -
-//! recognised by the marker our installer wrote into the header - and anything
-//! the user wrote himself is never touched.
+//! * `Dumper.lua` is installed into `<root>/scripts`: a one-shot reverse
+//!   engineering tool, it walks the native menu tree out of memory and prints
+//!   the settings, netvars, cvars and exploit state. It refreshes itself when
+//!   the bundled version is newer, exactly like the old bundles did.
+//! * The three scripts earlier builds installed (`Shared ESP Stealer.lua`,
+//!   `Lag Records.lua`, `Animating Library.lua`) are removed again - the shared
+//!   ESP stealer is native, the other two are plain libraries. Only files that
+//!   carry our marker are touched, so a script of the user's own with the same
+//!   name survives.
 
 use std::path::Path;
+
+struct Bundle {
+    marker: &'static str,
+    file_name: &'static str,
+    header: &'static str,
+    source: &'static str,
+}
+
+/// Walks the menu tree and dumps settings, netvars, cvars and exploit state.
+pub const DUMPER_SOURCE: &str = include_str!("../../../libraries/open_source/dumper.lua");
+
+const DUMPER_HEADER: &str = "\
+-- Neverlose dumper
+-- Installed by the loader. Dumps the whole native menu tree (hashes, vtables,
+-- values, labels), the ragebot paths with their current values, the netvar
+-- offsets, the exploit cvars and the exploit/record state. Writes the report
+-- into <game>\\nl and prints it to the console. Delete this script when you are
+-- done with it.
+";
+
+const BUNDLES: &[Bundle] = &[Bundle {
+    marker: "nl-dumper",
+    file_name: "Dumper.lua",
+    header: DUMPER_HEADER,
+    source: DUMPER_SOURCE,
+}];
 
 struct Obsolete {
     marker: &'static str,
     file_name: &'static str,
 }
 
-/// Scripts that older builds of this loader put into `<cloud>/scripts`.
+/// Scripts that older builds of this loader put into `<root>/scripts`.
 const OBSOLETE: &[Obsolete] = &[
     Obsolete {
         marker: "nl-shared-esp",
@@ -46,11 +71,68 @@ fn marker_version(source: &str, marker: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
-/// Removes the bundled scripts that earlier builds installed in `<root>/scripts`.
-///
-/// A file is only deleted when it carries one of our markers, so a script the
-/// user wrote (or renamed) with the same file name survives untouched.
+/// Installs the bundled scripts into `<root>/scripts` and removes the obsolete
+/// ones that earlier builds put there.
 pub async fn install_bundled_scripts(root: &Path) {
+    for bundle in BUNDLES {
+        if let Err(error) = install(root, bundle).await {
+            tracing::warn!("[lua] failed to install {}: {error}", bundle.file_name);
+        }
+    }
+
+    remove_obsolete(root).await;
+}
+
+async fn install(root: &Path, bundle: &Bundle) -> std::io::Result<()> {
+    let Some(bundled_version) = marker_version(bundle.source, bundle.marker) else {
+        tracing::warn!("[lua] {} has no version marker, skipping", bundle.file_name);
+        return Ok(());
+    };
+
+    let dir = root.join("scripts");
+    if !dir.exists() {
+        tokio::fs::create_dir_all(&dir).await?;
+    }
+
+    let path = dir.join(bundle.file_name);
+
+    if let Ok(existing) = tokio::fs::read_to_string(&path).await {
+        match marker_version(&existing, bundle.marker) {
+            Some(installed_version) if installed_version >= bundled_version => {
+                tracing::debug!("[lua] {} already at v{installed_version}", path.display());
+                return Ok(());
+            }
+            Some(installed_version) => {
+                tracing::info!(
+                    "[lua] refreshing {} (v{installed_version} -> v{bundled_version})",
+                    path.display()
+                );
+            }
+            None => {
+                // someone else's file with the same name: never overwrite it
+                tracing::info!(
+                    "[lua] {} exists and is not ours, leaving it untouched",
+                    path.display()
+                );
+                return Ok(());
+            }
+        }
+    }
+
+    let mut content =
+        String::with_capacity(bundle.header.len() + bundle.source.len() + 2);
+    content.push_str(bundle.header);
+    content.push_str(bundle.source);
+    if !content.ends_with('\n') {
+        content.push('\n');
+    }
+
+    tokio::fs::write(&path, content).await?;
+    tracing::info!("[lua] installed {} (v{bundled_version})", path.display());
+    Ok(())
+}
+
+async fn remove_obsolete(root: &Path) {
     let dir = root.join("scripts");
 
     for entry in OBSOLETE {
@@ -61,26 +143,25 @@ pub async fn install_bundled_scripts(root: &Path) {
         };
 
         if !existing.contains(entry.marker) {
-            tracing::info!(
-                "[lua] {} is not ours, leaving it alone",
-                path.display()
-            );
+            tracing::info!("[lua] {} is not ours, leaving it alone", path.display());
             continue;
         }
 
         match tokio::fs::remove_file(&path).await {
             Ok(()) => tracing::info!("[lua] removed bundled script {}", path.display()),
-            Err(error) => tracing::warn!(
-                "[lua] failed to remove {}: {error}",
-                path.display()
-            ),
+            Err(error) => tracing::warn!("[lua] failed to remove {}: {error}", path.display()),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::marker_version;
+    use super::{marker_version, DUMPER_SOURCE};
+
+    #[test]
+    fn dumper_declares_a_version() {
+        assert!(marker_version(DUMPER_SOURCE, "nl-dumper").is_some());
+    }
 
     #[test]
     fn foreign_files_have_no_version() {
