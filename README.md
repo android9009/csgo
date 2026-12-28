@@ -124,6 +124,14 @@ A single `injector.exe` is enough to run it:
   `%TEMP%\nl\versions\<cheat>\<id>\`;
 - the two cheats never share state: separate catalogs, separate cache folders,
   separate product entries, and only neverlose writes the `<game>\nl` breadcrumb;
+- skeet is injected the way its own loader does it: `loader/src/MenuGate.*` waits
+  for csgo.exe to sit in its main menu (or be fully connected, signon FULL) for
+  five seconds before touching it — the game must be at least 15 s old, the
+  `panorama*` modules mapped, a visible `Valve001` window up, and both
+  `client.dll` and `engine.dll` have to match the build whose offsets the gate
+  knows (checked through TimeDateStamp/size/checksum plus the instruction bytes
+  it reads). Anything else is refused with a reason instead of injecting into a
+  half-loaded game; neverlose keeps injecting straight away;
 - with no branch to pick, the arrow button stays inert and Load reports the
   reason instead of silently doing nothing;
 - the profile picture is `loader/avatars/user.png`, embedded by

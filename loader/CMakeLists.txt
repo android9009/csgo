@@ -57,6 +57,7 @@ if(NL_BUILD_APP)
     src/Game.cpp
     src/Inject.cpp
     src/Launch.cpp
+    src/MenuGate.cpp
     src/Net.cpp
     src/Sha256.cpp
     src/Log.cpp

@@ -4,6 +4,7 @@
 #include "Game.h"
 #include "Inject.h"
 #include "Log.h"
+#include "MenuGate.h"
 #include "Net.h"
 #include "Paths.h"
 #include "Sha256.h"
@@ -389,6 +390,21 @@ void Run(Job job) {
         SetStatus(Stage::StartGame, 0.70f, "Using the running game");
     }
 
+    // gamesense has to be injected into a game that already sits in its main
+    // menu; neverlose does not care, so only the target that needs it waits.
+    if (job.target->waitForMenu) {
+        SetStatus(Stage::WaitMenu, 0.75f, "Waiting for the CS:GO main menu");
+        const menu::WaitResult gate = menu::WaitForMainMenu(
+            static_cast<std::uint32_t>(pid), menu::kWaitTimeoutMs,
+            [](const std::string& reason) { SetStatus(Stage::WaitMenu, 0.75f, reason); });
+        if (!gate.ready) {
+            Fail("main menu not reached", gate.error);
+            return;
+        }
+        SetStatus(Stage::WaitMenu, 0.82f,
+                  gate.connected ? "Already in a game, injecting" : "Main menu reached, injecting");
+    }
+
     SetStatus(Stage::Inject, 0.85f, "Injecting " + entry.Label());
 
     const std::filesystem::path staged = StageDll(localDll, entry.id, pid);
@@ -418,6 +434,7 @@ const char* StageName(Stage stage) {
         case Stage::Verify: return "verify";
         case Stage::FindGame: return "find game";
         case Stage::StartGame: return "start game";
+        case Stage::WaitMenu: return "wait menu";
         case Stage::Inject: return "inject";
         case Stage::Done: return "done";
         case Stage::Failed: return "failed";

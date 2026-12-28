@@ -5,6 +5,8 @@ add_executable(nl_tests
   test_scroll_anim.cpp
   test_store_io.cpp
   test_catalog.cpp
+  test_menu_gate.cpp
+  ${CMAKE_SOURCE_DIR}/src/MenuGate.cpp
   ${CMAKE_SOURCE_DIR}/src/Catalog.cpp
   ${CMAKE_SOURCE_DIR}/src/Sha256.cpp
   ${CMAKE_SOURCE_DIR}/src/Cheats.cpp

@@ -16,11 +16,14 @@ struct TargetInfo {
     const char* repo;      // github repo that publishes this build
     bool gameFolder;       // writes <game>\nl\loader.txt before injecting
     bool movingRef;        // catalog ref is a branch, so the compiled hashes can go stale
+    bool waitForMenu;      // blocks until the game sits in its main menu (gamesense gate)
 };
 
 inline constexpr TargetInfo kTargets[] = {
-    {"neverlose", "Neverlose", "CS:GO", "neverlose.dll", "android9009/csgo", true, true},
-    {"skeet", "Skeet", "CS:GO", "skeet.dll", "android9009/gamesense-csgo", false, false},
+    {"neverlose", "Neverlose", "CS:GO", "neverlose.dll", "android9009/csgo", true, true, false},
+    // gamesense refuses to be injected into a game that is still loading, so the
+    // loader waits for the main menu exactly like skeet-loader.exe does.
+    {"skeet", "Skeet", "CS:GO", "skeet.dll", "android9009/csgo", false, false, true},
 };
 
 inline constexpr int kTargetCount = static_cast<int>(sizeof(kTargets) / sizeof(kTargets[0]));

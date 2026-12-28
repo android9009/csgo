@@ -15,6 +15,7 @@ enum class Stage {
     Verify,
     FindGame,
     StartGame,
+    WaitMenu,
     Inject,
     Done,
     Failed,
