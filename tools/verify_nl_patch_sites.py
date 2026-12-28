@@ -67,6 +67,15 @@ SIGNATURES = {
         0xFF, 0x74, 0x24, WILD, 0xFF, 0x74, 0x24, WILD, 0xE8, WILD, WILD, WILD, WILD,
         0x89, 0xC6, 0x8B, 0x4C, 0x24, 0x0C, 0x31, 0xE1,
     ],
+    "preserve valid": [0xA9, 0x08, 0x08, 0x00, 0x00, 0x75, 0x0F, 0x43],
+    "break distance A": [
+        0x49, 0x21, 0xD9, 0x8B, 0x0C, 0x88, 0xE8, WILD, WILD, WILD, WILD,
+        0x84, 0xC0, 0x0F, 0x84,
+    ],
+    "break distance B": [
+        0x48, 0x21, 0xD8, 0x8B, 0x0C, 0x81, 0xE8, WILD, WILD, WILD, WILD,
+        0x84, 0xC0, 0x74,
+    ],
 }
 
 # Resolved addresses the patch code derives its jump targets from.
@@ -82,6 +91,9 @@ EXPECTED = {
     "record_valid": 0x413FE710,
     "record_expired": 0x413F6D50,
     "record return": 0x4148F2A0,
+    "preserve valid": 0x4148F52E,
+    "break distance A": 0x4148F43B,
+    "break distance B": 0x4148F7A5,
 }
 
 # Bytes each site must start with, i.e. what nl_patches.cpp writes over.
@@ -92,12 +104,16 @@ EXPECTED_PATCH_LENGTH = {
     "defensive depth": 13,
     "defensive arm": 9,
     "defensive clear": 7,
+    "break distance A": 5,
+    "break distance B": 5,
 }
 
 
 # Sites whose patch does not start at the signature address.
 PATCH_SITE = {
-    "entity index": EXPECTED["entity index"] + 11,  # cmp eax,41h / jb
+    "entity index": EXPECTED["entity index"] + 11,      # cmp eax,41h / jb
+    "break distance A": EXPECTED["break distance A"] + 6,  # the call itself
+    "break distance B": EXPECTED["break distance B"] + 6,
 }
 
 
@@ -156,6 +172,20 @@ def main() -> int:
     fallback_global = int.from_bytes(image[fallback_off + 2:fallback_off + 6], "little")
     if fallback_global != 0x424B004C:
         failures.append(f"fallback global: {fallback_global:#010x}, expected 0x424b004c")
+
+    preserve_off = EXPECTED["preserve valid"] - IMAGE_BASE
+    if image[preserve_off + 6:preserve_off + 8] != b"\x0f\x43":
+        failures.append(
+            f"preserve valid: byte pair at +6 is {image[preserve_off + 6:preserve_off + 8].hex()}, expected 0f43")
+    else:
+        print(f"  {'preserve valid':16s} ok    jne +0F at +6")
+
+    for name in ("break distance A", "break distance B"):
+        off = EXPECTED[name] - IMAGE_BASE + 6
+        if image[off] != 0xE8:
+            failures.append(f"{name}: call opcode at +6 is {image[off]:#04x}, expected 0xe8")
+        else:
+            print(f"  {name:16s} ok    call at +6")
 
     # optional: every patched site must start on instruction boundaries of the
     # exact length the patch expects

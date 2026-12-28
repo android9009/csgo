@@ -74,6 +74,23 @@ namespace
     constexpr uint8_t kSigExpired[] = {
         0x56, 0xA1, kWild, kWild, kWild, kWild, 0x89, 0xC2, 0xC1, 0xEA, 0x1F, 0x01, 0xC2, 0xD1, 0xFA
     };
+    // viera "preserve valid records": A9 08 08 00 00 / jne +0F / inc eax
+    constexpr uint8_t kSigPreserve[] = {
+        0xA9, 0x08, 0x08, 0x00, 0x00, 0x75, 0x0F, 0x43
+    };
+    // viera "skip break distance check": both lagrecord_within_break_distance
+    // call sites inside the record scan
+    constexpr uint8_t kSigBreakDistA[] = {
+        0x49, 0x21, 0xD9, 0x8B, 0x0C, 0x88,
+        0xE8, kWild, kWild, kWild, kWild,
+        0x84, 0xC0, 0x0F, 0x84
+    };
+    constexpr uint8_t kSigBreakDistB[] = {
+        0x48, 0x21, 0xD8, 0x8B, 0x0C, 0x81,
+        0xE8, kWild, kWild, kWild, kWild,
+        0x84, 0xC0, 0x74
+    };
+
     // return site of the call whose result is the chosen record
     constexpr uint8_t kSigRet[] = {
         0xFF, 0x74, 0x24, kWild, 0xFF, 0x74, 0x24, kWild, 0xE8, kWild, kWild, kWild, kWild,
@@ -320,6 +337,71 @@ namespace
         return true;
     }
 
+    // ------------------------------------------------------------- viera patches
+    // Closing the hole in the record scan that drops records the server still
+    // woulg have vouched for, plus the break-distance call that adds a delay
+    // before a backtrack record can be used.
+    bool apply_viera_extras()
+    {
+        bool any = false;
+
+        const uintptr_t preserve = find(kSigPreserve, sizeof(kSigPreserve));
+        if (preserve)
+        {
+            // jne +0F keeps the "valid" record; jne +0 shortens the branch so
+            // the record is kept instead of being skipped.
+            static constexpr uint8_t kExpect[] = { 0x0F, 0x43 };
+            if (equals_at(preserve + 6, kExpect, sizeof(kExpect)))
+            {
+                const uint8_t zero = 0x00;
+                if (patch_bytes(preserve + 6, &zero, 1))
+                {
+                    log_address("preserve valid records installed, site", preserve);
+                    any = true;
+                }
+            }
+            else
+            {
+                log_line("preserve valid records: unexpected bytes, skipped");
+            }
+        }
+        else
+        {
+            log_line("preserve valid records: pattern missing, skipped");
+        }
+
+        // call lagrecord_within_break_distance -> mov al,0 / nop*3, i.e. the
+        // distance check never breaks a record selection
+        static constexpr uint8_t kBreakDistPatch[] = { 0xB0, 0x00, 0x90, 0x90, 0x90 };
+        const uintptr_t break_dist[2] = {
+            find(kSigBreakDistA, sizeof(kSigBreakDistA)),
+            find(kSigBreakDistB, sizeof(kSigBreakDistB))
+        };
+        const char* const names[2] = { "break distance A", "break distance B" };
+        for (int i = 0; i < 2; ++i)
+        {
+            const uintptr_t site = break_dist[i];
+            if (!site)
+            {
+                log_line("break distance: one pattern missing, that site skipped");
+                continue;
+            }
+            const uint8_t* current = reinterpret_cast<const uint8_t*>(site + 6);
+            if (current[0] != 0xE8)
+            {
+                log_line("break distance: unexpected bytes, site skipped");
+                continue;
+            }
+            if (patch_bytes(site + 6, kBreakDistPatch, sizeof(kBreakDistPatch)))
+            {
+                log_address(names[i], site);
+                any = true;
+            }
+        }
+
+        return any;
+    }
+
     // ------------------------------------------------------------- record selection
     // The stub keys off two arrays that live inside the same allocation:
     // `is_firing[65]` and `thirdperson_recoil[65]`. They stay zero here, which
@@ -440,8 +522,9 @@ void apply_nl_patches()
 
     const bool defensive = apply_defensive_timing();
     const bool selection = apply_record_selection();
+    const bool extras = apply_viera_extras();
 
-    if (!defensive && !selection)
+    if (!defensive && !selection && !extras)
         log_line("nothing was patched");
 }
 
