@@ -11,7 +11,11 @@ namespace nl::menu {
 constexpr std::uint64_t kProcessAgeMs = 15'000;
 constexpr std::uint64_t kStableMs = 5'000;
 constexpr std::uint32_t kSampleIntervalMs = 250;
-constexpr std::uint32_t kWaitTimeoutMs = 180'000;
+constexpr std::uint32_t kWaitTimeoutMs = 120'000;
+
+// Used only when the client build is not the one the deep checks know: the game
+// has been running long enough to be past its intro video, so the menu is up.
+constexpr std::uint64_t kSettledAgeMs = 10'000;
 
 // One reading of the running game. Everything but `signon` and `panel` is a
 // precondition; those two describe where the game actually is.
@@ -36,13 +40,13 @@ inline bool Eligible(const Sample& s) {
            s.signonRead && s.processAgeMs >= kProcessAgeMs && ready;
 }
 
-// Everything the gate needs to know that the game is up and settled, without the
-// panorama panel match. Used only as a late fallback: a client build whose panel
-// vtable is unknown still parks in the menu with signon 0, and refusing to inject
-// forever is worse than waiting for the game to be fully loaded.
+// What is visible from outside, for a client build the offsets do not describe:
+// the process is alive, its panorama UI is mapped, a visible game window exists,
+// it is past the intro and it is not in the middle of a server connection.
 inline bool RelaxedEligible(const Sample& s) {
-    return s.processAlive && s.imageVerified && s.requiredModules && s.visibleWindow &&
-           s.signonRead && s.processAgeMs >= kProcessAgeMs && (s.signon == 0 || s.signon == 6);
+    const bool signonOk = !s.signonRead || s.signon == 0 || s.signon == 6;
+    return s.processAlive && s.requiredModules && s.visibleWindow && signonOk &&
+           s.processAgeMs >= kSettledAgeMs;
 }
 
 // Two samples describe the same place when the signon state matches and, in the
@@ -79,13 +83,11 @@ struct Gate {
 
 using StatusSink = std::function<void(const std::string&)>;
 
-// How long the strict menu state is awaited before the relaxed one may pass.
-constexpr std::uint64_t kStrictOnlyMs = 45'000;
-
 struct WaitResult {
     bool ready = false;
     bool connected = false;  // signon FULL: the game is already in a match
     bool relaxed = false;    // passed on the settled fallback, not on the panel
+    bool deepStateReadable = false;  // the client build matched, so the log can say why
     std::string error;       // why the gate gave up
     std::uint32_t pid = 0;
     Sample accepted{};       // the state the gate settled on

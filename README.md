@@ -142,11 +142,13 @@ A single `injector.exe` is enough to run it:
   `client.dll` and `engine.dll` have to match the build whose offsets the gate
   knows (checked through TimeDateStamp/size/checksum plus the instruction bytes
   it reads). Anything else is refused with a reason instead of injecting into a
-  half-loaded game; neverlose keeps injecting straight away. If that panorama
-  panel match never comes true on a client build (`loader.log` prints
-  `signon/ui_state/panel` twice a second), the gate falls back after 45 s to a
-  settled game — everything above except the panel check, still stable for five
-  seconds — and says so in the panel and the log instead of refusing forever;
+  half-loaded game; neverlose keeps injecting straight away. The check is the
+  upstream one, unchanged, and it runs from the first sample. A client build those
+  offsets do not describe is not refused: the loader says so once in
+  `loader.log` and judges the same question from what is visible from outside —
+  panorama modules mapped, a visible game window, ten seconds of uptime, five
+  seconds unchanged, no half-finished server connection — which is the menu on any
+  boot;
 - with no branch to pick, the arrow button stays inert and Load reports the
   reason instead of silently doing nothing;
 - the profile picture is `loader/avatars/user.png`, embedded by

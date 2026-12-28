@@ -223,13 +223,14 @@ bool StillReady(std::uint32_t pid, const Sample& accepted) {
     if (!process) return false;
 
     Sample sample{};
-    const bool sampled = SampleGame(process, pid, sample) == Check::Verified;
+    const Check check = SampleGame(process, pid, sample);
     CloseHandle(process);
-    if (!sampled) return false;
-    // The accepted sample decides which rule applies: a relaxed accept only needs
-    // the same signon state, a strict one needs the same panel too.
-    if (Eligible(accepted)) return SameTarget(sample, accepted);
-    return RelaxedEligible(sample) && sample.signon == accepted.signon;
+    if (!sample.processAlive) return false;
+
+    // Which rule applies is decided by the accepted sample: an upstream accept
+    // needs the same menu panel again, a settled accept only the same visibility.
+    if (Eligible(accepted)) return check == Check::Verified && SameTarget(sample, accepted);
+    return RelaxedEligible(sample);
 }
 
 WaitResult WaitForMainMenu(std::uint32_t pid, std::uint32_t timeoutMs,
@@ -248,26 +249,27 @@ WaitResult WaitForMainMenu(std::uint32_t pid, std::uint32_t timeoutMs,
 
     Log("Menu gate: waiting up to {} s for the CS:GO main menu", timeoutMs / 1000);
     Gate gate;
-    // The strict state (panorama panel or a live game) is preferred. A client
-    // build the panel offsets do not describe keeps the gate closed forever, so
-    // after kStrictOnlyMs a settled, fully loaded menu is accepted too.
-    std::uint64_t relaxedSince = 0;
-    int relaxedSignon = -1;
-    bool relaxedPending = false;
+    Gate settled;
+    // The upstream gate, unchanged. `settled` is only used when this client build
+    // is not the one the deep checks know: then the menu can never be recognised,
+    // so the game is judged by what is visible from outside instead of waiting for
+    // a signal that will not come.
+    bool unknownBuild = false;
     const ULONGLONG started = GetTickCount64();
     std::string lastReason;
     ULONGLONG lastDetail = 0;
     while (GetTickCount64() - started < timeoutMs) {
         Sample sample{};
         const Check check = SampleGame(process, pid, sample);
-        if (check == Check::Unsupported) {
-            result.error =
-                "the running csgo.exe is not a build the main-menu gate knows, so nothing was "
-                "injected";
-            Log("Menu gate: {}", result.error);
-            CloseHandle(process);
-            return result;
+        if (check == Check::Unsupported && !unknownBuild) {
+            // Same build the injector has always worked with? The upstream gate is
+            // used verbatim. Not the one? Do not refuse: fall back to the state that
+            // needs no offsets, and say so once.
+            unknownBuild = true;
+            Log("Menu gate: this csgo.exe build is not one the deep checks know, watching the "
+                "visible state instead");
         }
+        result.deepStateReadable = check == Check::Verified;
 
         const std::string reason = PendingReason(sample);
         if (onStatus && reason != lastReason) {
@@ -299,24 +301,15 @@ WaitResult WaitForMainMenu(std::uint32_t pid, std::uint32_t timeoutMs,
             return result;
         }
 
-        if (now - started >= kStrictOnlyMs) {
-            if (!RelaxedEligible(sample)) {
-                relaxedPending = false;
-            } else if (!relaxedPending || now < relaxedSince || sample.signon != relaxedSignon) {
-                relaxedSince = now;
-                relaxedSignon = sample.signon;
-                relaxedPending = true;
-            } else if (now - relaxedSince >= kStableMs) {
-                result.ready = true;
-                result.connected = sample.signon == 6;
-                result.relaxed = true;
-                result.accepted = sample;
-                Log("Menu gate: the menu panel is not visible to this client build; the game is "
-                    "settled (signon={}), injecting anyway",
-                    sample.signon);
-                CloseHandle(process);
-                return result;
-            }
+        if (unknownBuild && settled.Update(sample, now)) {
+            result.ready = true;
+            result.connected = sample.signon == 6;
+            result.relaxed = true;
+            result.accepted = sample;
+            Log("Menu gate: the game is loaded and settled (signon={}), injecting",
+                sample.signon);
+            CloseHandle(process);
+            return result;
         }
         Sleep(kSampleIntervalMs);
     }
