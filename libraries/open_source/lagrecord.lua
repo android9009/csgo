@@ -1,4 +1,4 @@
--- [[nl-lagrecord v3]]
+-- [[nl-lagrecord v4]]
 -- Lag records: simulation time, choke count and origin per record, newest first.
 -- Loader edition - the engine scans are guarded, so a client update that moves a
 -- pattern only costs the clock correction instead of the whole library.
@@ -958,6 +958,34 @@ M.config = {
     -- record_time_valid). Off by default: the whole point of this policy is to
     -- deviate from the clock, and time_valid rejects exactly that deviation.
     melee_require_time_valid = false,
+
+    -- ------------------------------------------------------------------
+    -- brick / defensive / prediction
+    --
+    -- A brick record is a duplicate snapshot: the simulation did not advance,
+    -- so the model and the server disagree and a shot at it is a mismatch.
+    -- Never shoot one, wait for the next update instead.
+    allow_prediction = true,
+    -- skeet's default branch of prediction_limit(): seven ticks of forward
+    -- movement is what the extrapolated record is allowed to cover
+    prediction_limit = 7,
+    -- DefensiveGuard window: while the guard is suspicious the target is not
+    -- shot for this many receive ticks after the backwards update
+    defensive_window_ticks = 16,
+    -- hittability: lower score wins, these are the weights of the parts
+    hittable_weights = {
+        age = 1.0,   -- older record
+        speed = 2.0, -- moving target: hitboxes are guessed, safe points wobble
+        drift = 1.0, -- distance from the freshest record
+        flick = 3.0, -- model snapped more than 30 degrees in two ticks
+        edge = 1.0,  -- record sits near the end of the unlag window
+    },
+    -- only records that pass record_time_valid are candidates
+    hittable_require_time_valid = true,
+    -- from this fraction of the unlag window the edge penalty starts
+    hittable_edge_fraction = 0.8,
+    -- drift above this many units starts to count against a record
+    drift_scale = 128,
 }
 
 -- ------------------------------------------------------------------ helpers
@@ -1382,8 +1410,527 @@ M.melee_stats = {
     age_ticks = 0,
 }
 
+-- defined further down, next to the scoring helpers
+local age_penalty
 
-local function age_penalty(record, now)
+-- ======================================================================
+-- Brick lag compensation, defensive guard and forward prediction
+--
+-- Ported from the reversed skeet lag compensation:
+--   * brick flag          - lagcomp/history.cpp publish_record_flags + the bit
+--                           `initial_history_update_flags` sets when the update
+--                           did not advance the simulation (update_timing.cpp),
+--   * record_shootable    - lagcomp/record_validity.hpp (brick 0x200 reject),
+--   * record_precedes_discontinuity - same file,
+--   * DefensiveGuard      - lagcomp/defensive_guard.hpp (double tap released /
+--                           defensive peek: simulation time jumps backwards),
+--   * plan_history_extrapolation - lagcomp/history.cpp, and the movement
+--                           `advance()` used by history_alternative.cpp.
+-- A brick record is a duplicate snapshot for a receive tick we already have:
+-- the model did not move, the server did not move, and aiming at it is a
+-- mismatch in the making. A defensive jump is the opposite: the target really
+-- teleported forward, so every record below it is stale and the only options
+-- are to wait for a fresh record or to predict where it is now.
+-- ======================================================================
+
+-- planar speed of a record in units per second, from its own origin pair
+function M.velocity(record)
+    local origin = record and record.origin
+    local old = record and record.origin_old
+    if origin == nil or old == nil then
+        return nil
+    end
+    local current = M.simulation_ticks(record)
+    local previous = tonumber(record.simulation_time_old)
+    if current == nil or previous == nil then
+        return nil
+    end
+    local span = current - seconds_to_ticks(previous)
+    if span < 1 then
+        span = 1
+    end
+    local x = tonumber(origin.x)
+    local y = tonumber(origin.y)
+    local z = tonumber(origin.z)
+    local ox = tonumber(old.x)
+    local oy = tonumber(old.y)
+    local oz = tonumber(old.z)
+    if x == nil or y == nil or z == nil or ox == nil or oy == nil or oz == nil then
+        return nil
+    end
+    local vx = (x - ox) / span
+    local vy = (y - oy) / span
+    local vz = (z - oz) / span
+    return vx, vy, vz, math.sqrt(vx * vx + vy * vy), math.sqrt(vx * vx + vy * vy + vz * vz)
+end
+
+-- A brick is a record captured from an update that did not advance the
+-- simulation: same receive tick as the newer record, or a simulation time that
+-- is not strictly newer. Never shoot it.
+function M.brick(record, newer)
+    if record == nil then
+        return true
+    end
+    local current = M.simulation_ticks(record)
+    if current == nil then
+        return true
+    end
+    local record_tick = tonumber(record.tick)
+    if newer ~= nil then
+        local newer_simulation = M.simulation_ticks(newer)
+        if newer_simulation ~= nil and current >= newer_simulation then
+            return true
+        end
+        local newer_tick = tonumber(newer.tick)
+        if record_tick ~= nil and newer_tick ~= nil and record_tick == newer_tick then
+            return true
+        end
+    end
+    return false
+end
+
+-- skeet's record_precedes_discontinuity: walking from the newest record down to
+-- the requested one, any brick, any non-monotonic simulation time or any jump
+-- above 4096 units squared invalidates the whole chain below it.
+function M.precedes_discontinuity(records, index)
+    records = records or {}
+    if index == nil or index < 1 then
+        return true
+    end
+    for age = 2, index do
+        local newer = records[age - 1]
+        local older = records[age]
+        if newer == nil or older == nil then
+            return true
+        end
+        if M.brick(older, newer) then
+            return true
+        end
+        if older.origin ~= nil and newer.origin ~= nil then
+            local ok, distance = pcall(function() return newer.origin:distsqr(older.origin) end)
+            if not ok or not finite(distance) then
+                return true
+            end
+            if distance > (M.config.max_origin_jump or 4096) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- ------------------------------------------------------------ defensive
+-- DefensiveGuard. A backwards simulation time is a suspicion; it clears only
+-- after two forward advances, and while it holds the target must not be shot.
+local defensive_state = {}
+local defensive_observed = {}
+
+local function player_key(player)
+    local ok, index = pcall(function() return player:get_index() end)
+    if ok and tonumber(index) ~= nil then
+        return tonumber(index)
+    end
+    return tostring(player)
+end
+
+function M.defensive_state(player)
+    return defensive_state[player_key(player)]
+end
+
+local function defensive_observe(player, record)
+    local key = player_key(player)
+    local state = defensive_state[key]
+    if state == nil then
+        state = {
+            last_time = 0,
+            last_receive = 0,
+            advances = 0,
+            initialized = false,
+            suspicious = false,
+        }
+        defensive_state[key] = state
+    end
+
+    if record == nil then
+        state.initialized = false
+        state.suspicious = false
+        state.advances = 0
+        return state
+    end
+
+    local time = tonumber(record.simulation_time)
+    local receive = tonumber(record.tick)
+    local interval = tick_interval()
+    if time == nil or receive == nil or interval <= 0 then
+        state.initialized = false
+        state.suspicious = false
+        return state
+    end
+
+    if not state.initialized or receive < state.last_receive then
+        state.initialized = true
+        state.suspicious = false
+        state.advances = 0
+        state.last_time = time
+        state.last_receive = receive
+        return state
+    end
+
+    local delta = time - state.last_time
+    if delta < -interval * 0.5 then
+        state.suspicious = true
+        state.advances = 0
+        state.last_receive = receive
+    elseif delta > interval * 0.5 and state.suspicious then
+        state.advances = state.advances + 1
+        if state.advances >= 2 then
+            state.suspicious = false
+        end
+    end
+    state.last_time = time
+    return state
+end
+
+-- true while the guard blocks shots at that target, plus how many ticks of the
+-- 16 tick window are left
+function M.defensive_block(player)
+    local state = defensive_state[player_key(player)]
+    if state == nil or not state.suspicious then
+        return false, 0
+    end
+    local records = M.records(player)
+    local receive = records[1] and tonumber(records[1].tick) or nil
+    if receive == nil then
+        return false, 0
+    end
+    local window = tonumber(M.config.defensive_window_ticks) or 16
+    local elapsed = receive - state.last_receive
+    if elapsed < 0 or elapsed > window then
+        return false, 0
+    end
+    local remaining = window - elapsed
+    if remaining < 1 then
+        remaining = 1
+    end
+    return true, remaining
+end
+
+-- observe once per new receive tick so repeated calls in one frame cannot
+-- advance the state machine twice
+local function observe_player(player, records)
+    local newest = records[1]
+    if newest == nil then
+        return
+    end
+    local key = player_key(player)
+    local tick = tonumber(newest.tick)
+    if tick ~= nil and defensive_observed[key] == tick then
+        return
+    end
+    defensive_observed[key] = tick
+    defensive_observe(player, newest)
+end
+
+-- ------------------------------------------------------------ prediction
+-- plan_history_extrapolation, restricted to what a record ring can tell us:
+-- the newest pair has to be continuous, the discontinuity has to sit further
+-- back (previous -> third), the target must not be speeding up by more than
+-- 50 u/s, and the gap is capped by the prediction limit (7 in skeet's default
+-- branch).
+function M.extrapolation_plan(records, options)
+    local opts = options or {}
+    records = records or {}
+    if #records < 2 then
+        return nil
+    end
+    local limit = tonumber(opts.prediction_limit or M.config.prediction_limit) or 7
+    if limit < 1 then
+        return nil
+    end
+
+    local newest = records[1]
+    local previous = records[2]
+    if newest == nil or previous == nil or M.brick(newest, nil) then
+        return nil
+    end
+
+    local function squared(a, b)
+        if a == nil or b == nil then
+            return nil
+        end
+        local ok, distance = pcall(function() return a:distsqr(b) end)
+        if not ok or not finite(distance) then
+            return nil
+        end
+        return distance
+    end
+
+    local first, second = newest, previous
+    local gap_pair = squared(newest.origin, previous.origin)
+    if gap_pair == nil then
+        return nil
+    end
+
+    if not (gap_pair > 4096) then
+        if #records < 3 or M.brick(previous, nil) then
+            return nil
+        end
+        local third = records[3]
+        local back_pair = squared(previous.origin, third and third.origin)
+        if back_pair == nil or not (back_pair > 4096) then
+            return nil
+        end
+        local _, _, _, speed_a = M.velocity(newest)
+        local _, _, _, speed_b = M.velocity(previous)
+        if speed_a ~= nil and speed_b ~= nil and (speed_b - speed_a) > 50 / 64 then
+            return nil
+        end
+        first, second = previous, third
+    end
+
+    local first_tick = M.simulation_ticks(first)
+    local second_tick = M.simulation_ticks(second)
+    if first_tick == nil or second_tick == nil then
+        return nil
+    end
+    local gap = first_tick - second_tick
+    if gap < 1 then
+        gap = 1
+    elseif gap > limit then
+        gap = limit
+    end
+
+    return { ticks = gap, first = first, second = second, latest = newest }
+end
+
+-- Where the target is now, moved forward from its own velocity. `advance()` in
+-- skeet is plain origin + velocity * time; the velocity comes from the record
+-- pair so a brick record cannot poison it.
+function M.extrapolate_origin(records, options)
+    local plan = M.extrapolation_plan(records, options)
+    if plan == nil then
+        return nil
+    end
+    local origin = plan.latest.origin
+    local vx, vy, vz = M.velocity(plan.first)
+    if vx == nil then
+        local a = plan.first.origin
+        local b = plan.second.origin
+        local span = (M.simulation_ticks(plan.first) or 0) - (M.simulation_ticks(plan.second) or 0)
+        if span < 1 then
+            span = 1
+        end
+        vx = (tonumber(a.x) - tonumber(b.x)) / span
+        vy = (tonumber(a.y) - tonumber(b.y)) / span
+        vz = (tonumber(a.z) - tonumber(b.z)) / span
+    end
+    return {
+        x = (tonumber(origin.x) or 0) + vx * plan.ticks,
+        y = (tonumber(origin.y) or 0) + vy * plan.ticks,
+        z = (tonumber(origin.z) or 0) + vz * plan.ticks,
+        ticks = plan.ticks,
+        predicted = true,
+    }
+end
+
+-- ------------------------------------------------------------ hittability
+-- Everything below is a heuristic on top of the ported rules: among the records
+-- that are legal to shoot, prefer the one that is easiest to land on - close to
+-- where the server has the target, on a settled model, away from the edge of
+-- the window, without a fake flick. That is the "safe point friendly" record:
+-- the hitboxes we animate and the position the server resolves agree.
+local function flick_now(record, newer)
+    if record == nil or newer == nil then
+        return false
+    end
+    local first = record.angles and tonumber(record.angles[2])
+    local second = newer.angles and tonumber(newer.angles[2])
+    if first == nil or second == nil then
+        return false
+    end
+    local gap = (M.simulation_ticks(newer) or 0) - (M.simulation_ticks(record) or 0)
+    if gap < 0 or gap > 2 then
+        return false
+    end
+    local delta = math.fmod(first - second, 360)
+    if delta > 180 then
+        delta = delta - 360
+    elseif delta < -180 then
+        delta = delta + 360
+    end
+    return math.abs(delta) > 30
+end
+
+-- lower is better; also returns the parts so a script can print them
+function M.hittable_score(record, newer, now)
+    local weights = M.config.hittable_weights or {}
+    local parts = { age = 0, speed = 0, drift = 0, flick = 0, edge = 0 }
+
+    parts.age = age_penalty(record, now)
+
+    local _, _, _, planar = M.velocity(record)
+    if planar ~= nil then
+        parts.speed = planar / (250 * tick_interval())
+    end
+
+    local reference = newer and newer.origin or nil
+    if reference ~= nil and record.origin ~= nil then
+        local ok, distance = pcall(function() return record.origin:distsqr(reference) end)
+        if ok and finite(distance) then
+            parts.drift = math.sqrt(distance) / (tonumber(M.config.drift_scale) or 128)
+        end
+    end
+
+    if flick_now(record, newer) then
+        parts.flick = 1
+    end
+
+    local age = M.age_ticks(record, now) or 0
+    local maximum = max_unlag_ticks()
+    local edge = (tonumber(M.config.hittable_edge_fraction) or 0.8) * maximum
+    if age > edge then
+        parts.edge = (age - edge) / math.max(1, maximum - edge)
+    end
+
+    local score = 0
+    for name, part in pairs(parts) do
+        local weight = tonumber(weights[name])
+        if weight == nil then
+            weight = 1
+        end
+        score = score + part * weight
+    end
+
+    return score, parts
+end
+
+-- Picks the record that is easiest to hit among the legal ones. Returns
+-- `record, index, info` or nil when nothing is usable.
+function M.select_hittable(player, options)
+    local opts = options or {}
+    local records = M.records(player)
+    if #records == 0 then
+        return nil
+    end
+
+    local now = M.server_ticks()
+    local window = M.time_window()
+    local chain = math.min(#records, M.contiguous(records))
+
+    local best, best_index, best_score, best_parts = nil, nil, nil, nil
+    for index = 1, chain do
+        local record = records[index]
+        local newer = index > 1 and records[index - 1] or nil
+        local usable = record ~= nil
+            and not M.expired(record, now)
+            and M.shootable(record)
+        if usable and M.brick(record, newer) then
+            usable = false
+            M.hittable_stats.brick_rejected = M.hittable_stats.brick_rejected + 1
+        end
+        if usable and M.precedes_discontinuity(records, index) then
+            usable = false
+            M.hittable_stats.discontinuity_rejected = M.hittable_stats.discontinuity_rejected + 1
+        end
+
+        if usable and opts.skip_first and index == 1 then
+            usable = false
+        end
+        if usable and (M.config.hittable_require_time_valid ~= false) and not M.time_valid(record, window) then
+            usable = false
+            M.hittable_stats.time_rejected = M.hittable_stats.time_rejected + 1
+        end
+
+        if usable then
+            local value, parts = M.hittable_score(record, newer, now)
+            if best == nil or value < best_score then
+                best, best_index, best_score, best_parts = record, index, value, parts
+            end
+        end
+    end
+
+    if best == nil then
+        return nil
+    end
+
+    M.hittable_stats.selected = M.hittable_stats.selected + 1
+
+    return best, best_index, {
+        score = best_score,
+        parts = best_parts,
+        age_ticks = M.age_ticks(best, now) or 0,
+        risk = clamp(best_score / 4, 0, 1),
+        predicted = false,
+    }
+end
+
+-- The decision a per-target aim script wants:
+--   { action = 'shoot',   record, id, origin, score, risk, reason = 'ok' }
+--   { action = 'predict', origin, ticks, record, reason = 'stale' }
+--   { action = 'delay',   wait_ticks, reason = 'defensive'|'no_record' }
+function M.plan(player, options)
+    local opts = options or {}
+    local records = M.records(player)
+    if #records == 0 then
+        return { action = 'delay', wait_ticks = 1, reason = 'no_record' }
+    end
+
+    observe_player(player, records)
+
+    if opts.ignore_defensive ~= true then
+        local blocked, wait = M.defensive_block(player)
+        if blocked then
+            M.hittable_stats.delayed = M.hittable_stats.delayed + 1
+            return { action = 'delay', wait_ticks = wait, reason = 'defensive' }
+        end
+    end
+
+    local record, index, info = M.select_hittable(player, opts)
+    if record ~= nil then
+        return {
+            action = 'shoot',
+            record = record,
+            id = index,
+            origin = record.origin,
+            score = info.score,
+            risk = info.risk,
+            age_ticks = info.age_ticks,
+            parts = info.parts,
+            reason = 'ok',
+        }
+    end
+
+    if opts.allow_prediction ~= false and M.config.allow_prediction ~= false then
+        local origin = M.extrapolate_origin(records, opts)
+        if origin ~= nil then
+            M.hittable_stats.predicted = M.hittable_stats.predicted + 1
+            return {
+                action = 'predict',
+                origin = origin,
+                ticks = origin.ticks,
+                record = records[1],
+                reason = 'stale',
+            }
+        end
+    end
+
+    -- nothing legal and nothing predictable: the brick teleport has to land
+    -- first, which is one network update away
+    M.hittable_stats.delayed = M.hittable_stats.delayed + 1
+    return { action = 'delay', wait_ticks = 1, reason = 'no_record' }
+end
+
+M.hittable_stats = {
+    selected = 0,
+    brick_rejected = 0,
+    discontinuity_rejected = 0,
+    time_rejected = 0,
+    predicted = 0,
+    delayed = 0,
+}
+
+
+function age_penalty(record, now)
     local simulation = M.simulation_ticks(record)
     if simulation == nil then
         return 1

@@ -44,6 +44,10 @@ const LAGRECORD_HEADER: &str = "\
 -- With a knife or the taser in hand the selection flips: it takes the deepest
 -- record the server still accepts (weapon_policy = 'max_backtrack'), skipping
 -- anything that is out of reach or past the unlag window.
+-- On top of that it ports the skeet lag compensation guards: brick records (a
+-- duplicate snapshot that did not advance the simulation) are never shot, a
+-- defensive jump is delayed through DefensiveGuard, and a target with no legal
+-- record left is predicted forward instead (plan/select_hittable).
 ";
 
 const ANIMATING_HEADER: &str = "\
