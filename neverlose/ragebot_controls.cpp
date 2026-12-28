@@ -15,11 +15,12 @@ namespace ragebot_controls
         // prologue instead so HookFn never relocates a nested relative call.
         constexpr uintptr_t DestructorAddress = 0x413274C0;
         constexpr uintptr_t LocalizationAddress = 0x41B969A0;
+        constexpr uint32_t DirectHash = nl_menu::Hash("femboylose_ragebot_direct_shot");
+        constexpr uint32_t DirectTooltipHash = nl_menu::Hash("femboylose_ragebot_direct_shot_desc");
+        constexpr uint32_t IgnoreMinDamageHash = nl_menu::Hash("femboylose_ragebot_direct_shot_ignore_min_damage");
+        constexpr uint32_t IgnoreMinDamageTooltipHash = nl_menu::Hash("femboylose_ragebot_direct_shot_ignore_min_damage_desc");
         constexpr uint32_t ForceHash = nl_menu::Hash("femboylose_ragebot_force_shot");
         constexpr uint32_t ForceTooltipHash = nl_menu::Hash("femboylose_ragebot_force_shot_desc");
-        // Field of View lives in the Ragebot tab's "Main" group, which is the
-        // only group that exists once instead of per weapon.
-        constexpr uint32_t FieldOfViewHash = 0xA0E1F43E;
         constexpr uint8_t ConstructorGuard[] = {0x55,0x89,0xE5,0x53,0x57};
         constexpr uint8_t DestructorGuard[] = {0x55,0x53,0x57,0x56,0x89,0xCE};
         constexpr uint8_t LocalizationGuard[] = {0x57,0x56,0x89,0xCE,0x51};
@@ -35,18 +36,16 @@ namespace ragebot_controls
         // Native config operations construct and destroy temporary sidebars.
         // Each tree needs its own settings for native serialization, while
         // gameplay must read only the sidebar published at SidebarPointer.
-        // One Force Shot row per Hit Chance context (the Ragebot tab builds 16
-        // of them, one per weapon setup), with a single Main-group row kept as
-        // the fallback for a config that has no Hit Chance row at all.
-        constexpr size_t kMaxForceRows = 16;
-        constexpr uint32_t HitChanceHash = 0xB64FF853;
-
         struct RootControls
         {
             nl_menu::Node* root = nullptr;
-            nl_controls::OwnedBool force[kMaxForceRows];
-            size_t force_count = 0;
-            bool under_hit_chance = false;
+            nl_controls::OwnedBool direct;
+            nl_controls::OwnedBool ignore_min_damage;
+            // Accuracy has 16 native weapon panes. These stateless rows draw
+            // the Global pane's real native setting, preserving one shared
+            // Direct Shot toggle, options collection and hotkey state.
+            nl_menu::Node* direct_views[15]{};
+            nl_controls::OwnedBool force[16];
             RootControls* next = nullptr;
             bool complete = false;
         };
@@ -82,6 +81,53 @@ namespace ragebot_controls
             auto* owned = FindUnlocked(root);
             return owned && owned->complete ? owned : nullptr;
         }
+        RootControls* ViewOwnerUnlocked(const nl_menu::Node* view)
+        {
+            for (auto* owned = roots; owned; owned = owned->next)
+                for (auto* candidate : owned->direct_views)
+                    if (candidate == view && view && owned->complete) return owned;
+            return nullptr;
+        }
+        bool __fastcall RenderDirectView(nl_menu::Node* view, void*)
+        {
+            AcquireSRWLockShared(&lifetime_lock);
+            const auto* owned = ViewOwnerUnlocked(view);
+            bool result = false;
+            if (owned)
+            {
+                auto* direct = owned->direct.AsNode();
+                using RenderFn = bool(__thiscall*)(nl_menu::Node*);
+                const auto render = *reinterpret_cast<uintptr_t*>(direct->vtable + 0x14);
+                result = reinterpret_cast<RenderFn>(render)(direct);
+            }
+            ReleaseSRWLockShared(&lifetime_lock);
+            return result;
+        }
+        void* __fastcall SerializeDirectView(nl_menu::Node* view, void*, void* output)
+        {
+            AcquireSRWLockShared(&lifetime_lock);
+            const auto* owned = ViewOwnerUnlocked(view);
+            if (owned)
+            {
+                auto* direct = owned->direct.AsNode();
+                using SerializeFn = void*(__thiscall*)(nl_menu::Node*, void*);
+                const auto serialize = *reinterpret_cast<uintptr_t*>(direct->vtable + 0x1C);
+                reinterpret_cast<SerializeFn>(serialize)(direct, output);
+            }
+            else if (output)
+            {
+                *static_cast<uint8_t*>(output) = 0;
+                *reinterpret_cast<uintptr_t*>(static_cast<uint8_t*>(output) + 8) = 0;
+            }
+            ReleaseSRWLockShared(&lifetime_lock);
+            return output;
+        }
+        void __fastcall LoadDirectView(nl_menu::Node*, void*, void*)
+        {
+            // Only the Global pane owns the saved value. Profile copies may
+            // serialize a view to preserve native keybind metadata, but loads
+            // and resets of another weapon pane must not change shared state.
+        }
         void ReleaseUnlocked(nl_menu::Node* root)
         {
             for (auto** slot = &roots; *slot; slot = &(*slot)->next)
@@ -89,58 +135,13 @@ namespace ragebot_controls
                 auto* owned = *slot;
                 if (owned->root != root) continue;
                 *slot = owned->next;
-                for (size_t i = 0; i < owned->force_count; ++i)
-                    nl_controls::DestroyBool(owned->force[i]);
+                for (auto* view : owned->direct_views) nl_menu::Destroy(view);
+                for (auto& setting : owned->force) nl_controls::DestroyBool(setting);
+                nl_controls::DestroyBool(owned->ignore_min_damage);
+                nl_controls::DestroyBool(owned->direct);
                 delete owned;
                 return;
             }
-        }
-        // One row, always visible: the Ragebot tab's "Main" group is found by
-        // its Field of View child instead of a fixed offset, so the same lookup
-        // works for every per-weapon layout of this build.
-        // Walks the built sidebar instead of trusting fixed byte offsets: the
-        // row hashes are stable, the object layout is not.
-        void CollectHitChance(nl_menu::Node* node, nl_menu::Node** out, size_t& count, int depth)
-        {
-            if (!node || count >= kMaxForceRows || depth > 8)
-                return;
-            if (node->hash == HitChanceHash)
-            {
-                out[count++] = node;
-                return;
-            }
-            const size_t children = nl_menu::ChildCount(node);
-            for (size_t i = 0; i < children && count < kMaxForceRows; ++i)
-                CollectHitChance(node->children_begin[i], out, count, depth + 1);
-        }
-
-        bool g_main_group_fallback = false;
-        nl_menu::Node* FindMainGroup(nl_menu::Node* root)
-        {
-            const size_t count = nl_menu::ChildCount(root);
-            nl_menu::Node* largest = nullptr;
-            size_t largest_children = 0;
-            for (size_t i = 0; i < count; ++i)
-            {
-                nl_menu::Node* group = root->children_begin[i];
-                if (!group)
-                    continue;
-                if (nl_menu::FindChild(group, FieldOfViewHash))
-                {
-                    g_main_group_fallback = false;
-                    return group;
-                }
-                // A config can drop or move Field of view, so remember the
-                // biggest group as a fallback instead of giving up on the row.
-                const size_t children = nl_menu::ChildCount(group);
-                if (children > largest_children)
-                {
-                    largest = group;
-                    largest_children = children;
-                }
-            }
-            g_main_group_fallback = largest != nullptr;
-            return largest;
         }
         bool RegisterUnlocked(nl_menu::Node* root)
         {
@@ -155,6 +156,41 @@ namespace ragebot_controls
                     static_cast<void*>(root), root ? root->vtable : 0);
                 return false;
             }
+            auto* bytes = reinterpret_cast<uint8_t*>(root);
+            auto* accuracy_group = reinterpret_cast<nl_menu::Node*>(bytes + 0x10C0);
+            if (accuracy_group->hash != 0x0B5C29D3)
+            {
+                ragebot_diagnostics::Log("Controls registration root=%p rejected: Accuracy group hash=%08lX",
+                    static_cast<void*>(root), accuracy_group->hash);
+                return false;
+            }
+            nl_menu::Node* accuracy[16]{};
+            nl_menu::Node* hit_chance[16]{};
+            for (size_t i = 0; i < 16; ++i)
+            {
+                // Sidebar 412E55BB/412E561E: 16 Accuracy instances, 4B8
+                // bytes each. Constructor 412F1870 registers Auto Scope then
+                // Auto Stop (the shared localized label hash A5574D24).
+                accuracy[i] = reinterpret_cast<nl_menu::Node*>(bytes + 0x1188 + i * 0x4B8);
+                auto* auto_stop = reinterpret_cast<nl_menu::Node*>(reinterpret_cast<uint8_t*>(accuracy[i]) + 0x1B8);
+                const size_t count = nl_menu::ChildCount(accuracy[i]);
+                if (auto_stop->hash != 0xA5574D24 || count != 2
+                    || accuracy[i]->children_begin[0]->hash != 0xA2F679E4
+                    || accuracy[i]->children_begin[1] != auto_stop)
+                {
+                    ragebot_diagnostics::Log("Controls registration root=%p rejected: Accuracy context=%zu Auto Stop hash=%08lX children=%zu",
+                        static_cast<void*>(root), i, auto_stop->hash, count);
+                    return false;
+                }
+                auto* selection = reinterpret_cast<nl_menu::Node*>(bytes + 0x5DD0 + i * 0xA30);
+                hit_chance[i] = reinterpret_cast<nl_menu::Node*>(reinterpret_cast<uint8_t*>(selection) + 0x508);
+                if (hit_chance[i]->hash != 0xB64FF853 || !nl_menu::Contains(selection, hit_chance[i]))
+                {
+                    ragebot_diagnostics::Log("Controls registration root=%p rejected: Hit Chance context=%zu hash=%08lX children=%zu",
+                        static_cast<void*>(root), i, hit_chance[i]->hash, nl_menu::ChildCount(selection));
+                    return false;
+                }
+            }
             auto* owned = new (std::nothrow) RootControls;
             if (!owned)
             {
@@ -164,48 +200,46 @@ namespace ragebot_controls
             owned->root = root;
             owned->next = roots;
             roots = owned;
-
-            nl_menu::Node* hit_chance[kMaxForceRows]{};
-            size_t hit_chance_count = 0;
-            CollectHitChance(root, hit_chance, hit_chance_count, 0);
-            for (size_t i = 0; i < hit_chance_count; ++i)
+            owned->direct = nl_controls::CreateBool(accuracy[0], DirectHash, DirectTooltipHash);
+            if (owned->direct)
+                owned->ignore_min_damage = nl_controls::CreateBool(owned->direct.AsNode(),
+                    IgnoreMinDamageHash, IgnoreMinDamageTooltipHash);
+            if (!owned->direct || !owned->ignore_min_damage)
             {
-                nl_controls::OwnedBool row = nl_controls::CreateBool(hit_chance[i], ForceHash, ForceTooltipHash);
-                if (row)
-                    owned->force[owned->force_count++] = row;
-                else
-                    ragebot_diagnostics::Log("Controls registration root=%p: Force Shot context=%zu rejected at %p",
-                        static_cast<void*>(root), i, static_cast<void*>(hit_chance[i]));
+                ragebot_diagnostics::Log("Controls registration root=%p failed: Direct Shot/Ignore Min. Damage creation node=%p",
+                    static_cast<void*>(root), static_cast<void*>(owned->direct.value));
+                ReleaseUnlocked(root);
+                return false;
             }
-            owned->under_hit_chance = owned->force_count > 0;
-
-            if (owned->force_count == 0)
+            for (size_t i = 0; i < 16; ++i)
             {
-                auto* main_group = FindMainGroup(root);
-                if (!main_group || nl_menu::ChildCount(main_group) < 3)
+                if (i)
                 {
-                    ragebot_diagnostics::Log("Controls registration root=%p rejected: no Hit Chance row and Main group=%p children=%zu",
-                        static_cast<void*>(root), static_cast<void*>(main_group),
-                        main_group ? nl_menu::ChildCount(main_group) : 0u);
+                    auto* view = nl_menu::CreateCallbackRow(accuracy[i], DirectHash, &RenderDirectView);
+                    owned->direct_views[i - 1] = view;
+                    if (!view)
+                    {
+                        ragebot_diagnostics::Log("Controls registration root=%p failed: Direct Shot view context=%zu",
+                            static_cast<void*>(root), i);
+                        ReleaseUnlocked(root);
+                        return false;
+                    }
+                    auto* table = reinterpret_cast<uintptr_t*>(view->vtable);
+                    table[0x1C / 4] = reinterpret_cast<uintptr_t>(&SerializeDirectView);
+                    table[0x20 / 4] = reinterpret_cast<uintptr_t>(&LoadDirectView);
+                }
+                owned->force[i] = nl_controls::CreateBool(hit_chance[i], ForceHash, ForceTooltipHash);
+                if (!owned->force[i])
+                {
+                    ragebot_diagnostics::Log("Controls registration root=%p failed: Force Shot context=%zu",
+                        static_cast<void*>(root), i);
                     ReleaseUnlocked(root);
                     return false;
                 }
-                nl_controls::OwnedBool row = nl_controls::CreateBool(main_group, ForceHash, ForceTooltipHash);
-                if (!row)
-                {
-                    ragebot_diagnostics::Log("Controls registration root=%p failed: Force Shot row in Main group=%p",
-                        static_cast<void*>(root), static_cast<void*>(main_group));
-                    ReleaseUnlocked(root);
-                    return false;
-                }
-                owned->force[owned->force_count++] = row;
             }
-
             owned->complete = true;
-            ragebot_diagnostics::Log("Controls registered root=%p: %zu Force Shot row(s) under %s, published=%d",
-                static_cast<void*>(root), owned->force_count,
-                owned->under_hit_chance ? "Hit Chance" : (g_main_group_fallback ? "the fallback group" : "Main"),
-                PublishedUnlocked() == owned);
+            ragebot_diagnostics::Log("Controls registered root=%p: 18 native settings, 15 Direct Shot views, published=%d",
+                static_cast<void*>(root), PublishedUnlocked() == owned);
             return true;
         }
         void Register(nl_menu::Node* root)
@@ -244,7 +278,13 @@ namespace ragebot_controls
         {
             switch (hash)
             {
+            case DirectHash: return "Direct Shot";
+            case IgnoreMinDamageHash: return "Ignore Min. Damage";
             case ForceHash: return "Force Shot";
+            case DirectTooltipHash:
+                return "Uses every hitbox and maximum multipoint with native backtrack. Bypasses Hit Chance, Delay Shot, forced safety and body aim. Keeps minimum damage unless Ignore Min. Damage is enabled.";
+            case IgnoreMinDamageTooltipHash:
+                return "Overrides the configured minimum damage with 1 damage while Direct Shot is enabled.";
             case ForceTooltipHash:
                 return "Allows a shot at maximum weapon accuracy even if Hit Chance is not met. Normal shots may fire sooner when Hit Chance passes.";
             default: return nullptr;
@@ -282,19 +322,28 @@ namespace ragebot_controls
         ReleaseSRWLockShared(&detail::lifetime_lock);
         return ready;
     }
-    bool ForceShot()
+    bool DirectShot()
     {
         AcquireSRWLockShared(&detail::lifetime_lock);
         const auto* owned = detail::PublishedUnlocked();
-        // Any ticked row forces: with the per-weapon rows this means the gear
-        // of the weapon you are holding, and the Main-group fallback row also
-        // counts on its own.
-        bool value = false;
-        if (owned)
-        {
-            for (size_t i = 0; i < owned->force_count && !value; ++i)
-                value = nl_controls::Value(owned->force[i].value);
-        }
+        const bool value = owned && nl_controls::Value(owned->direct.value);
+        ReleaseSRWLockShared(&detail::lifetime_lock);
+        return value;
+    }
+    bool DirectShotIgnoreMinDamage()
+    {
+        AcquireSRWLockShared(&detail::lifetime_lock);
+        const auto* owned = detail::PublishedUnlocked();
+        const bool value = owned && nl_controls::Value(owned->ignore_min_damage.value);
+        ReleaseSRWLockShared(&detail::lifetime_lock);
+        return value;
+    }
+    bool ForceShot(unsigned weapon_context)
+    {
+        if (weapon_context >= 16) return false;
+        AcquireSRWLockShared(&detail::lifetime_lock);
+        const auto* owned = detail::PublishedUnlocked();
+        const bool value = owned && nl_controls::Value(owned->force[weapon_context].value);
         ReleaseSRWLockShared(&detail::lifetime_lock);
         return value;
     }

@@ -123,12 +123,22 @@ namespace ragebot_shots
             *reinterpret_cast<int*>(bytes + 0x64) = 0;
             *reinterpret_cast<int*>(bytes + 0x68) = 0;
         }
+        inline unsigned WeaponContext()
+        {
+            // Exactly the context the native target builder just consumed, so
+            // Force Shot is read from the Hit Chance row of the held weapon.
+            const auto root = *reinterpret_cast<const uintptr_t*>(0x424F639C);
+            if (!root) return 16;
+            const auto selection = *reinterpret_cast<const uintptr_t*>(root + 0x5D64);
+            return selection ? *reinterpret_cast<const unsigned*>(selection + 0x2CC) : 16;
+        }
         inline void ApplyCurrent(void* target)
         {
             if (!ready || !target) return;
             __try
             {
-                const bool force = ragebot_controls::ForceShot();
+                const unsigned context = WeaponContext();
+                const bool force = context < 16 && ragebot_controls::ForceShot(context);
                 Apply(target, force, force && MaximumAccuracy());
             }
             __except (EXCEPTION_EXECUTE_HANDLER) { }

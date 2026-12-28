@@ -12,7 +12,9 @@ namespace ragebot_controls
     // only the fully registered sidebar published by the native global pointer.
     bool Install(HookInstaller install_hook);
     bool Ready();
-    bool ForceShot();
+    bool DirectShot();
+    bool DirectShotIgnoreMinDamage();
+    bool ForceShot(unsigned weapon_context);
 }
 
 #endif
