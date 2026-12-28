@@ -41,6 +41,9 @@ const LAGRECORD_HEADER: &str = "\
 -- Tracks simulation time, choke count and both the old and the new origin of
 -- every enemy, newest record first, and exposes select/snapshot/interpolate
 -- helpers for the animation fix and for backtrack.
+-- With a knife or the taser in hand the selection flips: it takes the deepest
+-- record the server still accepts (weapon_policy = 'max_backtrack'), skipping
+-- anything that is out of reach or past the unlag window.
 ";
 
 const ANIMATING_HEADER: &str = "\

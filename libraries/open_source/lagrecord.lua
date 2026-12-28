@@ -1,4 +1,4 @@
--- [[nl-lagrecord v2]]
+-- [[nl-lagrecord v3]]
 -- Lag records: simulation time, choke count and origin per record, newest first.
 -- Loader edition - the engine scans are guarded, so a client update that moves a
 -- pattern only costs the clock correction instead of the whole library.
@@ -23,9 +23,13 @@ local reloaded_0_2 = scan_uint32("2B 05 ? ? ? ? 03 05 ? ? ? ? 83 CF 10", 2)
 
 
 
--- Newest first. The list is capped: a long round used to keep every record the
--- expiry pass had not reached yet, and every select() had to walk all of them.
-local RECORD_LIMIT = 32
+-- Newest first. The list is capped so a long round cannot grow it without
+-- bound, but the cap has to hold a full `sv_maxunlag` window or the deepest
+-- records are unreachable: at 64 tick a second is 64 snapshots, and a choking
+-- enemy produces fewer of them than the tickrate suggests. The melee/taser
+-- policy below deliberately shoots the oldest usable record, so 32 was cutting
+-- the window in half.
+local RECORD_LIMIT = 64
 
 local function reloaded_0_3(arg_1_0, arg_1_1)
 
@@ -918,12 +922,42 @@ M.config = {
     max_unlag_ticks = nil,
     -- reject a record whose origin is further than this from the previous one
     max_origin_jump = 4096,
-    -- 'newest' | 'closest' | 'crosshair' | 'hybrid'
+    -- 'newest' | 'closest' | 'crosshair' | 'hybrid' | 'oldest'
     policy = 'newest',
     -- seconds of tolerance when matching a record against the corrected clock
     time_tolerance = 0.2,
     -- extra interpolation time counted into that correction
     interpolation_time = 0,
+
+    -- ------------------------------------------------------------------
+    -- knife / taser
+    --
+    -- Knife and taser shots are the two places where the deepest record in the
+    -- window is worth more than the freshest one: both weapons only work inside
+    -- a very short reach, so the further back the record the more of the
+    -- target's movement it covers. 'max_backtrack' takes the oldest record the
+    -- server still accepts instead of the best looking one. CS:GO resolves
+    -- melee/taser traces without the bullet rewind, so this only pays off while
+    -- the target is still where the record says - the reach test below is what
+    -- keeps a stale record from turning into a whiff.
+    weapon_policy = 'max_backtrack',
+    -- how far the melee/taser trace can actually reach, in units. These are the
+    -- CS:GO numbers: the knife stab trace is 48 units long, the taser hits at
+    -- 230 and stops doing damage above it.
+    melee_reach = { knife = 48, taser = 230 },
+    -- a record has to be inside this fraction of the reach, so a target that
+    -- walks away after the record was taken cannot turn the shot into a whiff
+    melee_reach_margin = 0.8,
+    -- m_vecOrigin sits at the feet; the traces go to the body, so the reach
+    -- test measures against a point this far above the recorded origin
+    melee_body_offset = 64,
+    -- keep this many ticks of slack at the end of the unlag window: the very
+    -- oldest record is the one the server is most likely to reject
+    melee_window_margin_ticks = 2,
+    -- require the record to match the corrected clock as well (skeet's
+    -- record_time_valid). Off by default: the whole point of this policy is to
+    -- deviate from the clock, and time_valid rejects exactly that deviation.
+    melee_require_time_valid = false,
 }
 
 -- ------------------------------------------------------------------ helpers
@@ -949,6 +983,49 @@ local function max_unlag_ticks()
         seconds = tonumber(value)
     end
     return math.max(1, math.floor(seconds * tick_rate() + 0.5))
+end
+
+-- ------------------------------------------------------------------ clock
+-- Records store `simulation_time` in seconds: the tracker fills it from
+-- get_player_time(), which returns to_time(tickbase). Every comparison below
+-- therefore converts first - mixing the two units made the expiry test say
+-- "expired" for every record the moment the round was a few minutes old.
+local function tick_interval()
+    local interval = tonumber(globals and globals.tickinterval) or 0
+    if interval <= 0 then
+        return 1 / tick_rate()
+    end
+    return interval
+end
+
+local function seconds_to_ticks(seconds)
+    local ok, ticks = pcall(to_ticks, seconds)
+    if ok and tonumber(ticks) then
+        return tonumber(ticks)
+    end
+    return seconds / tick_interval()
+end
+
+local function ticks_to_seconds(ticks)
+    local ok, seconds = pcall(to_time, ticks)
+    if ok and tonumber(seconds) then
+        return tonumber(seconds)
+    end
+    return ticks * tick_interval()
+end
+
+-- simulation time of a record, in ticks
+function M.simulation_ticks(record)
+    local simulation = tonumber(record and record.simulation_time)
+    if simulation == nil then
+        return nil
+    end
+    return seconds_to_ticks(simulation)
+end
+
+-- current server time in seconds, same clock the records are stored in
+function M.server_seconds()
+    return ticks_to_seconds(M.server_ticks())
 end
 
 -- current server time in ticks, straight from the tracker
@@ -980,10 +1057,14 @@ end
 -- a record stops being shootable once the server has already moved past the
 -- point where the lag compensation window ends
 function M.expired(record, now_ticks)
-    if record == nil then return true end
+    if record == nil then
+        return true
+    end
+    local simulation = M.simulation_ticks(record)
+    if simulation == nil then
+        return true
+    end
     local now = now_ticks or M.server_ticks()
-    local simulation = tonumber(record.simulation_time)
-    if not simulation then return true end
     return (now - simulation) > max_unlag_ticks()
 end
 
@@ -1154,14 +1235,173 @@ local function eye_and_forward()
     return eye, forward_from_angles(angles)
 end
 
--- Lower is better. `mode` overrides M.config.policy for a single call.
+-- ---------------------------------------------------------- knife / taser
+-- Item definitions, straight from the game: 31 is weapon_taser, the rest are
+-- knives - the two default knives plus every knife family the inventory can
+-- hand out. Anything else is "not melee" and keeps the normal policy.
+local TASER_WEAPON_INDEX = 31
+local KNIFE_WEAPON_INDICES = {
+    [42] = true,  -- weapon_knife
+    [59] = true,  -- weapon_knife_t
+    [500] = true, -- bayonet
+    [503] = true, -- classic knife
+    [505] = true, -- flip knife
+    [506] = true, -- gut knife
+    [507] = true, -- karambit
+    [508] = true, -- m9 bayonet
+    [509] = true, -- huntsman
+    [512] = true, -- falchion
+    [514] = true, -- bowie
+    [515] = true, -- butterfly
+    [516] = true, -- shadow daggers
+    [517] = true, -- paracord
+    [518] = true, -- survival
+    [519] = true, -- ursus
+    [520] = true, -- navaja
+    [521] = true, -- nomad
+    [522] = true, -- stiletto
+    [523] = true, -- talon
+    [525] = true, -- skeleton
+}
+
+local function active_weapon_index()
+    local ok_player, player = pcall(entity.get_local_player)
+    if not ok_player or player == nil then
+        return nil
+    end
+    local ok_weapon, weapon = pcall(function() return player:get_player_weapon() end)
+    if not ok_weapon or weapon == nil then
+        return nil
+    end
+    local ok_index, index = pcall(function() return weapon:get_weapon_index() end)
+    if not ok_index then
+        return nil
+    end
+    return tonumber(index)
+end
+
+-- 'knife' | 'taser' | nil for the weapon in hand right now
+function M.weapon_kind()
+    local index = active_weapon_index()
+    if index == nil then
+        return nil
+    end
+    if index == TASER_WEAPON_INDEX then
+        return 'taser'
+    end
+    if KNIFE_WEAPON_INDICES[index] then
+        return 'knife'
+    end
+    return nil
+end
+
+-- usable reach in units for that kind, margin already applied
+function M.melee_reach(kind)
+    if kind == nil then
+        return nil
+    end
+    local table_reach = M.config.melee_reach or {}
+    local base = tonumber(table_reach[kind])
+    if base == nil then
+        return nil
+    end
+    local margin = tonumber(M.config.melee_reach_margin) or 1
+    if margin <= 0 or margin > 1 then
+        margin = 1
+    end
+    return base * margin
+end
+
+-- Distance from the eye to the body the record describes, so a record can be
+-- rejected before the trace even happens. Returns `ok, distance, reach`.
+function M.within_reach(record, kind, eye)
+    local reach = M.melee_reach(kind)
+    if reach == nil then
+        return true
+    end
+    local origin = record and record.origin
+    if origin == nil then
+        return false
+    end
+    local x, y = tonumber(origin.x), tonumber(origin.y)
+    local z = tonumber(origin.z)
+    if x == nil or y == nil or z == nil then
+        return false
+    end
+
+    local offset = tonumber(M.config.melee_body_offset) or 64
+    z = z + offset
+
+    local ex, ey, ez = nil, nil, nil
+    if eye ~= nil then
+        ex, ey, ez = tonumber(eye.x), tonumber(eye.y), tonumber(eye.z)
+    end
+    if ex == nil or ey == nil or ez == nil then
+        local ok_eye, local_eye = pcall(function()
+            local player = entity.get_local_player()
+            return player and player:get_eye_position()
+        end)
+        if not ok_eye or local_eye == nil then
+            return true
+        end
+        ex, ey, ez = tonumber(local_eye.x), tonumber(local_eye.y), tonumber(local_eye.z)
+    end
+    if ex == nil or ey == nil or ez == nil then
+        return true
+    end
+
+    local dx, dy, dz = x - ex, y - ey, z - ez
+    local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+    return distance <= reach, distance, reach
+end
+
+-- Oldest record the server will still accept. This is the "increase the
+-- backtrack on knife/taser" policy: everything in the contiguous part of the
+-- ring is a candidate, the deepest one that is still inside the unlag window
+-- and still inside the weapon's reach wins. Records that are expired, chained
+-- behind a blink, or out of reach are skipped instead of being shot at.
+function M.select_melee(player, options)
+    local opts = options or {}
+    local kind = opts.weapon or M.weapon_kind()
+    if kind == nil then
+        return M.select(player, opts)
+    end
+    return M.select(player, {
+        mode = 'oldest',
+        weapon = kind,
+        skip_first = opts.skip_first,
+        max_age_ticks = opts.max_age_ticks,
+    })
+end
+
+-- Live statistics, so a script can print what the policy is actually doing.
+M.melee_stats = {
+    selected = 0,
+    reach_rejected = 0,
+    window_rejected = 0,
+    age_ticks = 0,
+}
+
+
 local function age_penalty(record, now)
-    local simulation = tonumber(record.simulation_time)
-    if not simulation then return 1 end
+    local simulation = M.simulation_ticks(record)
+    if simulation == nil then
+        return 1
+    end
     local age = math.max(0, (now or M.server_ticks()) - simulation)
     return age / math.max(1, max_unlag_ticks())
 end
 
+-- age of a record in ticks, 0 == the record the server just sent us
+function M.age_ticks(record, now_ticks)
+    local simulation = M.simulation_ticks(record)
+    if simulation == nil then
+        return nil
+    end
+    return math.max(0, (now_ticks or M.server_ticks()) - simulation)
+end
+
+-- Lower is better. `mode` overrides M.config.policy for a single call.
 local function score(record, mode, eye, forward, now)
     if mode == 'crosshair' and eye and forward then
         local dx = (record.origin.x or 0) - eye.x
@@ -1213,6 +1453,20 @@ function M.select(player, options)
         eye, forward = eye_and_forward()
     end
 
+    -- 'oldest' walks the same contiguous chain as the other modes but keeps the
+    -- deepest record instead of the best looking one, and it is the only mode
+    -- that applies the weapon reach test.
+    local oldest_mode = mode == 'oldest'
+    local reach_kind = opts.weapon
+    local max_age = nil
+    if oldest_mode then
+        local margin = tonumber(M.config.melee_window_margin_ticks) or 0
+        max_age = math.max(1, max_unlag_ticks() - margin)
+    end
+    if opts.max_age_ticks ~= nil then
+        max_age = tonumber(opts.max_age_ticks)
+    end
+
     local best, best_index, best_score = nil, nil, nil
     local previous = nil
     local chain = math.min(#records, M.contiguous(records))
@@ -1226,14 +1480,49 @@ function M.select(player, options)
         if usable and opts.skip_first and index == 1 then
             usable = false
         end
+
+        if usable and oldest_mode then
+            local age = M.age_ticks(record, now)
+            if age == nil then
+                usable = false
+            elseif max_age ~= nil and age > max_age then
+                -- too deep: the server is likely to reject the rewind
+                usable = false
+                M.melee_stats.window_rejected = M.melee_stats.window_rejected + 1
+            elseif M.config.melee_require_time_valid and not M.time_valid(record, window) then
+                usable = false
+            end
+        end
+
+        if usable and reach_kind ~= nil then
+            local inside = M.within_reach(record, reach_kind, eye)
+            if not inside then
+                usable = false
+                M.melee_stats.reach_rejected = M.melee_stats.reach_rejected + 1
+            end
+        end
+
         if usable then
-            local value = score(record, mode, eye, forward, now)
+            local value
+            if oldest_mode then
+                -- age_penalty is lower for fresher records, so negate it: the
+                -- deepest record in the window wins
+                value = -age_penalty(record, now)
+            else
+                value = score(record, mode, eye, forward, now)
+            end
             if best == nil or value < best_score then
                 best, best_index, best_score = record, index, value
             end
         end
         previous = record
     end
+
+    if best ~= nil and oldest_mode then
+        M.melee_stats.selected = M.melee_stats.selected + 1
+        M.melee_stats.age_ticks = M.age_ticks(best, now) or 0
+    end
+
     return best, best_index
 end
 
@@ -1291,11 +1580,29 @@ function M.origin_for(player, options, target_ticks)
 end
 
 -- What a backtrack resolver wants: the record id that should be shot, with the
--- crosshair preference weighted against staleness.
+-- crosshair preference weighted against staleness. With a knife or the taser in
+-- hand (and `weapon_policy = 'max_backtrack'`) the deepest acceptable record
+-- wins instead - see M.select_melee.
 function M.select_for_backtrack(player, options)
     local opts = options or {}
+    if opts.mode == nil and M.config.weapon_policy == 'max_backtrack' then
+        local kind = M.weapon_kind()
+        if kind ~= nil then
+            local record, id = M.select_melee(player, { weapon = kind, skip_first = opts.skip_first })
+            return id, record
+        end
+    end
     local record, id = M.select(player, { mode = opts.mode or 'hybrid', skip_first = opts.skip_first })
     return id, record
+end
+
+-- Same call, but the caller decides when the melee policy applies. Handy for a
+-- script that tracks its own weapon state (knife out but a grenade is queued).
+function M.select_for_weapon(player, kind, options)
+    if kind == 'knife' or kind == 'taser' then
+        return M.select_melee(player, { weapon = kind, skip_first = (options or {}).skip_first })
+    end
+    return M.select(player, options)
 end
 
 -- Record that was on screen at the given server time, i.e. the window between
