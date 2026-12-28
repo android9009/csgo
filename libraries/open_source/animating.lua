@@ -397,7 +397,7 @@ local data = {
 	RecordAnimationPolicy = "newest",
 	RecordAnimationInterpolation = true,
 	RecordAnimationStats = { applied = 0, skipped = 0 },
-	RecordAnimationMaxJump = 16384,
+	RecordAnimationMaxJump = 1024,
 	RecordAnimationLimit = 32,
 	RecordAnimationLookup = { tick = -1, byAddress = {} },
 	RecordHistory = {},
@@ -2000,7 +2000,7 @@ data.__index.PlayersSimulation = function(self)
 			data.Exploits = simulation_delta < 0
 
 			-- own sample history, this is what the animation fix reads back
-			local sample = self:PushLagSample(entindex, origin, simulation_time.current)
+			local sample = self:PushLagSample(entindex, self:NetworkedOrigin(ptr), simulation_time.current)
 			if sample ~= nil then
 				data.RecordSimulation = sample.simulation_time
 				data.RecordAnimated = simulation_time.current
@@ -2027,6 +2027,30 @@ end
 -- Local sample history. Every server update of a player lands here as
 -- { origin, simulation_time, tick }; newest first, capped. This is the only
 -- input the animation fix needs, which is why the library stays standalone.
+-- Same reasoning as in the record tracker: samples must hold the networked
+-- origin, otherwise the animation fix only ever compares the interpolated
+-- position against itself and never corrects anything.
+data.__index.NetworkedOrigin = function(self, player)
+	local ok, origin = pcall(function()
+		return player.m_vecOrigin
+	end)
+
+	if ok and origin ~= nil and tonumber(origin.x) ~= nil
+		and (math.abs(origin.x) > 0.001 or math.abs(origin.y) > 0.001 or math.abs(origin.z) > 0.001) then
+		return origin
+	end
+
+	local ok_fallback, fallback = pcall(function()
+		return player:get_origin()
+	end)
+
+	if ok_fallback then
+		return fallback
+	end
+
+	return nil
+end
+
 data.__index.PushLagSample = function(self, entindex, origin, simulation_time)
 	if entindex == nil or origin == nil or tonumber(origin.x) == nil then
 		return nil
@@ -2204,6 +2228,12 @@ data.__index.ApplyRecordAnimation = function(self, ptr)
 		return false
 	end
 
+	local ok_dormant, dormant = pcall(function() return Player:is_dormant() end)
+	if ok_dormant and dormant then
+		-- nothing is updating the animation of a dormant player
+		return false
+	end
+
 	local ok_local, local_player = pcall(entity.get_local_player)
 	if ok_local and local_player ~= nil and local_player == Player then
 		return false
@@ -2211,6 +2241,13 @@ data.__index.ApplyRecordAnimation = function(self, ptr)
 
 	local record = self:SelectRecord(Player, self.RecordAnimationPolicy or "newest")
 	if record == nil or record.origin == nil then
+		self.RecordAnimationStats.skipped = self.RecordAnimationStats.skipped + 1
+		return false
+	end
+
+	-- A sample that did not move for a couple of ticks is stale: the player is
+	-- probably dormant or the packet has not arrived yet.
+	if record.tick ~= nil and math.abs(globals.tickcount - record.tick) > 2 then
 		self.RecordAnimationStats.skipped = self.RecordAnimationStats.skipped + 1
 		return false
 	end
@@ -2235,12 +2272,14 @@ data.__index.ApplyRecordAnimation = function(self, ptr)
 		local dx, dy, dz = origin.x - real.x, origin.y - real.y, origin.z - real.z
 		local distance = dx * dx + dy * dy + dz * dz
 
-		if distance > (self.RecordAnimationMaxJump or 16384) then
+		if distance > (self.RecordAnimationMaxJump or 1024) then
+			-- More than two ticks of movement: the origin was moved on purpose
+			-- (the ragebot backtracking for a shot), so stay out of the way.
 			self.RecordAnimationStats.skipped = self.RecordAnimationStats.skipped + 1
 			return false
 		end
-		if distance < 0.0625 then
-			-- the engine already has it there, nothing to correct
+		if distance < 0.04 then
+			-- under 0.2 units: the engine already has it there
 			return false
 		end
 	end
@@ -2272,6 +2311,7 @@ data.__index.GetRecordAnimationFix = function(self)
 		applied = self.RecordAnimationStats.applied,
 		skipped = self.RecordAnimationStats.skipped,
 		samples = self.RecordAnimationLimit,
+		max_jump = self.RecordAnimationMaxJump,
 	}
 end
 

@@ -47,6 +47,32 @@ end
 
 
 
+-- Records have to carry the networked origin (m_vecOrigin), not the interpolated
+-- position the renderer uses. Everything downstream - selection, the backtrack
+-- path and the animation fix - compares records against server simulation
+-- times, so an interpolated origin is wrong by up to a few units and drifts
+-- with ping.
+local function networked_origin(player)
+    local ok, origin = pcall(function()
+        return player.m_vecOrigin
+    end)
+
+    if ok and origin ~= nil and tonumber(origin.x) ~= nil
+        and (math.abs(origin.x) > 0.001 or math.abs(origin.y) > 0.001 or math.abs(origin.z) > 0.001) then
+        return origin
+    end
+
+    local ok_fallback, fallback = pcall(function()
+        return player:get_origin()
+    end)
+
+    if ok_fallback then
+        return fallback
+    end
+
+    return nil
+end
+
 local reloaded_0_4
 
 
@@ -219,7 +245,15 @@ local reloaded_0_5 = new_class():struct("lagrecord")({
 
 		if arg_8_1.choked_commands == 0 then
 
-			arg_8_0.local_player_tickbase = entity.get_local_player().m_nTickBase
+			local player = entity.get_local_player()
+
+			-- nil while connecting / on the menu: reading m_nTickBase would throw
+			-- out of the createmove callback and kill the tracker
+			if player ~= nil then
+
+				arg_8_0.local_player_tickbase = player.m_nTickBase
+
+			end
 
 		end
 
@@ -352,7 +386,7 @@ local reloaded_0_5 = new_class():struct("lagrecord")({
 
 		local reloaded_13_0 = arg_13_1:get_index()
 
-		local reloaded_13_1 = arg_13_1:get_origin()
+		local reloaded_13_1 = networked_origin(arg_13_1)
 
 		local reloaded_13_2 = arg_13_1:is_alive()
 
@@ -381,6 +415,14 @@ local reloaded_0_5 = new_class():struct("lagrecord")({
 		local reloaded_13_5 = reloaded_13_3.localdata
 
 		local reloaded_13_6 = arg_13_0:get_player_time(arg_13_1)
+
+
+
+		if reloaded_13_1 == nil then
+
+			return
+
+		end
 
 
 
@@ -1108,6 +1150,30 @@ function M.select_for_backtrack(player, options)
     local opts = options or {}
     local record, id = M.select(player, { mode = opts.mode or 'hybrid', skip_first = opts.skip_first })
     return id, record
+end
+
+-- Record that was on screen at the given server time, i.e. the window between
+-- record.simulation_time and the next newer record.
+function M.get_record_at(player, time, options)
+    local records = M.records(player)
+    if records == nil or time == nil then
+        return nil, nil
+    end
+
+    for index = 1, #records do
+        local record = records[index]
+        local simulation = tonumber(record and record.simulation_time)
+        if simulation ~= nil and simulation <= time then
+            return record, index
+        end
+    end
+
+    if options and options.fallback then
+        local record = records[1]
+        return record, record and 1 or nil
+    end
+
+    return nil, nil
 end
 
 -- compaction pass, exposed so it can be forced (and unit tested) without a
