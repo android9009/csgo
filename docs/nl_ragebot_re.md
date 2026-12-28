@@ -109,6 +109,48 @@ Double tap is not a menu node only — the charge logic runs against
 `sv_maxusrcmdprocessticks` and the local `m_nTickBase`, both of which need the
 ConVar interface and a netvar offset, i.e. runtime resolution as well.
 
+## Lag compensation internals, second pass
+
+The global at `0x4250527C` that the defensive stub reads is **not** a threshold
+constant: it is a tri-state marker. Only one function writes it -
+`0x41491640` (0x24B0 bytes, called from the ragebot body at `0x4147ADD9`) - and it
+writes exactly three things:
+
+```
+0x4149167A  mov dword ptr [0x4250527c], 0xffffffff
+0x4149232F  mov dword ptr [0x4250527c], esi
+0x41492824  mov dword ptr [0x4250527c], 0
+```
+
+Readers (`cmp [0x4250527c], 0`, i.e. "is the marker set"):
+
+| site | function | meaning in context |
+|---|---|---|
+| `0x4147B7FF`, `0x41483A76`, `0x41485149` | `0x4147A2A0` | ragebot body |
+| `0x4148DB41` | `0x4148CAE0` | lagcomp cluster |
+| `0x4148EE62` | `0x4148EC00` | the defensive gate |
+| `0x4148FD3A` | `0x4148F830` | the function right after the selection |
+| `0x41496A55` | `0x414969C0` | per-target path |
+| `0x4149EDE7`, `0x414A72C8`, `0x414ABD7D` | `0x4149EC50`, `0x414A5530`, `0x414AB700` | scan / dispatch |
+
+and two sites compare a record depth against it directly:
+`0x4148EF1E` (`cmp edi, [0x4250527c]` inside the defensive stub's reference code)
+and `0x414A739E` (same idiom in `0x414A5530`). Our ported stubs read the value at
+runtime (`mov eax, [global]`), so the tri-state behaves exactly like the native
+code - this was worth checking, because the image stores `0` there and a
+compile-time snapshot would have been wrong.
+
+The record builder `0x413F9E00` copies netvar-sized fields into the record:
+`[entity+0x100]` (`m_iHealth`) -> record `+0xB0`, `[entity+0x16C]` -> record
+`+0xAC`, `[entity+0x18E0]` (`movss`) -> record `+0x04`, plus a block of small
+fields (`+0x30/+0x34`, `+0x50/+0x54`, `+0x60/+0x64`, `+0x80/+0x84`, `+0x90`) into
+`+0x08..+0x1C` and `+0x2C..+0x9C`. Its helpers are `0x413F4A00` (x4),
+`0x4200C9A0` (x5, virtual) and `0x41343B20`.
+
+Gear selector `0x41473980` (0x850 bytes, single caller `0x414A7E44`) uses the
+`0xA30` gear multiply three times, i.e. it is where per-weapon numbers are read -
+that is the place to keep digging for the hit chance / minimum damage floats.
+
 ## Open items and the plan
 
 | target | status |
