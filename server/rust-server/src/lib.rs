@@ -2,7 +2,6 @@ pub mod client_msg;
 pub mod config;
 pub mod data;
 pub mod http;
-pub mod lua_bundles;
 pub mod models;
 pub mod module_builder;
 pub mod response;
@@ -97,8 +96,6 @@ async fn initialize_app_state(shutdown_tx: watch::Sender<bool>) -> anyhow::Resul
     let storage = Storage::load_or_init(cloud_path, data::DEFAULT_AVATAR_PNG)
         .await
         .context("failed to initialize storage")?;
-
-    lua_bundles::install_bundled_scripts(storage.root_dir()).await;
 
     let added = storage
         .scan_new_content()
