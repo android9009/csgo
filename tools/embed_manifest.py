@@ -53,13 +53,29 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="loader/src/EmbeddedManifest.cpp")
     parser.add_argument(
+        "--manifest",
+        action="append",
+        default=None,
+        help="override a catalog path in order (repeatable; kept for older call sites "
+        "that passed loader/data/versions.json explicitly)",
+    )
+    parser.add_argument(
         "--only",
         choices=[name.lower() for name, _ in SOURCES],
         help="embed a single catalog (default: all of them)",
     )
     args = parser.parse_args(argv)
 
-    selected = [(name, path) for name, path in SOURCES if args.only in (None, name.lower())]
+    sources = list(SOURCES)
+    if args.manifest:
+        if len(args.manifest) > len(SOURCES):
+            print(f"error: at most {len(SOURCES)} --manifest paths", file=sys.stderr)
+            return 2
+        for index, path in enumerate(args.manifest):
+            name, _ = sources[index]
+            sources[index] = (name, path)
+
+    selected = [(name, path) for name, path in sources if args.only in (None, name.lower())]
     arrays = []
     accessors = []
     sources = []

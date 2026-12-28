@@ -101,7 +101,6 @@ $python = Get-Command python -ErrorAction SilentlyContinue
 if ($python) {
     Write-Step 'Embedding versions.json into the loader'
     & python (Join-Path $root 'tools\embed_manifest.py') `
-        --manifest (Join-Path $root 'loader\data\versions.json') `
         --out (Join-Path $root 'loader\src\EmbeddedManifest.cpp')
     if ($LASTEXITCODE -ne 0) { throw "embed_manifest.py failed with exit code $LASTEXITCODE" }
 } else {
