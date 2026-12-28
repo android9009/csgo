@@ -95,13 +95,10 @@ exposes. We already drive that tree for Force Shot:
 That means the settings are **editable without any binary patch** — as soon as we
 know a node's hash we can read and write its value. What is missing is only the
 hash ↔ label mapping, and the dump cannot give it (no label strings). Two ways to
-get it, and the first one is already written: `libraries/open_source/dumper.lua`
-dumps the whole native tree (hash, vtable, flags, icon, bool value, plus the
-label through `ui.localize`), the ragebot paths with their current values, the
-netvar offsets, the exploit cvars and the record database shape. The other way:
+get it:
 
-1. the Lua dumper above, or walking the same tree from the DLL
-   (`ChildCount`/`FindChild`/`Value` already exist in `nl_menu.h`/`nl_controls.h`);
+1. walking the sidebar tree from the DLL (`ChildCount`/`FindChild`/`Value` already
+   exist in `nl_menu.h`/`nl_controls.h`), or `ui.find(path):get()` from Lua;
 2. static: match the hashes used at the ragebot's read sites against djb2 of a
    candidate label list (`tools/nl_re.py hash`). Note the test that already
    failed: `0xB64FF853` (`Hit chance` in the sidebar) is not djb2 of
@@ -111,6 +108,16 @@ netvar offsets, the exploit cvars and the record database shape. The other way:
 Double tap is not a menu node only — the charge logic runs against
 `sv_maxusrcmdprocessticks` and the local `m_nTickBase`, both of which need the
 ConVar interface and a netvar offset, i.e. runtime resolution as well.
+
+## Open items and the plan
+
+| target | status |
+|---|---|
+| hit chance / hitscan nodes (read + write) | needs hash ↔ label map (runtime walk is the fast path) |
+| dormant aim (`m_bDormant`, last known origin) | needs netvar table (runtime) or the literal field offset found structurally |
+| double tap (charge, tickbase shift, `sv_maxusrcmdprocessticks`) | needs ConVar interface + `m_nTickBase` |
+| `is_firing[]` fill for the record stub | needs `m_fLastShotTime` (weapon netvar) + ring walk per tick — viera's own fill is in `/tmp/viera.lua:977` |
+| aimbot core (min damage, penetration, hitbox selection) | not located yet; plan: callers of the selection label, then follow the config reads |
 
 ## Open items and the plan
 
