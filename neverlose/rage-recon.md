@@ -52,6 +52,35 @@ Consequences that matter for patches:
 - The HC sample thresholds are derived from the percent, so the "percent" and the
   "samples" cannot be changed independently: writing 0x60 alone leaves 0x64/0x68 stale.
 
+## The point drop inside the target scan
+
+`0x414A5530` is the scan; it calls the settings builder at `0x414A5D0B` and the
+peek/body-safety writer at `0x414A71F2`. The restriction flag and its consumers:
+
+| item | address | bytes |
+|---|---|---|
+| `+0x1A` = 1 written (force-on-peek / body aim restriction) | 0x4148ED22 | `C6 86 1A 00 00 00 01`, reached only when the global byte at `0x42505215` is non zero |
+| restriction tested | 0x414A8443 | `80 3F?` `cmp byte ptr [ecx + 0x1A], 0`, `ecx` = target settings |
+| restriction cleared | 0x414A849B | `C6 40 1A 00` |
+| point drop | 0x414A847D..0x414A848D | `cmp byte ptr [ecx+edi+0x10470], 0` / `mov edi, ebx` / `jne 0x414A8D96`, fall through at 0x414A848D |
+| per-weapon gate read before the drop | 0x414A846D, 0x414A847D | `byte [root+mode*0x5D8+0x1052E]`, `byte [.. +0x10470]` |
+| force/prefer selection flags | 0x414A848D.. | `[esi+0x86]`, `[esi+0x87]`, `[esi+0x70]` |
+
+So: with the restriction armed and the per weapon gate clear, the scan throws away
+the point it just built (`jne 0x414A8D96`) and that target simply is not shot at.
+Keeping the point - jumping to the fall through instead - is the smallest possible
+"still able to shoot" change: no hit chance, hitbox, multipoint or damage value is
+read or written for it.
+
+## Correction: `+0xCC` is not an "unsure" signal
+
+The builder fills `+0xCC` from the per mode table (`0x4149E318..0x4149E327`), and
+`+0xCB` is just `(mask & 0x3F) == 0x3F`. The old Direct Shot code called `+0xCC` the
+ensure-hitbox-safety mask and zeroed it to drop the restriction, but a plain, fully
+resolved target that aims at the head also carries a non zero value there. Treating
+`+0xCC != 0` as "the resolver is guessing" would fire the whole thing on every
+normal shot, so do not do that.
+
 ## Still to locate (next steps)
 
 1. The HC evaluation itself: the loop that turns spread samples into a hit fraction.
