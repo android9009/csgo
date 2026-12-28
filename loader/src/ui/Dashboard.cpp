@@ -178,16 +178,14 @@ void DrawGameCard(ImDrawList* dl, Theme& theme, const ImVec2& pos, float contain
         textX += 12.f;
     }
 
-    ImGui::SetCursorPos(ImVec2(textX, titleTop));
-    {
-        const ScopedTextColor color(theme.text, vis);
-        ImGui::TextUnformatted(gameName);
-    }
-
-    ImGui::SetCursorPos(ImVec2(pos.x + kCardPadX, pos.y + kCardStatusY));
-    {
-        const ScopedTextColor color(theme.textMuted, vis);
-        ImGui::TextUnformatted(status);
+    // Drawn on the draw list at absolute coordinates: the card body, the title
+    // and the status line can then never drift apart.
+    ImFont* font = ImGui::GetFont();
+    const float fontSize = font->FontSize;
+    dl->AddText(font, fontSize, ImVec2(textX, titleTop), ColorA(theme.text, vis), gameName);
+    if (status && *status) {
+        dl->AddText(font, fontSize, ImVec2(pos.x + kCardPadX, pos.y + kCardStatusY),
+                    ColorA(theme.textMuted, vis), status);
     }
 
     if (texture) {

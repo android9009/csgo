@@ -406,7 +406,12 @@ void Run(Job job) {
             return;
         }
         SetStatus(Stage::WaitMenu, 0.82f,
-                  gate.connected ? "Already in a game, injecting" : "Main menu reached, injecting");
+                  gate.connected ? "Already in a game, injecting"
+                                 : (gate.relaxed ? "Menu settled, injecting"
+                                                 : "Main menu reached, injecting"));
+        if (gate.relaxed) {
+            Log("Skeet: injected on the settled fallback, the panorama menu state was not readable");
+        }
         if (!menu::StillReady(static_cast<std::uint32_t>(pid), gate.accepted)) {
             Fail("the game changed state before the injection",
                  "csgo.exe moved out of the main menu between the countdown and the injection, "

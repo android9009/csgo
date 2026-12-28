@@ -176,6 +176,7 @@ Check ClientMainMenu(HANDLE process, DWORD pid, Sample& sample) {
         !ReadRemote(process, base + 0x53454C8, panel)) {
         return Check::Loading;
     }
+    sample.uiState = uiState;
     if (uiState != 3 || panel == 0 || (panel & 3) || panel > UINT32_MAX - 0x38) {
         return Check::Verified; // not the main menu (yet)
     }
@@ -224,7 +225,11 @@ bool StillReady(std::uint32_t pid, const Sample& accepted) {
     Sample sample{};
     const bool sampled = SampleGame(process, pid, sample) == Check::Verified;
     CloseHandle(process);
-    return sampled && SameTarget(sample, accepted);
+    if (!sampled) return false;
+    // The accepted sample decides which rule applies: a relaxed accept only needs
+    // the same signon state, a strict one needs the same panel too.
+    if (Eligible(accepted)) return SameTarget(sample, accepted);
+    return RelaxedEligible(sample) && sample.signon == accepted.signon;
 }
 
 WaitResult WaitForMainMenu(std::uint32_t pid, std::uint32_t timeoutMs,
@@ -243,8 +248,15 @@ WaitResult WaitForMainMenu(std::uint32_t pid, std::uint32_t timeoutMs,
 
     Log("Menu gate: waiting up to {} s for the CS:GO main menu", timeoutMs / 1000);
     Gate gate;
+    // The strict state (panorama panel or a live game) is preferred. A client
+    // build the panel offsets do not describe keeps the gate closed forever, so
+    // after kStrictOnlyMs a settled, fully loaded menu is accepted too.
+    std::uint64_t relaxedSince = 0;
+    int relaxedSignon = -1;
+    bool relaxedPending = false;
     const ULONGLONG started = GetTickCount64();
     std::string lastReason;
+    ULONGLONG lastDetail = 0;
     while (GetTickCount64() - started < timeoutMs) {
         Sample sample{};
         const Check check = SampleGame(process, pid, sample);
@@ -270,13 +282,41 @@ WaitResult WaitForMainMenu(std::uint32_t pid, std::uint32_t timeoutMs,
             return result;
         }
 
-        if (gate.Update(sample, GetTickCount64())) {
+        const ULONGLONG now = GetTickCount64();
+        if (now - lastDetail >= 2000) {
+            Log("Menu gate: signon={} ui_state={} panel={:#x} menu={} age={}ms", sample.signon,
+                sample.uiState, static_cast<unsigned>(sample.panel), sample.mainMenuState,
+                sample.processAgeMs);
+            lastDetail = now;
+        }
+
+        if (gate.Update(sample, now)) {
             result.ready = true;
             result.connected = sample.signon == 6;
             result.accepted = sample;
             Log("Menu gate: {} reached, injecting", result.connected ? "a live game" : "the main menu");
             CloseHandle(process);
             return result;
+        }
+
+        if (now - started >= kStrictOnlyMs) {
+            if (!RelaxedEligible(sample)) {
+                relaxedPending = false;
+            } else if (!relaxedPending || now < relaxedSince || sample.signon != relaxedSignon) {
+                relaxedSince = now;
+                relaxedSignon = sample.signon;
+                relaxedPending = true;
+            } else if (now - relaxedSince >= kStableMs) {
+                result.ready = true;
+                result.connected = sample.signon == 6;
+                result.relaxed = true;
+                result.accepted = sample;
+                Log("Menu gate: the menu panel is not visible to this client build; the game is "
+                    "settled (signon={}), injecting anyway",
+                    sample.signon);
+                CloseHandle(process);
+                return result;
+            }
         }
         Sleep(kSampleIntervalMs);
     }

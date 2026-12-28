@@ -129,6 +129,31 @@ TEST_CASE("every precondition can hold the gate closed") {
     CHECK_FALSE(Eligible(sample));
 }
 
+TEST_CASE("the settled fallback does not need the menu panel") {
+    Sample sample = MenuSample();
+    sample.mainMenuState = false;
+    sample.panel = 0;
+    CHECK_FALSE(Eligible(sample));       // strict path stays closed
+    CHECK(nl::menu::RelaxedEligible(sample));
+
+    sample.signon = 6;
+    CHECK(nl::menu::RelaxedEligible(sample));
+
+    // A client that is mid-connection must never pass the fallback.
+    for (int signon : {1, 2, 3, 4, 5}) {
+        sample.signon = signon;
+        CHECK_FALSE(nl::menu::RelaxedEligible(sample));
+    }
+
+    sample.signon = 0;
+    sample.processAgeMs = 1000;
+    CHECK_FALSE(nl::menu::RelaxedEligible(sample));
+
+    sample = MenuSample();
+    sample.visibleWindow = false;
+    CHECK_FALSE(nl::menu::RelaxedEligible(sample));
+}
+
 TEST_CASE("the pending reason names what the gate is waiting for") {
     Sample sample;
     CHECK(std::string(nl::menu::PendingReason(sample)).find("not running") != std::string::npos);

@@ -132,6 +132,9 @@ A single `injector.exe` is enough to run it:
 - the injector draws (footer) and logs (`%TEMP%\nl\loader.log`, first line) the
   commit it was built from, so a stale copy on disk is not mistaken for a fix
   that did not work;
+- the dashboard lists exactly those two cards; the old "coming soon" placeholders
+  and the blur overlay they were drawn through are gone, because that overlay is
+  what ended up covering the real cards with an empty panel;
 - skeet is injected the way its own loader does it: `loader/src/MenuGate.*` waits
   for csgo.exe to sit in its main menu (or be fully connected, signon FULL) for
   five seconds before touching it — the game must be at least 15 s old, the
@@ -139,7 +142,11 @@ A single `injector.exe` is enough to run it:
   `client.dll` and `engine.dll` have to match the build whose offsets the gate
   knows (checked through TimeDateStamp/size/checksum plus the instruction bytes
   it reads). Anything else is refused with a reason instead of injecting into a
-  half-loaded game; neverlose keeps injecting straight away;
+  half-loaded game; neverlose keeps injecting straight away. If that panorama
+  panel match never comes true on a client build (`loader.log` prints
+  `signon/ui_state/panel` twice a second), the gate falls back after 45 s to a
+  settled game — everything above except the panel check, still stable for five
+  seconds — and says so in the panel and the log instead of refusing forever;
 - with no branch to pick, the arrow button stays inert and Load reports the
   reason instead of silently doing nothing;
 - the profile picture is `loader/avatars/user.png`, embedded by

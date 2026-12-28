@@ -19,11 +19,12 @@ struct GameCatalogEntry {
     GameArt art;
 };
 
+// Only the cheats the loader can inject. The old "coming soon" placeholders are
+// gone: their cards were drawn through a blur overlay that ended up covering the
+// real cards, and there is nothing to wait for there anyway.
 inline constexpr GameCatalogEntry kGameCatalog[] = {
     {"neverlose", "Neverlose", GameArt::Neverlose},
     {"skeet", "Skeet", GameArt::Skeet},
-    {nullptr, "Valorant", GameArt::Valorant},
-    {nullptr, "Apex Legends", GameArt::Apex},
 };
 
 inline constexpr int kGameCatalogCount = static_cast<int>(std::size(kGameCatalog));

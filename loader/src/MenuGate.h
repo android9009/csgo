@@ -25,6 +25,7 @@ struct Sample {
     std::uint64_t processAgeMs = 0;
     bool mainMenuState = false;
     std::uint32_t panel = 0;
+    std::int32_t uiState = -1;  // only for the log
 };
 
 // FULL signon means the client finished a server connection: the menu is gone
@@ -33,6 +34,15 @@ inline bool Eligible(const Sample& s) {
     const bool ready = (s.signon == 0 && s.mainMenuState && s.panel != 0) || s.signon == 6;
     return s.processAlive && s.imageVerified && s.requiredModules && s.visibleWindow &&
            s.signonRead && s.processAgeMs >= kProcessAgeMs && ready;
+}
+
+// Everything the gate needs to know that the game is up and settled, without the
+// panorama panel match. Used only as a late fallback: a client build whose panel
+// vtable is unknown still parks in the menu with signon 0, and refusing to inject
+// forever is worse than waiting for the game to be fully loaded.
+inline bool RelaxedEligible(const Sample& s) {
+    return s.processAlive && s.imageVerified && s.requiredModules && s.visibleWindow &&
+           s.signonRead && s.processAgeMs >= kProcessAgeMs && (s.signon == 0 || s.signon == 6);
 }
 
 // Two samples describe the same place when the signon state matches and, in the
@@ -69,9 +79,13 @@ struct Gate {
 
 using StatusSink = std::function<void(const std::string&)>;
 
+// How long the strict menu state is awaited before the relaxed one may pass.
+constexpr std::uint64_t kStrictOnlyMs = 45'000;
+
 struct WaitResult {
     bool ready = false;
     bool connected = false;  // signon FULL: the game is already in a match
+    bool relaxed = false;    // passed on the settled fallback, not on the panel
     std::string error;       // why the gate gave up
     std::uint32_t pid = 0;
     Sample accepted{};       // the state the gate settled on
