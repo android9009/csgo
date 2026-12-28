@@ -45,9 +45,13 @@ bool AppWindow::Create(HINSTANCE inst, int targetW, int targetH, AppWindowHost* 
     }
 
     const MonitorCenter c = CenterOnNearestMonitor(targetW, targetH);
+    // WS_MINIMIZEBOX is what makes ShowWindow(SW_MINIMIZE) actually work on a
+    // WS_POPUP window: without it Windows silently ignores the request, which is
+    // why the minimize button did nothing. WS_SYSMENU keeps the window in the
+    // taskbar menu path for Alt+Space / taskbar actions.
     hwnd_ = CreateWindowExW(WS_EX_APPWINDOW | WS_EX_LAYERED | WS_EX_TOPMOST, kWndClassName,
-                            L"NL Loader", WS_POPUP | WS_VISIBLE, c.x, c.y, targetW, targetH,
-                            nullptr, nullptr, inst, this);
+                            L"NL Loader", WS_POPUP | WS_VISIBLE | WS_MINIMIZEBOX | WS_SYSMENU,
+                            c.x, c.y, targetW, targetH, nullptr, nullptr, inst, this);
     if (!hwnd_) {
         Log("CreateWindowExW failed: {}", GetLastError());
         return false;
@@ -106,6 +110,25 @@ void AppWindow::SetLayeredAlpha(BYTE alpha) {
         lastLayeredAlpha_ = alpha;
     else
         Log("SetLayeredWindowAttributes failed: {}", GetLastError());
+}
+
+void AppWindow::Minimize() {
+    if (!hwnd_) return;
+    EndDrag();
+    ShowWindow(hwnd_, SW_MINIMIZE);
+}
+
+void AppWindow::Restore() {
+    if (!hwnd_) return;
+    ShowWindow(hwnd_, SW_RESTORE);
+    // a layered window can come back from the taskbar without its attributes
+    ReapplyLayered();
+}
+
+void AppWindow::ReapplyLayered() {
+    if (!hwnd_) return;
+    const BYTE alpha = lastLayeredAlpha_ ? lastLayeredAlpha_ : 255;
+    SetLayeredWindowAttributes(hwnd_, 0, alpha, LWA_ALPHA);
 }
 
 void AppWindow::BeginDrag() {
@@ -174,10 +197,30 @@ LRESULT CALLBACK AppWindow::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_SYSCOMMAND:
-        if ((wp & 0xfff0) == SC_CLOSE) {
+        switch (wp & 0xfff0) {
+        case SC_CLOSE:
             if (host) host->OnRequestClose();
             return 0;
+        case SC_MINIMIZE:
+            if (self) self->Minimize();
+            return 0;
+        case SC_RESTORE:
+            if (self) self->Restore();
+            return 0;
+        default:
+            break;
         }
+        break;
+    case WM_SIZE:
+        // SIZE_MINIMIZED arrives for the taskbar button and for Alt+Space, and the
+        // mouse capture must not survive it.
+        if (wp == SIZE_MINIMIZED && self) self->EndDrag();
+        break;
+    case WM_ACTIVATE:
+        if (self && LOWORD(wp) != WA_INACTIVE) self->ReapplyLayered();
+        break;
+    case WM_SHOWWINDOW:
+        if (self && wp) self->ReapplyLayered();
         break;
     case WM_CLOSE:
         if (host) {

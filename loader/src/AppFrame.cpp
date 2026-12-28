@@ -157,10 +157,7 @@ void AppFrame::OpenUrl(const wchar_t* url) {
 void AppFrame::ProcessDashActions(const ui::DashActions& act, AppWindow& window,
                                   bool& requestExitAnim) {
     if (act.close) requestExitAnim = true;
-    if (act.minimize) {
-        ShowWindow(window.Hwnd(), SW_MINIMIZE);
-        window.EndDrag();
-    }
+    if (act.minimize) window.Minimize();
     if (act.openUrl) OpenUrl(act.openUrl);
 }
 

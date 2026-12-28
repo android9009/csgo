@@ -34,6 +34,10 @@ class AppWindow {
     void ApplyRoundRegion(int fullW, int fullH, int winW, int winH, int cornerRadius);
     void SetLayeredAlpha(BYTE alpha);
 
+    void Minimize();
+    void Restore();
+    void ReapplyLayered();
+
     void BeginDrag();
     void DragTo();
     void EndDrag();

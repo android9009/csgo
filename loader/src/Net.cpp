@@ -94,6 +94,7 @@ struct RequestOptions {
     std::wstring headers;      // raw header block, e.g. L"Range: bytes=0-1023"
     bool decompress = true;    // must stay false for byte ranges: ranges apply to
                                // the encoded body, a decoded body would corrupt them
+    bool redirects = true;     // false while the redirect chain is resolved by hand
 };
 
 // Opens the request and returns the response handle. `session` and `connection`
@@ -120,7 +121,8 @@ bool OpenRequest(const std::wstring& url, HINTERNET session, InternetHandle& con
         return false;
     }
 
-    DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+    DWORD redirects = options.redirects ? WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS
+                                        : WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
     WinHttpSetOption(request.handle, WINHTTP_OPTION_REDIRECT_POLICY, &redirects, sizeof(redirects));
 
     if (options.decompress) {
@@ -208,6 +210,82 @@ InternetHandle OpenSession() {
     return session;
 }
 
+// raw.githubusercontent throttles a single stream, so the download is split over
+// several connections. The count scales with the file instead of being pinned to
+// four, and every chunk reads in 1 MB blocks instead of 256 KB.
+constexpr int kMinChunks = 4;
+constexpr int kMaxChunks = 16;
+constexpr std::uint64_t kChunkTarget = 1536ull * 1024ull;         // ~1.5 MB per connection
+constexpr std::uint64_t kParallelThreshold = 4ull * 1024ull * 1024ull;
+constexpr std::size_t kChunkBuffer = 1024u * 1024u;
+constexpr std::size_t kStreamBuffer = 256u * 1024u;
+
+int ChunkCount(std::uint64_t total) {
+    if (total < kParallelThreshold) return 0;
+    std::uint64_t wanted = (total + kChunkTarget - 1) / kChunkTarget;
+    if (wanted < static_cast<std::uint64_t>(kMinChunks)) wanted = kMinChunks;
+    if (wanted > static_cast<std::uint64_t>(kMaxChunks)) wanted = kMaxChunks;
+    return static_cast<int>(wanted);
+}
+
+// github.com/<repo>/raw/... answers with a redirect to the CDN. Following it once
+// here means every chunk connection talks to the final host directly instead of
+// paying an extra round trip each.
+bool ReadLocation(HINTERNET request, std::wstring& location, std::string& error) {
+    DWORD size = 0;
+    WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, nullptr,
+                        &size, WINHTTP_NO_HEADER_INDEX);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || size == 0) {
+        error = "the redirect has no Location header";
+        return false;
+    }
+    std::wstring buffer(size / sizeof(wchar_t) + 1, L'\0');
+    if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX,
+                             buffer.data(), &size, WINHTTP_NO_HEADER_INDEX)) {
+        error = LastErrorText("could not read the redirect target");
+        return false;
+    }
+    buffer.resize(wcslen(buffer.c_str()));
+    location = std::move(buffer);
+    return true;
+}
+
+std::wstring ResolveRedirect(const std::wstring& url, HINTERNET session) {
+    std::wstring current = url;
+    for (int hop = 0; hop < 5; ++hop) {
+        RequestOptions options;
+        options.decompress = false;
+        options.redirects = false;
+
+        InternetHandle connection;
+        InternetHandle request;
+        std::string error;
+        if (!OpenRequest(current, session, connection, request, error, options)) break;
+        if (!WinHttpSendRequest(request.handle, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+                                WINHTTP_NO_REQUEST_DATA, 0, 0, 0))
+            break;
+        if (!WinHttpReceiveResponse(request.handle, nullptr)) break;
+
+        DWORD status = 0;
+        if (!QueryStatus(request.handle, status)) break;
+        if (status < 300 || status >= 400) break; // no more hops
+
+        std::wstring location;
+        if (!ReadLocation(request.handle, location, error)) break;
+        if (location.rfind(L"http", 0) == 0) {
+            current = location;
+        } else if (!location.empty() && location.front() == L'/') {
+            UrlParts parts;
+            std::string crackError;
+            if (!CrackUrl(current, parts, crackError)) break;
+            current = (parts.secure ? L"https://" : L"http://") + parts.host + location;
+        } else {
+            break;
+        }
+    }
+    return current;
+}
+
 // One byte range of a parallel download.
 struct ChunkPlan {
     std::uint64_t from = 0;
@@ -221,13 +299,8 @@ struct ChunkOutcome {
 };
 
 ChunkOutcome FetchRange(const std::wstring& url, const ChunkPlan& plan,
-                        const std::shared_ptr<Progress>& progress) {
+                        const std::shared_ptr<Progress>& progress, HINTERNET session) {
     ChunkOutcome outcome;
-    const InternetHandle session = OpenSession();
-    if (!session) {
-        outcome.error = LastErrorText("could not initialize WinHTTP");
-        return outcome;
-    }
 
     RequestOptions options;
     options.decompress = false; // ranges address the encoded body
@@ -236,7 +309,7 @@ ChunkOutcome FetchRange(const std::wstring& url, const ChunkPlan& plan,
 
     InternetHandle connection;
     InternetHandle request;
-    if (!OpenRequest(url, session.handle, connection, request, outcome.error, options))
+    if (!OpenRequest(url, session, connection, request, outcome.error, options))
         return outcome;
     if (!CheckStatus(request.handle, outcome.error)) return outcome;
 
@@ -249,15 +322,18 @@ ChunkOutcome FetchRange(const std::wstring& url, const ChunkPlan& plan,
         return outcome;
     }
 
-    std::ofstream out(plan.file, std::ios::binary | std::ios::trunc);
+    // The destination is preallocated to the full size, so every worker writes
+    // its own slice at its own offset and no stitching pass is needed.
+    std::fstream out(plan.file, std::ios::binary | std::ios::in | std::ios::out);
     if (!out.is_open()) {
         outcome.error = "cannot open " + plan.file.string() + " for writing";
         return outcome;
     }
+    out.seekp(static_cast<std::streamoff>(plan.from));
 
     const std::uint64_t expected = plan.to - plan.from + 1;
     std::uint64_t written = 0;
-    std::vector<char> buffer(256 * 1024);
+    std::vector<char> buffer(kChunkBuffer);
     while (written < expected) {
         DWORD available = 0;
         if (!WinHttpQueryDataAvailable(request.handle, &available)) {
@@ -300,26 +376,16 @@ ChunkOutcome FetchRange(const std::wstring& url, const ChunkPlan& plan,
     return outcome;
 }
 
-// Four connections instead of one: raw.githubusercontent throttles a single
-// stream, which turned a 64 MB dll into minutes of waiting.
-constexpr int kParallelChunks = 4;
-constexpr std::uint64_t kParallelThreshold = 8u * 1024u * 1024u;
-
 // Asks for a single byte to learn both the size and whether ranges work.
-bool ProbeRange(const std::wstring& url, std::uint64_t& total, std::string& error) {
-    const InternetHandle session = OpenSession();
-    if (!session) {
-        error = LastErrorText("could not initialize WinHTTP");
-        return false;
-    }
-
+bool ProbeRange(const std::wstring& url, std::uint64_t& total, std::string& error,
+                HINTERNET session) {
     RequestOptions options;
     options.decompress = false;
     options.headers = L"Range: bytes=0-0";
 
     InternetHandle connection;
     InternetHandle request;
-    if (!OpenRequest(url, session.handle, connection, request, error, options)) return false;
+    if (!OpenRequest(url, session, connection, request, error, options)) return false;
     if (!CheckStatus(request.handle, error)) return false;
 
     DWORD status = 0;
@@ -439,31 +505,57 @@ TextResult GetText(const std::wstring& url, std::size_t maxBytes) {
 namespace {
 
 #ifdef _WIN32
-// Fetches `total` bytes as kParallelChunks ranges and stitches them into
-// `partial`. Returns false when any slice failed, leaving the caller to fall
-// back to the single-stream path.
+// Fetches `total` bytes as several ranges, each worker writing its own slice of
+// a preallocated `partial`. Returns false when any slice failed, leaving the
+// caller to fall back to the single-stream path.
 bool DownloadParallel(const std::wstring& url, const std::filesystem::path& partial,
                       std::uint64_t total, const std::shared_ptr<Progress>& progress,
                       std::string& error) {
-    const std::uint64_t chunkSize =
-        (total + static_cast<std::uint64_t>(kParallelChunks) - 1) / kParallelChunks;
+    const InternetHandle session = OpenSession();
+    if (!session) {
+        error = LastErrorText("could not initialize WinHTTP");
+        return false;
+    }
+
+    // The caller hands us the already resolved URL, so no worker pays for a
+    // redirect and one session is shared by all of them.
+    const int chunks = ChunkCount(total);
+    if (chunks < 2) {
+        error = "not enough slices for a parallel download";
+        return false;
+    }
+    const std::uint64_t chunkSize = (total + static_cast<std::uint64_t>(chunks) - 1) /
+                                    static_cast<std::uint64_t>(chunks);
 
     std::vector<ChunkPlan> plans;
-    plans.reserve(kParallelChunks);
-    for (int i = 0; i < kParallelChunks; ++i) {
+    plans.reserve(static_cast<std::size_t>(chunks));
+    for (int i = 0; i < chunks; ++i) {
         const std::uint64_t from = static_cast<std::uint64_t>(i) * chunkSize;
         if (from >= total) break;
-        const std::uint64_t to = std::min(total, from + chunkSize) - 1;
-
         ChunkPlan plan;
         plan.from = from;
-        plan.to = to;
+        plan.to = std::min(total, from + chunkSize) - 1;
         plan.file = partial;
-        plan.file += ".chunk" + std::to_string(i);
         plans.push_back(std::move(plan));
     }
     if (plans.size() < 2) {
         error = "not enough slices for a parallel download";
+        return false;
+    }
+
+    // Preallocate so the workers can write disjoint slices concurrently.
+    std::error_code ec;
+    {
+        std::ofstream create(partial, std::ios::binary | std::ios::trunc);
+        if (!create.is_open()) {
+            error = "cannot create " + partial.string();
+            return false;
+        }
+    }
+    std::filesystem::resize_file(partial, total, ec);
+    if (ec) {
+        error = "cannot size " + partial.string() + ": " + ec.message();
+        std::filesystem::remove(partial, ec);
         return false;
     }
 
@@ -477,13 +569,14 @@ bool DownloadParallel(const std::wstring& url, const std::filesystem::path& part
     std::vector<std::thread> workers;
     workers.reserve(plans.size());
     for (std::size_t i = 0; i < plans.size(); ++i) {
-        workers.emplace_back([&, i]() { outcomes[i] = FetchRange(url, plans[i], progress); });
+        workers.emplace_back([&, i]() {
+            outcomes[i] = FetchRange(url, plans[i], progress, session.handle);
+        });
     }
     for (auto& worker : workers) {
         if (worker.joinable()) worker.join();
     }
 
-    std::error_code ec;
     bool ok = true;
     for (std::size_t i = 0; i < outcomes.size(); ++i) {
         if (!outcomes[i].ok) {
@@ -493,34 +586,7 @@ bool DownloadParallel(const std::wstring& url, const std::filesystem::path& part
         }
     }
 
-    if (ok) {
-        std::uint64_t written = 0;
-        std::ofstream out(partial, std::ios::binary | std::ios::trunc);
-        if (!out.is_open()) {
-            error = "cannot open " + partial.string() + " for writing";
-            ok = false;
-        } else {
-            for (const auto& plan : plans) {
-                std::ifstream in(plan.file, std::ios::binary);
-                if (!in.is_open()) {
-                    error = "cannot reopen slice " + plan.file.string();
-                    ok = false;
-                    break;
-                }
-                out << in.rdbuf();
-                written += static_cast<std::uint64_t>(
-                    std::filesystem::file_size(plan.file, ec));
-            }
-            out.flush();
-            if (ok && (!out || written != total)) {
-                error = "assembled " + std::to_string(written) + " of " +
-                        std::to_string(total) + " bytes";
-                ok = false;
-            }
-        }
-    }
-
-    for (const auto& plan : plans) std::filesystem::remove(plan.file, ec);
+    if (ok && progress) progress->received.store(total, std::memory_order_relaxed);
     if (!ok) std::filesystem::remove(partial, ec);
     return ok;
 }
@@ -538,15 +604,23 @@ DownloadResult DownloadFile(const std::wstring& url, const std::filesystem::path
     std::error_code dirEc;
     std::filesystem::create_directories(destination.parent_path(), dirEc);
 
-    // Parallel path first: same bytes, four connections.
+    // Parallel path first: same bytes, one connection per ~1.5 MB.
     {
+        const InternetHandle session = OpenSession();
+        if (!session) {
+            result.error = LastErrorText("could not initialize WinHTTP");
+            return result;
+        }
+        const std::wstring resolved = ResolveRedirect(url, session.handle);
+        if (resolved != url) Log("Redirect resolved once; chunks talk to the final host");
+
         std::uint64_t rangedTotal = 0;
         std::string probeError;
-        if (ProbeRange(url, rangedTotal, probeError) &&
+        if (ProbeRange(resolved, rangedTotal, probeError, session.handle) &&
             rangedTotal > kParallelThreshold &&
             rangedTotal <= static_cast<std::uint64_t>(maxBytes)) {
             std::string parallelError;
-            if (DownloadParallel(url, partial, rangedTotal, progress, parallelError)) {
+            if (DownloadParallel(resolved, partial, rangedTotal, progress, parallelError)) {
                 std::filesystem::remove(destination, dirEc);
                 std::filesystem::rename(partial, destination, dirEc);
                 if (dirEc) {
@@ -597,7 +671,7 @@ DownloadResult DownloadFile(const std::wstring& url, const std::filesystem::path
             return result;
         }
 
-        std::vector<char> buffer(64 * 1024);
+        std::vector<char> buffer(kStreamBuffer);
         for (;;) {
             DWORD available = 0;
             if (!WinHttpQueryDataAvailable(request.handle, &available)) {
