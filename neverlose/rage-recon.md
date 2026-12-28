@@ -68,9 +68,20 @@ peek/body-safety writer at `0x414A71F2`. The restriction flag and its consumers:
 
 So: with the restriction armed and the per weapon gate clear, the scan throws away
 the point it just built (`jne 0x414A8D96`) and that target simply is not shot at.
-Keeping the point - jumping to the fall through instead - is the smallest possible
-"still able to shoot" change: no hit chance, hitbox, multipoint or damage value is
-read or written for it.
+
+**This branch is left native.** An earlier build replaced the `jne` with a jump to
+the fall through, which turned "I cannot vouch for this point" into "shoot it
+anyway" - the aggressive direction, not the safe one. It was reverted. The safe
+reading of the same fact is to keep the requirement high, see below.
+
+## What is shipped now: the hit chance floor
+
+`ragebot_shots.h` writes `+0x60` and, together with it, the two sample thresholds
+`+0x64`/`+0x68` whenever the native percent is lower than the floor (85). The
+invariant is the builder's own: percent 100 means 128 and 32 samples
+(`0x4149E284..0x4149E292`), so the floor is scaled the same way. It only raises,
+never lowers; a percent the native side cleared (`<= 0`, which is what Force Shot
+does) stays cleared; no hitbox, multipoint, scale or saved menu value is touched.
 
 ## Correction: `+0xCC` is not an "unsure" signal
 

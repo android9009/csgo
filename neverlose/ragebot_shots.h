@@ -18,18 +18,14 @@ namespace ragebot_shots
     using AccuracyFn = float (__stdcall*)(void*, void*, bool);
     inline constexpr uintptr_t BuilderAddress = 0x4149DFE0;
     inline constexpr uintptr_t AccuracyAddress = 0x4139CBE0;
-    // The point drop inside the target scan (0x414A5530), see rage-recon.md.
-    inline constexpr uintptr_t BodyRejectAddress = 0x414A8487;
-    inline constexpr uintptr_t BodyRejectResume = 0x414A848D;
-    inline constexpr uintptr_t BodyRejectTarget = 0x414A8D96;
+    // What the scan does with a target it cannot vouch for, see rage-recon.md.
+    inline constexpr uintptr_t TargetScanAddress = 0x414A5530;
 
     namespace detail
     {
         inline bool ready = false;
         inline void* builder_trampoline = nullptr;
-        inline void* body_reject_trampoline = nullptr;
-        inline uintptr_t body_reject_resume = BodyRejectResume;
-        inline std::atomic<unsigned> body_kept{ 0 };
+        inline std::atomic<unsigned> hardened{ 0 };
         inline AccuracyFn accuracy = reinterpret_cast<AccuracyFn>(AccuracyAddress);
         // Native Ragebot uses this tolerance with the actual weapon mode.
         inline constexpr float AccuracyTolerance = 0.005f;
@@ -38,9 +34,6 @@ namespace ragebot_shots
             0x55,0x89,0xE5,0x53,0x57,0x56,0x83,0xEC,0x3C,0x89,0xCF,0x89,0x65,0xE4,0xC7,0x45 };
         inline constexpr uint8_t AccuracyGuard[] = {
             0x55,0x89,0xE5,0x53,0x57,0x56,0x83,0xE4,0xF0,0x81,0xEC,0x90,0,0,0,0x89 };
-        // cmp byte ptr [ecx+edi+0x10470], 0 ; mov edi, ebx ; jne 0x414A8D96
-        inline constexpr uint8_t BodyRejectGuard[] = {
-            0x80,0xBC,0x39,0x70,0x04,0x01,0x00,0x00,0x89,0xDF,0x0F,0x85,0x09,0x09,0x00,0x00 };
         inline bool Read(uintptr_t source, void* destination, size_t bytes)
         {
             SIZE_T count = 0;
@@ -65,30 +58,45 @@ namespace ragebot_shots
                 }
             return true;
         }
-        inline bool BranchTarget(uintptr_t address, uintptr_t expected)
-        {
-            uint8_t bytes[6]{};
-            int32_t displacement = 0;
-            if (!Read(address, bytes, sizeof(bytes)) || bytes[0] != 0x0F || bytes[1] != 0x85)
-            {
-                ragebot_diagnostics::Log("body reject guard failed at 0x%08lX opcode=%02X%02X",
-                    static_cast<unsigned long>(address), bytes[0], bytes[1]);
-                return false;
-            }
-            std::memcpy(&displacement, bytes + 2, sizeof(displacement));
-            const auto actual = address + 6 + displacement;
-            if (actual == expected) return true;
-            ragebot_diagnostics::Log("body reject target mismatch at 0x%08lX expected=0x%08lX actual=0x%08lX",
-                static_cast<unsigned long>(address), static_cast<unsigned long>(expected),
-                static_cast<unsigned long>(actual));
-            return false;
-        }
         inline bool GuardsMatch()
         {
             return Matches(BuilderAddress, BuilderGuard)
-                && Matches(AccuracyAddress, AccuracyGuard)
-                && Matches(0x414A847D, BodyRejectGuard)
-                && BranchTarget(BodyRejectAddress, BodyRejectTarget);
+                && Matches(AccuracyAddress, AccuracyGuard);
+        }
+
+        // ---- safety floor -----------------------------------------------------
+        // 0x4148ED22 arms +0x1A when the native side stops vouching for a point
+        // (force-on-peek / body aim restriction, see rage-recon.md) and
+        // 0x414A8443..0x414A8487 is the branch that then throws the point away.
+        // That branch is deliberately left alone. What this does instead is the
+        // safe half: never let a shot leave with a weaker hit chance than the
+        // floor, so a guess is not turned into a bullet. The floor only ever
+        // raises the native value, Force Shot's cleared value stays cleared, and
+        // percent plus both sample thresholds are written together exactly like
+        // the native builder does at 0x4149E284 (100 -> 128/32 samples). No saved
+        // setting, hitbox, multipoint or scale value is read or written.
+        inline constexpr int HitChancePercentOffset = 0x60;
+        inline constexpr int Sample128Offset = 0x64;
+        inline constexpr int Sample32Offset = 0x68;
+        inline constexpr int SafetyFloorPercent = 85;
+
+        inline int Samples128(int percent) { return (percent * 128 + 99) / 100; }
+        inline int Samples32(int percent) { return (percent * 32 + 99) / 100; }
+
+        inline void HardenShot(void* target)
+        {
+            if (!target) return;
+            auto* bytes = static_cast<uint8_t*>(target);
+            auto* percent = reinterpret_cast<int*>(bytes + HitChancePercentOffset);
+            if (*percent <= 0 || *percent > 100) return;             // native cleared it, or garbage
+            if (*percent >= SafetyFloorPercent) return;              // already at least this strict
+            *percent = SafetyFloorPercent;
+            *reinterpret_cast<int*>(bytes + Sample128Offset) = Samples128(SafetyFloorPercent);
+            *reinterpret_cast<int*>(bytes + Sample32Offset) = Samples32(SafetyFloorPercent);
+            const unsigned count = ++hardened;
+            if (count == 1 || count % 64 == 0)
+                ragebot_diagnostics::Log("hit chance floor %d%% applied (%u so far)",
+                    SafetyFloorPercent, count);
         }
 
         inline bool AtMaximumAccuracy(float current, float floor)
@@ -125,38 +133,21 @@ namespace ragebot_shots
             }
             __except (EXCEPTION_EXECUTE_HANDLER) { }
         }
-        // Replaces the six byte jne with a jump to the native fall through, so the
-        // point survives and the scan keeps going exactly as it would have. The
-        // displaced cmp/mov already ran; flags are not touched by a plain jmp.
-        inline __declspec(naked) void KeepBodyPoint()
-        {
-            __asm
-            {
-                jmp dword ptr [body_reject_resume]
-            }
-        }
         inline void __fastcall Builder(void* target, void*)
         {
             reinterpret_cast<BuildFn>(builder_trampoline)(target);
             ApplyCurrent(target);
-            // Always on, independent of Force Shot: the native scan drops a point
-            // it cannot vouch for, and the shot for that target disappears. The
-            // branch hooked below keeps the point; nothing else is touched here.
+            // Always on, independent of Force Shot: never weaker than the floor.
             __try
             {
-                if (target && static_cast<uint8_t*>(target)[0x1A] == 1)
-                {
-                    const unsigned count = ++body_kept;
-                    if (count == 1 || count % 64 == 0)
-                        ragebot_diagnostics::Log("restricted target kept for the scan (%u)", count);
-                }
+                HardenShot(target);
             }
             __except (EXCEPTION_EXECUTE_HANDLER) { }
         }
     }
 
     inline bool Ready() { return detail::ready; }
-    inline unsigned BodyPointsKept() { return detail::body_kept.load(); }
+    inline unsigned HardenedShots() { return detail::hardened.load(); }
     inline bool Install(HookInstaller install)
     {
         if (detail::ready) return true;
@@ -168,8 +159,6 @@ namespace ragebot_shots
             ragebot_diagnostics::Log("shot callback module pin failed error=%lu", GetLastError());
             return false;
         }
-        if (!detail::body_reject_trampoline && !install(BodyRejectAddress,
-            reinterpret_cast<void*>(&detail::KeepBodyPoint), &detail::body_reject_trampoline, 1)) return false;
         if (!detail::builder_trampoline && !install(BuilderAddress,
             reinterpret_cast<void*>(&detail::Builder), &detail::builder_trampoline, 0)) return false;
         // A partial install stays inert: the builder still calls native and the
