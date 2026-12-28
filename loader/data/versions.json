@@ -5,7 +5,7 @@
   "manifest_url": "https://github.com/android9009/csgo/raw/arena/0a43ddaf-csgo/build/versions.json",
   "injector": {
     "path": "build/injector.exe",
-    "sha256": "8f75a5a99095c0a54282fc2ed1b39af523c40a5a07e9a4efd1c64db08d237dfd"
+    "sha256": "93ef29f240a0d22f9d899aa2e6ec5ae03a9da3869c31dd8c2865c33acfde57e9"
   },
   "versions": [
     {
@@ -14,8 +14,8 @@
       "ref": "arena/0a43ddaf-csgo",
       "path": "build/versions/current/neverlose.dll",
       "build_date": "2026-12-28",
-      "notes": "· legitbot tab hidden and Direct Shot removed\n· \"Force Shot\" checkbox in the Ragebot tab: fires at maximum weapon accuracy even if Hit Chance is not met\n· menu locked to 830x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a blue Reset button in the gear settings\n· shared ESP stealer: always on, reads the voice-channel shared ESP of other cheats and shows their dormant enemies\n· lag records rebuilt: guarded engine scans, networked origins instead of interpolated ones, record selection (newest / closest / crosshair), expiry, teleport filter and origin interpolation\n· animation fix is self contained: it animates the model at the newest networked origin, corrects only the interpolation gap and stays out of the way of backtrack shots\n· loader: the published manifest is re-read and the raw URLs are cache-busted right before every launch, so a fresh build is never missed\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl",
-      "sha256": "d46138629c3b500690cd0c9256ff0b559af0bfe99f31952b96b058295db817a9"
+      "notes": "· legitbot tab hidden and Direct Shot removed\n· \"Force Shot\" checkbox in the Ragebot tab: fires at maximum weapon accuracy even if Hit Chance is not met\n· menu locked to 830x583 px, the resize grips are hidden\n· \"Unlock menu layout\" checkbox and a blue Reset button in the gear settings\n· shared ESP stealer: always on, reads the voice-channel shared ESP of other cheats and shows their dormant enemies\n· lag records rebuilt after the reversed skeet lagcomp: unlag time window per record, per-pair discontinuity instead of whole-ring wipes, window selection by requested tick, networked origins and origin interpolation\n· animation fix is self contained: it only animates at records inside the unlag window, corrects just the interpolation gap, can take the exact record from the tracker and stays out of the way of backtrack shots\n· loader: the published manifest is re-read and the raw URLs are cache-busted right before every launch, so a fresh build is never missed\n· embedded Rust backend inside neverlose.dll\n· state, settings and logs live in %TEMP%\\nl",
+      "sha256": "883fec871259de78c89d64809a30f2f58e7e7a24e9c6ae6c9cb808e88d53a2ea"
     },
     {
       "id": "embedded-server",
