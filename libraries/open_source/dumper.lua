@@ -341,6 +341,11 @@ end
 function M.dump_state()
     local out = {}
 
+    out[#out + 1] = string.format('state: game directory = %s', tostring(game_directory()))
+    out[#out + 1] = string.format('state: files.write = %s, io.open = %s',
+        type(files) == 'table' and type(files.write) or 'nil',
+        type(io) == 'table' and type(io.open) or 'nil')
+
     local ok, exploit = pcall(function() return rage.exploit:get() end)
     out[#out + 1] = string.format('state: rage.exploit = %s', ok and tostring(exploit) or 'unavailable')
 
@@ -395,37 +400,99 @@ local function game_directory()
     if ok and type(directory) == 'string' and directory ~= '' then
         return directory
     end
+    local ok_files, from_files = pcall(function() return files.get_game_directory() end)
+    if ok_files and type(from_files) == 'string' and from_files ~= '' then
+        return from_files
+    end
     return nil
 end
 
-local function write_file(lines)
-    if type(io) ~= 'table' or type(io.open) ~= 'function' then
-        return nil
-    end
-    local stamp = os and os.date and os.date('%Y%m%d_%H%M%S') or 'dump'
+local function dump_paths(stamp)
     local directory = game_directory()
     local name = 'nl_dumper_' .. stamp .. '.txt'
-    -- the neverlose folder first, that is where everything else of ours lives
-    local candidates = {
-        directory and (directory .. '\\neverlose\\' .. name) or nil,
-        'C:\\neverlose\\' .. name,
-        'C:\\neverlose\\scripts\\' .. name,
-        directory and (directory .. '\\' .. name) or nil,
-        name,
-        'C:\\' .. name,
-        'C:\\Users\\Public\\' .. name,
-    }
-    for _, path in ipairs(candidates) do
-        local ok, handle = pcall(io.open, path, 'w')
-        if ok and handle then
-            for _, line in ipairs(lines) do
-                handle:write(line, '\n')
-            end
-            handle:close()
-            return path
+    local list = {}
+
+    local function add(path)
+        if type(path) == 'string' and path ~= '' then
+            list[#list + 1] = path
         end
     end
-    return nil
+
+    if directory then
+        -- the cheat's own folder is <game>\nl, next to csgo\, neverlose\ or cfg\
+        add(directory .. '\\nl\\' .. name)
+        add(directory .. '\\..\\nl\\' .. name)
+        add((directory:gsub('[\\/]csgo$', '')) .. '\\nl\\' .. name)
+        add((directory:gsub('[\\/]csgo$', '')) .. '\\..\\nl\\' .. name)
+        add(directory .. '\\neverlose\\' .. name)
+        add(directory .. '\\' .. name)
+        add(directory .. '\\..\\' .. name)
+    end
+    add('C:\\neverlose\\' .. name)
+    -- a bare name goes through the cheat's own search path (ROOT_PATH)
+    add(name)
+    add('C:\\' .. name)
+    add('C:\\Users\\Public\\' .. name)
+
+    return list
+end
+
+-- The sandbox exposes files.read/files.write and often no io at all, so try the
+-- cheat's own API first and only then io.open.
+local function write_with_files_api(path, content)
+    if type(files) ~= 'table' or type(files.write) ~= 'function' then
+        return false, 'files.write missing'
+    end
+    local ok, error_message = pcall(files.write, path, content)
+    if not ok then
+        return false, tostring(error_message)
+    end
+    local ok_exists, exists = pcall(function()
+        return require('neverlose/file_system').exists(path)
+    end)
+    if ok_exists and exists == false then
+        return false, 'files.write returned but the file is not there'
+    end
+    return true, 'files.write'
+end
+
+local function write_with_io(path, content)
+    if type(io) ~= 'table' or type(io.open) ~= 'function' then
+        return false, 'io.open missing'
+    end
+    local ok, handle = pcall(io.open, path, 'w')
+    if not ok or not handle then
+        return false, 'io.open failed'
+    end
+    local wrote = pcall(function()
+        handle:write(content)
+        handle:close()
+    end)
+    if not wrote then
+        return false, 'io write failed'
+    end
+    return true, 'io.open'
+end
+
+local function write_file(lines)
+    local stamp = os and os.date and os.date('%Y%m%d_%H%M%S') or 'dump'
+    local content = table.concat(lines, '\n') .. '\n'
+    local attempts = {}
+    for _, path in ipairs(dump_paths(stamp)) do
+        if path then
+            local ok, how = write_with_files_api(path, content)
+            if ok then
+                return path, how
+            end
+            attempts[#attempts + 1] = path .. ' (' .. how .. ')'
+            local io_ok, io_how = write_with_io(path, content)
+            if io_ok then
+                return path, io_how
+            end
+            attempts[#attempts + 1] = path .. ' (' .. io_how .. ')'
+        end
+    end
+    return nil, table.concat(attempts, '; ')
 end
 
 function M.dump()
@@ -449,8 +516,12 @@ function M.dump()
     section('cvars', function() return M.dump_cvars() end)
     section('state', function() return M.dump_state() end)
 
-    local path = write_file(lines)
-    lines[#lines + 1] = path and ('written to ' .. path) or 'file output unavailable, console only'
+    local path, how = write_file(lines)
+    if path then
+        lines[#lines + 1] = string.format('written to %s (via %s)', path, how)
+    else
+        lines[#lines + 1] = 'file output unavailable, console only: ' .. tostring(how)
+    end
 
     for _, line in ipairs(lines) do
         M.log(line)
